@@ -32,11 +32,6 @@ def test_two_sample_header_uses_labels(sample):
     assert r.groups.levels == (1.0, 2.0)
 
 
-def test_use_labels_false_prints_codes(sample):
-    r = sample.categorical.ranktest("y", group="area", score="kruskal-wallis", use_labels=False)
-    assert "Groups: area = [1.0 vs 2.0]" in r.__plain_str__()
-
-
 def test_by_result_uses_group_and_by_labels(sample):
     r = sample.categorical.ranktest("y", group="area", by="reg", score="kruskal-wallis")
     out = r.__plain_str__()

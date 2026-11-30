@@ -41,9 +41,6 @@ from svy.core.enumerations import (
     RankScoreMethod as _RankScoreMethod,
 )
 from svy.core.enumerations import (
-    TableType,
-)
-from svy.core.enumerations import (
     TableUnits as _TableUnits,
 )
 from svy.core.singleton import (
@@ -266,16 +263,16 @@ class Categorical:
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
 
-    def _value_labels(self, var: str | None, use_labels: bool | None) -> ResolvedLabels | None:
-        """`var`'s value labels when they are to be shown, else None."""
-        if var is None or use_labels is False:
+    def _value_labels(self, var: str | None) -> ResolvedLabels | None:
+        """`var`'s value labels, or None when it has none."""
+        if var is None:
             return None
         resolved = self._sample.meta._resolve(var)
         return resolved if resolved.has_value_labels else None
 
-    def _by_value_labels(self, by: Any, use_labels: bool | None) -> dict[str, ResolvedLabels]:
+    def _by_value_labels(self, by: Any) -> dict[str, ResolvedLabels]:
         names = [by] if isinstance(by, str) else list(by or [])
-        return {v: lab for v in names if (lab := self._value_labels(v, use_labels)) is not None}
+        return {v: lab for v in names if (lab := self._value_labels(v)) is not None}
 
     def _variance_name(self, rep_kw: dict | None) -> str:
         """``"Taylor"``, or the replicate method a replication variance uses."""
@@ -309,7 +306,6 @@ class Categorical:
         method: Literal["taylor", "replication"] | None = None,
         alpha: float = 0.05,
         drop_nulls: bool = False,
-        use_labels: bool | None = None,
     ) -> Table:
         """
         Create a frequency table or cross-tabulation.
@@ -348,8 +344,6 @@ class Categorical:
         drop_nulls : bool, default False
             Exclude rows missing a table value from the estimate; they keep their
             place in the variance. A missing stratum, PSU or weight raises.
-        use_labels : bool | None
-            If True, display labels instead of codes. None uses Table default.
 
         Returns
         -------
@@ -749,7 +743,6 @@ class Categorical:
         metadata = getattr(self._sample, "_metadata", None)
 
         table = Table(
-            type=TableType.ONE_WAY if colvar is None else TableType.TWO_WAY,
             rowvar=rowvar,
             colvar=colvar,
             estimates=cell_rows,
@@ -763,9 +756,6 @@ class Categorical:
             units=_units.value.lower(),
             variance=self._variance_name(rep_kw),
         )
-
-        if use_labels is not None:
-            table.use_labels = use_labels
 
         return table
 
@@ -843,7 +833,6 @@ class Categorical:
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
-        use_labels: bool | None = None,
     ) -> TTestOneGroup | TTestTwoGroups | TTestByResult:
         """
         Perform a design-based t-test.
@@ -868,9 +857,6 @@ class Categorical:
             drop_nulls: Exclude rows missing a value this call uses from the estimate;
                 they keep their place in the variance. A missing stratum, PSU or
                 weight raises. Default False.
-            use_labels: Show the group's value labels instead of its codes. None
-                (the default) shows them when the group has any; the result keeps
-                the codes either way.
 
         Returns:
             TTestOneGroup for one-sample tests, TTestTwoGroups for two-sample tests.
@@ -879,7 +865,7 @@ class Categorical:
         alpha = validate_alpha(alpha, where="Sample.categorical.ttest")
         _check_alternative(alternative, where="Sample.categorical.ttest")
         rep_kw = self._replication(method, where="Sample.categorical.ttest")
-        group_labels = self._value_labels(group, use_labels)
+        group_labels = self._value_labels(group)
         # The population-size column has to survive prepare_data's projection
         # for the FPC to be computable below.
         pop_size = self._sample._design.pop_size if rep_kw is None else None
@@ -983,7 +969,7 @@ class Categorical:
                 alpha=alpha,
                 where_clause=format_where_clause(where),
                 findings=findings,
-                by_labels=self._by_value_labels(by, use_labels),
+                by_labels=self._by_value_labels(by),
             )
             return _with_variance(result, self._variance_name(rep_kw))
         else:
@@ -1144,9 +1130,7 @@ class Categorical:
         y: str,
         *,
         group: str,
-        score: _RankScoreMethod
-        | Literal["kruskal-wallis", "vander-waerden", "median"]
-        | None = None,
+        score: Literal["kruskal-wallis", "vander-waerden", "median"] | None = None,
         score_fn: Callable[[np.ndarray, float], np.ndarray] | None = None,
         by: str | None = None,
         where: WhereArg = None,
@@ -1154,7 +1138,6 @@ class Categorical:
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
-        use_labels: bool | None = None,
     ) -> RankTestTwoSample | RankTestKSample | RankTestByResult:
         """
         Perform a design-based rank test.
@@ -1171,9 +1154,8 @@ class Categorical:
         influence values with each replicate weight, as R's ``svyranktest``
         on a ``svrepdesign`` does (the ranks are not recomputed per
         replicate). Its df is the replicate df minus the number of groups
-        less one. ``use_labels`` shows the two groups and the ``by`` levels by
-        their value labels: None (the default) when they have any.
-        ``drop_nulls`` excludes rows missing a value the test uses from the
+        less one. The two groups and the ``by`` levels show their value
+        labels when they have any. ``drop_nulls`` excludes rows missing a value the test uses from the
         estimate; they keep their place in the variance. A missing stratum, PSU
         or weight raises.
         """
@@ -1201,8 +1183,8 @@ class Categorical:
                 hint="Use one or the other.",
             )
         rep_kw = self._replication(method, where="Sample.categorical.ranktest")
-        group_labels = self._value_labels(group, use_labels)
-        by_labels = self._by_value_labels(by, use_labels)
+        group_labels = self._value_labels(group)
+        by_labels = self._by_value_labels(by)
         if score_fn is not None:
             result = self._ranktest_custom_score(
                 y=y,

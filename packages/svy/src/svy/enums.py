@@ -13,7 +13,6 @@ from svy.core.enumerations import (
     QuantileMethod,
     RankScoreMethod,
     SingletonMethod,
-    TableType,
     TableUnits,
 )
 
@@ -31,6 +30,5 @@ __all__ = [
     "QuantileMethod",
     "RankScoreMethod",
     "SingletonMethod",
-    "TableType",
     "TableUnits",
 ]

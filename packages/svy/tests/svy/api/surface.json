@@ -244,7 +244,6 @@
    "QuantileMethod": "svy.enums.QuantileMethod",
    "RankScoreMethod": "svy.enums.RankScoreMethod",
    "SingletonMethod": "svy.enums.SingletonMethod",
-   "TableType": "svy.enums.TableType",
    "TableUnits": "svy.enums.TableUnits"
   },
   "svy.typing": {
@@ -307,7 +306,6 @@
    "SingletonInfo": "svy.core.SingletonInfo",
    "SingletonMethod": "svy.enums.SingletonMethod",
    "StratumInfo": "svy.core.StratumInfo",
-   "TableType": "svy.enums.TableType",
    "TableUnits": "svy.enums.TableUnits",
    "Threshold": "svy.Cap",
    "WgtAdjustment": "svy.core.WgtAdjustment",
@@ -4928,7 +4926,7 @@
        "name": "score",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "_RankScoreMethod | Literal['kruskal-wallis', 'vander-waerden', 'median'] | None"
+       "annotation": "Literal['kruskal-wallis', 'vander-waerden', 'median'] | None"
       },
       {
        "name": "score_fn",
@@ -4971,12 +4969,6 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "use_labels",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
       }
      ],
      "returns": "RankTestTwoSample | RankTestKSample | RankTestByResult"
@@ -5036,12 +5028,6 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "use_labels",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
       }
      ],
      "returns": "Table"
@@ -5107,12 +5093,6 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "use_labels",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
       }
      ],
      "returns": "TTestOneGroup | TTestTwoGroups | TTestByResult"
@@ -5182,17 +5162,6 @@
      "kind": "field",
      "annotation": "Number"
     },
-    "from_param": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "param_est",
-       "kind": "positional_or_keyword",
-       "annotation": "ParamEst"
-      }
-     ],
-     "returns": "Self"
-    },
     "lci": {
      "kind": "field",
      "annotation": "Number"
@@ -5208,11 +5177,6 @@
     "se": {
      "kind": "field",
      "annotation": "Number"
-    },
-    "to_dict": {
-     "kind": "method",
-     "params": [],
-     "returns": "dict[str, Category | None]"
     },
     "uci": {
      "kind": "field",
@@ -5348,11 +5312,6 @@
     "stats": {
      "kind": "field",
      "annotation": "TTestStats | None"
-    },
-    "to_dict": {
-     "kind": "method",
-     "params": [],
-     "returns": "dict[str, Any]"
     },
     "to_polars": {
      "kind": "method",
@@ -5520,11 +5479,6 @@
      "kind": "field",
      "annotation": "TTestStats | None"
     },
-    "to_dict": {
-     "kind": "method",
-     "params": [],
-     "returns": "dict[str, Any]"
-    },
     "to_polars": {
      "kind": "method",
      "params": [
@@ -5564,11 +5518,6 @@
    "bases": [],
    "init": {
     "params": [
-     {
-      "name": "type",
-      "kind": "keyword_only",
-      "annotation": "TableType"
-     },
      {
       "name": "rowvar",
       "kind": "keyword_only",
@@ -5659,28 +5608,6 @@
      "type": "bool",
      "repr": "True"
     },
-    "add_estimate": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "cell",
-       "kind": "positional_or_keyword",
-       "annotation": "CellEst"
-      }
-     ],
-     "returns": "Self"
-    },
-    "add_param": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "param_est",
-       "kind": "positional_or_keyword",
-       "annotation": "ParamEst"
-      }
-     ],
-     "returns": "Self"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -5755,85 +5682,8 @@
      "kind": "field",
      "annotation": "Sequence[CellEst] | None"
     },
-    "extend_estimates": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "cells",
-       "kind": "positional_or_keyword",
-       "annotation": "Sequence[CellEst]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "extend_params": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "params",
-       "kind": "positional_or_keyword",
-       "annotation": "Sequence[ParamEst]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "fill_missing": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "kw",
-       "kind": "var_keyword"
-      }
-     ],
-     "returns": "Self"
-    },
     "findings": {
      "kind": "field"
-    },
-    "is_crosstab": {
-     "kind": "property",
-     "returns": "bool"
-    },
-    "one_way": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "rowvar",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "estimates",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "list[CellEst] | None"
-      },
-      {
-       "name": "stats",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "TableStats | None"
-      },
-      {
-       "name": "rowvals",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "list[Category] | None"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "0.05",
-       "annotation": "float"
-      },
-      {
-       "name": "metadata",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "'MetadataStore | None'"
-      }
-     ],
-     "returns": "'Table'"
     },
     "print_width": {
      "kind": "property",
@@ -5886,35 +5736,6 @@
      ],
      "returns": "None"
     },
-    "set_levels": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "rowvals",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Sequence[Category] | None"
-      },
-      {
-       "name": "colvals",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Sequence[Category] | None"
-      }
-     ],
-     "returns": "Self"
-    },
-    "set_stats": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "stats",
-       "kind": "positional_or_keyword",
-       "annotation": "TableStats | None"
-      }
-     ],
-     "returns": "Self"
-    },
     "share_of": {
      "kind": "field",
      "annotation": "Literal['total', 'row', 'col']"
@@ -5965,59 +5786,6 @@
      ],
      "returns": "Self"
     },
-    "to_dataframe": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "stats",
-       "kind": "keyword_only",
-       "default": "('est', 'se')",
-       "annotation": "str | tuple[str, ...]"
-      },
-      {
-       "name": "sort_rows",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "sort_cols",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "fill_missing",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "cellfmt",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "precision",
-       "kind": "keyword_only",
-       "default": "5",
-       "annotation": "int"
-      },
-      {
-       "name": "use_labels",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
-      }
-     ],
-     "returns": "pl.DataFrame"
-    },
-    "to_dict": {
-     "kind": "method",
-     "params": [],
-     "returns": "dict[str, object]"
-    },
     "to_polars": {
      "kind": "method",
      "params": [
@@ -6036,87 +5804,12 @@
      ],
      "returns": "pl.DataFrame"
     },
-    "to_records": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "include_meta",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "list[dict[str, Category | None]]"
-    },
-    "two_way": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "rowvar",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "colvar",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "estimates",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "list[CellEst] | None"
-      },
-      {
-       "name": "stats",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "TableStats | None"
-      },
-      {
-       "name": "rowvals",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "list[Category] | None"
-      },
-      {
-       "name": "colvals",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "list[Category] | None"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "0.05",
-       "annotation": "float"
-      },
-      {
-       "name": "metadata",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "'MetadataStore | None'"
-      }
-     ],
-     "returns": "'Table'"
-    },
     "type": {
-     "kind": "field",
-     "annotation": "TableType"
+     "kind": "field"
     },
     "units": {
      "kind": "field",
      "annotation": "Literal['proportion', 'percent', 'count']"
-    },
-    "update": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "kw",
-       "kind": "var_keyword"
-      }
-     ],
-     "returns": "Self"
     },
     "use_labels": {
      "kind": "property",
@@ -9337,17 +9030,6 @@
     "SELF_REPRESENTING": "'self_representing'",
     "COLLAPSE": "'collapse'",
     "POOL": "'pool'"
-   },
-   "attributes": {}
-  },
-  "svy.enums.TableType": {
-   "kind": "enum",
-   "bases": [
-    "enum.StrEnum"
-   ],
-   "members": {
-    "ONE_WAY": "'One-Way'",
-    "TWO_WAY": "'Two-Way'"
    },
    "attributes": {}
   },

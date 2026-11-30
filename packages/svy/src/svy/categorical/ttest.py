@@ -294,18 +294,6 @@ class TTestOneGroup(msgspec.Struct, tag="one", tag_field="kind", kw_only=True, f
 
     # ---------------- Data Export ----------------
 
-    def to_dict(self) -> dict[str, Any]:
-        """
-        Exports the entire result to a dictionary.
-
-        Returns:
-            A dictionary representation of all fields.
-        """
-        d = msgspec.to_builtins(self)
-        # Findings in the shape they have everywhere else, not their raw fields.
-        d["findings"] = [w.to_dict() for w in self.findings]
-        return d
-
     def to_polars(
         self,
         component: Literal["test", "estimates"] = "test",
@@ -506,18 +494,6 @@ class TTestTwoGroups(msgspec.Struct, tag="two", tag_field="kind", kw_only=True, 
         cls.PRINT_WIDTH = w
 
     # ---------------- Data Export ----------------
-
-    def to_dict(self) -> dict[str, Any]:
-        """
-        Exports the entire result to a dictionary.
-
-        Returns:
-            A dictionary representation of all fields.
-        """
-        d = msgspec.to_builtins(self)
-        # Findings in the shape they have everywhere else, not their raw fields.
-        d["findings"] = [w.to_dict() for w in self.findings]
-        return d
 
     def to_polars(
         self,

@@ -115,11 +115,10 @@ def _labels_off(t: Table) -> Table:
 @pytest.mark.parametrize(
     "switch_off",
     [
-        lambda s: s.categorical.tabulate("r", "vi", use_labels=False).to_polars(),
         lambda s: s.categorical.tabulate("r", "vi").to_polars(use_labels=False),
         lambda s: _labels_off(s.categorical.tabulate("r", "vi")).to_polars(),
     ],
-    ids=["call", "to_polars", "instance"],
+    ids=["to_polars", "instance"],
 )
 def test_labels_off_keeps_typed_codes_only(sample, switch_off):
     df = switch_off(sample)
@@ -133,7 +132,7 @@ def test_class_default_switches_labels_off(sample, monkeypatch):
 
 
 def test_to_polars_labels_override_the_instance(sample):
-    t = sample.categorical.tabulate("vi", use_labels=False)
+    t = sample.categorical.tabulate("vi").style(use_labels=False)
     assert t.to_polars(use_labels=True)["vi_label"].to_list() == ["Low", "High"]
 
 
@@ -215,11 +214,9 @@ def test_several_by_variables_each_get_labels(sample, test, component):
 
 
 @pytest.mark.parametrize("test,component", TEST_CASES)
-@pytest.mark.parametrize("where", ["call", "to_polars"])
-def test_test_labels_off(sample, test, component, where):
-    kw = {"use_labels": False}
-    r = TESTS[test](sample, by="vi", **(kw if where == "call" else {}))
-    df = _export(r, component, **(kw if where == "to_polars" else {}))
+def test_test_labels_off(sample, test, component):
+    r = TESTS[test](sample, by="vi")
+    df = _export(r, component, use_labels=False)
     assert not [c for c in df.columns if c.endswith("_label")]
     assert df.schema["vi"] == pl.Int64
 
