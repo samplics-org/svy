@@ -66,7 +66,7 @@ def _fit(sample: svy.Sample, **kw):
     """Fit, returning the GLMFit and the GLM_SEPARATION warnings raised."""
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
-        fit = sample.glm.fit(**kw).fitted
+        fit = sample.glm.fit(**kw)
     raised = [w for w in rec if "[GLM_SEPARATION]" in str(w.message)]
     others = [w for w in rec if w not in raised]
     assert not others, [str(w.message) for w in others]
@@ -94,11 +94,11 @@ def test_separated_level_has_nan_statistics(data, family, y):
     assert np.isfinite(c.est) and c.est < -5
     for v in (c.se, c.lci, c.uci, c.wald.value, c.wald.p_value):
         assert np.isnan(v)
-    j = fit.feature_names.index("g_c")
-    assert np.isnan(fit.cov_matrix[j]).all()
-    assert np.isnan(fit.cov_matrix[:, j]).all()
-    others = [i for i in range(len(fit.feature_names)) if i != j]
-    assert np.isfinite(fit.cov_matrix[np.ix_(others, others)]).all()
+    j = fit.keys().index("g_c")
+    assert np.isnan(fit.covariance[j]).all()
+    assert np.isnan(fit.covariance[:, j]).all()
+    others = [i for i in range(len(fit.keys())) if i != j]
+    assert np.isfinite(fit.covariance[np.ix_(others, others)]).all()
     assert np.isnan(fit.stats.wald.value) and np.isnan(fit.stats.wald.p_value)
     assert np.isnan(fit.stats.wald_adj.value) and np.isnan(fit.stats.wald_adj.p_value)
     assert np.isnan(fit.stats.aic)
@@ -154,7 +154,7 @@ def test_cauchit_separation_found_without_convergence(data):
     # separated rows are still found at the boundary.
     s = _sample(data)
     with pytest.warns(svy.SvyWarning, match=r"\[GLM_SEPARATION\]"):
-        fit = s.glm.fit(y="y", x=["x", svy.Cat("g")], family="binomial", link="cauchit").fitted
+        fit = s.glm.fit(y="y", x=["x", svy.Cat("g")], family="binomial", link="cauchit")
     assert [c.term for c in fit.coefs if np.isnan(c.se)] == ["g_c"]
     assert {w.code for w in s.warnings} == {"GLM_NOT_CONVERGED", "GLM_SEPARATION"}
 
@@ -359,16 +359,13 @@ def _labelled(df: pl.DataFrame) -> svy.Sample:
     return s
 
 
-@pytest.mark.parametrize(
-    "use_labels, shown", [(None, "gc_Low"), (True, "gc_Low"), (False, "gc_3.0")]
-)
-def test_separated_term_named_as_printed(data, use_labels, shown):
+def test_separated_term_named_as_printed(data):
     s = _labelled(data)
-    fit, _ = _fit(s, y="y", x=["x", svy.Cat("gc")], family="binomial", use_labels=use_labels)
+    fit, _ = _fit(s, y="y", x=["x", svy.Cat("gc")], family="binomial")
     (w,) = _findings(s)
-    assert f"estimates of {shown!r} have no finite value" in w.detail
+    assert "estimates of 'gc_Low' have no finite value" in w.detail
     assert w.got["not_identified"] == ["gc_3.0"]
-    assert (_coef(fit, "gc_3.0").label or "gc_3.0") == shown
+    assert _coef(fit, "gc_3.0").label == "gc_Low"
 
 
 def test_identified_combination_named_by_label(data):
@@ -462,17 +459,17 @@ def sep_model(data):
 
 
 def test_term_test(sep_model):
-    t_g = sep_model.fitted.term_test("g")
+    t_g = sep_model.term_test("g")
     assert np.isnan(t_g.value) and np.isnan(t_g.p_value)
-    t_x = sep_model.fitted.term_test("x")
+    t_x = sep_model.term_test("x")
     assert np.isfinite(t_x.value) and np.isfinite(t_x.p_value)
-    t_b = sep_model.fitted.term_test("g_b")
+    t_b = sep_model.term_test("g_b")
     assert np.isfinite(t_b.value)
 
 
 def test_predict_se_nan_only_on_separated_rows(sep_model, data):
     pred = sep_model.predict(data)
-    yhat, se = np.asarray(pred.yhat), np.asarray(pred.se)
+    yhat, se = np.asarray(pred.est), np.asarray(pred.se)
     c_rows = (data["g"] == "c").to_numpy()
     assert np.isfinite(yhat).all()
     assert (yhat[c_rows] < 1e-6).all()
@@ -525,4 +522,4 @@ def test_contrast_touching_the_separated_level_is_nan(sep_model):
     df = sep_model.contrast({"c vs b": {"g_c": 1, "g_b": -1}, "b": {"g_b": 1}}).to_polars()
     se = dict(zip(df["contrast"].to_list(), df["se"].to_list()))
     assert np.isnan(se["c vs b"])
-    assert se["b"] == pytest.approx(_coef(sep_model.fitted, "g_b").se)
+    assert se["b"] == pytest.approx(_coef(sep_model, "g_b").se)

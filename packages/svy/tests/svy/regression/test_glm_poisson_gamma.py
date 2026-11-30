@@ -11,6 +11,7 @@ import pytest
 
 from svy.core.enumerations import DistFamily, LinkFunction
 from svy.core.sample import Design, Sample
+from svy.regression import GLMFit
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "test_data"
@@ -177,7 +178,7 @@ class TestGLMPoisson:
 
         pred = model.predict(api_strat.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_POISSON_PRED["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_POISSON_PRED["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_poisson_prediction_se_vs_r(self, sample_weighted, api_strat):
         """Poisson prediction SE matches R."""
@@ -201,7 +202,7 @@ class TestGLMPoisson:
 
         pred = model.predict(api_strat)
 
-        assert np.all(pred.yhat > 0)
+        assert np.all(pred.est > 0)
 
     def test_poisson_ame_vs_r(self, sample_weighted, api_strat):
         """Poisson AME matches R."""
@@ -212,7 +213,7 @@ class TestGLMPoisson:
         )
 
         margins = model.margins()
-        ame_dict = {m.term: m.margin[0] for m in margins}
+        ame_dict = {m.term: m.est[0] for m in margins}
 
         np.testing.assert_allclose(ame_dict["ell"], R_POISSON_AME["ell"], rtol=RTOL, atol=ATOL)
         np.testing.assert_allclose(ame_dict["meals"], R_POISSON_AME["meals"], rtol=RTOL, atol=ATOL)
@@ -273,7 +274,7 @@ class TestGLMGammaLog:
 
         pred = model.predict(api_strat.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_GAMMA_LOG_PRED["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_GAMMA_LOG_PRED["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_gamma_log_prediction_se_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) prediction SE matches R."""
@@ -299,7 +300,7 @@ class TestGLMGammaLog:
 
         pred = model.predict(api_strat)
 
-        assert np.all(pred.yhat > 0)
+        assert np.all(pred.est > 0)
 
     def test_gamma_log_ame_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) AME matches R."""
@@ -311,7 +312,7 @@ class TestGLMGammaLog:
         )
 
         margins = model.margins()
-        ame_dict = {m.term: m.margin[0] for m in margins}
+        ame_dict = {m.term: m.est[0] for m in margins}
 
         np.testing.assert_allclose(ame_dict["ell"], R_GAMMA_LOG_AME["ell"], rtol=RTOL, atol=ATOL)
         np.testing.assert_allclose(
@@ -374,7 +375,7 @@ class TestGLMGammaInverse:
 
         pred = model.predict(api_strat.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_GAMMA_INV_PRED["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_GAMMA_INV_PRED["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_gamma_inverse_prediction_se_vs_r(self, sample_weighted, api_strat):
         """Gamma (inverse link) prediction SE matches R."""
@@ -400,7 +401,7 @@ class TestGLMGammaInverse:
 
         pred = model.predict(api_strat)
 
-        assert np.all(pred.yhat > 0)
+        assert np.all(pred.est > 0)
 
 
 # =============================================================================
@@ -420,7 +421,7 @@ class TestGLMDefaultLinks:
             # No link specified - should default to log
         )
 
-        assert model.fitted.link == "log"
+        assert model.link == "log"
 
     def test_gamma_default_link_is_inverse(self, sample_weighted, api_strat):
         """Gamma default link is inverse."""
@@ -431,7 +432,7 @@ class TestGLMDefaultLinks:
             # No link specified - should default to inverse
         )
 
-        assert model.fitted.link == "inverse"
+        assert model.link == "inverse"
 
     def test_gaussian_default_link_is_identity(self, sample_weighted, api_strat):
         """Gaussian default link is identity."""
@@ -441,7 +442,7 @@ class TestGLMDefaultLinks:
             family=DistFamily.GAUSSIAN,
         )
 
-        assert model.fitted.link == "identity"
+        assert model.link == "identity"
 
     def test_binomial_default_link_is_logit(self, api_strat):
         """Binomial default link is logit."""
@@ -454,7 +455,7 @@ class TestGLMDefaultLinks:
             family=DistFamily.BINOMIAL,
         )
 
-        assert model.fitted.link == "logit"
+        assert model.link == "logit"
 
 
 # =============================================================================
@@ -514,7 +515,7 @@ class TestGLMFamiliesComplexDesign:
             family=DistFamily.POISSON,
         )
 
-        assert model.fitted is not None
+        assert isinstance(model, GLMFit)
         assert len(model.coefs) == 3  # intercept + 2 vars
 
     def test_poisson_clustered(self, api_strat):
@@ -527,7 +528,7 @@ class TestGLMFamiliesComplexDesign:
             family=DistFamily.POISSON,
         )
 
-        assert model.fitted is not None
+        assert isinstance(model, GLMFit)
         pred = model.predict(api_strat.head(5))
         assert len(pred) == 5
 
@@ -542,7 +543,7 @@ class TestGLMFamiliesComplexDesign:
             link=LinkFunction.LOG,
         )
 
-        assert model.fitted is not None
+        assert isinstance(model, GLMFit)
 
     def test_gamma_clustered(self, api_strat):
         """Gamma works with clustered design."""
@@ -555,6 +556,6 @@ class TestGLMFamiliesComplexDesign:
             link=LinkFunction.LOG,
         )
 
-        assert model.fitted is not None
+        assert isinstance(model, GLMFit)
         pred = model.predict(api_strat.head(5))
-        assert np.all(pred.yhat > 0)
+        assert np.all(pred.est > 0)

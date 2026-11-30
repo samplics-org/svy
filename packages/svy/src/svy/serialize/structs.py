@@ -481,7 +481,7 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     """
     Serialization struct for ``svy.regression.glm.GLMFit``.
 
-    Excludes: cov_matrix. ``term_info`` travels as ``terms``.
+    Excludes: covariance. ``term_info`` travels as ``terms``.
     """
 
     kind: Literal["glm_fit"] = "glm_fit"
@@ -516,7 +516,9 @@ class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
     df: float
     alpha: float
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
-    yhat: list[float]
+    #: The fit's response; None from older payloads.
+    y: str | None = None
+    est: list[float] = msgspec.field(name="yhat")  # wire name until 1.0
     se: list[float]
     lci: list[float]
     uci: list[float]

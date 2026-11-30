@@ -32,7 +32,7 @@ def sample():
 
 
 def _fit(s, *x, **kw):
-    return s.glm.fit("y", x=list(x), family="binomial", **kw).fitted
+    return s.glm.fit("y", x=list(x), family="binomial", **kw)
 
 
 def test_terms_print_value_labels(sample):
@@ -85,15 +85,8 @@ def test_cross_terms_use_labels(sample):
     assert fit.coefs[1].label == "area_RURAL:sex_2"
 
 
-def test_use_labels_false_prints_codes(sample):
-    fit = _fit(sample, svy.Cat("area"), use_labels=False)
-    assert all(c.label is None for c in fit.coefs)
-    assert "term_label" not in fit.to_polars().columns
-    assert "area_2.0" in fit.__plain_str__()
-
-
-def test_ref_by_label_works_with_use_labels_false(sample):
-    fit = _fit(sample, svy.Cat("area", ref="RURAL"), use_labels=False)
+def test_ref_by_label(sample):
+    fit = _fit(sample, svy.Cat("area", ref="RURAL"))
     assert fit.coefs[1].term == "area_1.0"
 
 
@@ -111,9 +104,11 @@ def test_margins_contrast_uses_labels(sample):
 
 def test_predict_unaffected(sample):
     glm = sample.glm.fit("y", x=[svy.Cat("area")], family="binomial")
-    unlabelled = sample.glm.fit("y", x=[svy.Cat("area")], family="binomial", use_labels=False)
+    bare = svy.Sample(sample.data, sample.design)
+    unlabelled = bare.glm.fit("y", x=[svy.Cat("area")], family="binomial")
+    assert unlabelled.coefs[1].label is None
     new = sample.data.head(5)
-    assert glm.predict(new).yhat.tolist() == unlabelled.predict(new).yhat.tolist()
+    assert glm.predict(new).est.tolist() == unlabelled.predict(new).est.tolist()
 
 
 def test_saved_fit_keeps_the_codes(sample):

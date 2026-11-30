@@ -173,7 +173,7 @@ class TestGLMPredictBasic:
         pred = model.predict(new_data)
 
         assert len(pred) == 10
-        assert len(pred.yhat) == 10
+        assert len(pred.est) == 10
         assert len(pred.se) == 10
         assert len(pred.lci) == 10
         assert len(pred.uci) == 10
@@ -187,7 +187,8 @@ class TestGLMPredictBasic:
 
         pred = model.predict(api_strat.head(5))
 
-        assert hasattr(pred, "yhat")
+        assert pred.y == "api00"
+        assert hasattr(pred, "est")
         assert hasattr(pred, "se")
         assert hasattr(pred, "lci")
         assert hasattr(pred, "uci")
@@ -201,7 +202,14 @@ class TestGLMPredictBasic:
         pred = model.predict(api_strat.head(5))
 
         assert pred.alpha == 0.05
-        assert pred.conf_level == 0.95
+
+    def test_predict_inherits_the_fit_alpha(self, sample_weighted, api_strat):
+        model = sample_weighted.glm.fit(y="api00", x=["ell"], alpha=0.1)
+        pred = model.predict(api_strat.head(5))
+        wider = model.predict(api_strat.head(5), alpha=0.05)
+
+        assert pred.alpha == 0.1
+        assert np.all(wider.uci - wider.lci > pred.uci - pred.lci)
 
     def test_predict_custom_alpha(self, sample_weighted, api_strat):
         """Custom alpha is respected."""
@@ -209,7 +217,6 @@ class TestGLMPredictBasic:
         pred = model.predict(api_strat.head(5), alpha=0.10)
 
         assert pred.alpha == 0.10
-        assert pred.conf_level == 0.90
 
 
 # =============================================================================
@@ -229,7 +236,7 @@ class TestGLMPredictVsR:
 
         pred = model.predict(api_strat.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_LINEAR_PRED["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_LINEAR_PRED["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_linear_se_vs_r(self, sample_weighted, api_strat):
         """Linear model SE matches R."""
@@ -255,7 +262,7 @@ class TestGLMPredictVsR:
 
         pred = model.predict(api_binary.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_LOGISTIC_PRED["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_LOGISTIC_PRED["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_logistic_se_vs_r(self, api_strat):
         """Logistic model SE matches R."""
@@ -290,7 +297,7 @@ class TestGLMPredictVsRStratified:
 
         pred = model.predict(api_strat.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_LINEAR_PRED_STRAT["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_LINEAR_PRED_STRAT["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_stratified_linear_se_vs_r(self, sample_stratified, api_strat):
         """Stratified linear model SE matches R."""
@@ -316,7 +323,7 @@ class TestGLMPredictVsRStratified:
 
         pred = model.predict(api_binary.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_LOGISTIC_PRED_STRAT["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_LOGISTIC_PRED_STRAT["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_stratified_logistic_se_vs_r(self, api_strat):
         """Stratified logistic model SE matches R."""
@@ -351,7 +358,7 @@ class TestGLMPredictVsRClustered:
 
         pred = model.predict(api_strat.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_LINEAR_PRED_CLUST["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_LINEAR_PRED_CLUST["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_clustered_linear_se_vs_r(self, sample_clustered, api_strat):
         """Clustered linear model SE matches R."""
@@ -377,7 +384,7 @@ class TestGLMPredictVsRClustered:
 
         pred = model.predict(api_binary.head(5))
 
-        np.testing.assert_allclose(pred.yhat, R_LOGISTIC_PRED_CLUST["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, R_LOGISTIC_PRED_CLUST["yhat"], rtol=RTOL, atol=ATOL)
 
     def test_clustered_logistic_se_vs_r(self, api_strat):
         """Clustered logistic model SE matches R."""
@@ -416,7 +423,7 @@ class TestGLMPredictNonCanonicalLinks:
 
         pred = model.predict(api_binary.head(5))
 
-        np.testing.assert_allclose(pred.yhat, ref["yhat"], rtol=RTOL, atol=ATOL)
+        np.testing.assert_allclose(pred.est, ref["yhat"], rtol=RTOL, atol=ATOL)
         np.testing.assert_allclose(pred.se, ref["se"], rtol=RTOL, atol=ATOL)
 
 
@@ -452,8 +459,8 @@ class TestGLMPredictDesignComparison:
         pred_clust = model_clust.predict(api_binary.head(5))
 
         # yhat should be very close (coefficients may differ slightly due to variance)
-        np.testing.assert_allclose(pred_wgt.yhat, pred_strat.yhat, rtol=1e-2)
-        np.testing.assert_allclose(pred_strat.yhat, pred_clust.yhat, rtol=1e-2)
+        np.testing.assert_allclose(pred_wgt.est, pred_strat.est, rtol=1e-2)
+        np.testing.assert_allclose(pred_strat.est, pred_clust.est, rtol=1e-2)
 
     def test_se_differs_by_design(self, api_strat):
         """SE should differ across designs."""
@@ -505,17 +512,15 @@ class TestGLMPredictDesignComparison:
 class TestGLMPredictResiduals:
     """Tests for residual computation."""
 
-    def test_residuals_none_by_default(self, sample_weighted, api_strat):
-        """Residuals are None when y_col not provided."""
+    def test_residuals_none_without_the_response(self, sample_weighted, api_strat):
         model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
-        pred = model.predict(api_strat.head(5))
+        pred = model.predict(api_strat.head(5).drop("api00"))
 
         assert pred.residuals is None
 
-    def test_residuals_computed_with_y_col(self, sample_weighted, api_strat):
-        """Residuals are computed when y_col is provided."""
+    def test_residuals_when_new_data_holds_the_response(self, sample_weighted, api_strat):
         model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
-        pred = model.predict(api_strat.head(5), y_col="api00")
+        pred = model.predict(api_strat.head(5))
 
         assert pred.residuals is not None
         assert len(pred.residuals) == 5
@@ -525,10 +530,10 @@ class TestGLMPredictResiduals:
         model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
 
         new_data = api_strat.head(5)
-        pred = model.predict(new_data, y_col="api00")
+        pred = model.predict(new_data)
 
         y = new_data.get_column("api00").to_numpy().astype(float)
-        expected_resid = y - pred.yhat
+        expected_resid = y - pred.est
 
         np.testing.assert_allclose(pred.residuals, expected_resid)
 
@@ -546,8 +551,8 @@ class TestGLMPredictCI:
         model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
         pred = model.predict(api_strat.head(10))
 
-        assert np.all(pred.lci <= pred.yhat)
-        assert np.all(pred.yhat <= pred.uci)
+        assert np.all(pred.lci <= pred.est)
+        assert np.all(pred.est <= pred.uci)
 
     def test_ci_wider_with_smaller_alpha(self, sample_weighted, api_strat):
         """99% CI is wider than 95% CI."""
@@ -594,7 +599,7 @@ class TestGLMPredictCategorical:
         pred = model.predict(api_strat.head(5))
 
         assert len(pred) == 5
-        assert not np.any(np.isnan(pred.yhat))
+        assert not np.any(np.isnan(pred.est))
 
     def test_predict_categorical_different_levels(self, sample_weighted, api_strat):
         """Predictions differ by categorical level."""
@@ -613,7 +618,7 @@ class TestGLMPredictCategorical:
         pred = model.predict(new_data)
 
         # Predictions should differ
-        assert len(set(pred.yhat)) > 1
+        assert len(set(pred.est)) > 1
 
 
 # =============================================================================
@@ -637,8 +642,8 @@ class TestGLMPredictLogistic:
 
         pred = model.predict(api_binary.head(10))
 
-        assert np.all(pred.yhat >= 0)
-        assert np.all(pred.yhat <= 1)
+        assert np.all(pred.est >= 0)
+        assert np.all(pred.est <= 1)
 
     def test_logistic_ci_bounded(self, api_strat):
         """Logistic CI bounds are in [0, 1]."""
@@ -682,24 +687,11 @@ class TestGLMPredictOutput:
     def test_to_polars_with_residuals(self, sample_weighted, api_strat):
         """to_polars() includes residuals when available."""
         model = sample_weighted.glm.fit(y="api00", x=["ell"])
-        pred = model.predict(api_strat.head(5), y_col="api00")
+        pred = model.predict(api_strat.head(5))
 
         df = pred.to_polars()
 
         assert "residuals" in df.columns
-
-    def test_to_dict(self, sample_weighted, api_strat):
-        """to_dict() returns dictionary."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
-        pred = model.predict(api_strat.head(5))
-
-        d = pred.to_dict()
-
-        assert isinstance(d, dict)
-        assert "yhat" in d
-        assert "se" in d
-        assert "df" in d
-        assert "alpha" in d
 
     def test_repr(self, sample_weighted, api_strat):
         """__repr__ is informative."""
@@ -728,12 +720,9 @@ class TestGLMPredictEdgeCases:
 
         assert len(pred) == 1
 
-    def test_predict_not_fitted_raises(self, sample_weighted, api_strat):
-        """Predict before fit raises error."""
-        from svy.errors._model import ModelError
-
-        with pytest.raises(ModelError):
-            sample_weighted.glm.predict(api_strat.head(5))
+    def test_predict_is_on_the_fit(self, sample_weighted):
+        with pytest.raises(AttributeError, match=r"fit\.predict"):
+            sample_weighted.glm.predict
 
     def test_predict_missing_column_raises(self, sample_weighted, api_strat):
         """Predict with missing predictor column raises error."""

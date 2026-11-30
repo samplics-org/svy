@@ -97,7 +97,7 @@ def model(api):
 
 def _by_cell(res: GLMMargins) -> dict[tuple, tuple[float, float]]:
     cols = list(res.at.values())
-    return {tuple(c[i].item() for c in cols): (res.margin[i], res.se[i]) for i in range(len(res))}
+    return {tuple(c[i].item() for c in cols): (res.est[i], res.se[i]) for i in range(len(res))}
 
 
 def _assert_matches(
@@ -135,13 +135,13 @@ class TestJointPredictiveMargins:
         expected = alt.margins(at={"cell": labels})
 
         res = model.margins(at={("awards", "yr_rnd"): GRID})
-        np.testing.assert_allclose(res.margin, expected.margin, rtol=1e-10)
+        np.testing.assert_allclose(res.est, expected.est, rtol=1e-10)
         np.testing.assert_allclose(res.se, expected.se, rtol=1e-8)
 
     def test_one_element_tuple_equals_string_key(self, model):
         joint = model.margins(at={("awards",): None})
         single = model.margins(at={"awards": ["No", "Yes"]})
-        np.testing.assert_allclose(joint.margin, single.margin, rtol=1e-12)
+        np.testing.assert_allclose(joint.est, single.est, rtol=1e-12)
         np.testing.assert_allclose(joint.se, single.se, rtol=1e-12)
 
     def test_none_on_a_string_key_uses_fitted_levels(self, model):
@@ -160,7 +160,7 @@ class TestMarginalEffectsAtValues:
         (res,) = model.margins(variables=["awards"], at={"yr_rnd": None})
         assert res.contrast.tolist() == ["Yes - No", "Yes - No"]
         _assert_matches(
-            {(c,): v for c, v in zip(res.at["yr_rnd"], zip(res.margin, res.se))},
+            {(c,): v for c, v in zip(res.at["yr_rnd"], zip(res.est, res.se))},
             {(k,): v for k, v in R_AWARDS_EFFECT_BY_YR_RND.items()},
         )
 
@@ -168,7 +168,7 @@ class TestMarginalEffectsAtValues:
         (res,) = model.margins(variables=["meals"], at={"awards": ["No", "Yes"]})
         assert res.contrast is None
         _assert_matches(
-            {(c,): v for c, v in zip(res.at["awards"], zip(res.margin, res.se))},
+            {(c,): v for c, v in zip(res.at["awards"], zip(res.est, res.se))},
             {(k,): v for k, v in R_MEALS_SLOPE_BY_AWARDS.items()},
             rtol=RTOL_SLOPE,
             rtol_se=RTOL_SLOPE,
@@ -177,7 +177,7 @@ class TestMarginalEffectsAtValues:
     def test_effect_is_the_difference_of_joint_margins(self, model):
         (eff,) = model.margins(variables=["awards"], at={"yr_rnd": None})
         joint = _by_cell(model.margins(at={("awards", "yr_rnd"): None}))
-        for lvl, m in zip(eff.at["yr_rnd"], eff.margin):
+        for lvl, m in zip(eff.at["yr_rnd"], eff.est):
             np.testing.assert_allclose(m, joint[("Yes", lvl)][0] - joint[("No", lvl)][0])
 
     def test_one_result_per_variable_and_key(self, model):
@@ -216,6 +216,7 @@ class TestJointMarginsOutput:
         df = model.margins(at={("awards", "meals"): [("Yes", 20), ("No", 80)]}).to_polars()
         assert df.columns == [
             "term",
+            "y_var",
             "awards",
             "meals",
             "est",
@@ -234,6 +235,7 @@ class TestJointMarginsOutput:
         df = model.margins(at={"meals": [20, 80]}).to_polars()
         assert df.columns == [
             "term",
+            "y_var",
             "meals",
             "est",
             "se",
@@ -250,6 +252,7 @@ class TestJointMarginsOutput:
         (res,) = model.margins(variables=["awards"], at={"yr_rnd": None})
         assert res.to_polars().columns == [
             "term",
+            "y_var",
             "yr_rnd",
             "contrast",
             "est",
@@ -267,10 +270,11 @@ class TestJointMarginsOutput:
         with pytest.raises(UnknownNameError, match="contrast"):
             res.values
 
-    def test_to_dict(self, model):
-        d = model.margins(at={("awards", "yr_rnd"): None}).to_dict()
-        assert d["at"] == {"awards": ["No", "No", "Yes", "Yes"], "yr_rnd": ["No", "Yes"] * 2}
-        assert "contrast" not in d
+    def test_at_holds_each_cell(self, model):
+        m = model.margins(at={("awards", "yr_rnd"): None})
+        at = {var: col.tolist() for var, col in m.at.items()}
+        assert at == {"awards": ["No", "No", "Yes", "Yes"], "yr_rnd": ["No", "Yes"] * 2}
+        assert m.contrast is None
 
     def test_repr(self, model):
         r = repr(model.margins(at={("awards", "yr_rnd"): None}))
@@ -319,6 +323,7 @@ class TestGLMMarginsList:
         df = model.margins(at={"meals": [20, 80], ("awards", "yr_rnd"): None}).to_polars()
         assert df.columns == [
             "term",
+            "y_var",
             "meals",
             "awards",
             "yr_rnd",
@@ -344,6 +349,7 @@ class TestGLMMarginsList:
         df = model.margins(variables=["meals", "awards"], at={"yr_rnd": None}).to_polars()
         assert df.columns == [
             "term",
+            "y_var",
             "yr_rnd",
             "contrast",
             "est",
@@ -364,7 +370,7 @@ class TestGLMMarginsList:
 
     def test_unknown_attribute_is_guided(self, model):
         with pytest.raises(UnknownNameError, match="GLMMarginsList"):
-            model.margins().margin
+            model.margins().est
 
 
 class TestAtValidation:

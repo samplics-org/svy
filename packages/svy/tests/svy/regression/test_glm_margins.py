@@ -159,7 +159,7 @@ class TestGLMMarginAME:
         margins = model.margins()
 
         # AME should equal coefficients for linear model
-        ame_dict = {m.term: m.margin[0] for m in margins}
+        ame_dict = {m.term: m.est[0] for m in margins}
 
         np.testing.assert_allclose(ame_dict["ell"], R_LINEAR_AME["ell"], rtol=RTOL, atol=ATOL)
         np.testing.assert_allclose(ame_dict["meals"], R_LINEAR_AME["meals"], rtol=RTOL, atol=ATOL)
@@ -177,7 +177,7 @@ class TestGLMMarginAME:
         )
 
         margins = model.margins()
-        ame_dict = {m.term: m.margin[0] for m in margins}
+        ame_dict = {m.term: m.est[0] for m in margins}
 
         np.testing.assert_allclose(ame_dict["ell"], R_LOGISTIC_AME["ell"], rtol=RTOL, atol=ATOL)
         np.testing.assert_allclose(
@@ -244,7 +244,7 @@ class TestGLMMarginNonCanonicalLinks:
         margins = {m.term: m for m in model.margins()}
 
         for var, (est, se) in ame_r.items():
-            np.testing.assert_allclose(margins[var].margin[0], est, rtol=RTOL, atol=ATOL)
+            np.testing.assert_allclose(margins[var].est[0], est, rtol=RTOL, atol=ATOL)
             np.testing.assert_allclose(margins[var].se[0], se, rtol=RTOL_SE)
 
     @pytest.mark.parametrize(
@@ -258,7 +258,7 @@ class TestGLMMarginNonCanonicalLinks:
         model = self._fit(api_binary, link)
         margins = model.margins(at={"meals": [20, 50, 80]})
 
-        np.testing.assert_allclose(margins.margin, pred_r["margin"], rtol=RTOL_EST)
+        np.testing.assert_allclose(margins.est, pred_r["margin"], rtol=RTOL_EST)
         np.testing.assert_allclose(margins.se, pred_r["se"], rtol=RTOL_SE)
 
     @staticmethod
@@ -292,7 +292,7 @@ class TestGLMMarginPredictive:
 
         margins = model.margins(at={"meals": [20, 50, 80]})
 
-        np.testing.assert_allclose(margins.margin, R_PREDICTIVE_MARGINS["margin"], rtol=RTOL_EST)
+        np.testing.assert_allclose(margins.est, R_PREDICTIVE_MARGINS["margin"], rtol=RTOL_EST)
 
     def test_predictive_margins_se_vs_r(self, api_binary):
         """Predictive margins SE matches R."""
@@ -361,7 +361,7 @@ class TestGLMMarginInteractions:
 
         margins = {m.term: m for m in model.margins()}
         for var, (est, se) in R_INTERACTION_AME.items():
-            np.testing.assert_allclose(margins[var].margin[0], est, rtol=RTOL_EST)
+            np.testing.assert_allclose(margins[var].est[0], est, rtol=RTOL_EST)
             np.testing.assert_allclose(margins[var].se[0], se, rtol=RTOL_SE)
 
     def test_interaction_predictive_margins_vs_r(self, api_binary):
@@ -376,9 +376,7 @@ class TestGLMMarginInteractions:
         )
 
         margins = model.margins(at={"meals": [20, 50, 80]})
-        np.testing.assert_allclose(
-            margins.margin, R_INTERACTION_PREDICTIVE["margin"], rtol=RTOL_EST
-        )
+        np.testing.assert_allclose(margins.est, R_INTERACTION_PREDICTIVE["margin"], rtol=RTOL_EST)
         np.testing.assert_allclose(margins.se, R_INTERACTION_PREDICTIVE["se"], rtol=RTOL_SE)
 
     def test_cat_interaction_ame_vs_r(self, api_binary):
@@ -394,7 +392,7 @@ class TestGLMMarginInteractions:
 
         margins = model.margins(variables=["ell"])
         est, se = R_CAT_INTERACTION_AME_ELL
-        np.testing.assert_allclose(margins[0].margin[0], est, rtol=RTOL_EST)
+        np.testing.assert_allclose(margins[0].est[0], est, rtol=RTOL_EST)
         np.testing.assert_allclose(margins[0].se[0], se, rtol=RTOL_SE)
 
 
@@ -418,7 +416,7 @@ class TestGLMMarginDomain:
 
         margins = {m.term: m for m in model.margins()}
         for var, (est, se) in R_DOMAIN_AME.items():
-            np.testing.assert_allclose(margins[var].margin[0], est, rtol=RTOL_EST)
+            np.testing.assert_allclose(margins[var].est[0], est, rtol=RTOL_EST)
             np.testing.assert_allclose(margins[var].se[0], se, rtol=RTOL_SE)
 
     def test_domain_predictive_margins_vs_r(self, api_binary):
@@ -426,7 +424,7 @@ class TestGLMMarginDomain:
         model = self._domain_model(api_binary)
 
         margins = model.margins(at={"meals": [20, 50, 80]})
-        np.testing.assert_allclose(margins.margin, R_DOMAIN_PREDICTIVE["margin"], rtol=RTOL_EST)
+        np.testing.assert_allclose(margins.est, R_DOMAIN_PREDICTIVE["margin"], rtol=RTOL_EST)
         np.testing.assert_allclose(margins.se, R_DOMAIN_PREDICTIVE["se"], rtol=RTOL_SE)
 
 
@@ -438,9 +436,9 @@ class TestGLMMarginInvariants:
         sample = Sample(api_strat, Design(wgt="pw"))
         model = sample.glm.fit(y="api00", x=["ell", "meals", "mobility"])
 
-        coef = {c.term: c for c in model.fitted.coefs}
+        coef = {c.term: c for c in model.coefs}
         for m in model.margins():
-            np.testing.assert_allclose(m.margin[0], coef[m.term].est, rtol=1e-12)
+            np.testing.assert_allclose(m.est[0], coef[m.term].est, rtol=1e-12)
             np.testing.assert_allclose(m.se[0], coef[m.term].se, rtol=1e-12)
 
     def test_null_covariates_do_not_propagate_nan(self, api_binary):
@@ -453,11 +451,11 @@ class TestGLMMarginInvariants:
         model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
 
         ame = model.margins(variables=["ell"])[0]
-        assert np.isfinite(ame.margin[0])
+        assert np.isfinite(ame.est[0])
         assert np.isfinite(ame.se[0])
 
         pred = model.margins(at={"meals": [20, 50]})
-        assert np.all(np.isfinite(pred.margin))
+        assert np.all(np.isfinite(pred.est))
         assert np.all(np.isfinite(pred.se))
 
 
@@ -483,19 +481,6 @@ class TestGLMMarginOutput:
         assert "meals" in df.columns
         assert df.height == 3
 
-    def test_to_dict(self, api_binary):
-        """to_dict() returns dictionary."""
-        sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
-
-        margins = model.margins(at={"meals": [20, 50]})
-        d = margins.to_dict()
-
-        assert isinstance(d, dict)
-        assert "margin" in d
-        assert "se" in d
-        assert "margin_type" in d
-
     def test_repr(self, api_binary):
         """__repr__ is informative."""
         sample = Sample(api_binary, Design(wgt="pw"))
@@ -517,14 +502,11 @@ class TestGLMMarginOutput:
 class TestGLMMarginEdgeCases:
     """Edge case tests."""
 
-    def test_margins_not_fitted_raises(self, api_strat):
-        """Margins before fit raises error."""
-        from svy.errors._model import ModelError
-
+    def test_margins_is_on_the_fit(self, api_strat):
         sample = Sample(api_strat, Design(wgt="pw"))
 
-        with pytest.raises(ModelError):
-            sample.glm.margins()
+        with pytest.raises(AttributeError, match=r"fit\.margins"):
+            sample.glm.margins
 
     def test_margins_ci_contains_estimate(self, api_binary):
         """CI contains the margin estimate."""
@@ -533,8 +515,8 @@ class TestGLMMarginEdgeCases:
 
         margins = model.margins(at={"meals": [20, 50, 80]})
 
-        assert np.all(margins.lci <= margins.margin)
-        assert np.all(margins.margin <= margins.uci)
+        assert np.all(margins.lci <= margins.est)
+        assert np.all(margins.est <= margins.uci)
 
 
 class TestGLMMarginValidation:

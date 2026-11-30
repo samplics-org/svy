@@ -309,7 +309,7 @@ class TestGlmContrast:
     def test_term_test_continuous(self, fit):
         # Single-column term: F = t² on (1, design df).
         ft = fit.term_test("api99")
-        coef = next(c for c in fit.fitted.coefs if c.term == "api99")
+        coef = next(c for c in fit.coefs if c.term == "api99")
         assert ft.value == pytest.approx(coef.wald.value**2, rel=1e-10)
         assert ft.df_num == 1
 

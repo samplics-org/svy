@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools
 import logging
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Sequence
 
 import msgspec
 import numpy as np
@@ -17,6 +17,7 @@ import polars as pl
 from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
+from svy.regression._terms import prediction_matrix, term_matrix
 from svy.regression.glm import _print_width, delta_var, offset_values
 from svy.regression.links import link_inverse, link_mu_eta, link_mu_eta2
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
@@ -24,7 +25,6 @@ from svy.utils.formats import _fmt_conf_pct
 
 
 if TYPE_CHECKING:
-    from svy.regression.base import GLM
     from svy.regression.glm import GLMFit
 
 log = logging.getLogger(__name__)
@@ -41,14 +41,16 @@ class GLMMargins(msgspec.Struct, frozen=True):
 
     Attributes
     ----------
+    y : str
+        The fit's response.
     term : str
         Variable name for the margin; ``"a#b"`` for a joint margin.
     at : dict[str, np.ndarray] | None
         The value each variable was set to, one column per variable,
-        aligned with ``margin``. None for an effect over the observed values.
+        aligned with ``est``. None for an effect over the observed values.
     contrast : np.ndarray | None
         ``"k - ref"`` labels of a categorical marginal effect.
-    margin : np.ndarray
+    est : np.ndarray
         Marginal effect or predicted mean at each value.
     se : np.ndarray
         Standard errors.
@@ -68,10 +70,11 @@ class GLMMargins(msgspec.Struct, frozen=True):
 
     __getattr__ = guided_getattr("GLMMargins", "GLMMargins")
 
+    y: str
     term: str
     at: dict[str, np.ndarray] | None
     contrast: np.ndarray | None
-    margin: np.ndarray
+    est: np.ndarray
     se: np.ndarray
     lci: np.ndarray
     uci: np.ndarray
@@ -87,19 +90,14 @@ class GLMMargins(msgspec.Struct, frozen=True):
             return
         cls.PRINT_WIDTH = _print_width(width, where="GLMMargins.set_default_print_width")
 
-    @property
-    def conf_level(self) -> float:
-        """Confidence level (e.g., 0.95 for 95% CI)."""
-        return 1.0 - self.alpha
-
     def to_polars(self) -> pl.DataFrame:
         """Convert margins to DataFrame."""
-        data: dict = {"term": [self.term] * len(self.margin)}
+        data: dict = {"term": [self.term] * len(self.est), "y_var": [self.y] * len(self.est)}
         for var, col in (self.at or {}).items():
             data[var] = col
         if self.contrast is not None:
             data["contrast"] = self.contrast
-        data.update(est=self.margin, se=self.se, lci=self.lci, uci=self.uci)
+        data.update(est=self.est, se=self.se, lci=self.lci, uci=self.uci)
         settings = {
             "df": float(self.df),
             "margin_type": self.margin_type,
@@ -108,26 +106,8 @@ class GLMMargins(msgspec.Struct, frozen=True):
         }
         return with_settings(pl.DataFrame(data), settings, where="GLMMargins.to_polars")
 
-    def to_dict(self) -> dict:
-        """Convert to dictionary."""
-        d = {
-            "term": self.term,
-            "margin": self.margin.tolist(),
-            "se": self.se.tolist(),
-            "lci": self.lci.tolist(),
-            "uci": self.uci.tolist(),
-            "df": self.df,
-            "alpha": self.alpha,
-            "margin_type": self.margin_type,
-        }
-        if self.at is not None:
-            d["at"] = {var: col.tolist() for var, col in self.at.items()}
-        if self.contrast is not None:
-            d["contrast"] = self.contrast.tolist()
-        return d
-
     def __len__(self) -> int:
-        return len(self.margin)
+        return len(self.est)
 
     def _table(self) -> tuple[list[str], list[list[str]]]:
         """Headers and formatted rows shared by the rich and plain renderers."""
@@ -139,11 +119,11 @@ class GLMMargins(msgspec.Struct, frozen=True):
         rows = [
             [_fmt_value(col[i]) for _, col in label_cols]
             + [
-                f"{self.margin[i]:.6f}",
+                f"{self.est[i]:.6f}",
                 f"{self.se[i]:.6f}",
                 f"[{self.lci[i]:.6f}, {self.uci[i]:.6f}]",
             ]
-            for i in range(len(self.margin))
+            for i in range(len(self.est))
         ]
         return headers, rows
 
@@ -224,7 +204,7 @@ class GLMMarginsList(list):
 
     def to_polars(self) -> pl.DataFrame:
         """
-        Stack the members, one row per margin: ``term``, one column per
+        Stack the members, one row per margin: ``term``, ``y_var``, one column per
         ``at`` variable (null where a member does not set it), ``contrast``,
         then the estimates.
         """
@@ -234,7 +214,8 @@ class GLMMarginsList(list):
         df = pl.concat(frames, how="diagonal_relaxed")
         tail = ("contrast", "est", "se", "lci", "uci", "df", "margin_type", "variance", "alpha")
         tail = tuple(c for c in tail if c in df.columns)
-        return df.select("term", *[c for c in df.columns if c not in ("term", *tail)], *tail)
+        head = ("term", "y_var")
+        return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
 
     def __plain_str__(self) -> str:
         """Plain-text fallback when rich is not installed. Never calls str(self)."""
@@ -274,16 +255,13 @@ def _fmt_value(v: object) -> str:
 # =============================================================================
 
 
-def _get_model_variables(glm: GLM) -> set[str]:
+def _get_model_variables(fit: GLMFit) -> set[str]:
     """
     Get all variable names used in the model.
 
     Returns both raw variable names and categorical base names.
     """
-    fit = glm.fitted
-    if fit is None:
-        return set()
-    term_info = fit.term_info or {}
+    term_info = fit._term_info or {}
 
     variables = set()
 
@@ -320,7 +298,7 @@ def _get_model_variables(glm: GLM) -> set[str]:
     return variables
 
 
-def _validate_at_variables(glm: GLM, at: dict[str, list]) -> None:
+def _validate_at_variables(fit: GLMFit, at: dict[str, list]) -> None:
     """
     Validate that all variables in `at` are in the model.
 
@@ -329,7 +307,7 @@ def _validate_at_variables(glm: GLM, at: dict[str, list]) -> None:
     ValueError
         If a variable in `at` is not in the model.
     """
-    model_vars = _get_model_variables(glm)
+    model_vars = _get_model_variables(fit)
 
     for var in at.keys():
         if var not in model_vars:
@@ -348,16 +326,13 @@ def _unknown_variable(var: str, known: list[str], *, param: str) -> ModelError:
     )
 
 
-def _validate_ame_variables(glm: GLM, variables: list[str]) -> list[str]:
+def _validate_ame_variables(fit: GLMFit, variables: list[str]) -> list[str]:
     """
     Validate variables for AME computation.
 
     Returns validated list of continuous variables.
     """
-    fit = glm.fitted
-    if fit is None:
-        return []
-    term_info = fit.term_info or {}
+    term_info = fit._term_info or {}
 
     valid_vars = []
     for var in variables:
@@ -385,7 +360,7 @@ def _validate_ame_variables(glm: GLM, variables: list[str]) -> list[str]:
 # =============================================================================
 
 
-def _fitted_frame(glm: GLM, fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray]:
+def _fitted_frame(fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray]:
     """
     Return the (data, weights) the fit actually used.
 
@@ -395,14 +370,16 @@ def _fitted_frame(glm: GLM, fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray]:
     observations — matching Stata ``margins`` after a domain fit and R
     ``marginaleffects`` on ``svyglm(design = subset(...))``.
     """
-    from svy.errors._model import ModelError
-
-    frame = glm._fit_frame
-    w_col = glm._fit_weight_col
-    if frame is None or w_col is None:
-        raise ModelError.not_fitted(where="GLM.margins")
-
-    d_col = glm._fit_domain_col
+    rows = fit._rows
+    if rows is None:
+        raise ModelError.ValueError(
+            title="No fitted rows on this fit",
+            detail="margins() averages over the rows the model was fitted on, which "
+            "only a fit from sample.glm.fit() carries.",
+            code=Code.MODEL_NOT_FITTED,
+            where="GLM.margins",
+        )
+    frame, w_col, d_col = rows.frame, rows.weight_col, rows.domain_col
     if d_col is not None and d_col in frame.columns:
         frame = frame.filter(pl.col(d_col)).drop(d_col)
 
@@ -416,7 +393,6 @@ def _model_df(fit: GLMFit) -> float:
 
 
 def _term_derivative_matrix(
-    glm: GLM,
     fit: GLMFit,
     data: pl.DataFrame,
     var: str,
@@ -431,7 +407,7 @@ def _term_derivative_matrix(
     at their observed values). Terms not involving `var` have zero
     derivative.
     """
-    terms = fit.feature_names
+    terms = fit.keys()
     n = data.height
     D = np.zeros((n, len(terms)))
 
@@ -446,7 +422,7 @@ def _term_derivative_matrix(
             for part in parts
         }
     )
-    factors = glm._build_term_matrix(data, fit, needed) if needed else np.zeros((n, 0))
+    factors = term_matrix(data, fit, needed) if needed else np.zeros((n, 0))
     factor_idx = {name: i for i, name in enumerate(needed)}
 
     for j, term in enumerate(terms):
@@ -471,7 +447,7 @@ def _term_derivative_matrix(
 
 def _assign(data: pl.DataFrame, fit: GLMFit, values: dict[str, object]) -> pl.DataFrame:
     """Set each variable to one value on every row (the counterfactual data)."""
-    term_info = fit.term_info or {}
+    term_info = fit._term_info or {}
     exprs = []
     for var, val in values.items():
         # A categorical level must keep the column's fitted dtype so the rebuilt
@@ -483,16 +459,15 @@ def _assign(data: pl.DataFrame, fit: GLMFit, values: dict[str, object]) -> pl.Da
 
 
 def _link_pieces(
-    glm: GLM, fit: GLMFit, data: pl.DataFrame, beta_vec: np.ndarray
+    fit: GLMFit, data: pl.DataFrame, beta_vec: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Design matrix and dmu/deta, d2mu/deta2 over the rows of `data`."""
-    X = glm._build_prediction_matrix(data, fit)
+    X = prediction_matrix(data, fit)
     eta = X @ beta_vec + offset_values(fit, data)
     return X, link_mu_eta(fit.link, eta), link_mu_eta2(fit.link, eta)
 
 
 def _continuous_ame(
-    glm: GLM,
     fit: GLMFit,
     data: pl.DataFrame,
     var: str,
@@ -511,7 +486,7 @@ def _continuous_ame(
     method, g_j = mean_w(mu''(eta) X_j deta_dx + mu'(eta) D_j).
     """
     X, dmu_deta, d2mu_deta2 = pieces
-    D = _term_derivative_matrix(glm, fit, data, var)
+    D = _term_derivative_matrix(fit, data, var)
     if not D.any():
         raise ModelError.ValueError(
             title="No marginal effect",
@@ -533,7 +508,6 @@ def _continuous_ame(
 
 
 def _categorical_contrasts(
-    glm: GLM,
     fit: GLMFit,
     data: pl.DataFrame,
     var: str,
@@ -581,7 +555,7 @@ def _categorical_contrasts(
     offset = offset_values(fit, data)
 
     def _counterfactual(level: object) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        X = glm._build_prediction_matrix(_assign(data, fit, {var: level}), fit)
+        X = prediction_matrix(_assign(data, fit, {var: level}), fit)
         eta = X @ beta_vec + offset
         return link_inverse(fit.link, eta), link_mu_eta(fit.link, eta), X
 
@@ -601,6 +575,7 @@ def _categorical_contrasts(
 
 
 def _with_ci(
+    fit: GLMFit,
     term: str,
     margins: np.ndarray,
     se: np.ndarray,
@@ -615,10 +590,11 @@ def _with_ci(
 
     t_crit = stats.t.ppf(1 - alpha / 2, df)
     return GLMMargins(
+        y=fit.y,
         term=term,
         at=at,
         contrast=contrast,
-        margin=margins,
+        est=margins,
         se=se,
         lci=margins - t_crit * se,
         uci=margins + t_crit * se,
@@ -628,16 +604,13 @@ def _with_ci(
     )
 
 
-def _fitted_parts(glm: GLM) -> tuple[GLMFit, pl.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
+def _fitted_parts(fit: GLMFit) -> tuple[GLMFit, pl.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
     """The fit, its frame and weights, beta and V(beta)."""
-    fit = glm.fitted
-    if fit is None:
-        raise ModelError.not_fitted(where="GLM.margins")
-    if fit.cov_matrix is None:
+    if fit.covariance is None:
         raise ValueError("Covariance matrix not available")
-    data, weights = _fitted_frame(glm, fit)
+    data, weights = _fitted_frame(fit)
     beta_vec = np.array([c.est for c in fit.coefs])
-    return fit, data, weights, beta_vec, fit.cov_matrix
+    return fit, data, weights, beta_vec, fit.covariance
 
 
 # =============================================================================
@@ -661,7 +634,7 @@ class _AtSpec(msgspec.Struct, frozen=True):
 def _fitted_levels(fit: GLMFit, var: str, key: object) -> list:
     from svy.errors._model import ModelError
 
-    info = (fit.term_info or {}).get(var) or {}
+    info = (fit._term_info or {}).get(var) or {}
     if info.get("type") != "categorical":
         raise ModelError.ValueError(
             title="No levels to enumerate",
@@ -678,7 +651,7 @@ def _fitted_levels(fit: GLMFit, var: str, key: object) -> list:
     return list(info.get("levels") or [])
 
 
-def _parse_at(glm: GLM, fit: GLMFit, at: dict) -> list[_AtSpec]:
+def _parse_at(fit: GLMFit, at: dict) -> list[_AtSpec]:
     """
     Turn `at=` into cells: a string key is one variable at each value, a
     tuple key is several variables at each listed cell; None enumerates the
@@ -720,7 +693,7 @@ def _parse_at(glm: GLM, fit: GLMFit, at: dict) -> list[_AtSpec]:
                 got=key,
                 hint='Use "x" for one variable or ("a", "b") for a joint margin.',
             )
-        _validate_at_variables(glm, dict.fromkeys(names))
+        _validate_at_variables(fit, dict.fromkeys(names))
 
         if values is None:
             grid = [_fitted_levels(fit, var, key) for var in names]
@@ -755,7 +728,7 @@ def _parse_at(glm: GLM, fit: GLMFit, at: dict) -> list[_AtSpec]:
 
 
 def compute_predictive_margins(
-    glm: GLM,
+    fit: GLMFit,
     variable: str,
     at_values: list | np.ndarray,
     alpha: float = 0.05,
@@ -770,17 +743,17 @@ def compute_predictive_margins(
     g = sum_i w_i mu'(eta_i) x_i / sum_i w_i  (Stata ``margins``
     convention; covariates treated as fixed).
     """
-    fit, data, weights, beta_vec, cov = _fitted_parts(glm)
+    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
     at_values = np.asarray(at_values)
 
     # The single-column fast path is only valid when `variable` is a plain
     # feature column that appears in no interaction term; otherwise the
     # interaction columns must be rebuilt from the counterfactual data.
-    terms = fit.feature_names
+    terms = fit.keys()
     col_idx = terms.index(variable) if variable in terms else None
     in_interaction = any(":" in t and variable in t.split(":") for t in terms)
     if col_idx is not None and not in_interaction:
-        X_base = glm._build_prediction_matrix(data, fit)
+        X_base = prediction_matrix(data, fit)
 
         def design(value: object) -> np.ndarray:
             X_cf = X_base.copy()
@@ -789,10 +762,11 @@ def compute_predictive_margins(
     else:
 
         def design(value: object) -> np.ndarray:
-            return glm._build_prediction_matrix(_assign(data, fit, {variable: value}), fit)
+            return prediction_matrix(_assign(data, fit, {variable: value}), fit)
 
     margins, se = _average_predictions(fit, data, weights, beta_vec, cov, map(design, at_values))
     return _with_ci(
+        fit,
         variable,
         margins,
         se,
@@ -803,15 +777,18 @@ def compute_predictive_margins(
     )
 
 
-def compute_joint_predictive_margins(glm: GLM, spec: _AtSpec, alpha: float = 0.05) -> GLMMargins:
+def compute_joint_predictive_margins(
+    fit: GLMFit, spec: _AtSpec, alpha: float = 0.05
+) -> GLMMargins:
     """Predictive margins with several variables set together, one row per cell."""
-    fit, data, weights, beta_vec, cov = _fitted_parts(glm)
+    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
     designs = (
-        glm._build_prediction_matrix(_assign(data, fit, dict(zip(spec.names, cell))), fit)
+        prediction_matrix(_assign(data, fit, dict(zip(spec.names, cell))), fit)
         for cell in spec.cells
     )
     margins, se = _average_predictions(fit, data, weights, beta_vec, cov, designs)
     return _with_ci(
+        fit,
         spec.term,
         margins,
         se,
@@ -845,7 +822,7 @@ def _average_predictions(
 
 
 def compute_average_marginal_effects(
-    glm: GLM,
+    fit: GLMFit,
     variables: list[str] | None = None,
     alpha: float = 0.05,
 ) -> GLMMarginsList:
@@ -854,10 +831,10 @@ def compute_average_marginal_effects(
     predictor, a contrast per non-reference level for a categorical one.
     SEs use the delta method over the design-based V(beta).
     """
-    fit, data, weights, beta_vec, cov = _fitted_parts(glm)
+    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
     w_sum = weights.sum()
     df = _model_df(fit)
-    term_info = fit.term_info or {}
+    term_info = fit._term_info or {}
 
     if variables is None:
         variables = [
@@ -866,28 +843,28 @@ def compute_average_marginal_effects(
             if info.get("type") in ("continuous", "categorical")
         ]
     else:
-        variables = _validate_ame_variables(glm, variables)
+        variables = _validate_ame_variables(fit, variables)
 
-    pieces = _link_pieces(glm, fit, data, beta_vec)
+    pieces = _link_pieces(fit, data, beta_vec)
     kw = dict(beta_vec=beta_vec, cov=cov, weights=weights, w_sum=w_sum)
 
     results = []
     for var in variables:
         info = term_info.get(var) or {}
         if info.get("type") == "categorical":
-            labels, m, s = _categorical_contrasts(glm, fit, data, var, info, **kw)
+            labels, m, s = _categorical_contrasts(fit, data, var, info, **kw)
             contrast = np.array(labels, dtype=object)
         else:
-            ame, se_val = _continuous_ame(glm, fit, data, var, pieces, **kw)
+            ame, se_val = _continuous_ame(fit, data, var, pieces, **kw)
             m, s, contrast = np.array([ame]), np.array([se_val]), None
         results.append(
-            _with_ci(var, m, s, df=df, alpha=alpha, margin_type="ame", contrast=contrast)
+            _with_ci(fit, var, m, s, df=df, alpha=alpha, margin_type="ame", contrast=contrast)
         )
     return GLMMarginsList(results)
 
 
 def compute_conditional_effects(
-    glm: GLM,
+    fit: GLMFit,
     variables: list[str],
     specs: list[_AtSpec],
     alpha: float = 0.05,
@@ -899,11 +876,11 @@ def compute_conditional_effects(
     """
     from svy.errors._model import ModelError
 
-    fit, data, weights, beta_vec, cov = _fitted_parts(glm)
+    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
     w_sum = weights.sum()
     df = _model_df(fit)
-    term_info = fit.term_info or {}
-    variables = _validate_ame_variables(glm, variables)
+    term_info = fit._term_info or {}
+    variables = _validate_ame_variables(fit, variables)
     kw = dict(beta_vec=beta_vec, cov=cov, weights=weights, w_sum=w_sum)
 
     results = []
@@ -933,17 +910,18 @@ def compute_conditional_effects(
             for cell in spec.cells:
                 cf = _assign(data, fit, dict(zip(spec.names, cell)))
                 if is_cat:
-                    lab, m, s = _categorical_contrasts(glm, fit, cf, var, info, **kw)
+                    lab, m, s = _categorical_contrasts(fit, cf, var, info, **kw)
                     labels.extend(lab)
                 else:
-                    pieces = _link_pieces(glm, fit, cf, beta_vec)
-                    ame, se_val = _continuous_ame(glm, fit, cf, var, pieces, **kw)
+                    pieces = _link_pieces(fit, cf, beta_vec)
+                    ame, se_val = _continuous_ame(fit, cf, var, pieces, **kw)
                     m, s = np.array([ame]), np.array([se_val])
                 rows.extend([cell] * len(m))
                 margins.extend(m)
                 ses.extend(s)
             results.append(
                 _with_ci(
+                    fit,
                     var,
                     np.asarray(margins, dtype=float),
                     np.asarray(ses, dtype=float),
@@ -965,17 +943,18 @@ def compute_conditional_effects(
 
 
 def margins(
-    glm: GLM,
+    fit: GLMFit,
     at: dict[str | tuple[str, ...], list | None] | None = None,
-    variables: list[str] | None = None,
-    alpha: float = 0.05,
+    variables: str | Sequence[str] | None = None,
+    *,
+    alpha: float,
 ) -> GLMMargins | GLMMarginsList:
     """
     Compute marginal effects or predictive margins.
 
     Parameters
     ----------
-    glm : GLM
+    fit : GLMFit
         Fitted GLM model.
     at : dict, optional
         Values to set on every fitted row, one margin per key. A string key
@@ -984,7 +963,7 @@ def margins(
         ``{("a", "b"): [("a1", "b1"), ("a2", "b2")]}``. ``None`` as the value
         means every fitted level of a categorical (every combination for a
         tuple key).
-    variables : list of str, optional
+    variables : str or sequence of str, optional
         Variables to compute marginal effects for. With `at`, the effects
         are taken at each `at` cell instead of over the observed values.
     alpha : float
@@ -993,32 +972,35 @@ def margins(
     Returns
     -------
     GLMMargins or GLMMarginsList
-        Predictive margins: one per `at` key, a single result for one key.
-        Marginal effects: always a list.
+        One ``GLMMargins`` when the call names one term: ``variables`` a
+        string, or one ``at`` key without ``variables``. Otherwise a list,
+        one per (variable, ``at`` key); ``variables=None`` without ``at``
+        means every predictor.
 
     Raises
     ------
     ValueError
         If a variable in `at` or `variables` is not in the model.
     """
-    from svy.errors._model import ModelError
-
-    if glm.fitted is None:
-        raise ModelError.not_fitted(where="GLM.margins")
+    one_term = isinstance(variables, str) if variables is not None else at is not None
+    if one_term and at is not None and len(at) != 1:
+        one_term = False
+    names = [variables] if isinstance(variables, str) else variables
 
     if at is None:
-        result = compute_average_marginal_effects(glm, variables, alpha)
-    elif variables is not None:
-        result = compute_conditional_effects(glm, variables, _parse_at(glm, glm.fitted, at), alpha)
+        results = compute_average_marginal_effects(fit, names, alpha)
+    elif names is not None:
+        results = compute_conditional_effects(fit, names, _parse_at(fit, at), alpha)
     else:
         results = [
-            compute_predictive_margins(glm, spec.key, [c[0] for c in spec.cells], alpha)
+            compute_predictive_margins(fit, spec.key, [c[0] for c in spec.cells], alpha)
             if isinstance(spec.key, str)
-            else compute_joint_predictive_margins(glm, spec, alpha)
-            for spec in _parse_at(glm, glm.fitted, at)
+            else compute_joint_predictive_margins(fit, spec, alpha)
+            for spec in _parse_at(fit, at)
         ]
-        result = results[0] if len(results) == 1 else GLMMarginsList(results)
-    return _with_variance(result, glm.fitted.variance)
+    if one_term:
+        return _with_variance(results[0], fit.variance)
+    return _with_variance(GLMMarginsList(results), fit.variance)
 
 
 def _with_variance(result: Any, variance: str) -> Any:

@@ -8,14 +8,14 @@ from __future__ import annotations
 import logging
 import math
 
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, Sequence, cast
+from typing import TYPE_CHECKING, Any, Literal, Sequence
 
 import msgspec
 import numpy as np
 import polars as pl
 
 from svy.errors import Code, DataError, ModelWarning
-from svy.errors._findings import SvyWarning, merge_findings, reports_findings
+from svy.errors._findings import reports_findings
 
 
 # Rust backend
@@ -26,7 +26,7 @@ except ImportError:
 
 from svy.core.containers import FDist, TDist
 from svy.core.data_prep import calib_kwargs, prepare_data
-from svy.core.enumerations import DistFamily, LinkFunction
+from svy.core.enumerations import DistFamily
 from svy.core.singleton import domain_singleton_findings, require_singleton_rule
 from svy.core.terms import Cat, Cross, Feature
 from svy.core.types import WhereArg
@@ -34,53 +34,49 @@ from svy.core.variance_method import resolve_variance_method
 from svy.errors._api import guided_getattr
 from svy.errors._model import ModelError
 from svy.estimation.replication import replicate_params
-from svy.regression.glm import GLMCoef, GLMFit, GLMStats, _print_width, delta_var, offset_values
-from svy.regression.links import FAMILY_LABELS, link_inverse, link_mu_eta, resolve_link
-from svy.regression.prediction import GLMPred
+from svy.regression._terms import _dummy_expr
+from svy.regression.glm import FitRows, GLMCoef, GLMFit, GLMStats
+from svy.regression.links import resolve_link
 from svy.ui.printing import format_where_clause
 from svy.utils.checks import validate_alpha
 
 
 if TYPE_CHECKING:
     from svy.core.sample import Sample
-    from svy.estimation.contrast import Contrast
     from svy.metadata.variable_meta import ResolvedLabels
-    from svy.regression.margins import GLMMargins, GLMMarginsList
 
 log = logging.getLogger(__name__)
 
 
-# Both accept a plain string or the matching enum. DistFamily's values are
-# capitalized ("Binomial") and LinkFunction's are not, so neither enum is
-# spelled out in the Literal — the union is what keeps the two arguments
-# symmetric for a type checker.
-FamilyArg = (
-    Literal[
-        "gaussian",
-        "binomial",
-        "poisson",
-        "gamma",
-        "inversegaussian",
-        "inverse_gaussian",
-        "negativebinomial",
-        "negative_binomial",
-    ]
-    | DistFamily
-)
-LinkArg = (
-    Literal[
-        "identity",
-        "logit",
-        "probit",
-        "cauchit",
-        "cloglog",
-        "log",
-        "sqrt",
-        "inverse",
-        "inverse_squared",
-    ]
-    | LinkFunction
-)
+FamilyArg = Literal[
+    "gaussian", "binomial", "poisson", "gamma", "inverse_gaussian", "negative_binomial"
+]
+LinkArg = Literal[
+    "identity",
+    "logit",
+    "probit",
+    "cauchit",
+    "cloglog",
+    "log",
+    "sqrt",
+    "inverse",
+    "inverse_squared",
+]
+
+# The argument's spelling -> the kernel's name.
+_FAMILIES: dict[str, str] = {
+    "gaussian": "gaussian",
+    "binomial": "binomial",
+    "poisson": "poisson",
+    "gamma": "gamma",
+    "inverse_gaussian": "inversegaussian",
+    "negative_binomial": "negativebinomial",
+}
+_FAMILY_SPELLINGS: dict[str, str] = {
+    "nb": "negative_binomial",
+    "negativebinomial": "negative_binomial",
+    "inversegaussian": "inverse_gaussian",
+}
 
 _FAMILY_NAMES = (
     "'gaussian', 'binomial', 'poisson', 'gamma', 'inverse_gaussian', or 'negative_binomial'"
@@ -115,17 +111,6 @@ def _level_labels(levels: list, value_labels: ResolvedLabels) -> dict[Any, str]:
     text = {lv: value_labels.display(lv) for lv in levels}
     shared = {t for t in text.values() if list(text.values()).count(t) > 1}
     return {lv: f"{t} ({lv})" if t in shared else t for lv, t in text.items()}
-
-
-def _dummy_expr(var: str, level: Any) -> pl.Expr:
-    """
-    The indicator expression for one level of a categorical column.
-
-    Used both when the fit engineers its dummies and when prediction rebuilds
-    them, so the two are consistent by construction whatever the column's
-    dtype.
-    """
-    return (pl.col(var) == pl.lit(level)).cast(pl.Float64)
 
 
 # Structural failures the kernel reports with a code. They are the user's
@@ -224,44 +209,27 @@ def _as_model_error(exc: Exception) -> ModelError | None:
 
 
 def _normalize_family(family: FamilyArg) -> str:
-    """
-    Normalize user-facing family string to canonical lowercase form.
-
-    Accepts (case-insensitive):
-      - "gaussian"  (default)
-      - "binomial"
-      - "poisson"
-      - "gamma"
-      - "inverse_gaussian" / "inversegaussian"
-      - "negative_binomial" / "negativebinomial" / "nb"
-    """
-    _MAP = {
-        "gaussian": "gaussian",
-        "binomial": "binomial",
-        "poisson": "poisson",
-        "gamma": "gamma",
-        "inversegaussian": "inversegaussian",
-        "inverse_gaussian": "inversegaussian",
-        "negativebinomial": "negativebinomial",
-        "negative_binomial": "negativebinomial",
-        "nb": "negativebinomial",
-    }
+    """The family's spelling as ``fit(family=)`` takes it, case-insensitively."""
+    if isinstance(family, DistFamily):
+        family = family.name.lower()  # type: ignore[assignment]
     if not isinstance(family, str):
         raise ModelError.invalid_type(
             where="GLM.fit", param="family", got=family, expected=f"one of {_FAMILY_NAMES}"
         )
-    result = _MAP.get(family.strip().lower())
-    if result is None:
-        raise ModelError.ValueError(
-            title="Unknown family",
-            detail=f"Unknown family {family!r}. Use {_FAMILY_NAMES}.",
-            code=Code.INVALID_CHOICE,
-            where="GLM.fit",
-            param="family",
-            got=family,
-            expected=_FAMILY_NAMES,
-        )
-    return result
+    key = family.strip().lower()
+    if key in _FAMILIES:
+        return key
+    spelling = _FAMILY_SPELLINGS.get(key)
+    raise ModelError.ValueError(
+        title="Unknown family",
+        detail=f"Unknown family {family!r}. Use {_FAMILY_NAMES}.",
+        code=Code.INVALID_CHOICE,
+        where="GLM.fit",
+        param="family",
+        got=family,
+        expected=_FAMILY_NAMES,
+        hint=f"Spell it family={spelling!r}." if spelling else None,
+    )
 
 
 def _normalize_link(link: LinkArg | None) -> str | None:
@@ -319,104 +287,20 @@ class GLM:
 
     Examples
     --------
-    >>> sample.glm.fit(y="outcome", x=["age", Cat("region")])
-    >>> sample.glm.fit(y="outcome", x=["age"], where=svy.col("sex") == "F")
-    >>> sample.glm.predict(new_data)
+    >>> fit = sample.glm.fit(y="outcome", x=["age", Cat("region")])
+    >>> fit = sample.glm.fit(y="outcome", x=["age"], where=svy.col("sex") == "F")
+    >>> fit.predict(new_data)
     """
 
     __getattr__ = guided_getattr("GLM", "sample.glm")
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
-    __slots__ = (
-        "_sample",
-        "fitted",
-        "_print_width",
-        "_fit_frame",
-        "_fit_weight_col",
-        "_fit_domain_col",
-    )
+    __slots__ = ("_sample",)
 
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
-        self.fitted: GLMFit | None = None
-        self._print_width: int | None = None
-        self._fit_frame: pl.DataFrame | None = None
-        self._fit_weight_col: str | None = None
-        self._fit_domain_col: str | None = None
-
-    def _ensure_fitted(self) -> GLMFit:
-        if self.fitted is None:
-            raise ModelError.not_fitted(where="GLM")
-        return self.fitted
-
-    def keys(self) -> list[str]:
-        """Contrast keys of the fitted model: the coefficient names."""
-        return self._ensure_fitted().keys()
-
-    def contrast(self, contrasts: Any, *, alpha: float = 0.05) -> "Contrast":
-        """Linear contrasts between fitted coefficients; see GLMFit.contrast."""
-        return self._ensure_fitted().contrast(contrasts, alpha=alpha)
-
-    def term_test(self, term: "str | Cat") -> FDist:
-        """Joint Wald test on a model term; see GLMFit.term_test."""
-        return self._ensure_fitted().term_test(term)
-
-    # --- Print Width Configuration ---
-
-    def set_print_width(self, width: int | None) -> "GLM":
-        """Set the print width for this specific instance."""
-        if width is None:
-            self._print_width = None
-            return self
-        self._print_width = _print_width(width, where="GLM.set_print_width")
-        return self
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        """Set the default print width for all GLM instances."""
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = _print_width(width, where="GLM.set_default_print_width")
-
-    # --- Display Methods ---
-
-    def __plain_str__(self) -> str:
-        """Plain-text fallback when rich is not installed. Never calls str(self)."""
-        if self.fitted is None:
-            return "GLM (not fitted)"
-        return self.fitted.__plain_str__()
-
-    def __str__(self) -> str:
-        from svy.ui.printing import render_rich_to_str, resolve_width
-
-        return render_rich_to_str(self, width=resolve_width(self))
 
     def __repr__(self) -> str:
-        if self.fitted:
-            return (
-                f"<GLM: Fitted {self.fitted.family} ({self.fitted.link}) on y '{self.fitted.y}'>"
-            )
-        return "<GLM: Unfitted>"
-
-    def __rich_console__(self, console, options):
-        if self.fitted:
-            yield from self.fitted.__rich_console__(console, options)
-        else:
-            from rich.text import Text
-
-            yield Text("GLM (not fitted)", style="dim")
-
-    # --- Properties ---
-
-    @property
-    def coefs(self) -> list[GLMCoef]:
-        return self._ensure_fitted().coefs
-
-    @property
-    def stats(self) -> GLMStats:
-        return self._ensure_fitted().stats
+        return "<GLM: sample.glm.fit(...) returns the fit>"
 
     @reports_findings
     def fit(
@@ -435,8 +319,7 @@ class GLM:
         tol: float = 1e-8,
         max_iter: int = 100,
         alpha: float = 0.05,
-        use_labels: bool | None = None,
-    ) -> GLM:
+    ) -> GLMFit:
         """
         Fit a GLM to the survey data.
 
@@ -501,16 +384,12 @@ class GLM:
             Maximum IRLS iterations.
         alpha : float
             Significance level for confidence intervals.
-        use_labels : bool | None
-            Name a categorical term's levels by their value labels in printed
-            coefficients and margins (``area_RURAL``); ``term`` keeps the code.
-            None (the default) does when the column has labels. ``Cat(ref=)``
-            accepts a label either way.
 
         Returns
         -------
-        GLM
-            Self, with fitted results in `.fitted`.
+        GLMFit
+            The fit. A categorical term's levels print by their value labels
+            (``area_RURAL``); ``term`` keeps the code.
         """
         from scipy import stats
 
@@ -529,7 +408,8 @@ class GLM:
             raise ModelError.invalid_range(where="GLM.fit", param="tol", got=tol, min_=0)
 
         # Resolve family/link
-        fam_str = _normalize_family(family)
+        family_name = _normalize_family(family)
+        fam_str = _FAMILIES[family_name]
         link_str = resolve_link(fam_str, _normalize_link(link))
 
         # Collect x column names for prepare_data extra_cols
@@ -751,7 +631,7 @@ class GLM:
                     "ref": ref_val,
                     "dummies": dummies,
                 }
-                if use_labels is not False and value_labels.has_value_labels:
+                if value_labels.has_value_labels:
                     level_text = _level_labels(levels, value_labels)
                     term_info[feat.name]["labels"] = level_text
                     for name, level in dummies:
@@ -1188,31 +1068,23 @@ class GLM:
                 )
             )
 
-        fit_obj = GLMFit(
+        return GLMFit(
             y=y,
-            family=FAMILY_LABELS[fam_str],
+            family=family_name,
             link=link_str,
             offset=offset,
             stats=stats_struct,
             coefs=coef_list,
-            cov_matrix=cov_mat,
-            term_info=term_info,
-            feature_names=feature_names,
+            covariance=cov_mat,
             alpha=alpha,
             variance="Taylor" if _rep is None else str(_rep.method),
             where_clause=format_where_clause(where),
             findings=tuple(findings),
+            _term_info=term_info,
+            # The exact rows the fit used (post null-drop, post weight filter,
+            # with the domain column), so margins() averages over them.
+            _rows=FitRows(frame=df, weight_col=w_col, domain_col=dom_col),
         )
-
-        # Persist the exact rows the fit used (post null-drop, post weight
-        # filter, with the domain column) so margins() reproduces the fitted
-        # frame instead of recomputing from the raw sample data.
-        self._fit_frame = df
-        self._fit_weight_col = w_col
-        self._fit_domain_col = dom_col
-
-        self.fitted = fit_obj
-        return self
 
     def _warn_separation(
         self,
@@ -1347,76 +1219,6 @@ class GLM:
             )
         )
 
-    def predict(
-        self,
-        new_data: pl.DataFrame,
-        alpha: float = 0.05,
-        y_col: str | None = None,
-    ) -> GLMPred:
-        from scipy import stats
-
-        alpha = validate_alpha(alpha, where="GLM.predict")
-        if not isinstance(new_data, pl.DataFrame):
-            raise ModelError.invalid_type(
-                where="GLM.predict", param="new_data", got=new_data, expected="a polars DataFrame"
-            )
-        fit = self._ensure_fitted()
-
-        # Build design matrix
-        X = self._build_prediction_matrix(new_data, fit)
-
-        # Extract model info
-        beta = np.array([c.est for c in fit.coefs])
-        cov = fit.cov_matrix
-        df = fit.coefs[0].wald.df if fit.coefs[0].wald else 1e6
-        if cov is None:
-            raise ValueError("Covariance matrix not available")
-
-        # Linear predictor. The offset carries no coefficient, so it shifts eta
-        # without entering the variance.
-        eta = X @ beta + offset_values(fit, new_data)
-        var_eta = delta_var(X, cov)
-        se_eta = np.sqrt(np.maximum(var_eta, 0))
-
-        t_crit = stats.t.ppf(1 - alpha / 2, df)
-        lci_eta = eta - t_crit * se_eta
-        uci_eta = eta + t_crit * se_eta
-
-        yhat = link_inverse(fit.link, eta)
-        lci = link_inverse(fit.link, lci_eta)
-        uci = link_inverse(fit.link, uci_eta)
-
-        dmu_deta = link_mu_eta(fit.link, eta)
-        se = se_eta * np.abs(dmu_deta)
-
-        # Residuals (if y available)
-        residuals = None
-        if y_col is not None and y_col in new_data.columns:
-            y = new_data.get_column(y_col).cast(pl.Float64).to_numpy()
-            residuals = y - yhat
-
-        return GLMPred(
-            yhat=yhat,
-            se=se,
-            lci=lci,
-            uci=uci,
-            df=df,
-            residuals=residuals,
-            alpha=alpha,
-            variance=self.fitted.variance,
-        )
-
-    def margins(
-        self,
-        at: dict[str | tuple[str, ...], list | None] | None = None,
-        variables: list[str] | None = None,
-        alpha: float = 0.05,
-    ) -> "GLMMargins | GLMMarginsList":
-        from svy.regression.margins import margins as compute_margins
-
-        alpha = validate_alpha(alpha, where="GLM.margins")
-        return compute_margins(self, at=at, variables=variables, alpha=alpha)
-
     def _collect_feature_cols(self, feature_specs: list[Feature]) -> list[str]:
         """Recursively collect raw column names from feature specs."""
         cols: list[str] = []
@@ -1435,147 +1237,6 @@ class GLM:
                     expected="column names, svy.Cat or svy.Cross terms",
                 )
         return cols
-
-    def _term_expr(
-        self,
-        name: str,
-        term_info: dict,
-        dummy_map: dict[str, tuple[str, Any]],
-        columns: set[str],
-        missing: set[str],
-    ) -> pl.Expr:
-        """The polars expression rebuilding one engineered feature column."""
-        if name == "_intercept_":
-            # pl.repeat, not pl.lit: an intercept-only model would otherwise
-            # select a single broadcast row instead of one per observation.
-            return pl.repeat(1.0, pl.len(), dtype=pl.Float64)
-
-        if ":" in name:
-            expr = None
-            for part in name.split(":"):
-                part_expr = self._term_expr(part, term_info, dummy_map, columns, missing)
-                expr = part_expr if expr is None else expr * part_expr
-            return cast(pl.Expr, expr)
-
-        dummy = dummy_map.get(name)
-        if dummy is not None:
-            var, level = dummy
-            if var not in columns:
-                missing.add(var)
-                return pl.repeat(0.0, pl.len(), dtype=pl.Float64)
-            return _dummy_expr(var, level)
-
-        if name not in columns:
-            missing.add(name)
-            return pl.repeat(0.0, pl.len(), dtype=pl.Float64)
-        return pl.col(name).cast(pl.Float64)
-
-    def _build_term_matrix(
-        self,
-        new_data: pl.DataFrame,
-        fit: GLMFit,
-        names: Sequence[str],
-    ) -> np.ndarray:
-        """
-        Build the n x len(names) matrix of engineered feature columns for
-        `new_data`, evaluating every term as one polars select.
-        """
-        term_info = fit.term_info or {}
-        dummy_map: dict[str, tuple[str, Any]] = {}
-        for var, info in term_info.items():
-            if info.get("type") != "categorical":
-                continue
-            for dummy_name, level in info.get("dummies") or []:
-                dummy_map[dummy_name] = (var, level)
-
-        columns = set(new_data.columns)
-        missing: set[str] = set()
-        exprs = [
-            self._term_expr(name, term_info, dummy_map, columns, missing).alias(f"__f{j}__")
-            for j, name in enumerate(names)
-        ]
-        if missing:
-            raise ModelError.KeyError(
-                title="Column missing from prediction data",
-                detail=(
-                    "The model was fitted on columns that are absent from the "
-                    f"data given here: {sorted(missing)!r}."
-                ),
-                code=Code.PRED_COLUMN_MISSING,
-                where="GLM.predict",
-                expected=sorted(missing),
-                got=sorted(columns),
-                hint="Provide every predictor the model was fitted on.",
-            )
-
-        self._validate_prediction_levels(new_data, term_info, dummy_map, names)
-
-        if not exprs:
-            return np.zeros((new_data.height, 0))
-        return new_data.select(exprs).to_numpy()
-
-    @staticmethod
-    def _validate_prediction_levels(
-        new_data: pl.DataFrame,
-        term_info: dict,
-        dummy_map: dict[str, tuple[str, Any]],
-        names: Sequence[str],
-    ) -> None:
-        """
-        Refuse levels the fit never saw (and nulls) in a categorical column.
-
-        Silently coding them as the reference level would change the meaning
-        of the prediction without saying so.
-        """
-        used: set[str] = set()
-        for name in names:
-            for part in name.split(":"):
-                dummy = dummy_map.get(part)
-                if dummy is not None:
-                    used.add(dummy[0])
-
-        for var in sorted(used):
-            levels = list((term_info.get(var) or {}).get("levels") or [])
-            col = new_data.get_column(var)
-            try:
-                wanted = pl.Series(var, levels, dtype=col.dtype)
-            except Exception:
-                # The column's dtype cannot even hold the fitted levels, so
-                # every value in it is unknown; report them rather than the
-                # polars construction error.
-                wanted = None
-            if wanted is not None:
-                unseen = pl.col(var).is_null() | ~pl.col(var).is_in(wanted.implode())
-                bad = new_data.filter(unseen).get_column(var).unique().sort().to_list()
-            else:
-                bad = [v for v in col.unique().sort().to_list() if v not in levels]
-            if bad:
-                raise ModelError.ValueError(
-                    title="Unknown level in prediction data",
-                    detail=(
-                        f"Column {var!r} holds {bad!r}, which the fit never saw. "
-                        "Coding them as the reference level would silently change "
-                        "the prediction."
-                    ),
-                    code=Code.PRED_UNKNOWN_LEVEL,
-                    where="GLM.predict",
-                    param=var,
-                    got=bad,
-                    expected=levels,
-                    hint="Drop those rows, or refit with the level present.",
-                )
-
-    def _build_prediction_matrix(
-        self,
-        new_data: pl.DataFrame,
-        fit: GLMFit,
-    ) -> np.ndarray:
-        """Build design matrix for prediction."""
-        return self._build_term_matrix(new_data, fit, [c.term for c in fit.coefs])
-
-    def to_polars(self, *, exponentiate: bool = False) -> pl.DataFrame:
-        """The fitted coefficients, as ``GLMFit.to_polars()`` gives them."""
-        return self._ensure_fitted().to_polars(exponentiate=exponentiate)
 
     # =========================================================================
     # Helpers
@@ -1737,6 +1398,7 @@ class GLM:
         f_val = 0.0
         f_adj_val = 0.0
         df_num = 0.0
+        df_den_adj = df_design
         p_wald = 1.0
         p_adj = 1.0
 
@@ -1760,8 +1422,8 @@ class GLM:
                     cov_inv = np.linalg.solve(cov_test, beta_test)
                     f_val = float(beta_test @ cov_inv) / p_terms
                     # Adjusted F: accounts for design df
-                    df_den_adj = df_design - p_terms + 1
-                    if df_den_adj > 0:
+                    if df_design - p_terms + 1 > 0:
+                        df_den_adj = df_design - p_terms + 1
                         f_adj_val = f_val * df_den_adj / df_design
                         p_adj = float(stats.f.sf(f_adj_val, p_terms, df_den_adj))
                     else:
@@ -1774,7 +1436,7 @@ class GLM:
         return GLMStats(
             n=n,
             wald=FDist(value=f_val, df_num=df_num, df_den=df_design, p_value=p_wald),
-            wald_adj=FDist(value=f_adj_val, df_num=df_num, df_den=df_design, p_value=p_adj),
+            wald_adj=FDist(value=f_adj_val, df_num=df_num, df_den=df_den_adj, p_value=p_adj),
             scale=scale,
             deviance=dev,
             aic=aic,
@@ -1783,10 +1445,3 @@ class GLM:
             r_squared_adj=r2_adj,
             iterations=iters,
         )
-
-    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
-        if self.fitted is not None:
-            self.fitted = msgspec.structs.replace(
-                self.fitted, findings=merge_findings(self.fitted.findings, found)
-            )
-        return self

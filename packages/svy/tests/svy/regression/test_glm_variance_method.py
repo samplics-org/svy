@@ -30,7 +30,7 @@ REP = BootstrapWgts(prefix="bs", n_reps=20, df=19)
 
 
 def _ses(fit) -> list[float]:
-    return [c.se for c in fit.fitted.coefs]
+    return [c.se for c in fit.coefs]
 
 
 def test_default_is_taylor():
@@ -43,7 +43,7 @@ def test_default_is_taylor():
     replicated = rep.glm.fit("y", x=["x"], method="replication")
     assert not np.allclose(default, _ses(replicated))
     # Replicate df (n_reps - 1) less the slope.
-    assert replicated.fitted.stats.wald.df_den == 18
+    assert replicated.stats.wald.df_den == 18
 
 
 # R survey: svyglm(y ~ x, svrepdesign(..., type="other", scale=1/20,
@@ -88,7 +88,7 @@ def _rep_sample(rep: BootstrapWgts) -> svy.Sample:
 
 
 def _check_r(fit, golden) -> None:
-    for c, (est, se, lci, uci, p) in zip(fit.fitted.coefs, golden, strict=True):
+    for c, (est, se, lci, uci, p) in zip(fit.coefs, golden, strict=True):
         np.testing.assert_allclose(
             [c.est, c.se, c.lci, c.uci, c.wald.p_value], [est, se, lci, uci, p], rtol=1e-9
         )
@@ -98,8 +98,8 @@ def test_replication_df_without_recorded_df_is_n_reps_minus_one():
     # Not the Taylor df of 12 PSUs in 3 strata (9 - 1 = 8).
     s = _rep_sample(BootstrapWgts(prefix="bs", n_reps=20))
     fit = s.glm.fit("y", x=["x"], method="replication")
-    assert fit.fitted.stats.wald.df_den == 18
-    assert all(c.wald.df == 18 for c in fit.fitted.coefs)
+    assert fit.stats.wald.df_den == 18
+    assert all(c.wald.df == 18 for c in fit.coefs)
     assert s.estimation.mean("y", method="replication").estimates[0].df == 19
     _check_r(fit, R_REP_FULL)
 
@@ -108,13 +108,13 @@ def test_replication_df_does_not_shrink_on_a_domain():
     # Stratum 1 has 4 PSUs: the Taylor df would be 3 - 1 = 2.
     s = _rep_sample(BootstrapWgts(prefix="bs", n_reps=20))
     fit = s.glm.fit("y", x=["x"], method="replication", where=svy.col("st") == 1)
-    assert fit.fitted.stats.wald.df_den == 18
+    assert fit.stats.wald.df_den == 18
     _check_r(fit, R_REP_ST1)
 
 
 def test_replication_df_uses_the_recorded_df():
     s = _rep_sample(BootstrapWgts(prefix="bs", n_reps=20, df=12))
-    assert s.glm.fit("y", x=["x"], method="replication").fitted.stats.wald.df_den == 11
+    assert s.glm.fit("y", x=["x"], method="replication").stats.wald.df_den == 11
 
 
 def test_replication_without_replicate_weights_raises():
@@ -134,7 +134,7 @@ def test_taylor_on_a_replicate_design_needs_the_singleton_rule():
 
 
 def _coef_bits(fit) -> list[tuple[float, float]]:
-    return [(c.est, c.se) for c in fit.fitted.coefs]
+    return [(c.est, c.se) for c in fit.coefs]
 
 
 @pytest.mark.parametrize("family", ["gaussian", "binomial"])

@@ -64,13 +64,13 @@ class TestCategoricalAME:
         cat = next(m for m in model.margins() if m.term == "stype")
 
         assert list(cat.contrast) == ["H - E", "M - E"]
-        np.testing.assert_allclose(cat.margin, [R_AME["H - E"][1], R_AME["M - E"][1]], rtol=RTOL)
+        np.testing.assert_allclose(cat.est, [R_AME["H - E"][1], R_AME["M - E"][1]], rtol=RTOL)
         np.testing.assert_allclose(cat.se, [R_AME["H - E"][2], R_AME["M - E"][2]], rtol=1e-5)
 
     def test_continuous_term_is_unchanged(self, model):
         cont = next(m for m in model.margins() if m.term == "ell")
 
-        np.testing.assert_allclose(cont.margin[0], R_AME["ell"][1], rtol=RTOL)
+        np.testing.assert_allclose(cont.est[0], R_AME["ell"][1], rtol=RTOL)
         np.testing.assert_allclose(cont.se[0], R_AME["ell"][2], rtol=1e-5)
 
     def test_explicit_request_returns_the_contrast(self, model):
@@ -79,19 +79,19 @@ class TestCategoricalAME:
 
         assert len(res) == 1
         assert res[0].term == "stype"
-        assert len(res[0].margin) == 2
+        assert len(res[0].est) == 2
 
     def test_ci_brackets_the_estimate(self, model):
         cat = next(m for m in model.margins() if m.term == "stype")
 
-        assert np.all(cat.lci < cat.margin)
-        assert np.all(cat.margin < cat.uci)
+        assert np.all(cat.lci < cat.est)
+        assert np.all(cat.est < cat.uci)
 
     def test_exports_carry_the_contrast_labels(self, model):
         cat = next(m for m in model.margins() if m.term == "stype")
 
         assert cat.to_polars()["contrast"].to_list() == ["H - E", "M - E"]
-        assert cat.to_dict()["contrast"] == ["H - E", "M - E"]
+        assert cat.contrast.tolist() == ["H - E", "M - E"]
 
     def test_renders_without_assuming_numeric_values(self, model):
         cat = next(m for m in model.margins() if m.term == "stype")
@@ -111,7 +111,7 @@ class TestExponentiatedCoefficients:
     UCI = np.array([51.24605831, 0.9509266003, 0.5048767783, 1.011290175])
 
     def test_odds_ratios_match_r(self, model):
-        out = model.fitted.to_polars(exponentiate=True)
+        out = model.to_polars(exponentiate=True)
 
         np.testing.assert_allclose(out["odds_ratio"].to_numpy(), self.OR, rtol=RTOL)
         np.testing.assert_allclose(out["lci"].to_numpy(), self.LCI, rtol=RTOL)
@@ -119,8 +119,8 @@ class TestExponentiatedCoefficients:
 
     def test_interval_is_exp_of_the_link_scale_bounds(self, model):
         """Not est +/- t*se on the ratio scale — the interval is asymmetric."""
-        plain = model.fitted.to_polars()
-        out = model.fitted.to_polars(exponentiate=True)
+        plain = model.to_polars()
+        out = model.to_polars(exponentiate=True)
 
         np.testing.assert_allclose(
             out["lci"].to_numpy(), np.exp(plain["lci"].to_numpy()), rtol=0, atol=1e-12
@@ -129,8 +129,8 @@ class TestExponentiatedCoefficients:
         assert not np.allclose(ratio - out["lci"], out["uci"] - ratio)
 
     def test_inference_columns_stay_on_the_link_scale(self, model):
-        plain = model.fitted.to_polars()
-        out = model.fitted.to_polars(exponentiate=True)
+        plain = model.to_polars()
+        out = model.to_polars(exponentiate=True)
 
         for col in ("se", "t", "p_value", "df"):
             np.testing.assert_array_equal(out[col].to_numpy(), plain[col].to_numpy())
@@ -139,13 +139,13 @@ class TestExponentiatedCoefficients:
         sample = Sample(api_binary, Design(wgt="pw"))
 
         logit = sample.glm.fit(y="y", x=["ell"], family="binomial")
-        assert "odds_ratio" in logit.fitted.to_polars(exponentiate=True).columns
+        assert "odds_ratio" in logit.to_polars(exponentiate=True).columns
 
         pois = sample.glm.fit(y="enroll", x=["ell"], family="poisson")
-        assert "rate_ratio" in pois.fitted.to_polars(exponentiate=True).columns
+        assert "rate_ratio" in pois.to_polars(exponentiate=True).columns
 
         cll = sample.glm.fit(y="y", x=["ell"], family="binomial", link="cloglog")
-        assert "hazard_ratio" in cll.fitted.to_polars(exponentiate=True).columns
+        assert "hazard_ratio" in cll.to_polars(exponentiate=True).columns
 
     @pytest.mark.parametrize(
         ("family", "link", "y"),
@@ -163,17 +163,17 @@ class TestExponentiatedCoefficients:
         )
 
         with pytest.raises(ValueError, match="not meaningful"):
-            fit.fitted.to_polars(exponentiate=True)
+            fit.to_polars(exponentiate=True)
         with pytest.raises(ValueError, match="not meaningful"):
-            fit.fitted.show(exponentiate=True)
+            fit.show(exponentiate=True)
 
     def test_show_renders_the_ratio_header(self, model):
-        text = model.fitted.__plain_str__(exponentiate=True)
+        text = model.__plain_str__(exponentiate=True)
 
         assert "Odds ratio" in text
         assert "link scale" in text
         assert "20.56124" in text
 
     def test_default_is_unchanged(self, model):
-        assert "est" in model.fitted.to_polars().columns
-        assert "Coef." in model.fitted.__plain_str__()
+        assert "est" in model.to_polars().columns
+        assert "Coef." in model.__plain_str__()

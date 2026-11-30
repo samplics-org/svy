@@ -14,6 +14,12 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - `ranktest(score=)` is annotated with the score names only, without the internal enum.
 - Estimation methods given several variables are annotated as returning an `EstimateList`, which they already did; `estd()` as returning a `ContrastExpr`.
 - Batched Taylor means, totals, and proportions partition their result rows once. This reduces the time spent returning estimates for surveys with many outcome columns.
+- **Breaking: `sample.glm.fit()` returns the `GLMFit`,** not the `GLM` accessor holding it in `.fitted`. `predict()` and `margins()` move onto the fit, which already had `contrast()`, `term_test()`, `keys()` and `to_polars()`; the accessor keeps only `fit()`. `model.fitted.x` becomes `model.x`. Before, `sample.glm.predict()` raised because `sample.glm` builds a new accessor each time, and refitting a held `GLM` replaced the fit other code still read.
+- **Breaking: `GLMFit.cov_matrix` is `covariance`,** as on `Estimate` and `Contrast`; `GLMPred.yhat` and `GLMMargins.margin` are `est`, as their frames already named them. `GLMPredData` keeps the JSON field `yhat` until `svy-result/1.0`.
+- **Breaking: `fit(family=)` takes one spelling per family** (`"inverse_gaussian"`, `"negative_binomial"`); `"inversegaussian"`, `"negativebinomial"` and `"nb"` raise `INVALID_CHOICE` naming it. `GLMFit.family` and the `family` column hold that spelling, so it goes straight back into `fit()`; `"NegativeBinomial"` and the other printed names are print-only. `family=` and `link=` are annotated with the names only, without the internal enums.
+- **Breaking: `predict(new_data, *, alpha=None)`.** `alpha` is keyword-only and, with `margins(alpha=)` and `contrast(alpha=)`, defaults to the fit's. `y_col=` goes: residuals come whenever `new_data` holds the fit's response.
+- **Breaking: `margins()` returns one `GLMMargins` when the call names one term** (`variables="x"`, or one `at` key without `variables`), and a `GLMMarginsList` otherwise. A marginal effect on one variable used to come back as a list of one; `variables=["x"]` still does. `variables=` also takes a string.
+- `GLMFit.to_polars(component="stats")` gives the model statistics as one row (`n`, deviance, scale, AIC, BIC, R², iterations, theta, the Wald test as `f, df_num, df_den, p_value` and its adjusted form as `adj_*`). Coefficient and statistics frames carry the fit's `where`; prediction frames carry `y_var` and `row`, the position in `new_data`; margins frames carry `y_var`.
 
 ### Removed
 
@@ -25,6 +31,12 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: the `Table` builder methods** `add_estimate`, `add_param`, `extend_estimates`, `extend_params`, `set_stats`, `set_levels`, `update`, `fill_missing`, `one_way` and `two_way`, and `CellEst.from_param`. A table is read-only; `tabulate()` builds it.
 - **Breaking: `Table.to_dataframe()`** (use `crosstab()`, which it called with other defaults), **`Table.to_records()`, and `to_dict()` on `Table` and the t-test and rank-test results.** For records use `to_polars().to_dicts()`; for the whole result, `svy.serialize.to_dict()`.
 - **Breaking: `Table.type`, `Table.is_crosstab` and `svy.enums.TableType`.** A table is two-way when `colvar` is set. The saved `TableData.type` stays until `svy-result/1.0`.
+- **Breaking: `glm.fit(use_labels=)`.** A categorical term's levels print by their value labels whenever the column has them.
+- **Breaking: `to_dict()` on `GLMFit`, `GLMCoef`, `GLMStats`, `GLMPred` and `GLMMargins`; `conf_level` on `GLMPred` and `GLMMargins`** (it is `1 - alpha`); **`GLMFit.feature_names`** (`keys()`) **and `GLMFit.term_info`** (now private); **`GLMCoef.wald_adj`**, which nothing set. The saved `GLMCoefData.wald_adj` stays, always null, until `svy-result/1.0`.
+
+### Fixed
+
+- **The adjusted Wald F of a GLM (`stats.wald_adj`) reports the denominator df its p-value uses,** `d - p + 1`, instead of the design df `d`. The statistic and p-value were already right.
 
 ## [0.37.0] — 2026-11-09
 
