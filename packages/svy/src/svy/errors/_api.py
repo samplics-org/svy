@@ -38,6 +38,7 @@ _ALIASES: dict[str, dict[str, str]] = {
         "survey_design": _SAMPLE_AND_DESIGN,
         "svydesign": _SAMPLE_AND_DESIGN,
         "design": "svy.Design(...)",
+        "Cap": "svy.Threshold, the same class",
         "sample": "svy.Sample(data, design)",
         "mean": "svy.Sample(data, design).estimation.mean(...)",
         "read_excel": "polars.read_excel(...), then svy.Sample(...)",

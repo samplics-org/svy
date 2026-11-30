@@ -27,6 +27,7 @@ from svy.weighting._engine import (
     resolve_targets,
     scale_to_targets,
 )
+from svy.weighting._helpers import check_new_columns
 
 
 if TYPE_CHECKING:
@@ -75,10 +76,13 @@ def normalize(
             available=list(df.columns),
             hint="Check that the weight column exists in the data.",
         )
-    if wgt_name in set(df.columns):
-        raise WeightingError.wgt_name_exists(
-            where=ctx, method="normalize", wgt_name=wgt_name, existing=df.columns
-        )
+    check_new_columns(
+        df.columns,
+        wgt_name,
+        None if ignore_reps else design.rep_wgts,
+        where=ctx,
+        method="normalize",
+    )
 
     wgt_arr = df.get_column(wgt).to_numpy().astype(np.float64)
     spec = None

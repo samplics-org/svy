@@ -34,6 +34,7 @@ except ImportError:  # pragma: no cover
 
 from svy.core.design import WgtAdjustment
 from svy.weighting._engine import _where_mask, record_null_rows
+from svy.weighting._helpers import check_new_columns
 from svy.weighting.types import (
     TrimConfig,
     TrimResult,
@@ -58,6 +59,7 @@ def trim(
     max_iter: int = 10,
     tol: float = 1e-6,
     wgt_name: str | None = "trim_wgt",
+    ignore_reps: bool = False,
     update_design_wgts: bool = True,
     on_nonconvergence: str = "error",
 ) -> Sample:
@@ -127,6 +129,7 @@ def trim(
         config,
         wgt_name=wgt_name,
         replace=wgt_name is None,
+        ignore_reps=ignore_reps,
         update_design_wgts=update_design_wgts,
         where=ctx,
         scope=scope,
@@ -140,6 +143,7 @@ def _run_trim(
     *,
     wgt_name: str | None = None,
     replace: bool = False,
+    ignore_reps: bool = False,
     update_design_wgts: bool = True,
     where: str = "Sample.weighting.trim",
     scope: np.ndarray | None = None,
@@ -177,9 +181,13 @@ def _run_trim(
             reason="Pass either replace=True or wgt_name=..., not both.",
         )
     target_wgt = wgt if replace else (wgt_name if wgt_name is not None else "trim_wgt")
-    if not replace and target_wgt in df.columns:
-        raise WeightingError.wgt_name_exists(
-            where=where, method="trim", wgt_name=target_wgt, existing=df.columns
+    if not replace:
+        check_new_columns(
+            df.columns,
+            target_wgt,
+            None if ignore_reps else design.rep_wgts,
+            where=where,
+            method="trim",
         )
 
     # ── Extract weights ───────────────────────────────────────────────────
@@ -329,8 +337,9 @@ def _run_trim(
         # trimming= cycle, which ends satisfying the controls.
         sample._design = sample._design.update(
             wgt=target_wgt,
-            # Kept unless replaced below by the adjusted replicates.
-            rep_wgts=sample._design.rep_wgts,
+            # Kept unless replaced below by the adjusted replicates. Untrimmed
+            # ones do not go with the trimmed weight.
+            rep_wgts=None if ignore_reps else sample._design.rep_wgts,
             wgt_adjustment=WgtAdjustment(kind="trimming", prev_wgt=wgt, new_wgt=target_wgt),
         )
 
@@ -345,7 +354,7 @@ def _run_trim(
     # Scenario B — trim called by parent method (replace=True):
     #   Rep columns are modified in-place under their existing names.
     #   No metadata update — the parent method owns the design update.
-    if design.rep_wgts is not None:
+    if design.rep_wgts is not None and not ignore_reps:
         rep_cols = design.rep_wgts.columns
         if rep_cols:
             with np.errstate(divide="ignore", invalid="ignore"):

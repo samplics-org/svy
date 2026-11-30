@@ -180,7 +180,7 @@ def strat():
         lambda s: s.weighting.create_bs_wgts(n_reps=6, rstate=np.random.default_rng(1)),
         lambda s: s.weighting.create_jk_wgts(),
         lambda s: s.weighting.create_brr_wgts(),
-        lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_col="id"),
+        lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_by="id"),
     ],
     ids=["bootstrap", "jackknife", "brr", "sdr"],
 )

@@ -490,7 +490,7 @@ class TestSDRWeights:
     def test_sdr_with_order_col(self, simple_stratified_sample):
         data = simple_stratified_sample.data.with_columns(pl.col("id").alias("sort_order"))
         sample = Sample(data=data, design=simple_stratified_sample.design)
-        sample = sample.weighting.create_sdr_wgts(n_reps=4, order_col="sort_order")
+        sample = sample.weighting.create_sdr_wgts(n_reps=4, order_by="sort_order")
         assert sample.design.rep_wgts.n_reps == 4
 
 

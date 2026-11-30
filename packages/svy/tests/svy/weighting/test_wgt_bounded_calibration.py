@@ -282,8 +282,12 @@ def test_bounds_that_never_bind_reach_the_closed_form(clus):
 def test_calibrate_matrix_matches_calibrate(clus):
     s = _clus_sample(clus)
     X = clus.select(list(CLUS_CONTROLS)).to_numpy()
-    got = s.weighting.calibrate_matrix(
-        aux_vars=X, controls=list(CLUS_CONTROLS.values()), bounds=(0.5, 1.7), weights_only=True
+    got = (
+        s.weighting.calibrate_matrix(
+            aux_vars=X, controls=list(CLUS_CONTROLS.values()), bounds=(0.5, 1.7)
+        )
+        .data["calib_wgt"]
+        .to_numpy()
     )
     assert_allclose(got, clus["w_a"].to_numpy(), rtol=RTOL_W)
 

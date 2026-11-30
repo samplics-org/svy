@@ -79,13 +79,13 @@ def _weighted_totals(s: Sample, col: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# controls_margins_template
+# rake_template
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("col", list(LEVELS))
 def test_margins_template_native_keys(col):
-    tmpl = _sample().weighting.controls_margins_template(margins={col: col})
+    tmpl = _sample().weighting.rake_template(margins=col)
     assert list(tmpl) == [col]
     assert list(tmpl[col]) == SORTED[col]
     assert all(type(k) is type(SORTED[col][0]) for k in tmpl[col])
@@ -96,17 +96,17 @@ def test_margins_template_native_keys(col):
 def test_margins_template_na_options(col):
     s = _sample(with_null=True)
     with pytest.raises(WeightingError) as ei:
-        s.weighting.controls_margins_template(margins={col: col})
+        s.weighting.rake_template(margins=col)
     assert ei.value.code == "MARGIN_NA"
     assert ei.value.got == {col: 1}
     assert "na='level'" in ei.value.hint
     json.dumps(ei.value.to_dict())
 
-    level = s.weighting.controls_margins_template(margins={col: col}, na="level")
+    level = s.weighting.rake_template(margins=col, na="level")
     assert list(level[col]) == [*SORTED[col], "__NA__"]
-    named = s.weighting.controls_margins_template(margins={col: col}, na="level", na_label="NA")
+    named = s.weighting.rake_template(margins=col, na="level", na_label="NA")
     assert list(named[col])[-1] == "NA"
-    drop = s.weighting.controls_margins_template(margins={col: col}, na="drop")
+    drop = s.weighting.rake_template(margins=col, na="drop")
     assert list(drop[col]) == SORTED[col]
 
 
@@ -114,9 +114,7 @@ def test_margins_template_several_margins_and_natural_sort():
     df = pl.DataFrame(
         {"w": [1.0] * 6, "hh": ["1", "10+", "2", "3", "9", "2"], "z": [2, 1, 2, 1, 2, 1]}
     )
-    tmpl = Sample(df, Design(wgt="w")).weighting.controls_margins_template(
-        margins={"hh": "hh", "z": "z"}
-    )
+    tmpl = Sample(df, Design(wgt="w")).weighting.rake_template(margins=["hh", "z"])
     assert list(tmpl["hh"]) == ["1", "2", "3", "9", "10+"]
     assert list(tmpl["z"]) == [1, 2]
 
@@ -125,7 +123,7 @@ def test_margins_template_several_margins_and_natural_sort():
 @pytest.mark.parametrize("via_json", [False, True])
 def test_margins_template_round_trip_to_rake(col, via_json):
     s = _sample()
-    tmpl = s.weighting.controls_margins_template(margins={col: col, "g": "g"})
+    tmpl = s.weighting.rake_template(margins=[col, "g"])
     totals = _weighted_totals(s, col)
     tmpl[col] = {k: totals[k] for k in tmpl[col]}
     g_tot = _weighted_totals(s, "g")
@@ -136,46 +134,36 @@ def test_margins_template_round_trip_to_rake(col, via_json):
     assert got == pytest.approx(totals)
 
 
-def test_margins_template_legacy_cat_na_names_the_new_one():
-    with pytest.raises(WeightingError) as ei:
-        _sample().weighting.controls_margins_template(margins={"int": "int"}, cat_na="level")
-    err = ei.value
-    assert err.code == "PARAM_RENAMED"
-    assert err.expected == "na" and err.got == "cat_na"
-    assert "na='level'" in err.hint
-    assert "default is now 'error'" in err.hint
-
-
 def test_margins_template_bad_na_value():
     with pytest.raises(WeightingError) as ei:
-        _sample().weighting.controls_margins_template(margins={"int": "int"}, na="keep")
+        _sample().weighting.rake_template(margins="int", na="keep")
     assert ei.value.code == "INVALID_CHOICE"
     assert ei.value.expected == ["error", "level", "drop"]
 
 
 def test_margins_template_unknown_column():
     with pytest.raises(WeightingError) as ei:
-        _sample().weighting.controls_margins_template(margins={"m": "nope"})
+        _sample().weighting.rake_template(margins="nope")
     assert ei.value.code == "MISSING_COLUMNS"
     assert ei.value.got == ["nope"]
 
 
 def test_margins_template_unknown_kwarg_is_still_a_typeerror():
     with pytest.raises(TypeError, match="unexpected keyword argument 'bogus'"):
-        _sample().weighting.controls_margins_template(margins={"int": "int"}, bogus=1)
+        _sample().weighting.rake_template(margins="int", bogus=1)
 
 
 # ---------------------------------------------------------------------------
-# control_aux_template / build_aux_matrix
+# calibrate_template / build_aux_matrix
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("col", list(LEVELS))
 def test_aux_template_native_keys(col):
     s = _sample()
-    flat = s.weighting.control_aux_template(x=[Cat(col)])
+    flat = s.weighting.calibrate_template(x=[Cat(col)])
     assert list(flat) == SORTED[col]
-    nested = s.weighting.control_aux_template(x=["w"], by=col)
+    nested = s.weighting.calibrate_template(x=["w"], by=col)
     assert list(nested) == SORTED[col]
     assert all(list(v) == ["w"] for v in nested.values())
 
@@ -184,13 +172,13 @@ def test_aux_template_native_keys(col):
 def test_aux_template_na_options(col):
     s = _sample(with_null=True)
     with pytest.raises(WeightingError) as ei:
-        s.weighting.control_aux_template(x=["w"], by=col)
+        s.weighting.calibrate_template(x=["w"], by=col)
     assert ei.value.code == "BY_NA"
     assert ei.value.got == {col: 1}
     json.dumps(ei.value.to_dict())
-    level = s.weighting.control_aux_template(x=["w"], by=col, na="level")
+    level = s.weighting.calibrate_template(x=["w"], by=col, na="level")
     assert list(level) == [*SORTED[col], "__NA__"]
-    drop = s.weighting.control_aux_template(x=["w"], by=col, na="drop")
+    drop = s.weighting.calibrate_template(x=["w"], by=col, na="drop")
     assert list(drop) == SORTED[col]
     X, _ = s.weighting.build_aux_matrix(x=["w"], by=col, na="drop")
     assert X.shape[0] == N - 1
@@ -198,7 +186,7 @@ def test_aux_template_na_options(col):
 
 def test_aux_template_several_by_columns_and_nulls():
     s = _sample(with_null=True)
-    tmpl = s.weighting.control_aux_template(x=["w"], by=["g", "int"], na="level")
+    tmpl = s.weighting.calibrate_template(x=["w"], by=["g", "int"], na="level")
     assert list(tmpl) == [
         ("g1", 1),
         ("g1", 2),
@@ -208,26 +196,15 @@ def test_aux_template_several_by_columns_and_nulls():
         ("g2", 2),
         ("g2", 3),
     ]
-    drop = s.weighting.control_aux_template(x=["w"], by=["g", "int"], na="drop")
+    drop = s.weighting.calibrate_template(x=["w"], by=["g", "int"], na="drop")
     assert all(None not in k and "__NA__" not in k for k in drop)
-
-
-@pytest.mark.parametrize("method", ["control_aux_template", "build_aux_matrix"])
-def test_aux_legacy_by_na_names_the_new_one(method):
-    with pytest.raises(WeightingError) as ei:
-        getattr(_sample().weighting, method)(x=["w"], by="g", by_na="drop")
-    err = ei.value
-    assert err.code == "PARAM_RENAMED"
-    assert (err.expected, err.got) == ("na", "by_na")
-    assert "na='drop'" in err.hint
-    assert "default" not in err.hint
 
 
 @pytest.mark.parametrize("col", list(LEVELS))
 @pytest.mark.parametrize("via_json", [False, True])
 def test_aux_template_round_trip_to_calibrate(col, via_json):
     s = _sample()
-    tmpl = s.weighting.control_aux_template(x=[Cat(col)])
+    tmpl = s.weighting.calibrate_template(x=[Cat(col)])
     totals = _weighted_totals(s, col)
     filled = {k: totals[k] for k in tmpl}
     ctl = _through_json(json.loads(json.dumps(_through_json(filled)))) if via_json else filled
@@ -268,10 +245,10 @@ def test_aux_template_two_by_columns_round_trip(via_json):
 
 def test_template_errors_are_json_ready():
     for call in (
-        lambda s: s.weighting.controls_margins_template(margins={"m": "nope"}),
-        lambda s: s.weighting.control_aux_template(x=[]),
-        lambda s: s.weighting.control_aux_template(x=["w"], by="nope"),
-        lambda s: s.weighting.control_aux_template(x=[Cat("int", ref=9)]),
+        lambda s: s.weighting.rake_template(margins="nope"),
+        lambda s: s.weighting.calibrate_template(x=[]),
+        lambda s: s.weighting.calibrate_template(x=["w"], by="nope"),
+        lambda s: s.weighting.calibrate_template(x=[Cat("int", ref=9)]),
     ):
         with pytest.raises(SvyError) as ei:
             call(_sample())

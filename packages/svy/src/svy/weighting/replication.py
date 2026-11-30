@@ -116,7 +116,7 @@ def _pair_variance_strata(
     order_by: str | Sequence[str] | None = None,
     shuffle: bool = False,
     into: str = "svy_var_stratum",
-    rstate: int | None = None,
+    rstate: RandomState = None,
 ) -> str:
     """Pair PSUs within each stratum into variance strata; return the column.
 
@@ -275,7 +275,7 @@ def _pair_variance_strata(
             )
 
     var_strata = np.empty(n_psus, dtype=np.int64)
-    rng = np.random.default_rng(rstate) if shuffle and not order_cols else None
+    rng = resolve_random_state(rstate) if shuffle and not order_cols else None
     var_stratum_counter = 0
 
     for orig_str in unique_orig:
@@ -402,7 +402,7 @@ def _resolve_build_units(
     stratum_name: str = "svy_var_stratum",
     order_by: str | Sequence[str] | None = None,
     shuffle: bool = False,
-    rstate: int | None = None,
+    rstate: RandomState = None,
 ) -> tuple[str | tuple[str, ...] | None, str | tuple[str, ...] | None]:
     """Resolve which units to build replicates from, pairing them if required.
 
@@ -469,6 +469,13 @@ def _resolve_build_units(
     return paired, psu_col
 
 
+def _kernel_seed(rstate: RandomState) -> int | None:
+    """The kernels take an integer seed; a generator or seed sequence draws one."""
+    if rstate is None or isinstance(rstate, (int, np.integer)):
+        return None if rstate is None else int(rstate)
+    return int(resolve_random_state(rstate).integers(0, 2**63 - 1))
+
+
 def create_brr_wgts(
     sample: Sample,
     n_reps: int | None = None,
@@ -480,7 +487,7 @@ def create_brr_wgts(
     shuffle: bool = False,
     rep_prefix: str | None = None,
     fay_coef: float = 0.0,
-    rstate: int | None = None,
+    rstate: RandomState = None,
     drop_nulls: bool = False,
 ) -> Sample:
     """Create balanced repeated replication weights.
@@ -552,7 +559,7 @@ def create_brr_wgts(
         psu_int,
         n_reps,
         fay_coef,
-        rstate,
+        _kernel_seed(rstate),
     )
     n_reps_actual = rep_mat.shape[1]
 
@@ -593,7 +600,7 @@ def create_jk_wgts(
     order_by: str | Sequence[str] | None = None,
     shuffle: bool = False,
     rep_prefix: str | None = None,
-    rstate: int | None = None,
+    rstate: RandomState = None,
     drop_nulls: bool = False,
 ) -> Sample:
     """Create delete-one-PSU jackknife replicate weights.
@@ -646,7 +653,9 @@ def create_jk_wgts(
 
     # JK2 deletes a random PSU per stratum. The kernel treats a missing seed as 0,
     # so without rstate draw a fresh one, as bootstrap does.
-    seed = rstate if rstate is not None else int(resolve_random_state(None).integers(0, 2**63 - 1))
+    seed = _kernel_seed(rstate)
+    if seed is None:
+        seed = int(resolve_random_state(None).integers(0, 2**63 - 1))
     assert rust_create_jk_wgts is not None  # noqa: S101
     rep_mat, df_val, rep_coefs = rust_create_jk_wgts(
         main_weights,
@@ -865,11 +874,20 @@ def create_sdr_wgts(
     *,
     psu: str | None = None,
     rep_prefix: str | None = None,
-    order_col: str | None = None,
+    order_by: str | Sequence[str] | None = None,
     drop_nulls: bool = False,
 ) -> Sample:
     df = sample._data
     design = sample._design
+    order_cols = [order_by] if isinstance(order_by, str) else list(order_by or [])
+    missing = [c for c in order_cols if c not in df.columns]
+    if missing:
+        raise WeightingError.missing_columns(
+            where="Sample.weighting.create_sdr_wgts",
+            param="order_by",
+            missing=missing,
+            available=list(df.columns),
+        )
 
     if n_reps < 2:
         raise WeightingError.invalid_range(
@@ -882,8 +900,7 @@ def create_sdr_wgts(
 
     if drop_nulls:
         needed = list({c for c in [design.wgt, design.stratum] if isinstance(c, str)})
-        if order_col:
-            needed.append(order_col)
+        needed.extend(order_cols)
         data = drop_missing(df=df, cols=needed, treat_infinite_as_missing=True)
     else:
         data = df
@@ -892,8 +909,16 @@ def create_sdr_wgts(
     stratum_int = _to_int_array(data, design.stratum)
 
     order_int: np.ndarray | None = None
-    if order_col and order_col in data.columns:
-        order_int = _to_int_array(data, order_col)
+    if order_cols:
+        # Each row's place in a stable sort, so several columns sort as a tuple.
+        idx = (
+            data.select(*order_cols, __row=pl.int_range(pl.len()))
+            .sort(order_cols, maintain_order=True)
+            .get_column("__row")
+            .to_numpy()
+        )
+        order_int = np.empty(len(idx), dtype=np.int64)
+        order_int[idx] = np.arange(len(idx))
 
     assert rust_create_sdr_wgts is not None  # noqa: S101
     rep_mat, df_val = rust_create_sdr_wgts(
