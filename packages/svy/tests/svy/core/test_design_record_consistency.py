@@ -455,15 +455,14 @@ def test_remove_record_column_needs_force(api, which):
 def test_remove_aux_column_needs_force(api):
     cal = api().weighting.calibrate(controls=GREG_CONTROLS, wgt_name="cal")
     with pytest.raises(DataError) as ei:
-        cal.wrangling.drop(cal.design.wgt_adjustment.aux[1])
+        cal.wrangling.remove_columns(cal.design.wgt_adjustment.aux[1])
     assert ei.value.code == "DROP_PROTECTED_COLUMNS"
 
 
-@pytest.mark.parametrize("op", ["keep_columns", "select"])
-def test_keep_without_record_columns_needs_force(api, op):
+def test_keep_without_record_columns_needs_force(api):
     rk = _rake(api())
     with pytest.raises(DataError) as ei:
-        getattr(rk.wrangling, op)(["api00", "rk", "pw", "dnum", "fpc"])
+        rk.wrangling.keep_columns(["api00", "rk", "pw", "dnum", "fpc"])
     assert ei.value.code == "KEEP_DROPS_PROTECTED"
     assert rk.design.wgt_adjustment.cells[0] in str(ei.value)
 

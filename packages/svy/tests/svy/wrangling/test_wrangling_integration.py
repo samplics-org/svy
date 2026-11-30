@@ -123,8 +123,8 @@ def test_chain_top_code_then_bottom_code():
     df = pl.DataFrame({"income": [100, 500, 1000, 2000, 5000]})
     s = Sample(df)
 
-    out = s.wrangling.top_code({"income": 3000}, replace=True).wrangling.bottom_code(
-        {"income": 300}, replace=True
+    out = s.wrangling.top_code({"income": 3000}, into="income").wrangling.bottom_code(
+        {"income": 300}, into="income"
     )
 
     assert out._data["income"].to_list() == [300, 500, 1000, 2000, 3000]
@@ -209,7 +209,7 @@ def test_full_data_cleaning_workflow(sample_complex: Sample):
     out = (
         sample_complex.wrangling.clean_names()
         .wrangling.fill_null("age_years", strategy="mean")
-        .wrangling.top_code({"income": 100000}, replace=True)
+        .wrangling.top_code({"income": 100000}, into="income")
         .wrangling.categorize(
             "age_years", bins=[0, 30, 50, 100], labels=["Young", "Middle", "Senior"]
         )

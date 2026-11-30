@@ -75,16 +75,16 @@ STEPS = {
     "mutate": lambda s, c, ip: s.wrangling.mutate({c: pl.col(c) * 2}, inplace=ip),
     "mutate_same_values": lambda s, c, ip: s.wrangling.mutate({c: pl.col(c)}, inplace=ip),
     "recode_replace": lambda s, c, ip: s.wrangling.recode(
-        c, {-1: [_first(s, c)]}, replace=True, inplace=ip
+        c, {-1: [_first(s, c)]}, into=c, inplace=ip
     ),
     "fill_null": lambda s, c, ip: s.wrangling.fill_null(c, 0, inplace=ip),
-    "top_code": lambda s, c, ip: s.wrangling.top_code({c: 1.0}, replace=True, inplace=ip),
-    "bottom_code": lambda s, c, ip: s.wrangling.bottom_code({c: 1e6}, replace=True, inplace=ip),
+    "top_code": lambda s, c, ip: s.wrangling.top_code({c: 1.0}, into=c, inplace=ip),
+    "bottom_code": lambda s, c, ip: s.wrangling.bottom_code({c: 1e6}, into=c, inplace=ip),
     "bottom_and_top_code": lambda s, c, ip: s.wrangling.bottom_and_top_code(
-        {c: (0.0, 1.0)}, replace=True, inplace=ip
+        {c: (0.0, 1.0)}, into=c, inplace=ip
     ),
     "categorize_replace": lambda s, c, ip: s.wrangling.categorize(
-        c, bins=[-1e9, 1.0, 1e9], replace=True, inplace=ip
+        c, bins=[-1e9, 1.0, 1e9], into=c, inplace=ip
     ),
     "cast_narrowing": lambda s, c, ip: s.wrangling.cast(c, pl.Float32, inplace=ip),
     "cast_to_string": lambda s, c, ip: s.wrangling.cast(c, pl.String, inplace=ip),
@@ -195,7 +195,7 @@ def test_new_names_and_design_columns_stay_writable(chain):
     s = chain()
     with no_warnings():
         out = s.wrangling.mutate({"tr_new": pl.col("tr") * 2, "api00": pl.col("api00") + 1})
-        out = out.wrangling.recode("stype", {"EM": ["E", "M"]}, replace=True)
+        out = out.wrangling.recode("stype", {"EM": ["E", "M"]}, into="stype")
         out = out.wrangling.fill_null("api99", 0)
         out = out.wrangling.cast("dnum", pl.Float64)
     assert out.design.wgt == "tr"
@@ -206,7 +206,7 @@ def test_strata_recode_is_still_allowed(apiclus1):
     s = Sample(apiclus1, Design(wgt="pw", stratum="stype", psu="dnum"))
     s = s.weighting.poststratify(STYPE_POP, cells="stype", wgt_name="ps")
     with no_warnings():
-        out = s.wrangling.recode("stype", {"EM": ["E", "M"]}, replace=True)
+        out = s.wrangling.recode("stype", {"EM": ["E", "M"]}, into="stype")
         out.estimation.mean("api00")
     assert out.design.stratum == "stype"
 

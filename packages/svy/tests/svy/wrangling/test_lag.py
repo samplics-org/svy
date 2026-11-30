@@ -66,10 +66,10 @@ def test_labels_and_type_carry_over():
 
 def test_custom_names_and_several_columns():
     s = _panel().wrangling.mutate({"z": svy.col("y") * 10})
-    out = s.wrangling.lag(["y", "z"], name=["py", "pz"])
+    out = s.wrangling.lag(["y", "z"], into={"y": "py", "z": "pz"})
     assert out.data["pz"].to_list() == [None, 10, 20, None, None, None, 60]
     with pytest.raises(DataError):
-        s.wrangling.lag(["y", "z"], name="only_one")
+        s.wrangling.lag(["y", "z"], into="only_one")
 
 
 def test_copy_on_write_and_inplace():
@@ -91,7 +91,7 @@ def test_guards():
     with pytest.raises(DataError, match="n"):
         s.wrangling.lag("y", 0)
     with pytest.raises(DataError, match="already exist"):
-        s.wrangling.lag("y", name="y")
+        s.wrangling.lag("y", into="y")
     with pytest.raises(DataError):
         s.wrangling.lag("nope")
     with pytest.raises(DataError, match="gaps"):

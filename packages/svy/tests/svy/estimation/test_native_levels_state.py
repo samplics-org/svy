@@ -66,7 +66,7 @@ def test_fork_does_not_share_the_parent_cache():
 def test_recode_in_place_changes_the_levels():
     s = _sample()
     assert _levels(s) == {1, 2, 3}
-    s.wrangling.recode("zone", {10: [1], 20: [2, 3]}, replace=True, inplace=True)
+    s.wrangling.recode("zone", {10: [1], 20: [2, 3]}, into="zone", inplace=True)
     assert _levels(s) == {10, 20}
     assert _prop_levels(s) == {10, 20}
 
@@ -148,7 +148,7 @@ def test_null_levels_dropped_then_filled():
 
 def test_where_that_empties_a_level_after_recode():
     s = _sample()
-    s.wrangling.recode("zone", {1: [1, 2], 3: [3]}, replace=True, inplace=True)
+    s.wrangling.recode("zone", {1: [1, 2], 3: [3]}, into="zone", inplace=True)
     r = s.estimation.mean("y", by="zone", where=pl.col("zone") == 1)
     assert {p.by_level[0] for p in r.estimates} <= {1, 3}
     assert all(isinstance(p.by_level[0], int) for p in r.estimates)

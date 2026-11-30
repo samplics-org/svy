@@ -118,6 +118,8 @@ _ALIASES: dict[str, dict[str, str]] = {
         "brr": "create_brr_wgts",
     },
     "Wrangling": {
+        "drop": "remove_columns",
+        "select": "keep_columns",
         "filter": _FILTER,
         "subset": _FILTER,
         "query": _FILTER,

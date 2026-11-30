@@ -362,7 +362,7 @@ def test_collapse_then_recode_strata_gives_the_fresh_sample():
     s = svy.Sample(STALE, svy.Design(stratum="st", psu="psu", wgt="w"))
     h = _declare(s, "collapse", using={"d": "a"})
     before = se(h)
-    r = h.wrangling.recode("st", {"c": ["b", "c"]}, replace=True)
+    r = h.wrangling.recode("st", {"c": ["b", "c"]}, into="st")
     fresh = svy.Sample(
         STALE.with_columns(pl.col("st").replace({"d": "a", "b": "c"})),
         svy.Design(stratum="st", psu="psu", wgt="w"),
@@ -376,7 +376,7 @@ def test_collapse_then_recode_strata_gives_the_fresh_sample():
 def test_collapse_then_recode_inplace():
     s = svy.Sample(STALE, svy.Design(stratum="st", psu="psu", wgt="w"))
     h = _declare(s, "collapse", using={"d": "a"})
-    h.wrangling.recode("st", {"c": ["b", "c"]}, replace=True, inplace=True)
+    h.wrangling.recode("st", {"c": ["b", "c"]}, into="st", inplace=True)
     fresh = svy.Sample(
         STALE.with_columns(pl.col("st").replace({"d": "a", "b": "c"})),
         svy.Design(stratum="st", psu="psu", wgt="w"),
@@ -410,11 +410,9 @@ def _split_d(df: pl.DataFrame) -> pl.DataFrame:
 
 
 SAME_SINGLETONS = {
-    "recode_other": lambda s, ip: s.wrangling.recode(
-        "dom", {"U": ["u"]}, replace=True, inplace=ip
-    ),
+    "recode_other": lambda s, ip: s.wrangling.recode("dom", {"U": ["u"]}, into="dom", inplace=ip),
     "recode_strata_same_singletons": lambda s, ip: s.wrangling.recode(
-        "st", {"a": ["a", "b"]}, replace=True, inplace=ip
+        "st", {"a": ["a", "b"]}, into="st", inplace=ip
     ),
     "filter_rows_not_psus": lambda s, ip: s.wrangling.filter_records(
         svy.col("id") != 1, inplace=ip
@@ -461,13 +459,13 @@ OTHER_SINGLETONS = {
         ["d"],
     ),
     "recode_away_the_target": (
-        lambda s, ip: s.wrangling.recode("st", {"b": ["b", "c"]}, replace=True, inplace=ip),
+        lambda s, ip: s.wrangling.recode("st", {"b": ["b", "c"]}, into="st", inplace=ip),
         "SINGLETON_TARGET_MISSING",
         [],
     ),
     "recode_psu_values": (
         lambda s, ip: s.wrangling.recode(
-            "psu", {"b0": ["b0", "b1", "b2"]}, replace=True, inplace=ip
+            "psu", {"b0": ["b0", "b1", "b2"]}, into="psu", inplace=ip
         ),
         "SINGLETON_UNMAPPED",
         [],
@@ -937,7 +935,7 @@ def test_last_result_is_derived_from_the_rule():
 def test_derived_columns_follow_the_data():
     h = handled()
     assert set(h._data.columns) >= {_VAR_STRATUM_COL, _VAR_PSU_COL, _VAR_EXCLUDE_COL}
-    r = h.wrangling.recode("st", {"a": ["a", "b"]}, replace=True)
+    r = h.wrangling.recode("st", {"a": ["a", "b"]}, into="st")
     r.design
     assert r._data.filter(pl.col("st") == "d")[_VAR_STRATUM_COL].unique().to_list() == ["a"]
     assert set(r._data[_VAR_STRATUM_COL].unique().to_list()) == {"a", "c"}
@@ -1355,7 +1353,7 @@ def rederive_calls(monkeypatch):
     "change",
     [
         lambda s: s.wrangling.mutate({"z": pl.col("y") * 2}),
-        lambda s: s.wrangling.recode("dom", {"U": ["u"]}, replace=True),
+        lambda s: s.wrangling.recode("dom", {"U": ["u"]}, into="dom"),
         lambda s: s.wrangling.join(pl.DataFrame({"id": DATA["id"], "k": DATA["y"]}), on="id"),
         lambda s: s.weighting.poststratify(controls={"u": 60.0, "v": 55.0}, cells="dom"),
         lambda s: s.wrangling.filter_records(svy.col("y") > -1000.0),
@@ -1374,7 +1372,7 @@ def test_changes_elsewhere_skip_the_rederivation(change, rederive_calls):
 @pytest.mark.parametrize(
     "change",
     [
-        lambda s: s.wrangling.recode("st", {"a": ["a", "b"]}, replace=True),
+        lambda s: s.wrangling.recode("st", {"a": ["a", "b"]}, into="st"),
         lambda s: s.wrangling.filter_records(svy.col("id") != 1),
         lambda s: s.wrangling.order_by("y"),
         lambda s: s.wrangling.mutate({"psu": pl.col("psu") + "x"}),
@@ -1438,24 +1436,20 @@ def test_a_filter_removing_the_singletons_is_seen_too():
 @pytest.mark.parametrize("inplace", [False, True])
 def test_a_recode_creating_a_singleton_is_seen(inplace):
     s = svy.Sample(NO_SINGLETONS, svy.Design(**DESIGNS["single"]))
-    r = s.wrangling.recode("psu", {"c0": ["c0", "c1"]}, replace=True, inplace=inplace)
+    r = s.wrangling.recode("psu", {"c0": ["c0", "c1"]}, into="psu", inplace=inplace)
     with pytest.raises(SingletonError):
         r.estimation.mean("y")
 
 
 def test_filter_records_reports_singletons_a_rule_handles_at_info():
     s = _declare(svy.Sample(NO_SINGLETONS, svy.Design(**DESIGNS["single"])), "center")
-    f = s.wrangling.filter_records(
-        svy.col("psu") != "b1", check_singletons=True, on_singletons="error"
-    )
+    f = s.wrangling.filter_records(svy.col("psu") != "b1", on_singletons="error")
     (w,) = [w for w in f.warnings if w.code == "SINGLETONS_DETECTED"]
     assert "handled by the design's rule Singleton('center')" in w.detail
     assert w.level.name == "INFO"
     plain = svy.Sample(NO_SINGLETONS, svy.Design(**DESIGNS["single"]))
     with pytest.raises(svy.errors.DataError, match="Singletons detected"):
-        plain.wrangling.filter_records(
-            svy.col("psu") != "b1", check_singletons=True, on_singletons="error"
-        )
+        plain.wrangling.filter_records(svy.col("psu") != "b1", on_singletons="error")
 
 
 # ---------------------------------------------------------------------------
@@ -1476,7 +1470,7 @@ def _apply(method: str, s: svy.Sample) -> svy.Sample:
 TRIGGERS = {
     "join": lambda s: s.wrangling.join(pl.DataFrame({"id": DATA["id"], "k": DATA["y"]}), on="id"),
     "rename_strata": lambda s: s.wrangling.rename_columns({"st": "st9"}),
-    "recode_other": lambda s: s.wrangling.recode("dom", {"U": ["u"]}, replace=True),
+    "recode_other": lambda s: s.wrangling.recode("dom", {"U": ["u"]}, into="dom"),
     "filter_rows": lambda s: s.wrangling.filter_records(svy.col("id") != 2),
     "update_design_wgt": lambda s: s.update_design(wgt="y"),
     "set_data_same": lambda s: s.set_data(s.data),

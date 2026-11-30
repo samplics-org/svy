@@ -60,6 +60,11 @@ class Wrangling:
     leaving the original unchanged.  Pass ``inplace=True`` to mutate
     the original Sample instead.
 
+    Methods that derive a column from another name it with ``into=``: a name
+    for one column, or ``{source: output}`` for several. Without it the output
+    is ``svy_<col>_<step>``; ``into=<the source>`` overwrites the source; any
+    other existing name is refused (``OUTPUT_COLUMN_EXISTS``).
+
     Examples
     --------
     >>> sample.wrangling.clean_names().wrangling.mutate({"x": 1})
@@ -146,53 +151,28 @@ class Wrangling:
 
     def remove_columns(
         self,
-        columns: str | Sequence[str],
+        cols: str | Sequence[str],
         *,
         force: bool = False,
         inplace: bool = False,
     ) -> "Sample":
         """Remove columns from the sample."""
-        return _remove_columns(self._sample, columns, force=force, inplace=inplace)
-
-    def drop(
-        self,
-        columns: str | Sequence[str],
-        *,
-        force: bool = False,
-        inplace: bool = False,
-    ) -> "Sample":
-        """Alias for :meth:`remove_columns`."""
-        return _remove_columns(self._sample, columns, force=force, inplace=inplace)
+        return _remove_columns(self._sample, cols, force=force, inplace=inplace)
 
     def keep_columns(
         self,
-        columns: str | Sequence[str],
+        cols: str | Sequence[str],
         *,
         force: bool = False,
         inplace: bool = False,
     ) -> "Sample":
         """Keep only specified columns, removing all others."""
-        return _keep_columns(self._sample, columns, force=force, inplace=inplace)
-
-    def select(
-        self,
-        columns: str | Sequence[str],
-        *,
-        force: bool = False,
-        inplace: bool = False,
-    ) -> "Sample":
-        """Alias for :meth:`keep_columns`."""
-        return _keep_columns(self._sample, columns, force=force, inplace=inplace)
-
-    # ------------------------------------------------------------------ #
-    # Value Transformation
-    # ------------------------------------------------------------------ #
+        return _keep_columns(self._sample, cols, force=force, inplace=inplace)
 
     def top_code(
         self,
         top_codes: Mapping[str, float],
         *,
-        replace: bool = False,
         into: str | Mapping[str, str] | None = None,
         inplace: bool = False,
     ) -> "Sample":
@@ -200,7 +180,6 @@ class Wrangling:
         return _top_code(
             self._sample,
             top_codes,
-            replace=replace,
             into=into,
             inplace=inplace,
         )
@@ -209,7 +188,6 @@ class Wrangling:
         self,
         bottom_codes: Mapping[str, float],
         *,
-        replace: bool = False,
         into: str | Mapping[str, str] | None = None,
         inplace: bool = False,
     ) -> "Sample":
@@ -217,7 +195,6 @@ class Wrangling:
         return _bottom_code(
             self._sample,
             bottom_codes,
-            replace=replace,
             into=into,
             inplace=inplace,
         )
@@ -226,7 +203,6 @@ class Wrangling:
         self,
         bottom_and_top_codes: Mapping[str, tuple[float, float] | list[float]],
         *,
-        replace: bool = False,
         into: str | Mapping[str, str] | None = None,
         inplace: bool = False,
     ) -> "Sample":
@@ -234,17 +210,15 @@ class Wrangling:
         return _bottom_and_top_code(
             self._sample,
             bottom_and_top_codes,
-            replace=replace,
             into=into,
             inplace=inplace,
         )
 
     def recode(
         self,
-        cols: str | list[str],
+        cols: str | Sequence[str],
         recodes: Mapping[Any, Sequence[Any]],
         *,
-        replace: bool = False,
         into: Mapping[str, str] | str | None = None,
         inplace: bool = False,
     ) -> "Sample":
@@ -253,7 +227,6 @@ class Wrangling:
             self._sample,
             cols,
             recodes,
-            replace=replace,
             into=into,
             inplace=inplace,
         )
@@ -266,7 +239,6 @@ class Wrangling:
         *,
         percentiles: int | tuple[float, ...] | None = None,
         right: bool = True,
-        replace: bool = False,
         into: str | None = None,
         inplace: bool = False,
     ) -> "Sample":
@@ -278,7 +250,6 @@ class Wrangling:
             labels=labels,
             percentiles=percentiles,
             right=right,
-            replace=replace,
             into=into,
             inplace=inplace,
         )
@@ -328,10 +299,9 @@ class Wrangling:
 
     def filter_records(
         self,
-        where: WhereArg | None = None,
+        where: WhereArg,
         *,
         negate: bool = False,
-        check_singletons: bool = False,
         on_singletons: Literal["ignore", "warn", "error"] = "ignore",
         inplace: bool = False,
     ) -> "Sample":
@@ -339,15 +309,13 @@ class Wrangling:
 
         Parameters
         ----------
-        where : WhereArg | None
+        where : WhereArg
             Rows to keep. A row whose predicate is null is dropped (and
-            recorded as ``NULL_PREDICATE_ROWS_DROPPED``). None keeps every row.
+            recorded as ``NULL_PREDICATE_ROWS_DROPPED``).
         negate : bool
             Keep the rows NOT matching ``where`` instead.
-        check_singletons : bool
-            Look for strata left with a single PSU after filtering.
         on_singletons : {"ignore", "warn", "error"}
-            What to do when ``check_singletons`` finds some; the finding is
+            What to do with strata left with a single PSU by the filter; the finding is
             ``SINGLETONS_DETECTED``. "error" raises and leaves the sample as it
             was; "warn" records the finding in ``sample.warnings`` and raises
             it once as a ``SvyWarning``; "ignore" records it at INFO level
@@ -359,7 +327,6 @@ class Wrangling:
             self._sample,
             where,
             negate=negate,
-            check_singletons=check_singletons,
             on_singletons=on_singletons,
             inplace=inplace,
         )
@@ -417,19 +384,19 @@ class Wrangling:
         cols: str | Sequence[str],
         n: int = 1,
         *,
-        name: str | Sequence[str] | None = None,
+        into: str | Mapping[str, str] | None = None,
         gaps: Literal["null", "skip"] = "null",
         inplace: bool = False,
     ) -> "Sample":
         """Value of ``cols`` at the case's wave ``n`` steps back (a lead if negative).
 
-        Needs a panel (``Design.case_id`` and ``Design.wave``). The default
-        name is ``<col>_lag<n>`` (``<col>_lead<n>`` for a lead); value labels
+        Needs a panel (``Design.case_id`` and ``Design.wave``). Without
+        ``into`` the column is ``<col>_lag<n>`` (``<col>_lead<n>`` for a lead); value labels
         and type carry over. With ``gaps="null"`` (default) a case that
         skipped the previous wave gets null, as Stata's ``L.y``; ``"skip"``
         takes the previous observed row instead.
         """
-        return _lag(self._sample, cols, n, name=name, gaps=gaps, inplace=inplace)
+        return _lag(self._sample, cols, n, into=into, gaps=gaps, inplace=inplace)
 
     # ------------------------------------------------------------------ #
     # Join
