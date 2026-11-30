@@ -477,9 +477,7 @@ WARNS = {
         DataWarning,
     ),
     "SINGLETONS_DETECTED": (
-        lambda s: _persons().wrangling.filter_records(
-            col("psu") != 5, check_singletons=True, on_singletons="warn"
-        ),
+        lambda s: _persons().wrangling.filter_records(col("psu") != 5, on_singletons="warn"),
         SingletonWarning,
     ),
     "DESIGN_FIELDS_REMOVED": (

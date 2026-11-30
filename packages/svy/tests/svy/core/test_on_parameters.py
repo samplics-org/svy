@@ -75,7 +75,7 @@ CASES = {
     "filter_records.on_singletons": (
         _persons,
         lambda s, mode, inplace: s.wrangling.filter_records(
-            col("psu") != 5, check_singletons=True, on_singletons=mode, inplace=inplace
+            col("psu") != 5, on_singletons=mode, inplace=inplace
         ),
         "SINGLETONS_DETECTED",
         "SINGLETONS_AFTER_FILTER",
@@ -146,27 +146,24 @@ def test_join_default_still_warns():
     assert out.warnings.list(code="JOIN_UNMATCHED")[0].level == Severity.WARNING
 
 
-def test_filter_records_default_checks_nothing():
+def test_filter_records_default_records_singletons_quietly():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         out = _persons().wrangling.filter_records(col("psu") != 5)
-    assert not out.warnings.list(code="SINGLETONS_DETECTED")
+    (found,) = out.warnings.list(code="SINGLETONS_DETECTED")
+    assert found.level == Severity.INFO
 
 
 def test_filter_records_no_singletons_records_nothing():
     for mode in ("error", "warn", "ignore"):
-        out = _persons().wrangling.filter_records(
-            col("hh") > 0, check_singletons=True, on_singletons=mode
-        )
+        out = _persons().wrangling.filter_records(col("hh") > 0, on_singletons=mode)
         assert not out.warnings.list(code="SINGLETONS_DETECTED")
 
 
 def test_filter_records_inplace_warn_filters_the_sample():
     s = _persons()
     with pytest.warns(SvyWarning):
-        out = s.wrangling.filter_records(
-            col("psu") != 5, check_singletons=True, on_singletons="warn", inplace=True
-        )
+        out = s.wrangling.filter_records(col("psu") != 5, on_singletons="warn", inplace=True)
     assert out is s and s.data.height == 6
 
 

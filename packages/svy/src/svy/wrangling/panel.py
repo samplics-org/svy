@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Sequence
+from typing import TYPE_CHECKING, Literal, Mapping, Sequence
 
 import polars as pl
 
 from svy.core.enumerations import MetadataSource
 from svy.core.panel import case_id_cols
-from svy.errors import Code, DataError
+from svy.engine.wrangling.cleaning import _normalize_into
+from svy.errors import DataError
 from svy.wrangling.mutate import mutate as _mutate
 
 
@@ -22,7 +23,7 @@ def lag(
     cols: str | Sequence[str],
     n: int = 1,
     *,
-    name: str | Sequence[str] | None = None,
+    into: str | Mapping[str, str] | None = None,
     gaps: Literal["null", "skip"] = "null",
     inplace: bool = False,
 ) -> "Sample":
@@ -66,25 +67,15 @@ def lag(
 
     step = "lag" if n > 0 else "lead"
     k = abs(n)
-    if name is None:
-        names = [f"{c}_{step}{k}" for c in col_list]
-    else:
-        names = [name] if isinstance(name, str) else list(name)
-        if len(names) != len(col_list):
-            raise DataError.ValueError(
-                title="name/cols length mismatch",
-                detail=f"{len(names)} name(s) for {len(col_list)} column(s).",
-                code=Code.LAG_NAME_MISMATCH,
-                where=ctx,
-                param="name",
-            )
+    into_map = _normalize_into(into, col_list) or {}
+    names = [into_map.get(c) or f"{c}_{step}{k}" for c in col_list]
     taken = [nm for nm in names if nm in df.columns]
     if taken:
         raise DataError.not_applicable(
             where=ctx,
             method="lag",
             reason=f"column(s) {taken} already exist",
-            hint="Pass name= to write the lag under another name.",
+            hint="Pass into= to write the lag under another name.",
         )
 
     case_cols, wave = case_id_cols(design.case_id), design.wave

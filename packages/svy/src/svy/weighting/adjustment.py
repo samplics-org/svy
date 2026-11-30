@@ -427,7 +427,6 @@ def adjust(
         _filter_records(
             sample,
             pl.lit(pl.Series(keep_mask)),
-            check_singletons=True,
             on_singletons="warn",
             inplace=True,
         )

@@ -115,21 +115,21 @@ class TestCopyOnWriteDefault:
 
     def test_top_code(self):
         s = Sample(pl.DataFrame({"a": [1, 5, 10]}))
-        out = s.wrangling.top_code({"a": 7}, replace=True)
+        out = s.wrangling.top_code({"a": 7}, into="a")
         assert out is not s
         assert s._data["a"].to_list() == [1, 5, 10]
         assert out._data["a"].to_list() == [1, 5, 7]
 
     def test_bottom_code(self):
         s = Sample(pl.DataFrame({"a": [1, 5, 10]}))
-        out = s.wrangling.bottom_code({"a": 3}, replace=True)
+        out = s.wrangling.bottom_code({"a": 3}, into="a")
         assert out is not s
         assert s._data["a"].to_list() == [1, 5, 10]
         assert out._data["a"].to_list() == [3, 5, 10]
 
     def test_recode(self):
         s = Sample(pl.DataFrame({"a": ["x", "y", "z"]}))
-        out = s.wrangling.recode("a", {"ab": ["x", "y"]}, replace=True)
+        out = s.wrangling.recode("a", {"ab": ["x", "y"]}, into="a")
         assert out is not s
         assert s._data["a"].to_list() == ["x", "y", "z"]
 
@@ -203,7 +203,7 @@ class TestInplace:
 
     def test_top_code(self):
         s = Sample(pl.DataFrame({"a": [1, 5, 10]}))
-        out = s.wrangling.top_code({"a": 7}, replace=True, inplace=True)
+        out = s.wrangling.top_code({"a": 7}, into="a", inplace=True)
         assert out is s
         assert s._data["a"].to_list() == [1, 5, 7]
 
@@ -224,11 +224,11 @@ class TestConcatColumnRebuild:
     """
 
     def test_recode_design_source_rebuilds(self, sample_with_design: Sample):
-        """Recoding a stratum column with replace=True should rebuild."""
+        """Recoding a stratum column into itself should rebuild."""
         out = sample_with_design.wrangling.recode(
             "stratum",
             {"X": ["A"]},
-            replace=True,
+            into="stratum",
         )
         # The stratum values changed, so concat columns should reflect this
         assert out._data["stratum"].to_list() == ["X", "X", "B", "B"]
@@ -281,7 +281,7 @@ class TestConcatColumnRebuild:
         out = sample_with_multi_stratum.wrangling.recode(
             "region",
             {"Metro": ["N", "S"]},
-            replace=True,
+            into="region",
         )
         # region changed, concat column should be rebuilt
         assert set(out._data["region"].to_list()) == {"Metro", "E"}

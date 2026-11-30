@@ -25,6 +25,9 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `controls_margins_template(margins={name: column})` is `rake_template(margins=<column or columns>)`,** keyed by the columns as `rake` takes its controls (a margin named apart from its column could not go back to `rake`); `control_aux_template` is `calibrate_template`.
 - **Breaking: `create_sdr_wgts(order_col=)` is `order_by=`,** as on BRR and jackknife, and takes several columns, which sort as a tuple. A non-integer order column now sorts by its values instead of their integer part.
 - `create_brr_wgts` and `create_jk_wgts` take a generator or seed sequence as `rstate`, as `create_bs_wgts` and selection do.
+- **Breaking: wrangling names a derived column with `into=` alone.** `replace=` goes from `top_code`, `bottom_code`, `bottom_and_top_code`, `recode` and `categorize`: `into=` the source's own name (or `{col: col}`) overwrites it, so `replace=True` is `into="income"`. Without `into=` the output is still `svy_<col>_<step>`. An `into=` name that is another existing column raises `OUTPUT_COLUMN_EXISTS` (a `DataError`) instead of a bare `ValueError`; before, `replace=True` silently won over `into=`. `lag(name=)` is `into=`, a name for one column or `{col: name}` for several, and `LAG_NAME_MISMATCH` goes with it.
+- **Breaking: `filter_records` checks for singletons on every call;** `check_singletons=` goes and `on_singletons=` (default `"ignore"`, recorded at INFO) decides, as every `on_*` does. `where=` is required: `filter_records(None)` raised nothing and kept every row.
+- **Breaking: `remove_columns(columns=)` and `keep_columns(columns=)` are `cols=`,** as on every other wrangling method.
 
 ### Removed
 
@@ -41,6 +44,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `calibrate_matrix(weights_only=)`.** The call returns the calibrated sample, leaving the caller's alone; the weights are `out.data["calib_wgt"]`.
 - **Breaking: `rake(display_iter=)`,** which printed to stdout. Non-convergence reports through `on_nonconvergence`.
 - **Breaking: `svy.Cap`,** a second name for `svy.Threshold`, **and `svy.weighting.TrimResult`,** which nothing public returned.
+- **Breaking: `wrangling.drop` and `wrangling.select`,** aliases of `remove_columns` and `keep_columns`; they raise a guiding error naming those.
 
 ### Fixed
 

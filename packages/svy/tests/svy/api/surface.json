@@ -9277,6 +9277,7 @@
     "DROP_PROTECTED_COLUMNS": "'DROP_PROTECTED_COLUMNS'",
     "FILTER_FAILED": "'FILTER_FAILED'",
     "JOIN_COLUMN_EXISTS": "'JOIN_COLUMN_EXISTS'",
+    "OUTPUT_COLUMN_EXISTS": "'OUTPUT_COLUMN_EXISTS'",
     "JOIN_INTO_NOT_BROUGHT": "'JOIN_INTO_NOT_BROUGHT'",
     "JOIN_KEY_IN_COLS": "'JOIN_KEY_IN_COLS'",
     "JOIN_KEY_NOT_UNIQUE": "'JOIN_KEY_NOT_UNIQUE'",
@@ -9284,7 +9285,6 @@
     "JOIN_UNMATCHED": "'JOIN_UNMATCHED'",
     "KEEP_DROPS_PROTECTED": "'KEEP_DROPS_PROTECTED'",
     "LABELS_LENGTH_MISMATCH": "'LABELS_LENGTH_MISMATCH'",
-    "LAG_NAME_MISMATCH": "'LAG_NAME_MISMATCH'",
     "MEAN_FILL_INT_CAST": "'MEAN_FILL_INT_CAST'",
     "MISSING_BINS": "'MISSING_BINS'",
     "MISSING_LABELS": "'MISSING_LABELS'",
@@ -30619,12 +30619,6 @@
        "annotation": "Mapping[str, tuple[float, float] | list[float]]"
       },
       {
-       "name": "replace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
        "name": "into",
        "kind": "keyword_only",
        "default": "None",
@@ -30646,12 +30640,6 @@
        "name": "bottom_codes",
        "kind": "positional_or_keyword",
        "annotation": "Mapping[str, float]"
-      },
-      {
-       "name": "replace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
       },
       {
        "name": "into",
@@ -30727,12 +30715,6 @@
        "name": "right",
        "kind": "keyword_only",
        "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "replace",
-       "kind": "keyword_only",
-       "default": "False",
        "annotation": "bool"
       },
       {
@@ -30816,29 +30798,6 @@
      ],
      "returns": "'Sample'"
     },
-    "drop": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "columns",
-       "kind": "positional_or_keyword",
-       "annotation": "str | Sequence[str]"
-      },
-      {
-       "name": "force",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
-       "name": "inplace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "'Sample'"
-    },
     "fill_null": {
      "kind": "method",
      "params": [
@@ -30874,17 +30833,10 @@
       {
        "name": "where",
        "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "WhereArg | None"
+       "annotation": "WhereArg"
       },
       {
        "name": "negate",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
-       "name": "check_singletons",
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
@@ -30966,7 +30918,7 @@
      "kind": "method",
      "params": [
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "positional_or_keyword",
        "annotation": "str | Sequence[str]"
       },
@@ -31000,10 +30952,10 @@
        "annotation": "int"
       },
       {
-       "name": "name",
+       "name": "into",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "str | Sequence[str] | None"
+       "annotation": "str | Mapping[str, str] | None"
       },
       {
        "name": "gaps",
@@ -31072,18 +31024,12 @@
       {
        "name": "cols",
        "kind": "positional_or_keyword",
-       "annotation": "str | list[str]"
+       "annotation": "str | Sequence[str]"
       },
       {
        "name": "recodes",
        "kind": "positional_or_keyword",
        "annotation": "Mapping[Any, Sequence[Any]]"
-      },
-      {
-       "name": "replace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
       },
       {
        "name": "into",
@@ -31104,7 +31050,7 @@
      "kind": "method",
      "params": [
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "positional_or_keyword",
        "annotation": "str | Sequence[str]"
       },
@@ -31157,29 +31103,6 @@
      ],
      "returns": "'Sample'"
     },
-    "select": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "columns",
-       "kind": "positional_or_keyword",
-       "annotation": "str | Sequence[str]"
-      },
-      {
-       "name": "force",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
-       "name": "inplace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "'Sample'"
-    },
     "top_code": {
      "kind": "method",
      "params": [
@@ -31187,12 +31110,6 @@
        "name": "top_codes",
        "kind": "positional_or_keyword",
        "annotation": "Mapping[str, float]"
-      },
-      {
-       "name": "replace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
       },
       {
        "name": "into",
