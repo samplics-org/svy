@@ -134,9 +134,6 @@ class RankTestTwoSample(
 
     # ---------------- Data Export ----------------
 
-    def to_dict(self) -> dict[str, Any]:
-        return msgspec.to_builtins(self)
-
     def to_polars(self, *, tidy: bool = True) -> pl.DataFrame:
         """One row per domain: the difference in mean rank scores and its test."""
         st = self.stats
@@ -319,9 +316,6 @@ class RankTestKSample(msgspec.Struct, tag="rank_k", tag_field="kind", kw_only=Tr
         cls.PRINT_WIDTH = w
 
     # ---------------- Data Export ----------------
-
-    def to_dict(self) -> dict[str, Any]:
-        return msgspec.to_builtins(self)
 
     def to_polars(self) -> pl.DataFrame:
         """One row: the k-group test on mean rank scores."""

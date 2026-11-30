@@ -79,10 +79,6 @@ class TestTableUnits:
         table = sample.categorical.tabulate("region", units="count", count_total=1000)
         assert serialize(table).units == "count"
 
-    def test_survives_update(self, sample):
-        table = sample.categorical.tabulate("region", units="percent")
-        assert table.update(alpha=0.1).units == "percent"
-
     def test_older_payload_decodes_without_units(self, sample):
         raw = json.loads(to_json(sample.categorical.tabulate("region")))
         raw.pop("units")

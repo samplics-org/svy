@@ -98,7 +98,6 @@ MOVED = {
             "QuantileMethod",
             "RankScoreMethod",
             "SingletonMethod",
-            "TableType",
             "TableUnits",
         ],
         "svy.enums",

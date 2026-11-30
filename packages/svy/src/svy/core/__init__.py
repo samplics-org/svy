@@ -16,7 +16,6 @@ from svy.core.enumerations import (
     QuantileMethod,
     RankScoreMethod,
     SingletonMethod,
-    TableType,
     TableUnits,
 )
 from svy.core.expr import (
@@ -64,7 +63,6 @@ __all__ = [
     "QuantileMethod",
     "SingletonMethod",
     "RankScoreMethod",
-    "TableType",
     "TableUnits",
     # Types & Containers
     "Category",

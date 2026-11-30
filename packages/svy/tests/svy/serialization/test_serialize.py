@@ -28,7 +28,7 @@ from svy.core import ChiSquare, DescribeResult, FDist
 from svy.core.containers import TDist
 from svy.core.describe import DescribeContinuous
 from svy.core.enumerations import MeasurementType, QuantileMethod
-from svy.enums import PopParam, TableType
+from svy.enums import PopParam
 from svy.estimation import Estimate, ParamEst
 from svy.regression import GLMFit, GLMPred
 from svy.regression.glm import GLMCoef, GLMStats
@@ -131,7 +131,6 @@ def _make_chi_square() -> ChiSquare:
 
 def _make_table() -> Table:
     return Table(
-        type=TableType.TWO_WAY,
         rowvar="education",
         colvar="region",
         alpha=0.05,

@@ -447,7 +447,7 @@ def _serialize_chi_square(result: ChiSquare) -> ChiSquareData:
 def _serialize_table(result: Table) -> TableData:
     """Serialize ``svy.categorical.table.Table``."""
     return TableData(
-        type=_enum(result.type),
+        type="Two-Way" if result.colvar is not None else "One-Way",  # wire until 1.0
         rowvar=result.rowvar,
         colvar=result.colvar,
         alpha=_f(result.alpha),
