@@ -983,13 +983,14 @@ class TestInverseGaussian:
         )
 
     def test_canonical_link_is_default(self):
-        """family alone resolves to 1/mu^2, and the label is not "Inversegaussian"."""
+        """family alone resolves to 1/mu^2, and prints as "InverseGaussian"."""
         res = make_sample(api_strat, weight=WEIGHT_COL).glm.fit(
             y=self.Y, x=X_COLS, family=self.FAMILY, tol=TOL_TIGHT
         )
 
-        assert res.fitted.link == "inverse_squared"
-        assert res.fitted.family == "InverseGaussian"
+        assert res.link == "inverse_squared"
+        assert res.family == "inverse_gaussian"
+        assert res.__plain_str__().startswith("GLM: InverseGaussian (inverse_squared)")
         np.testing.assert_allclose([c.est for c in res.coefs], self.BETA_R, rtol=RTOL, atol=ATOL)
 
 

@@ -151,9 +151,13 @@ def _table(
 
 
 def _glm_fit(
-    d: GLMFitData, *, row_index: str | None = None, exponentiate: bool = False
+    d: GLMFitData,
+    *,
+    row_index: str | None = None,
+    component: Literal["coefs", "stats"] = "coefs",
+    exponentiate: bool = False,
 ) -> pl.DataFrame:
-    return _indexed(glm_frame(d, exponentiate=exponentiate), row_index)
+    return _indexed(glm_frame(d, component=component, exponentiate=exponentiate), row_index)
 
 
 def _glm_pred(d: GLMPredData, *, row_index: str | None = None) -> pl.DataFrame:
@@ -208,7 +212,7 @@ def to_polars(data: ResultData, *, row_index: str | None = None, **options: Any)
     **options
         The live ``to_polars()`` options: ``tidy`` (estimate, table,
         t-tests), ``use_labels`` (estimate, estimate list, table, two-group
-        and by-domain t-tests), ``component`` (t-tests) and ``exponentiate``
+        and by-domain t-tests), ``component`` (t-tests, GLM fit) and ``exponentiate``
         (GLM fit). A payload stores the labels of the levels it holds, so its
         ``<var>_label`` columns come back as the live result gives them.
 

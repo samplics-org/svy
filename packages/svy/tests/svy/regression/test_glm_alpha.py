@@ -81,19 +81,19 @@ def _assert_width(fit: GLMFit, alpha: float) -> None:
 
 class TestStored:
     def test_default(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"]).fitted
+        fit = sample.glm.fit("y_num", x=["x"])
         assert fit.alpha == 0.05
         _assert_width(fit, 0.05)
 
     @pytest.mark.parametrize("alpha", ALPHAS)
     def test_non_default(self, sample, alpha):
-        fit = sample.glm.fit("y_num", x=["x"], alpha=float(alpha)).fitted
+        fit = sample.glm.fit("y_num", x=["x"], alpha=float(alpha))
         assert fit.alpha == float(alpha)
         _assert_width(fit, float(alpha))
 
     def test_width_orders_with_alpha(self, sample):
         widths = [
-            sample.glm.fit("y_bin", x=["x"], family="binomial", alpha=a).fitted.coefs[1]
+            sample.glm.fit("y_bin", x=["x"], family="binomial", alpha=a).coefs[1]
             for a in (0.5, 0.1, 0.05, 0.01, 0.001)
         ]
         spans = [c.uci - c.lci for c in widths]
@@ -103,19 +103,19 @@ class TestStored:
         assert len({c.se for c in widths}) == 1
 
     def test_where(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "a", alpha=0.1).fitted
+        fit = sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "a", alpha=0.1)
         assert fit.alpha == 0.1
         _assert_width(fit, 0.1)
 
     @pytest.mark.parametrize("family", ["gaussian", "binomial", "poisson"])
     def test_replication(self, jk_sample, family):
         y = {"gaussian": "y_num", "binomial": "y_bin", "poisson": "y_cnt"}[family]
-        fit = jk_sample.glm.fit(y, x=["x"], family=family, alpha=0.01).fitted
+        fit = jk_sample.glm.fit(y, x=["x"], family=family, alpha=0.01)
         assert fit.alpha == 0.01
         _assert_width(fit, 0.01)
 
     def test_replication_with_where(self, jk_sample):
-        fit = jk_sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1).fitted
+        fit = jk_sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1)
         assert fit.alpha == 0.1
         _assert_width(fit, 0.1)
 
@@ -145,23 +145,23 @@ class TestPrinting:
     def test_plain(self, sample, alpha):
         fit = sample.glm.fit("y_num", x=["x"], alpha=float(alpha))
         lo, hi = _headers(alpha)
-        for text in (fit.fitted.__plain_str__(), fit.__plain_str__()):
-            assert lo in text and hi in text
+        text = fit.__plain_str__()
+        assert lo in text and hi in text
         if alpha != "0.05":
-            assert "[0.025" not in fit.fitted.__plain_str__()
+            assert "[0.025" not in text
 
     @pytest.mark.parametrize("alpha", ALPHAS)
     def test_rich(self, sample, alpha):
         fit = sample.glm.fit("y_num", x=["x"], alpha=float(alpha))
         lo, hi = _headers(alpha)
-        for text in (str(fit.fitted), str(fit)):
-            assert lo in text and hi in text
+        text = str(fit)
+        assert lo in text and hi in text
         if alpha != "0.05":
-            assert "[0.025" not in str(fit.fitted)
+            assert "[0.025" not in text
 
     @pytest.mark.parametrize("use_rich", [True, False])
     def test_show(self, sample, capsys, use_rich):
-        sample.glm.fit("y_num", x=["x"], alpha=0.1).fitted.show(use_rich=use_rich)
+        sample.glm.fit("y_num", x=["x"], alpha=0.1).show(use_rich=use_rich)
         out = capsys.readouterr().out
         assert "[0.05" in out and "0.95]" in out
 
@@ -175,7 +175,7 @@ class TestPrinting:
     )
     @pytest.mark.parametrize("use_rich", [True, False])
     def test_exponentiate(self, sample, capsys, family, link, y, header, use_rich):
-        fit = sample.glm.fit(y, x=["x"], family=family, link=link, alpha=0.01).fitted
+        fit = sample.glm.fit(y, x=["x"], family=family, link=link, alpha=0.01)
         fit.show(use_rich=use_rich, exponentiate=True)
         out = capsys.readouterr().out
         assert header in out
@@ -192,7 +192,7 @@ class TestPrinting:
         )
 
     def test_repr_unchanged(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"], alpha=0.1).fitted
+        fit = sample.glm.fit("y_num", x=["x"], alpha=0.1)
         assert repr(fit).startswith("GLMFit(y='y_num'")
 
 
@@ -211,7 +211,7 @@ class TestSerialization:
         assert isinstance(back, GLMFitData)
         assert back.alpha == float(alpha)
         # The payload's table carries the same bounds as the live fit.
-        live = fit.fitted.to_polars()
+        live = fit.to_polars()
         np.testing.assert_allclose(
             to_polars(back)["lci"].to_numpy(), live["lci"].to_numpy(), rtol=1e-12
         )
@@ -288,10 +288,9 @@ class TestValidation:
         glm = svy.Sample(data, svy.Design(stratum="stratum", psu="psu", wgt="wgt")).glm
         with pytest.raises(UsageError):
             glm.fit("y_num", x=["x"], alpha=0)
-        assert glm.fitted is None
 
     @pytest.mark.parametrize("alpha", [np.float64(0.1), np.float32(0.25), 1e-12, 1 - 1e-12])
     def test_accepted_edges(self, sample, alpha):
-        fit = sample.glm.fit("y_num", x=["x"], alpha=alpha).fitted
+        fit = sample.glm.fit("y_num", x=["x"], alpha=alpha)
         assert type(fit.alpha) is float
         assert fit.alpha == float(alpha)

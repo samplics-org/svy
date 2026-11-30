@@ -191,15 +191,14 @@ DEFAULT_LINKS: dict[str, str] = {
 }
 
 
-# Display labels, matching DistFamily's values. str.capitalize() would render
-# the one compound name as "Inversegaussian".
+# Printed names, keyed by fit(family=)'s spelling.
 FAMILY_LABELS: dict[str, str] = {
     "gaussian": "Gaussian",
     "binomial": "Binomial",
     "poisson": "Poisson",
     "gamma": "Gamma",
-    "inversegaussian": "InverseGaussian",
-    "negativebinomial": "NegativeBinomial",
+    "inverse_gaussian": "InverseGaussian",
+    "negative_binomial": "NegativeBinomial",
 }
 
 

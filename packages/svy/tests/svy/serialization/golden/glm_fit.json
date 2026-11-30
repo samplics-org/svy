@@ -19,17 +19,12 @@
         "p_value": 0.0001,
         "value": 16.0
       },
-      "wald_adj": {
-        "df": 450,
-        "p_value": 0.0001,
-        "value": 15.5
-      }
+      "wald_adj": null
     }
   ],
   "family": "gaussian",
   "feature_names": [
-    "age",
-    "education"
+    "intercept"
   ],
   "findings": null,
   "kind": "glm_fit",

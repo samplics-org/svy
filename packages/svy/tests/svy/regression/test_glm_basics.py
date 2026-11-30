@@ -69,11 +69,11 @@ def test_glm_linear_gaussian(survey_data):
         family="Gaussian",
     )
 
-    res = model.fitted
+    res = model
 
     assert isinstance(res, GLMFit)
     # Check Enums are resolved correctly from strings/inputs
-    assert "Gaussian" in res.family
+    assert res.family == "gaussian"
     assert "identity" in res.link
     assert res.stats.n == 100
 
@@ -113,7 +113,7 @@ def test_glm_interaction(survey_data):
         family="Gaussian",
     )
 
-    res = model.fitted
+    res = model
     terms = [c.term for c in res.coefs]
 
     # Intercept + x + z_F + x:z_F = 4 terms
@@ -138,9 +138,9 @@ def test_glm_logistic_binomial(survey_data):
     # Fit model: y_bin ~ x (simple list of strings for continuous features)
     model = sample.glm.fit(y="y_bin", x=["x"], family="binomial", link="logit")
 
-    res = model.fitted
+    res = model
 
-    assert "Binomial" in res.family
+    assert res.family == "binomial"
     assert "logit" in res.link
 
     # Intercept + x
@@ -170,7 +170,7 @@ def test_glm_design_handling(survey_data):
 
     # Fit simple model
     model = sample.glm.fit(y="y", x=["x"], family="gaussian")
-    res = model.fitted
+    res = model
 
     # Should run successfully
     assert res.stats.n == 101
@@ -195,6 +195,6 @@ def test_glm_missing_data_drop(survey_data):
 
     # Fit with default drop_nulls=True
     model = sample.glm.fit(y="y", x=["x_miss"], drop_nulls=True)
-    res = model.fitted
+    res = model
 
     assert res.stats.n == 90  # 100 - 10 nulls

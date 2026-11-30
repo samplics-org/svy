@@ -13,7 +13,7 @@ import pytest
 
 import svy
 
-from svy.serialize import from_json, to_json
+from svy.serialize import from_json, to_dict, to_json
 from svy.ui.printing import format_where_clause
 
 
@@ -59,7 +59,7 @@ def _is_plain(obj) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# to_dict
+# svy.serialize.to_dict
 # ---------------------------------------------------------------------------
 
 
@@ -70,31 +70,27 @@ class TestToDict:
     def test_plain_values(self, sample, jk_sample, family, design, domain):
         s = sample if design == "taylor" else jk_sample
         kw = {"where": svy.col("g") == "a"} if domain else {}
-        fit = s.glm.fit(FAMILIES[family], x=["x"], family=family, **kw).fitted
-        d = fit.to_dict()
+        fit = s.glm.fit(FAMILIES[family], x=["x"], family=family, **kw)
+        d = to_dict(fit)
         assert _is_plain(d)
         json.dumps(d)  # no custom encoder needed
-        assert "cov_matrix" not in d and "term_info" not in d
+        assert "covariance" not in d and "cov_matrix" not in d
         assert [c["est"] for c in d["coefs"]] == [float(c.est) for c in fit.coefs]
         assert d["stats"]["n"] == int(fit.stats.n)
         assert d["alpha"] == fit.alpha
         assert d["where_clause"] == fit.where_clause
 
     def test_categorical_and_negative_binomial(self, sample):
-        fit = sample.glm.fit("y_cnt", x=[svy.Cat("g"), "x"], family="negative_binomial").fitted
-        d = fit.to_dict()
+        fit = sample.glm.fit("y_cnt", x=[svy.Cat("g"), "x"], family="negative_binomial")
+        d = to_dict(fit)
         assert _is_plain(d)
         assert d["stats"]["theta"] == float(fit.stats.theta)
 
-    def test_coef_and_stats_to_dict(self, sample):
-        fit = sample.glm.fit("y_bin", x=["x"], family="binomial").fitted
-        assert all(_is_plain(c.to_dict()) for c in fit.coefs)
-        assert _is_plain(fit.stats.to_dict())
-
     def test_does_not_touch_the_fit(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"]).fitted
-        fit.to_dict()
-        assert fit.cov_matrix is not None and fit.term_info is not None
+        fit = sample.glm.fit("y_num", x=["x"])
+        to_dict(fit)
+        assert fit.covariance is not None
+        assert fit.predict(sample.data.head(2)).est.shape == (2,)
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +106,7 @@ WHERES = {
 
 class TestWhereClause:
     def test_none_without_where(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"]).fitted
+        fit = sample.glm.fit("y_num", x=["x"])
         assert fit.where_clause is None
         assert "where" not in fit.__plain_str__()
         assert "where:" not in str(fit)
@@ -120,7 +116,7 @@ class TestWhereClause:
     def test_recorded_like_estimate(self, sample, jk_sample, kind, design):
         s = sample if design == "taylor" else jk_sample
         where = WHERES[kind]
-        fit = s.glm.fit("y_num", x=["x"], where=where).fitted
+        fit = s.glm.fit("y_num", x=["x"], where=where)
         expected = format_where_clause(where)
         assert expected
         assert fit.where_clause == expected
@@ -129,7 +125,7 @@ class TestWhereClause:
 
     @pytest.mark.parametrize("kind", sorted(WHERES))
     def test_printed(self, sample, kind, capsys):
-        fit = sample.glm.fit("y_bin", x=["x"], family="binomial", where=WHERES[kind]).fitted
+        fit = sample.glm.fit("y_bin", x=["x"], family="binomial", where=WHERES[kind])
         clause = fit.where_clause
         plain = fit.__plain_str__()
         assert f"where    : {clause}" in plain.splitlines()[2]
@@ -141,17 +137,17 @@ class TestWhereClause:
 
     def test_glm_wrapper_prints_it(self, sample):
         glm = sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "a")
-        assert glm.fitted.where_clause in glm.__plain_str__()
-        assert glm.fitted.where_clause in str(glm)
+        assert glm.where_clause in glm.__plain_str__()
+        assert glm.where_clause in str(glm)
 
     @pytest.mark.parametrize("design", ["taylor", "jk"])
     def test_json_round_trip(self, sample, jk_sample, design):
         s = sample if design == "taylor" else jk_sample
         fit = s.glm.fit("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1)
         payload = json.loads(to_json(fit))
-        assert payload["where_clause"] == fit.fitted.where_clause
+        assert payload["where_clause"] == fit.where_clause
         back = from_json(to_json(fit))
-        assert back.where_clause == fit.fitted.where_clause
+        assert back.where_clause == fit.where_clause
         assert back.alpha == 0.1
 
     def test_json_without_where(self, sample):

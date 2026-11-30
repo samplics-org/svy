@@ -19,7 +19,6 @@ from polars.testing import assert_frame_equal
 import svy
 
 from svy.errors import EstimationError, SerializationError
-from svy.regression.base import GLM
 from svy.serialize import from_json, serialize, to_json, to_polars
 
 
@@ -141,17 +140,13 @@ CASES = [
 ]
 
 
-def _live(result):
-    return result.fitted if isinstance(result, GLM) else result
-
-
 def _payload(result):
     return from_json(to_json(result))
 
 
 @pytest.mark.parametrize("build,opts", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
 def test_matches_live_table(sample, build, opts):
-    result = _live(build(sample))
+    result = build(sample)
     assert_frame_equal(to_polars(_payload(result), **opts), result.to_polars(**opts))
 
 
@@ -166,7 +161,7 @@ def _payload_rows(data, opts) -> list:
     if kind == "glm_fit":
         return data.coefs
     if kind == "glm_pred":
-        return list(range(len(data.yhat)))
+        return list(range(len(data.est)))
     if kind == "chi_square":
         return [data]
     if kind == "describe":
@@ -176,15 +171,15 @@ def _payload_rows(data, opts) -> list:
 
 @pytest.mark.parametrize("build,opts", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
 def test_row_index_maps_each_row_to_one_payload_row(sample, build, opts):
-    data = _payload(_live(build(sample)))
+    data = _payload(build(sample))
     plain = to_polars(data, **opts)
-    indexed = to_polars(data, row_index="row", **opts)
+    indexed = to_polars(data, row_index="i", **opts)
 
-    assert indexed.columns[0] == "row"
-    assert indexed["row"].dtype == pl.UInt32
-    assert_frame_equal(indexed.drop("row"), plain)
+    assert indexed.columns[0] == "i"
+    assert indexed["i"].dtype == pl.UInt32
+    assert_frame_equal(indexed.drop("i"), plain)
     rows = _payload_rows(data, opts)
-    assert sorted(indexed["row"].to_list()) == list(range(len(rows)))
+    assert sorted(indexed["i"].to_list()) == list(range(len(rows)))
 
 
 def test_row_index_follows_the_display_sort(sample):
@@ -216,7 +211,7 @@ def test_every_serializable_kind_has_a_table(sample):
     from svy.serialize.serializers import _SERIALIZERS
     from svy.serialize.tables import _TABLES
 
-    covered = {type(serialize(_live(c[1](sample)))) for c in CASES}
+    covered = {type(serialize(c[1](sample))) for c in CASES}
     assert covered == set(_TABLES)
     # A t-test by domain serializes to one of two kinds.
     assert len(_TABLES) == len(_SERIALIZERS) + 1

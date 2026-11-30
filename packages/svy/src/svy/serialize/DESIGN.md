@@ -143,14 +143,14 @@ Internal or large fields not needed for rendering, comparison, or reporting:
 | `Estimate`     | `singletons`    | Internal singleton tracking     |
 | `Estimate`     | `domains`       | Internal domain tracking        |
 | `Estimate`     | `as_factor`     | Presentation flag               |
-| `GLMFit`       | `cov_matrix`    | Large ndarray; internal         |
+| `GLMFit`       | `covariance`    | Large ndarray; internal         |
 
-`GLMFit.term_info` travels typed, as `GLMFitData.terms`.
+`GLMFit`'s private term map travels typed, as `GLMFitData.terms`.
 
-### 2.8 GLM wrapper support
+### 2.8 GLM fits
 
-`GLM.fit()` returns a `GLM` object (not `GLMFit`). `serialize()` detects `GLM`
-and delegates to `GLMFit` via the `.fitted` attribute.
+`GLM.fit()` returns the `GLMFit`, which serializes like any result. The
+`sample.glm` accessor is not a result and has no serializer.
 
 ### 2.9 Round-trip is struct → JSON → struct
 
@@ -375,18 +375,18 @@ Source: `svy.regression.glm.GLMFit` (msgspec.Struct)
 | --------------- | --------------------- | ------------------ |
 | `schema_version` | `str`                | constant           |
 | `y`             | `str`                 | `y`                |
-| `family`        | `str`                 | `family`           |
+| `family`        | `str` (`fit(family=)` spelling; older payloads hold the printed name) | `family` |
 | `link`          | `str`                 | `link`             |
 | `stats`         | `GLMStatsData`        | `stats`            |
 | `coefs`         | `list[GLMCoefData]`   | `coefs`            |
-| `feature_names` | `list[str]`           | `feature_names`    |
+| `feature_names` | `list[str]`           | `keys()`           |
 | `alpha`         | `float` (default 0.05) | `alpha`           |
 | `variance`     | `str \| None` (None from older payloads) | `variance`       |
 | `where_clause`  | `str \| None`         | `where_clause`     |
 | `offset`        | `str \| None`         | `offset`           |
-| `terms`         | `list[TermData] \| None` | `term_info`     |
+| `terms`         | `list[TermData] \| None` | `_term_info` (private) |
 
-Excluded: `cov_matrix`.
+Excluded: `covariance`.
 
 #### GLMPredData (`kind = "glm_pred"`)
 
@@ -398,7 +398,8 @@ Source: `svy.regression.prediction.GLMPred` (msgspec.Struct)
 | `df`           | `float`           | `df`             |
 | `alpha`        | `float`           | `alpha`          |
 | `variance`     | `str \| None` (None from older payloads) | `variance`       |
-| `yhat`         | `list[float]`     | `yhat` (ndarray) |
+| `y`            | `str \| None` (None from older payloads) | `y`  |
+| `yhat`         | `list[float]`     | `est` (ndarray; JSON name until 1.0) |
 | `se`           | `list[float]`     | `se` (ndarray)   |
 | `lci`          | `list[float]`     | `lci` (ndarray)  |
 | `uci`          | `list[float]`     | `uci` (ndarray)  |
@@ -589,7 +590,7 @@ Source: `svy.regression.glm.GLMCoef`
 | `lci`      | `float`              |
 | `uci`      | `float`              |
 | `wald`     | `TDistData \| None`  |
-| `wald_adj` | `TDistData \| None`  |
+| `wald_adj` | `TDistData \| None` (always None; kept until 1.0) |
 | `label`    | `str \| None` (printed name from value labels) |
 | `parts`    | `list[CoefPartData] \| None` (None for the intercept) |
 

@@ -80,7 +80,7 @@ def test_matches_r(samples, design, k, y, family, ref):
     fit = samples[design].glm.fit(
         y=y, x=["z"], family=family, where=W, drop_nulls=False, method=method
     )
-    for c, r in zip(fit.fitted.coefs, ref):
+    for c, r in zip(fit.coefs, ref):
         assert c.est == pytest.approx(r[0], rel=REL)
         assert c.se == pytest.approx(r[k], rel=REL)
 
@@ -94,12 +94,8 @@ def test_equals_drop_nulls_path(samples, design):
     b = samples[design].glm.fit(
         y="y", x=["z", Cat("cat")], where=W, drop_nulls=True, method=method
     )
-    assert [c.est for c in a.fitted.coefs] == pytest.approx(
-        [c.est for c in b.fitted.coefs], rel=1e-12
-    )
-    assert [c.se for c in a.fitted.coefs] == pytest.approx(
-        [c.se for c in b.fitted.coefs], rel=1e-12
-    )
+    assert [c.est for c in a.coefs] == pytest.approx([c.est for c in b.coefs], rel=1e-12)
+    assert [c.se for c in a.coefs] == pytest.approx([c.se for c in b.coefs], rel=1e-12)
 
 
 def test_null_y_inside_domain_raises(data):
@@ -124,7 +120,7 @@ def test_where_column_also_a_covariate(samples):
     fit = samples["taylor"].glm.fit(
         y="y", x=["z"], where=W & (pl.col("z") > -1e9), drop_nulls=False
     )
-    for c, r in zip(fit.fitted.coefs, GAUSSIAN):
+    for c, r in zip(fit.coefs, GAUSSIAN):
         assert c.est == pytest.approx(r[0], rel=REL)
         assert c.se == pytest.approx(r[1], rel=REL)
 
@@ -134,6 +130,6 @@ def test_where_on_integer_y_sees_uncast_dtype(samples):
     fit = samples["taylor"].glm.fit(
         y="ybin", x=["z"], family="binomial", where=W & ~pl.col("ybin").is_in([-1, 9])
     )
-    for c, r in zip(fit.fitted.coefs, LOGIT):
+    for c, r in zip(fit.coefs, LOGIT):
         assert c.est == pytest.approx(r[0], rel=REL)
         assert c.se == pytest.approx(r[1], rel=REL)

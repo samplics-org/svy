@@ -42,6 +42,7 @@ from svy.core.design import RepWeights
 from svy.core.sample import Design, Sample
 from svy.core.terms import Cat
 from svy.errors._model import ModelError
+from svy.regression import GLMFit
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "test_data"
@@ -69,7 +70,7 @@ class TestDevianceAIC:
     def test_binomial_deviance_matches_r(self, api_binary):
         s = Sample(api_binary, Design(wgt="pw"))
         m = s.glm.fit(y="y_bin", x=["ell", "meals", "mobility"], family="binomial")
-        st = m.fitted.stats
+        st = m.stats
         np.testing.assert_allclose(st.deviance, 137.2613, rtol=1e-5)
         np.testing.assert_allclose(st.aic, 143.1756699, rtol=RTOL)
         assert st.bic is None
@@ -80,7 +81,7 @@ class TestDevianceAIC:
     def test_gaussian_deviance_and_daic_match_r(self, api_strat):
         s = Sample(api_strat, Design(wgt="pw"))
         m = s.glm.fit(y="api00", x=["ell", "meals"])
-        st = m.fitted.stats
+        st = m.stats
         np.testing.assert_allclose(st.deviance, 1030475.410961, rtol=RTOL)
         np.testing.assert_allclose(st.aic, 2283.0747437, rtol=RTOL)
         assert st.bic is None
@@ -88,7 +89,7 @@ class TestDevianceAIC:
     def test_poisson_deviance_matches_r(self, api_strat):
         s = Sample(api_strat, Design(wgt="pw"))
         m = s.glm.fit(y="enroll", x=["ell", "meals"], family="poisson")
-        st = m.fitted.stats
+        st = m.stats
         np.testing.assert_allclose(st.deviance, 50539.724280, rtol=RTOL)
         np.testing.assert_allclose(st.aic, 51351.3251693, rtol=RTOL)
 
@@ -130,7 +131,7 @@ class TestReplicateGLM:
         rw = RepWeights(method="jackknife", prefix="jw", n_reps=n, scale=coefs)
         s = Sample(df, Design(stratum="stype", wgt="pw", rep_wgts=rw))
         m = s.glm.fit(y="api00", x=["ell", "meals"], method="replication")
-        got = [c.se for c in m.fitted.coefs]
+        got = [c.se for c in m.coefs]
         np.testing.assert_allclose(got, [9.01172834, 0.40647424, 0.28786459], rtol=1e-4)
 
     def test_replicate_variance_differs_from_taylor(self, api_strat):
@@ -146,12 +147,9 @@ class TestReplicateGLM:
         s_rep = Sample(df, Design(stratum="stype", wgt="pw", rep_wgts=rw))
         s_tay = Sample(api_strat, Design(stratum="stype", wgt="pw"))
         se_rep = [
-            c.se
-            for c in s_rep.glm.fit(
-                y="api00", x=["ell", "meals"], method="replication"
-            ).fitted.coefs
+            c.se for c in s_rep.glm.fit(y="api00", x=["ell", "meals"], method="replication").coefs
         ]
-        se_tay = [c.se for c in s_tay.glm.fit(y="api00", x=["ell", "meals"]).fitted.coefs]
+        se_tay = [c.se for c in s_tay.glm.fit(y="api00", x=["ell", "meals"]).coefs]
         assert not np.allclose(se_rep, se_tay, rtol=1e-6)
 
     def test_bootstrap_combination_self_consistent(self):
@@ -178,13 +176,11 @@ class TestReplicateGLM:
         betas = []
         for r in range(4):
             sr = Sample(dfr, Design(wgt=f"bw{r + 1}"))
-            betas.append([c.est for c in sr.glm.fit(y="y", x=["x"]).fitted.coefs])
+            betas.append([c.est for c in sr.glm.fit(y="y", x=["x"]).coefs])
         B = np.array(betas)
         Bc = B - B.mean(axis=0)
         V = (Bc * (1.0 / 4.0)).T @ Bc
-        np.testing.assert_allclose(
-            [c.se for c in fit.fitted.coefs], np.sqrt(np.diag(V)), rtol=1e-8
-        )
+        np.testing.assert_allclose([c.se for c in fit.coefs], np.sqrt(np.diag(V)), rtol=1e-8)
 
 
 # =============================================================================
@@ -196,21 +192,21 @@ class TestGLMFpc:
     def test_gaussian_fpc_matches_r(self, api_strat):
         s = Sample(api_strat, Design(stratum="stype", wgt="pw", pop_size="fpc"))
         m = s.glm.fit(y="api00", x=["ell", "meals"])
-        got = [c.se for c in m.fitted.coefs]
+        got = [c.se for c in m.coefs]
         np.testing.assert_allclose(got, [8.75949495, 0.38791652, 0.27576549], rtol=RTOL_SE)
 
     def test_binomial_fpc_matches_r(self, api_binary):
         s = Sample(api_binary, Design(stratum="stype", wgt="pw", pop_size="fpc"))
         m = s.glm.fit(y="y_bin", x=["ell", "meals"], family="binomial")
-        got = [c.se for c in m.fitted.coefs]
+        got = [c.se for c in m.coefs]
         np.testing.assert_allclose(got, [0.57895049, 0.01493313, 0.01296360], rtol=1e-5)
 
     def test_fpc_changes_ses(self, api_strat):
         """Round 8 R8: pop_size was silently ignored (identical SEs)."""
         s_f = Sample(api_strat, Design(stratum="stype", wgt="pw", pop_size="fpc"))
         s_n = Sample(api_strat, Design(stratum="stype", wgt="pw"))
-        se_f = [c.se for c in s_f.glm.fit(y="api00", x=["ell", "meals"]).fitted.coefs]
-        se_n = [c.se for c in s_n.glm.fit(y="api00", x=["ell", "meals"]).fitted.coefs]
+        se_f = [c.se for c in s_f.glm.fit(y="api00", x=["ell", "meals"]).coefs]
+        se_n = [c.se for c in s_n.glm.fit(y="api00", x=["ell", "meals"]).coefs]
         assert all(f < n for f, n in zip(se_f, se_n))
 
 
@@ -236,7 +232,7 @@ class TestCatRefValidation:
     def test_present_ref_works(self, api_strat):
         s = Sample(api_strat, Design(wgt="pw"))
         m = s.glm.fit(y="api00", x=[Cat("stype", ref="M")])
-        terms = [c.term for c in m.fitted.coefs]
+        terms = [c.term for c in m.coefs]
         assert "stype_M" not in terms  # M is the reference
 
 
@@ -260,7 +256,7 @@ def test_cat_levels_enumerated_in_domain(api_strat):
         x=["ell", Cat("stype2")],
         where=svy.col("awards") == "Yes",
     )
-    terms = [c.term for c in m.fitted.coefs]
+    terms = [c.term for c in m.coefs]
     assert not any(t.endswith("_Z") for t in terms)
 
 
@@ -285,7 +281,7 @@ def test_response_validated_in_domain(api_binary):
         family="binomial",
         where=svy.col("awards") == "Yes",
     )
-    assert m.fitted is not None
+    assert isinstance(m, GLMFit)
 
     # ...but in-domain invalid y still raises
     with pytest.raises(ModelError):
@@ -304,8 +300,8 @@ def test_null_covariate_matches_r(self=None):
     )
     s = Sample(api2, Design(stratum="stype", wgt="pw"))
     m = s.glm.fit(y="api00", x=["ell", "meals"])
-    got_c = [c.est for c in m.fitted.coefs]
-    got_s = [c.se for c in m.fitted.coefs]
+    got_c = [c.est for c in m.coefs]
+    got_s = [c.se for c in m.coefs]
     np.testing.assert_allclose(got_c, [822.39263891, -0.58973797, -3.04680103], rtol=1e-6)
     np.testing.assert_allclose(got_s, [8.97658993, 0.41001108, 0.28108227], rtol=1e-6)
 
@@ -324,10 +320,10 @@ def test_unweighted_null_y_counts(api_strat=None):
     )
     s = Sample(df)  # unweighted design
     m = s.glm.fit(y="y", x=["x"])
-    st = m.fitted.stats
+    st = m.stats
     assert st.n == 90
     # df = (n_in - 1) - (k - 1) = 89 - 1 = 88
-    assert m.fitted.coefs[0].wald.df == 88
+    assert m.coefs[0].wald.df == 88
 
 
 # 3 PSUs give degf = 2, too few for 4 coefficients: R survey 4.5,
@@ -357,7 +353,7 @@ def _no_df_sample():
 
 def test_design_without_residual_df_has_nan_tests():
     fit = _no_df_sample().glm.fit(y="y", x=["x1", "x2", "x3"])
-    coefs = fit.fitted.coefs
+    coefs = fit.coefs
 
     assert [c.est for c in coefs] == pytest.approx(_NO_DF_EST, rel=1e-10)
     assert [c.se for c in coefs] == pytest.approx(_NO_DF_SE, rel=1e-10)

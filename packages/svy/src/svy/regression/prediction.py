@@ -7,16 +7,24 @@ from __future__ import annotations
 
 import logging
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import msgspec
 import numpy as np
 import polars as pl
 
+from svy.errors import Code, ModelError
+from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
-from svy.regression.glm import _print_width
+from svy.regression._terms import prediction_matrix
+from svy.regression.glm import _print_width, delta_var, offset_values
+from svy.regression.links import link_inverse, link_mu_eta
 from svy.ui.printing import make_panel, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_conf_pct
+
+
+if TYPE_CHECKING:
+    from svy.regression.glm import GLMFit
 
 
 log = logging.getLogger(__name__)
@@ -27,7 +35,10 @@ class GLMPred(msgspec.Struct, frozen=True):
 
     PRINT_WIDTH: ClassVar[int | None] = None
 
-    yhat: np.ndarray
+    __getattr__ = guided_getattr("GLMPred", "GLMPred")
+
+    y: str  # the fit's response
+    est: np.ndarray
     se: np.ndarray
     lci: np.ndarray
     uci: np.ndarray
@@ -43,31 +54,12 @@ class GLMPred(msgspec.Struct, frozen=True):
             return
         cls.PRINT_WIDTH = _print_width(width, where="GLMPred.set_default_print_width")
 
-    @property
-    def conf_level(self) -> float:
-        """Confidence level (e.g., 0.95 for 95% CI)."""
-        return 1.0 - self.alpha
-
     def to_polars(self) -> pl.DataFrame:
-        """Convert predictions to DataFrame."""
+        """One row per row of ``new_data``, in its order; ``row`` is the position."""
         return glm_pred_frame(self)
 
-    def to_dict(self) -> dict:
-        """Convert to dictionary."""
-        d = {
-            "yhat": self.yhat.tolist(),
-            "se": self.se.tolist(),
-            "lci": self.lci.tolist(),
-            "uci": self.uci.tolist(),
-            "df": self.df,
-            "alpha": self.alpha,
-        }
-        if self.residuals is not None:
-            d["residuals"] = self.residuals.tolist()
-        return d
-
     def __len__(self) -> int:
-        return len(self.yhat)
+        return len(self.est)
 
     def __str__(self) -> str:
         return render_rich_to_str(self, width=resolve_width(self))
@@ -86,8 +78,8 @@ class GLMPred(msgspec.Struct, frozen=True):
         lines = [
             f"GLM Predictions ({conf_pct}% CI)",
             _row("n", len(self), "DF", f"{self.df:.1f}"),
-            _row("Mean ŷ", f"{self.yhat.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}"),
-            _row("Min ŷ", f"{self.yhat.min():.4f}", "Max ŷ", f"{self.yhat.max():.4f}"),
+            _row("Mean ŷ", f"{self.est.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}"),
+            _row("Min ŷ", f"{self.est.min():.4f}", "Max ŷ", f"{self.est.max():.4f}"),
         ]
         if self.residuals is not None:
             lines.append(
@@ -119,8 +111,8 @@ class GLMPred(msgspec.Struct, frozen=True):
         grid.add_column(justify="right")
 
         grid.add_row("n", str(len(self)), "DF", f"{self.df:.1f}")
-        grid.add_row("Mean ŷ", f"{self.yhat.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}")
-        grid.add_row("Min ŷ", f"{self.yhat.min():.4f}", "Max ŷ", f"{self.yhat.max():.4f}")
+        grid.add_row("Mean ŷ", f"{self.est.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}")
+        grid.add_row("Min ŷ", f"{self.est.min():.4f}", "Max ŷ", f"{self.est.max():.4f}")
 
         if self.residuals is not None:
             grid.add_row(
@@ -155,9 +147,60 @@ class GLMPred(msgspec.Struct, frozen=True):
 
 def glm_pred_frame(r: Any) -> pl.DataFrame:
     """The table of a ``GLMPred``, shared with its serialized form (same field names)."""
-    data = {"est": r.yhat, "se": r.se, "lci": r.lci, "uci": r.uci}
+    n = len(r.est)
+    data: dict[str, Any] = {
+        "row": pl.Series(np.arange(n), dtype=pl.UInt32),
+        "y_var": pl.Series([r.y] * n, dtype=pl.String),
+    }
+    numbers = {"est": r.est, "se": r.se, "lci": r.lci, "uci": r.uci}
     if r.residuals is not None:
-        data["residuals"] = r.residuals
-    df = pl.DataFrame(data).with_columns(pl.all().cast(pl.Float64))
+        numbers["residuals"] = r.residuals
+    data |= {k: pl.Series(v, dtype=pl.Float64) for k, v in numbers.items()}
     settings = {"df": float(r.df), "variance": r.variance, "alpha": float(r.alpha)}
-    return with_settings(df, settings, where="GLMPred.to_polars")
+    return with_settings(pl.DataFrame(data), settings, where="GLMPred.to_polars")
+
+
+def predict(fit: GLMFit, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
+    from scipy import stats
+
+    if not isinstance(new_data, pl.DataFrame):
+        raise ModelError.invalid_type(
+            where="GLM.predict", param="new_data", got=new_data, expected="a polars DataFrame"
+        )
+    if fit.covariance is None:
+        raise ModelError.ValueError(
+            title="No covariance on this fit",
+            detail="The fit carries no coefficient covariance matrix.",
+            code=Code.GLM_NO_COVARIANCE,
+            where="GLM.predict",
+        )
+
+    X = prediction_matrix(new_data, fit)
+    beta = np.array([c.est for c in fit.coefs])
+    df = fit.coefs[0].wald.df if fit.coefs[0].wald else 1e6
+
+    # The offset carries no coefficient, so it shifts eta without entering the variance.
+    eta = X @ beta + offset_values(fit, new_data)
+    se_eta = np.sqrt(np.maximum(delta_var(X, fit.covariance), 0))
+
+    t_crit = stats.t.ppf(1 - alpha / 2, df)
+    est = link_inverse(fit.link, eta)
+    lci = link_inverse(fit.link, eta - t_crit * se_eta)
+    uci = link_inverse(fit.link, eta + t_crit * se_eta)
+    se = se_eta * np.abs(link_mu_eta(fit.link, eta))
+
+    residuals = None
+    if fit.y in new_data.columns:
+        residuals = new_data.get_column(fit.y).cast(pl.Float64).to_numpy() - est
+
+    return GLMPred(
+        y=fit.y,
+        est=est,
+        se=se,
+        lci=lci,
+        uci=uci,
+        df=df,
+        alpha=alpha,
+        residuals=residuals,
+        variance=fit.variance,
+    )

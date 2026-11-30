@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import math
 
-from typing import TYPE_CHECKING, Any, ClassVar, Mapping
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Mapping, Sequence
 
 import msgspec
 import numpy as np
@@ -18,8 +18,10 @@ from msgspec import field
 
 from svy.core.containers import FDist, TDist
 from svy.errors import Code, ModelError
-from svy.errors._findings import SvyWarning
+from svy.errors._api import guided_getattr
+from svy.errors._findings import SvyWarning, merge_findings
 from svy.estimation.estimate import with_settings
+from svy.regression.links import FAMILY_LABELS
 from svy.ui.printing import (
     finding_notes,
     make_panel,
@@ -33,6 +35,8 @@ from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 if TYPE_CHECKING:
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
+    from svy.regression.margins import GLMMargins, GLMMarginsList
+    from svy.regression.prediction import GLMPred
 
 log = logging.getLogger(__name__)
 
@@ -81,19 +85,6 @@ def delta_var(grad: np.ndarray, cov: np.ndarray) -> np.ndarray:
     if unid.any():
         var[np.abs(g[:, unid]).max(axis=1) > _UNIDENTIFIED_GRAD_TOL] = np.nan
     return var[0] if np.ndim(grad) == 1 else var
-
-
-def _numpy_to_builtin(obj: Any) -> Any:
-    # A fit's numbers come out of numpy; msgspec encodes only Python scalars.
-    if isinstance(obj, np.generic):
-        return obj.item()
-    if isinstance(obj, np.ndarray):
-        return obj.tolist()
-    raise NotImplementedError(f"cannot convert {type(obj).__name__}")
-
-
-def _to_builtins(obj: Any) -> Any:
-    return msgspec.to_builtins(obj, enc_hook=_numpy_to_builtin)
 
 
 # =============================================================================
@@ -153,11 +144,7 @@ class GLMCoef(msgspec.Struct, frozen=True):
     lci: float
     uci: float
     wald: TDist | None = None
-    wald_adj: TDist | None = None
     label: str | None = None  # printed name from value labels; `term` stays the column name
-
-    def to_dict(self) -> dict[str, Any]:
-        return _to_builtins(self)
 
 
 class GLMStats(msgspec.Struct, frozen=True):
@@ -178,23 +165,31 @@ class GLMStats(msgspec.Struct, frozen=True):
     theta: float | None = None
     theta_se: float | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        return _to_builtins(self)
+
+class FitRows:
+    """The rows a fit used, kept for margins(); never serialized."""
+
+    __slots__ = ("frame", "weight_col", "domain_col")
+
+    def __init__(self, frame: pl.DataFrame, weight_col: str, domain_col: str | None) -> None:
+        self.frame = frame
+        self.weight_col = weight_col
+        self.domain_col = domain_col
 
 
 class GLMFit(msgspec.Struct, frozen=True):
-    """Immutable container for fitted GLM results."""
+    """A fitted GLM: coefficients, model statistics, and what predict() and margins() need."""
 
     PRINT_WIDTH: ClassVar[int | None] = None
 
+    __getattr__ = guided_getattr("GLMFit", "GLMFit")
+
     y: str
-    family: str
+    family: str  # as fit(family=) spells it
     link: str
     stats: GLMStats
     coefs: list[GLMCoef] = field(default_factory=list)
-    cov_matrix: np.ndarray | None = None
-    term_info: dict | None = None
-    feature_names: list[str] = field(default_factory=list)
+    covariance: np.ndarray | None = None
     offset: str | None = None
     #: Significance level of the coefficient intervals.
     alpha: float = 0.05
@@ -203,6 +198,8 @@ class GLMFit(msgspec.Struct, frozen=True):
     where_clause: str | None = None
     #: What the call found that bears on the result (e.g. DOMAIN_SINGLETON_PSU).
     findings: tuple[SvyWarning, ...] = ()
+    _term_info: dict | None = None
+    _rows: FitRows | None = None
 
     @classmethod
     def set_default_print_width(cls, width: int | None) -> None:
@@ -211,14 +208,8 @@ class GLMFit(msgspec.Struct, frozen=True):
             return
         cls.PRINT_WIDTH = _print_width(width, where="GLMFit.set_default_print_width")
 
-    def to_dict(self) -> dict[str, Any]:
-        d = _to_builtins(
-            msgspec.structs.replace(self, cov_matrix=None, term_info=None, findings=())
-        )
-        d.pop("cov_matrix", None)
-        d.pop("term_info", None)
-        d["findings"] = [w.to_dict() for w in self.findings]
-        return d
+    def _add_findings(self, found: Sequence[SvyWarning]) -> GLMFit:
+        return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
 
     def _ci_headers(self) -> tuple[str, str]:
         return f"[{_fmt_level(self.alpha / 2)}", f"{_fmt_level(1 - self.alpha / 2)}]"
@@ -242,21 +233,20 @@ class GLMFit(msgspec.Struct, frozen=True):
         )
 
     def contrast(
-        self, contrasts: "Mapping[Any, Any] | ContrastExpr", *, alpha: float = 0.05
+        self, contrasts: "Mapping[Any, Any] | ContrastExpr", *, alpha: float | None = None
     ) -> "Contrast":
         """Estimate linear contrasts between coefficients.
 
         ``contrasts`` is a contrast expression over coefficient names
         (``estd("stype_H") - estd("stype_M")``), a sparse ``{name: coef}``
         dict, or several named contrasts. Inference is t-based on the same
-        design df as the coefficient table.
+        design df as the coefficient table; ``alpha=None`` uses the fit's.
         """
         from svy.estimation.contrast import linear_contrast
-        from svy.utils.checks import validate_alpha
 
-        alpha = validate_alpha(alpha, where="GLM.contrast")
+        alpha = self._alpha(alpha, where="GLM.contrast")
 
-        if self.cov_matrix is None:
+        if self.covariance is None:
             raise ModelError.ValueError(
                 title="No covariance on this fit",
                 detail="The fit carries no coefficient covariance matrix.",
@@ -267,7 +257,7 @@ class GLMFit(msgspec.Struct, frozen=True):
         return linear_contrast(
             self.keys(),
             values,
-            self.cov_matrix,
+            self.covariance,
             contrasts,
             df=self._design_df(),
             alpha=alpha,
@@ -292,14 +282,14 @@ class GLMFit(msgspec.Struct, frozen=True):
                 where="GLMFit.term_test", param="term", got=term, expected="a str or Cat"
             )
 
-        info = (self.term_info or {}).get(name)
+        info = (self._term_info or {}).get(name)
         if info is not None and info.get("type") == "categorical":
             cols = [f"{name}_{lvl}" for lvl in info["levels"][1:]]
         else:
             cols = [name]
         names = self.keys()
         missing = [c for c in cols if c not in names]
-        if missing or self.cov_matrix is None:
+        if missing or self.covariance is None:
             raise ModelError.KeyError(
                 title="Unknown model term",
                 detail=(
@@ -316,16 +306,52 @@ class GLMFit(msgspec.Struct, frozen=True):
 
         idx = [names.index(c) for c in cols]
         beta = np.array([self.coefs[i].est for i in idx], dtype=float)
-        v_sub = self.cov_matrix[np.ix_(idx, idx)]
+        v_sub = self.covariance[np.ix_(idx, idx)]
         q = len(idx)
         f_val = float(beta @ np.linalg.solve(v_sub, beta)) / q
         df_den = self._design_df()
         p_val = float(sp_stats.f.sf(f_val, q, df_den))
         return FDist(df_num=q, df_den=df_den, value=f_val, p_value=p_val)
 
-    def to_polars(self, *, exponentiate: bool = False) -> pl.DataFrame:
+    def _alpha(self, alpha: float | None, *, where: str) -> float:
+        from svy.utils.checks import validate_alpha
+
+        return self.alpha if alpha is None else validate_alpha(alpha, where=where)
+
+    def predict(self, new_data: pl.DataFrame, *, alpha: float | None = None) -> GLMPred:
         """
-        Convert coefficients to DataFrame.
+        Predicted means over ``new_data`` with delta-method intervals.
+
+        Residuals come with them when ``new_data`` holds the response column.
+        ``alpha=None`` uses the fit's.
+        """
+        from svy.regression.prediction import predict
+
+        return predict(self, new_data, alpha=self._alpha(alpha, where="GLM.predict"))
+
+    def margins(
+        self,
+        at: dict[str | tuple[str, ...], list | None] | None = None,
+        variables: str | Sequence[str] | None = None,
+        *,
+        alpha: float | None = None,
+    ) -> GLMMargins | GLMMarginsList:
+        """Predictive margins or average marginal effects; see ``svy.regression.margins``."""
+        from svy.regression.margins import margins
+
+        return margins(
+            self, at=at, variables=variables, alpha=self._alpha(alpha, where="GLM.margins")
+        )
+
+    def to_polars(
+        self,
+        *,
+        component: Literal["coefs", "stats"] = "coefs",
+        exponentiate: bool = False,
+    ) -> pl.DataFrame:
+        """
+        One row per coefficient, or with ``component="stats"`` one row of
+        model statistics.
 
         With ``exponentiate=True`` the estimate and its confidence bounds are
         returned on the ratio scale — an odds ratio for ``logit``, a rate ratio
@@ -336,7 +362,7 @@ class GLMFit(msgspec.Struct, frozen=True):
         test is computed; a symmetric standard error around a ratio is the
         mistake this is meant to prevent.
         """
-        return glm_frame(self, exponentiate=exponentiate)
+        return glm_frame(self, component=component, exponentiate=exponentiate)
 
     def __rich_console__(self, console, options):
         yield from self._render_panel(exponentiate=False)
@@ -459,7 +485,10 @@ class GLMFit(msgspec.Struct, frozen=True):
         parts.extend(Text(n, style="dim") for n in finding_notes(self.findings))
         content = Group(*parts)
         yield make_panel(
-            [content], title=f"GLM: {self.family} ({self.link})", obj=self, kind="estimate"
+            [content],
+            title=f"GLM: {self._family_label()} ({self.link})",
+            obj=self,
+            kind="estimate",
         )
 
     def __plain_str__(self, *, exponentiate: bool = False) -> str:
@@ -477,7 +506,7 @@ class GLMFit(msgspec.Struct, frozen=True):
             right = f"  {rbl:<{_R}}: {rval}" if rbl else ""
             return f"  {left}{right}".rstrip()
 
-        lines = [f"GLM: {self.family} ({self.link})", f"  Modeling : {self.y}"]
+        lines = [f"GLM: {self._family_label()} ({self.link})", f"  Modeling : {self.y}"]
         if self.where_clause:
             lines.append(f"  where    : {self.where_clause}")
         lines += [
@@ -537,6 +566,9 @@ class GLMFit(msgspec.Struct, frozen=True):
         lines.extend(finding_notes(self.findings))
         return "\n".join(lines)
 
+    def _family_label(self) -> str:
+        return FAMILY_LABELS.get(self.family, self.family)
+
     def __str__(self) -> str:
         return render_rich_to_str(self, width=resolve_width(self))
 
@@ -576,8 +608,14 @@ class GLMFit(msgspec.Struct, frozen=True):
         print(self.__plain_str__(exponentiate=exponentiate))
 
 
-def glm_frame(r: Any, *, exponentiate: bool = False) -> pl.DataFrame:
+def glm_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -> pl.DataFrame:
     """The table of a ``GLMFit``, shared with its serialized form (same field names)."""
+    if component not in ("coefs", "stats"):
+        raise ModelError.invalid_choice(
+            where="GLMFit.to_polars", param="component", got=component, allowed=["coefs", "stats"]
+        )
+    if component == "stats":
+        return _stats_frame(r)
     est_col = _ratio_labels(r.link)[0] if exponentiate else "est"
     scale = math.exp if exponentiate else float
     labelled = any(getattr(c, "label", None) for c in r.coefs)
@@ -594,19 +632,38 @@ def glm_frame(r: Any, *, exponentiate: bool = False) -> pl.DataFrame:
             "df": float(wald.df) if wald else None,
             "p_value": wald.p_value if wald else None,
         }
-        if c.wald_adj:
-            row |= {
-                "adj_t": c.wald_adj.value,
-                "adj_df": float(c.wald_adj.df),
-                "adj_p_value": c.wald_adj.p_value,
-            }
         rows.append(row)
     numbers = [est_col, "se", "lci", "uci", "t", "df", "p_value"]
     df = pl.DataFrame(rows).with_columns(pl.col(numbers).cast(pl.Float64))
-    settings = {
+    return with_settings(df, _settings(r), where="GLMFit.to_polars")
+
+
+def _stats_frame(r: Any) -> pl.DataFrame:
+    st = r.stats
+    row: dict[str, Any] = {"y_var": r.y, "n": int(st.n)}
+    for name in ("deviance", "scale", "aic", "bic", "r_squared", "r_squared_adj"):
+        row[name] = getattr(st, name)
+    row["iterations"] = st.iterations
+    row |= {"theta": st.theta, "theta_se": st.theta_se}
+    for prefix, f in (("", st.wald), ("adj_", st.wald_adj)):
+        row |= {
+            f"{prefix}f": f.value,
+            f"{prefix}df_num": float(f.df_num),
+            f"{prefix}df_den": float(f.df_den),
+            f"{prefix}p_value": f.p_value,
+        }
+    floats = [k for k in row if k not in ("y_var", "n", "iterations")]
+    df = pl.DataFrame([row]).with_columns(
+        pl.col(floats).cast(pl.Float64), pl.col("iterations").cast(pl.Int64)
+    )
+    return with_settings(df, _settings(r), where="GLMFit.to_polars")
+
+
+def _settings(r: Any) -> dict[str, Any]:
+    return {
         "family": r.family,
         "link": r.link,
+        "where": getattr(r, "where_clause", None),
         "variance": r.variance,
         "alpha": float(r.alpha),
     }
-    return with_settings(df, settings, where="GLMFit.to_polars")

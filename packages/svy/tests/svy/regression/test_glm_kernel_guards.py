@@ -129,4 +129,4 @@ class TestWarnings:
         with pytest.warns(UserWarning, match="fewer than 2 levels"):
             model = _sample(df).glm.fit(y="api00", x=["ell", Cat("g")])
 
-        assert [c.term for c in model.fitted.coefs] == ["_intercept_", "ell"]
+        assert [c.term for c in model.coefs] == ["_intercept_", "ell"]

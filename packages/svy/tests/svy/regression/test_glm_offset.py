@@ -136,7 +136,7 @@ class TestOffsetPrediction:
         res = _fit(api_rate, Design(wgt="pw"))
         pred = res.predict(api_rate.head(5))
 
-        np.testing.assert_allclose(pred.yhat, self.FITTED_R, rtol=1e-6)
+        np.testing.assert_allclose(pred.est, self.FITTED_R, rtol=1e-6)
 
     def test_predict_se_scales_by_exp_offset(self, api_rate):
         res = _fit(api_rate, Design(wgt="pw"))
@@ -153,7 +153,7 @@ class TestOffsetPrediction:
         offset. R: mu <- fitted(f); sum(w * mu) / sum(w) * coef(f)[j].
         """
         res = _fit(api_rate, Design(wgt="pw"))
-        ame = {m.term: m.margin[0] for m in res.margins()}
+        ame = {m.term: m.est[0] for m in res.margins()}
 
         np.testing.assert_allclose(ame["ell"], -0.587596001912, rtol=1e-6)
         np.testing.assert_allclose(ame["meals"], 0.502703075597, rtol=1e-6)
@@ -187,7 +187,7 @@ class TestOffsetInvariants:
         res = _fit(api_rate, Design(wgt="pw"))
 
         assert [c.term for c in res.coefs] == TERMS
-        assert res.fitted.offset == "logenroll"
+        assert res.offset == "logenroll"
 
     def test_unknown_column_raises(self, api_rate):
         with pytest.raises(ValueError, match="not found"):

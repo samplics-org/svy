@@ -69,8 +69,8 @@ class TestCodingIndependence:
     def test_coefficients_are_identical(self, coded_pair):
         (ref, _), (alt, _), _ = coded_pair
         np.testing.assert_allclose(
-            [c.est for c in alt.fitted.coefs],
-            [c.est for c in ref.fitted.coefs],
+            [c.est for c in alt.coefs],
+            [c.est for c in ref.coefs],
             rtol=0,
             atol=1e-12,
         )
@@ -80,13 +80,13 @@ class TestCodingIndependence:
         p_ref = ref.predict(ref_df)
         p_alt = alt.predict(alt_df)
 
-        np.testing.assert_allclose(p_alt.yhat, p_ref.yhat, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(p_alt.est, p_ref.est, rtol=0, atol=1e-12)
         np.testing.assert_allclose(p_alt.se, p_ref.se, rtol=0, atol=1e-12)
 
     def test_predictions_actually_vary_by_level(self, coded_pair):
         """The old path returned the reference prediction for every row."""
         (_, _), (alt, alt_df), _ = coded_pair
-        yhat = alt.predict(alt_df).yhat
+        yhat = alt.predict(alt_df).est
 
         assert len(np.unique(np.round(yhat, 12))) > 1
 
@@ -95,7 +95,7 @@ class TestCodingIndependence:
         m_ref = next(m for m in ref.margins() if m.term == "g")
         m_alt = next(m for m in alt.margins() if m.term == "g")
 
-        np.testing.assert_allclose(m_alt.margin, m_ref.margin, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(m_alt.est, m_ref.est, rtol=0, atol=1e-12)
         np.testing.assert_allclose(m_alt.se, m_ref.se, rtol=0, atol=1e-12)
 
     def test_categorical_ame_is_not_degenerate(self, coded_pair):
@@ -103,7 +103,7 @@ class TestCodingIndependence:
         (_, _), (alt, _), _ = coded_pair
         m = next(mm for mm in alt.margins() if mm.term == "g")
 
-        assert np.all(np.abs(m.margin) > 1e-6)
+        assert np.all(np.abs(m.est) > 1e-6)
         assert np.all(m.se > 1e-6)
 
     def test_continuous_ame_is_identical(self, coded_pair):
@@ -111,7 +111,7 @@ class TestCodingIndependence:
         m_ref = next(m for m in ref.margins() if m.term == "ell")
         m_alt = next(m for m in alt.margins() if m.term == "ell")
 
-        np.testing.assert_allclose(m_alt.margin, m_ref.margin, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(m_alt.est, m_ref.est, rtol=0, atol=1e-12)
         np.testing.assert_allclose(m_alt.se, m_ref.se, rtol=0, atol=1e-12)
 
     def test_predictive_margins_at_a_level_are_identical(self, coded_pair):
@@ -119,7 +119,7 @@ class TestCodingIndependence:
         m_ref = ref.margins(at={"g": list(CODINGS["str"].values())})
         m_alt = alt.margins(at={"g": list(CODINGS[coding].values())})
 
-        np.testing.assert_allclose(m_alt.margin, m_ref.margin, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(m_alt.est, m_ref.est, rtol=0, atol=1e-12)
         np.testing.assert_allclose(m_alt.se, m_ref.se, rtol=0, atol=1e-12)
 
 
@@ -137,11 +137,11 @@ class TestBooleanCoding:
         (ref, ref_df), (alt, alt_df) = pair
 
         np.testing.assert_allclose(
-            alt.predict(alt_df).yhat, ref.predict(ref_df).yhat, rtol=0, atol=1e-12
+            alt.predict(alt_df).est, ref.predict(ref_df).est, rtol=0, atol=1e-12
         )
         m_ref = next(m for m in ref.margins() if m.term == "g")
         m_alt = next(m for m in alt.margins() if m.term == "g")
-        np.testing.assert_allclose(m_alt.margin, m_ref.margin, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(m_alt.est, m_ref.est, rtol=0, atol=1e-12)
         np.testing.assert_allclose(m_alt.se, m_ref.se, rtol=0, atol=1e-12)
 
 
@@ -167,7 +167,7 @@ class TestInteractionCoding:
     def test_predictions_match(self, pair):
         (ref, ref_df), (alt, alt_df) = pair
         np.testing.assert_allclose(
-            alt.predict(alt_df).yhat, ref.predict(ref_df).yhat, rtol=0, atol=1e-12
+            alt.predict(alt_df).est, ref.predict(ref_df).est, rtol=0, atol=1e-12
         )
 
     def test_continuous_ame_through_the_interaction_matches(self, pair):
@@ -175,7 +175,7 @@ class TestInteractionCoding:
         m_ref = next(m for m in ref.margins() if m.term == "ell")
         m_alt = next(m for m in alt.margins() if m.term == "ell")
 
-        np.testing.assert_allclose(m_alt.margin, m_ref.margin, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(m_alt.est, m_ref.est, rtol=0, atol=1e-12)
         np.testing.assert_allclose(m_alt.se, m_ref.se, rtol=0, atol=1e-12)
 
 
@@ -234,10 +234,10 @@ def test_integer_cat_keeps_its_level_names_when_another_covariate_is_missing(api
     ref = _fit(_coded(with_null, CODINGS["str"], pl.col("stype")), drop_nulls=True)
     alt = _fit(_coded(with_null, CODINGS["int"], pl.col("stype")), drop_nulls=True)
 
-    assert [c.term for c in alt.fitted.coefs] == ["_intercept_", "ell", "g_1", "g_2"]
+    assert [c.term for c in alt.coefs] == ["_intercept_", "ell", "g_1", "g_2"]
     np.testing.assert_allclose(
-        [c.est for c in alt.fitted.coefs], [c.est for c in ref.fitted.coefs], rtol=0, atol=1e-12
+        [c.est for c in alt.coefs], [c.est for c in ref.coefs], rtol=0, atol=1e-12
     )
-    coef = {c.term: c.est for c in alt.fitted.coefs}
+    coef = {c.term: c.est for c in alt.coefs}
     diff = alt.contrast(estd("g_1") - estd("g_2")).estimates[0]
     assert diff.est == pytest.approx(coef["g_1"] - coef["g_2"], abs=1e-12)

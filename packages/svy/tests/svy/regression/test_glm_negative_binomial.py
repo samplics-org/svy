@@ -271,14 +271,12 @@ class TestOverdispersion:
 
 
 class TestApi:
-    def test_family_aliases(self, api):
+    @pytest.mark.parametrize("name", ["negativebinomial", "nb"])
+    def test_other_spellings_name_the_one_to_use(self, api, name):
         sample = Sample(api, DESIGNS["weights_only"])
-        thetas = [
-            sample.glm.fit(y=Y, x=X_COLS, family=name, tol=TOL_TIGHT).stats.theta
-            for name in ("negative_binomial", "negativebinomial", "nb")
-        ]
-
-        assert thetas[0] == thetas[1] == thetas[2]
+        with pytest.raises(ValueError, match="INVALID_CHOICE") as exc:
+            sample.glm.fit(y=Y, x=X_COLS, family=name)
+        assert exc.value.hint == "Spell it family='negative_binomial'."
 
     @pytest.mark.parametrize("link", ["log", "identity", "sqrt"])
     def test_admitted_links(self, api, link):
@@ -286,7 +284,7 @@ class TestApi:
             y=Y, x=X_COLS, family="negative_binomial", link=link, tol=1e-10
         )
 
-        assert res.fitted.link == link
+        assert res.link == link
 
     def test_refuses_a_link_r_does_not(self, api):
         with pytest.raises(ValueError, match="does not admit"):
@@ -299,7 +297,7 @@ class TestApi:
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT
         )
 
-        assert "rate_ratio" in res.fitted.to_polars(exponentiate=True).columns
+        assert "rate_ratio" in res.to_polars(exponentiate=True).columns
 
 
 class TestRefusals:

@@ -26,7 +26,6 @@ from svy.core import design_parts as _design_parts
 from svy.core.containers import ChiSquare
 from svy.core.describe import DescribeResult
 from svy.core.design import Design, PopSize
-from svy.errors._model import ModelError
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, EstimateList, as_df
@@ -245,7 +244,6 @@ def _glm_coef_to_data(c: Any, dummies: dict[str, tuple[str, Any]] | None = None)
         lci=_f(c.lci),
         uci=_f(c.uci),
         wald=_tdist_to_data(c.wald) if c.wald is not None else None,
-        wald_adj=_tdist_to_data(c.wald_adj) if c.wald_adj is not None else None,
         label=c.label,
         parts=_coef_parts(c.term, dummies) if dummies is not None else None,
     )
@@ -466,7 +464,7 @@ def _serialize_table(result: Table) -> TableData:
 @_register(GLMFit)
 def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
     """Serialize ``svy.regression.glm.GLMFit``."""
-    term_info = result.term_info or {}
+    term_info = result._term_info or {}
     dummies = {
         dummy: (var, level)
         for var, info in term_info.items()
@@ -478,7 +476,7 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
         link=result.link,
         stats=_glm_stats_to_data(result.stats),
         coefs=[_glm_coef_to_data(c, dummies) for c in result.coefs],
-        feature_names=list(result.feature_names),
+        feature_names=result.keys(),
         alpha=_f(result.alpha),
         variance=result.variance,
         where_clause=result.where_clause,
@@ -495,7 +493,8 @@ def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
         df=_f(result.df),
         alpha=_f(result.alpha),
         variance=result.variance,
-        yhat=_arr(result.yhat),
+        y=result.y,
+        est=_arr(result.est),
         se=_arr(result.se),
         lci=_arr(result.lci),
         uci=_arr(result.uci),
@@ -559,7 +558,7 @@ def serialize(result: Any) -> ResultData | DesignData:
         A ``Design`` (gives a ``DesignData``; see ``to_design``), or a svy
         result object: ``Estimate``, ``TTestOneGroup``,
         ``TTestTwoGroups``, ``TTestByResult``, ``ChiSquare``, ``Table``, ``GLMFit``,
-        ``GLMPred``, ``DescribeResult``, or a fitted ``GLM`` wrapper.
+        ``GLMPred`` or ``DescribeResult``.
 
     Returns
     -------
@@ -571,19 +570,9 @@ def serialize(result: Any) -> ResultData | DesignData:
     SerializationError
         If no serializer is registered for the result's type
         (code ``UNSUPPORTED_RESULT_TYPE``).
-    ModelError
-        If ``result`` is an unfitted ``GLM`` (code ``MODEL_NOT_FITTED``).
     """
     if isinstance(result, Design):
         return _serialize_design(result)
-
-    # Handle the GLM wrapper — GLM.fit() returns GLM, not GLMFit.
-    from svy.regression.base import GLM
-
-    if isinstance(result, GLM):
-        if result.fitted is None:
-            raise ModelError.not_fitted(where="serialize", method="serialize")
-        result = result.fitted
 
     cls = type(result)
     serializer = _SERIALIZERS.get(cls)

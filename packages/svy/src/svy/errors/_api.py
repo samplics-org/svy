@@ -54,6 +54,22 @@ _ALIASES: dict[str, dict[str, str]] = {
     "GLMMargins": {
         "values": "at (the values each variable was set to) or contrast (effect labels)",
         "value": "at (the values each variable was set to) or contrast (effect labels)",
+        "margin": "est",
+        "conf_level": "1 - alpha",
+        "to_dict": "to_polars()",
+    },
+    "GLMFit": {
+        "fitted": "the fit itself: sample.glm.fit(...) returns it",
+        "cov_matrix": "covariance",
+        "feature_names": "keys()",
+        "to_dict": "to_polars(), or svy.serialize.to_dict(fit)",
+        "summary": "print(fit) or fit.to_polars()",
+        "params": "fit.to_polars()",
+    },
+    "GLMPred": {
+        "yhat": "est",
+        "conf_level": "1 - alpha",
+        "to_dict": "to_polars(), or svy.serialize.to_dict(pred)",
     },
     "Sample": {
         "regression": "sample.glm",
@@ -115,8 +131,17 @@ _ALIASES: dict[str, dict[str, str]] = {
         "sample": "srs",
     },
     "GLM": {
-        "summary": "print(model) or model.to_polars()",
-        "params": "model.to_polars()",
+        "summary": "print(fit) or fit.to_polars(), with fit = sample.glm.fit(...)",
+        "params": "fit.to_polars(), with fit = sample.glm.fit(...)",
+        "fitted": "the fit: sample.glm.fit(...) returns it",
+        "predict": "fit = sample.glm.fit(...), then fit.predict(...)",
+        "margins": "fit = sample.glm.fit(...), then fit.margins(...)",
+        "coefs": "fit = sample.glm.fit(...), then fit.coefs",
+        "stats": "fit = sample.glm.fit(...), then fit.stats",
+        "contrast": "fit = sample.glm.fit(...), then fit.contrast(...)",
+        "term_test": "fit = sample.glm.fit(...), then fit.term_test(...)",
+        "keys": "fit = sample.glm.fit(...), then fit.keys()",
+        "to_polars": "fit = sample.glm.fit(...), then fit.to_polars()",
     },
 }
 

@@ -188,20 +188,11 @@ def test_margins_variable_not_in_the_model(fitted, kw, param):
     assert "x" in e.expected
 
 
-def test_margins_before_fitting(sample):
-    _raises(
-        ModelError,
-        ValueError,
-        Code.MODEL_NOT_FITTED,
-        lambda: GLM(sample).margins(variables=["x"]),
-    )
-
-
 # ---- results ----------------------------------------------------------------------------
 
 
 def test_exponentiate_needs_a_ratio_link(sample):
-    linear = sample.glm.fit("yc", x=["x"]).fitted
+    linear = sample.glm.fit("yc", x=["x"])
     e = _raises(
         ModelError,
         ValueError,
@@ -218,12 +209,12 @@ def test_term_test_needs_a_name(fitted):
         ModelError,
         TypeError,
         Code.INVALID_TYPE,
-        lambda: fitted.fitted.term_test(3),
+        lambda: fitted.term_test(3),
         param="term",
     )
 
 
-@pytest.mark.parametrize("cls", [GLM, GLMFit, GLMPred], ids=lambda c: c.__name__)
+@pytest.mark.parametrize("cls", [GLMFit, GLMPred], ids=lambda c: c.__name__)
 @pytest.mark.parametrize(
     "width, kind, code",
     [(20, ValueError, Code.INVALID_RANGE), ("wide", TypeError, Code.INVALID_TYPE)],
