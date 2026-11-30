@@ -282,7 +282,7 @@ def test_cells_required(s):
             ),
             "by",
         ),
-        (lambda s: s.weighting.control_aux_template(x=["x"], by="nope"), "by"),
+        (lambda s: s.weighting.calibrate_template(x=["x"], by="nope"), "by"),
         (lambda s: s.weighting.create_jk_wgts(psu="nope"), "psu"),
         (lambda s: s.weighting.standardize("nope", shares={"a": 1}), "cells"),
     ],
@@ -363,13 +363,7 @@ def test_no_rows_in_scope_and_where_invalid(s):
 
 def test_columns_empty(s):
     raises(lambda: s.weighting.poststratify(10.0, cells=[]), "COLUMNS_EMPTY")
-    raises(lambda: s.weighting.control_aux_template(x=["x"], by=[]), "COLUMNS_EMPTY")
-
-
-def test_param_renamed(s):
-    err = raises(lambda: s.weighting.poststratify(10.0, by="sex"), "PARAM_RENAMED")
-    assert (err.expected, err.got) == ("cells", "by")
-    assert "`by=` was renamed to `cells=`" in err.detail
+    raises(lambda: s.weighting.calibrate_template(x=["x"], by=[]), "COLUMNS_EMPTY")
 
 
 def test_convergence_failed(s):
@@ -403,7 +397,7 @@ def test_trim_cycles_not_converged():
 def test_calibration_not_met(s):
     X = np.column_stack([np.ones(8), np.ones(8)])
     raises(
-        lambda: s.weighting.calibrate_matrix(aux_vars=X, controls=[10.0, 20.0], weights_only=True),
+        lambda: s.weighting.calibrate_matrix(aux_vars=X, controls=[10.0, 20.0]),
         "CALIBRATION_NOT_MET",
     )
 
@@ -424,7 +418,7 @@ def test_calibration_terms(s):
         "REF_LEVEL_UNKNOWN",
     )
     assert err.got == 9 and err.expected == [1, 2, 3]
-    raises(lambda: s.weighting.control_aux_template(x=[]), "AUX_TERMS_EMPTY")
+    raises(lambda: s.weighting.calibrate_template(x=[]), "AUX_TERMS_EMPTY")
     raises(lambda: s.weighting.calibrate(controls={3.5: 1.0}), "TERM_INVALID")
 
 

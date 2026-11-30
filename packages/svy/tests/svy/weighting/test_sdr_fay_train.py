@@ -36,7 +36,7 @@ def sdr_sample():
 
 def test_sdr_total_matches_successive_difference_identity(sdr_sample):
     sample, z = sdr_sample
-    out = sample.weighting.create_sdr_wgts(n_reps=8, order_col="sort_order")
+    out = sample.weighting.create_sdr_wgts(n_reps=8, order_by="sort_order")
 
     est = out.estimation.total(y="y", method="replication")
     v_hat = est.estimates[0].se ** 2
@@ -50,7 +50,7 @@ def test_sdr_replicate_means_preserve_totals(sdr_sample):
     """Mean replicate weight over all R replicates equals the full-sample
     weight, so the replicate totals average to the full-sample total."""
     sample, z = sdr_sample
-    out = sample.weighting.create_sdr_wgts(n_reps=8, order_col="sort_order")
+    out = sample.weighting.create_sdr_wgts(n_reps=8, order_by="sort_order")
     rep_cols = out.design.rep_wgts.columns
     reps = out.data.select(rep_cols).to_numpy()
     np.testing.assert_allclose(reps.mean(axis=1), np.ones(len(z)), rtol=1e-12)
@@ -61,7 +61,7 @@ def test_sdr_replicate_means_preserve_totals(sdr_sample):
 
 def test_sdr_factors_in_fay_train_set(sdr_sample):
     sample, _ = sdr_sample
-    out = sample.weighting.create_sdr_wgts(n_reps=8, order_col="sort_order")
+    out = sample.weighting.create_sdr_wgts(n_reps=8, order_by="sort_order")
     reps = out.data.select(out.design.rep_wgts.columns).to_numpy()
     allowed = np.array([1.0, 1.0 + 2**-0.5, 1.0 - 2**-0.5])
     for f in np.unique(np.round(reps, 12)):

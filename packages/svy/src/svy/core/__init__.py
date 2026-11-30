@@ -46,7 +46,7 @@ from svy.core.singleton import (
     SingletonInfo,
     StratumInfo,
 )
-from svy.core.terms import RE, Cap, Cat, Cross, Feature, Threshold
+from svy.core.terms import RE, Cat, Cross, Feature, Threshold
 from svy.core.types import DF, DT, Category, Number
 
 
@@ -102,7 +102,6 @@ __all__ = [
     "min_horizontal",
     "max_horizontal",
     # Terms
-    "Cap",
     "Threshold",
     "Cat",
     "Cross",

@@ -34,7 +34,6 @@ from svy.core import (
     RE,
     BootstrapWgts,
     BrrWgts,
-    Cap,
     Cat,
     Cross,
     Design,
@@ -106,7 +105,6 @@ __all__ = [
     # --- Model terms ---
     "Cat",
     "Cross",
-    "Cap",
     "RE",
     # --- Inputs ---
     "estd",
@@ -144,7 +142,6 @@ _MOVED: dict[str, str] = {
     ),
     **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
     "Selection": "svy.selection",
-    "TrimResult": "svy.weighting",
     **dict.fromkeys(enums.__all__, "svy.enums"),
     **dict.fromkeys(typing.__all__, "svy.typing"),
     **dict.fromkeys(

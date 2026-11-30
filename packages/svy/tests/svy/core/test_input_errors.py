@@ -395,11 +395,11 @@ def test_coalesce_needs_an_expression():
 @pytest.mark.parametrize(
     "call, says",
     [
-        (lambda: svy.Cap("mode"), "Unsupported stat 'mode'"),
-        (lambda: svy.Cap("median", 0), "k must be nonzero"),
-        (lambda: svy.Cap.quantile(99), "For the 99th percentile use 0.99"),
-        (lambda: svy.Cap("median", p=0.5), "p applies only to a quantile"),
-        (lambda: svy.Cap.absolute(0), "must be > 0, got 0"),
+        (lambda: svy.Threshold("mode"), "Unsupported stat 'mode'"),
+        (lambda: svy.Threshold("median", 0), "k must be nonzero"),
+        (lambda: svy.Threshold.quantile(99), "For the 99th percentile use 0.99"),
+        (lambda: svy.Threshold("median", p=0.5), "p applies only to a quantile"),
+        (lambda: svy.Threshold.absolute(0), "must be > 0, got 0"),
     ],
     ids=["stat", "k zero", "percent", "p on median", "absolute zero"],
 )

@@ -3,7 +3,6 @@
   "svy": {
    "BootstrapWgts": "svy.BootstrapWgts",
    "BrrWgts": "svy.BrrWgts",
-   "Cap": "svy.Cap",
    "Cat": "svy.Cat",
    "Cross": "svy.Cross",
    "Design": "svy.Design",
@@ -22,7 +21,7 @@
    "TargetProp": "svy.TargetProp",
    "TargetTwoMeans": "svy.TargetTwoMeans",
    "TargetTwoProps": "svy.TargetTwoProps",
-   "Threshold": "svy.Cap",
+   "Threshold": "svy.Threshold",
    "TrimConfig": "svy.TrimConfig",
    "all_horizontal": "svy.all_horizontal",
    "any_horizontal": "svy.any_horizontal",
@@ -70,9 +69,8 @@
    "GLMStats": "svy.regression.GLMStats"
   },
   "svy.weighting": {
-   "Threshold": "svy.Cap",
+   "Threshold": "svy.Threshold",
    "TrimConfig": "svy.TrimConfig",
-   "TrimResult": "svy.weighting.TrimResult",
    "Weighting": "svy.weighting.Weighting"
   },
   "svy.wrangling": {
@@ -272,7 +270,6 @@
   "svy.core": {
    "BootstrapWgts": "svy.BootstrapWgts",
    "BrrWgts": "svy.BrrWgts",
-   "Cap": "svy.Cap",
    "CaseStyle": "svy.enums.CaseStyle",
    "Cat": "svy.Cat",
    "Category": "svy.typing.Category",
@@ -307,7 +304,7 @@
    "SingletonMethod": "svy.enums.SingletonMethod",
    "StratumInfo": "svy.core.StratumInfo",
    "TableUnits": "svy.enums.TableUnits",
-   "Threshold": "svy.Cap",
+   "Threshold": "svy.Threshold",
    "WgtAdjustment": "svy.core.WgtAdjustment",
    "all_horizontal": "svy.all_horizontal",
    "any_horizontal": "svy.any_horizontal",
@@ -612,79 +609,6 @@
     "wgt": {
      "kind": "field",
      "annotation": "str | None"
-    }
-   }
-  },
-  "svy.Cap": {
-   "kind": "class",
-   "bases": [
-    "svy.core.terms.Term"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "stat",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "k",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "float"
-     },
-     {
-      "name": "p",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     }
-    ],
-    "returns": "None"
-   },
-   "attributes": {
-    "absolute": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "value",
-       "kind": "positional_or_keyword",
-       "annotation": "float"
-      }
-     ],
-     "returns": "'Threshold'"
-    },
-    "compute": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "values",
-       "kind": "positional_or_keyword",
-       "annotation": "FloatArr"
-      }
-     ],
-     "returns": "float"
-    },
-    "k": {
-     "kind": "value",
-     "type": "float",
-     "repr": "1.0"
-    },
-    "p": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "quantile": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "p",
-       "kind": "positional_or_keyword",
-       "annotation": "float"
-      }
-     ],
-     "returns": "'Threshold'"
     }
    }
   },
@@ -4782,6 +4706,79 @@
     "var_mode": {
      "kind": "field",
      "annotation": "str"
+    }
+   }
+  },
+  "svy.Threshold": {
+   "kind": "class",
+   "bases": [
+    "svy.core.terms.Term"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "stat",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "k",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "float"
+     },
+     {
+      "name": "p",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "absolute": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "value",
+       "kind": "positional_or_keyword",
+       "annotation": "float"
+      }
+     ],
+     "returns": "'Threshold'"
+    },
+    "compute": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "values",
+       "kind": "positional_or_keyword",
+       "annotation": "FloatArr"
+      }
+     ],
+     "returns": "float"
+    },
+    "k": {
+     "kind": "value",
+     "type": "float",
+     "repr": "1.0"
+    },
+    "p": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "quantile": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "p",
+       "kind": "positional_or_keyword",
+       "annotation": "float"
+      }
+     ],
+     "returns": "'Threshold'"
     }
    }
   },
@@ -21300,6 +21297,12 @@
        "name": "existing",
        "kind": "keyword_only",
        "annotation": "Iterable[str]"
+      },
+      {
+       "name": "n_reps",
+       "kind": "keyword_only",
+       "default": "0",
+       "annotation": "int"
       }
      ],
      "returns": "'WeightingError'"
@@ -29610,71 +29613,6 @@
     }
    ]
   },
-  "svy.weighting.TrimResult": {
-   "kind": "class",
-   "bases": [],
-   "init": {
-    "params": [
-     {
-      "name": "weights",
-      "kind": "positional_or_keyword",
-      "annotation": "FloatArr"
-     },
-     {
-      "name": "upper_threshold",
-      "kind": "positional_or_keyword",
-      "annotation": "float | None"
-     },
-     {
-      "name": "lower_threshold",
-      "kind": "positional_or_keyword",
-      "annotation": "float | None"
-     },
-     {
-      "name": "n_trimmed_upper",
-      "kind": "positional_or_keyword",
-      "annotation": "int"
-     },
-     {
-      "name": "n_trimmed_lower",
-      "kind": "positional_or_keyword",
-      "annotation": "int"
-     },
-     {
-      "name": "weight_sum_before",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "weight_sum_after",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "ess_before",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "ess_after",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "iterations",
-      "kind": "positional_or_keyword",
-      "annotation": "int"
-     },
-     {
-      "name": "converged",
-      "kind": "positional_or_keyword",
-      "annotation": "bool"
-     }
-    ],
-    "returns": "None"
-   },
-   "attributes": {}
-  },
   "svy.weighting.Weighting": {
    "kind": "class",
    "bases": [],
@@ -29762,14 +29700,9 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "build_aux_matrix": {
      "kind": "method",
@@ -29796,11 +29729,6 @@
        "kind": "keyword_only",
        "default": "'__NA__'",
        "annotation": "str"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
      "returns": "tuple[np.ndarray, dict[Category, Number] | dict[Category, dict[Category, Number]]]"
@@ -29884,14 +29812,9 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "calibrate_matrix": {
      "kind": "method",
@@ -29938,12 +29861,6 @@
        "annotation": "Sequence[Category] | None"
       },
       {
-       "name": "weights_only",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
        "name": "bounds",
        "kind": "keyword_only",
        "default": "None",
@@ -29984,16 +29901,11 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
-    "control_aux_template": {
+    "calibrate_template": {
      "kind": "method",
      "params": [
       {
@@ -30018,42 +29930,9 @@
        "kind": "keyword_only",
        "default": "'__NA__'",
        "annotation": "str"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
      "returns": "dict[Category, Number] | dict[Category, dict[Category, Number]]"
-    },
-    "controls_margins_template": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "margins",
-       "kind": "keyword_only",
-       "annotation": "Mapping[str, str]"
-      },
-      {
-       "name": "na",
-       "kind": "keyword_only",
-       "default": "'error'",
-       "annotation": "Literal['error', 'level', 'drop']"
-      },
-      {
-       "name": "na_label",
-       "kind": "keyword_only",
-       "default": "'__NA__'",
-       "annotation": "str"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
-      }
-     ],
-     "returns": "dict[str, dict[Category, float]]"
     },
     "create_brr_wgts": {
      "kind": "method",
@@ -30110,7 +29989,7 @@
        "name": "rstate",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "int | None"
+       "annotation": "RandomState"
       },
       {
        "name": "drop_nulls",
@@ -30125,7 +30004,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "create_bs_wgts": {
      "kind": "method",
@@ -30179,7 +30058,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "create_jk_wgts": {
      "kind": "method",
@@ -30230,7 +30109,7 @@
        "name": "rstate",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "int | None"
+       "annotation": "RandomState"
       },
       {
        "name": "drop_nulls",
@@ -30245,7 +30124,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "create_sdr_wgts": {
      "kind": "method",
@@ -30269,10 +30148,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "order_col",
+       "name": "order_by",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "str | None"
+       "annotation": "str | Sequence[str] | None"
       },
       {
        "name": "drop_nulls",
@@ -30287,7 +30166,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "normalize": {
      "kind": "method",
@@ -30345,14 +30224,9 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "poststratify": {
      "kind": "method",
@@ -30416,14 +30290,9 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "rake": {
      "kind": "method",
@@ -30477,12 +30346,6 @@
        "annotation": "int"
       },
       {
-       "name": "display_iter",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
        "name": "update_design_wgts",
        "kind": "keyword_only",
        "default": "True",
@@ -30505,14 +30368,32 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "_legacy",
-       "kind": "var_keyword",
-       "annotation": "Any"
       }
      ],
      "returns": "Sample"
+    },
+    "rake_template": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "margins",
+       "kind": "keyword_only",
+       "annotation": "str | Sequence[str]"
+      },
+      {
+       "name": "na",
+       "kind": "keyword_only",
+       "default": "'error'",
+       "annotation": "Literal['error', 'level', 'drop']"
+      },
+      {
+       "name": "na_label",
+       "kind": "keyword_only",
+       "default": "'__NA__'",
+       "annotation": "str"
+      }
+     ],
+     "returns": "dict[str, dict[Category, float]]"
     },
     "standardize": {
      "kind": "method",
@@ -30576,7 +30457,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Any"
+     "returns": "Sample"
     },
     "trim": {
      "kind": "method",
@@ -30595,43 +30476,49 @@
       },
       {
        "name": "by",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "None",
        "annotation": "str | Sequence[str] | None"
       },
       {
        "name": "redistribute",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "True",
        "annotation": "bool"
       },
       {
        "name": "min_cell_size",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "10",
        "annotation": "int"
       },
       {
        "name": "max_iter",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "10",
        "annotation": "int"
       },
       {
        "name": "tol",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "1e-06",
        "annotation": "float"
       },
       {
        "name": "wgt_name",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "'trim_wgt'",
        "annotation": "str | None"
       },
       {
+       "name": "ignore_reps",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
        "name": "update_design_wgts",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "True",
        "annotation": "bool"
       },
@@ -30654,7 +30541,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "'Sample'"
+     "returns": "Sample"
     }
    }
   },

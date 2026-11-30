@@ -40,7 +40,6 @@ KEEP = [
     "max_horizontal",
     "Cat",
     "Cross",
-    "Cap",
     "RE",
     "estd",
     "SampleSize",
@@ -84,7 +83,6 @@ MOVED = {
     ),
     **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
     "Selection": "svy.selection",
-    "TrimResult": "svy.weighting",
     **dict.fromkeys(
         [
             "CaseStyle",

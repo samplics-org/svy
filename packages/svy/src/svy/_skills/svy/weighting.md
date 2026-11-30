@@ -28,8 +28,8 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 | `rake(controls=)` | match several margins iteratively |
 | `calibrate(controls=)` | GREG calibration to categorical and numeric totals |
 | `calibrate_matrix(aux_vars=, controls=)` | GREG against an auxiliary matrix you built |
-| `build_aux_matrix(x=)`, `control_aux_template(x=)` | the matrix and the empty `controls` that `calibrate` uses |
-| `controls_margins_template(margins=)` | the empty `controls` that `rake` uses |
+| `build_aux_matrix(x=)`, `calibrate_template(x=)` | the matrix and the empty `controls` that `calibrate` uses |
+| `rake_template(margins=)` | the empty `controls` that `rake` uses |
 | `standardize(cells, shares=)` | reweight to a standard composition |
 | `normalize(controls)` | rescale weights to a chosen total |
 | `trim(upper=, lower=)` | cap extreme weights and redistribute the excess |

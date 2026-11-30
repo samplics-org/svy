@@ -20,6 +20,11 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `predict(new_data, *, alpha=None)`.** `alpha` is keyword-only and, with `margins(alpha=)` and `contrast(alpha=)`, defaults to the fit's. `y_col=` goes: residuals come whenever `new_data` holds the fit's response.
 - **Breaking: `margins()` returns one `GLMMargins` when the call names one term** (`variables="x"`, or one `at` key without `variables`), and a `GLMMarginsList` otherwise. A marginal effect on one variable used to come back as a list of one; `variables=["x"]` still does. `variables=` also takes a string.
 - `GLMFit.to_polars(component="stats")` gives the model statistics as one row (`n`, deviance, scale, AIC, BIC, R², iterations, theta, the Wald test as `f, df_num, df_den, p_value` and its adjusted form as `adj_*`). Coefficient and statistics frames carry the fit's `where`; prediction frames carry `y_var` and `row`, the position in `new_data`; margins frames carry `y_var`.
+- **Breaking: weighting methods are annotated as returning a `Sample` and take only their own keywords.** A misspelled or renamed keyword (`by=`, `factors=`, `strict=`, `bounded=`, `ll_bound=`, `cat_na=`, ...) is Python's `TypeError` instead of a `PARAM_RENAMED` error naming the replacement.
+- **Breaking: `trim(upper, lower, *, ...)`:** its other parameters are keyword-only, as on every other weighting method. `trim(ignore_reps=True)` leaves the replicates untrimmed and the trimmed weight without replicate weights, as `ignore_reps` does elsewhere; otherwise each replicate is multiplied by the main weight's trim factor, row by row.
+- **Breaking: `controls_margins_template(margins={name: column})` is `rake_template(margins=<column or columns>)`,** keyed by the columns as `rake` takes its controls (a margin named apart from its column could not go back to `rake`); `control_aux_template` is `calibrate_template`.
+- **Breaking: `create_sdr_wgts(order_col=)` is `order_by=`,** as on BRR and jackknife, and takes several columns, which sort as a tuple. A non-integer order column now sorts by its values instead of their integer part.
+- `create_brr_wgts` and `create_jk_wgts` take a generator or seed sequence as `rstate`, as `create_bs_wgts` and selection do.
 
 ### Removed
 
@@ -33,10 +38,14 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `Table.type`, `Table.is_crosstab` and `svy.enums.TableType`.** A table is two-way when `colvar` is set. The saved `TableData.type` stays until `svy-result/1.0`.
 - **Breaking: `glm.fit(use_labels=)`.** A categorical term's levels print by their value labels whenever the column has them.
 - **Breaking: `to_dict()` on `GLMFit`, `GLMCoef`, `GLMStats`, `GLMPred` and `GLMMargins`; `conf_level` on `GLMPred` and `GLMMargins`** (it is `1 - alpha`); **`GLMFit.feature_names`** (`keys()`) **and `GLMFit.term_info`** (now private); **`GLMCoef.wald_adj`**, which nothing set. The saved `GLMCoefData.wald_adj` stays, always null, until `svy-result/1.0`.
+- **Breaking: `calibrate_matrix(weights_only=)`.** The call returns the calibrated sample, leaving the caller's alone; the weights are `out.data["calib_wgt"]`.
+- **Breaking: `rake(display_iter=)`,** which printed to stdout. Non-convergence reports through `on_nonconvergence`.
+- **Breaking: `svy.Cap`,** a second name for `svy.Threshold`, **and `svy.weighting.TrimResult`,** which nothing public returned.
 
 ### Fixed
 
 - **The adjusted Wald F of a GLM (`stats.wald_adj`) reports the denominator df its p-value uses,** `d - p + 1`, instead of the design df `d`. The statistic and p-value were already right.
+- **Every weighting method checks that its replicate columns `<wgt_name>1..R` are free, not just `<wgt_name>`, before any work.** `trim` silently overwrote an existing `<wgt_name>1`, and no method checked those names. `WGT_NAME_EXISTS` names the taken columns, and its suggested name avoids them.
 
 ## [0.37.0] — 2026-11-09
 
