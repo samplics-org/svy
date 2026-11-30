@@ -277,7 +277,7 @@ Source: `svy.estimation.estimate.Estimate` (not msgspec; `__slots__`)
 | `n_strata`        | `int`                   | `n_strata`             |
 | `n_psus`          | `int`                   | `n_psus`               |
 | `where_clause`    | `str \| None`           | `where_clause`         |
-| `q_method`        | `str \| None`           | `q_method` (QuantMethod)|
+| `quantile_rule` (JSON `q_method` until 1.0) | `str \| None` | `quantile_rule` (QuantileMethod) |
 | `deff_ref`        | `str \| None`           | `deff_ref`             |
 | `as_factor`       | `bool`                  | `as_factor`            |
 | `level_orders`    | `dict[str, list[str]] \| None` | `level_orders` |

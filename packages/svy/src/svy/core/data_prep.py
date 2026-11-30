@@ -197,7 +197,7 @@ def level_lookup(data: pl.DataFrame | pl.LazyFrame, cols: Sequence[str]) -> dict
     ``cols`` map their joined key to a tuple; a null maps to ``None``.
 
     A response column may also be cast before the kernel sees it -- to
-    Float64 for ``as_factor`` means, to Int64 for proportions of
+    Float64 for ``as_factor`` estimates, to Int64 for proportions of
     integer-valued floats -- so those spellings are mapped too. The plain
     spelling wins wherever two would collide.
 

@@ -62,7 +62,7 @@ CASES = [
     ("mean_by2", lambda s: s.estimation.mean("y", by=["region", "sex"]), {}),
     ("mean_by2_raw", lambda s: s.estimation.mean("y", by=["region", "sex"]), {"tidy": False}),
     ("mean_where", lambda s: s.estimation.mean("y", by="sex", where={"region": "North"}), {}),
-    ("mean_as_factor", lambda s: s.estimation.mean("zone", as_factor=True), {}),
+    ("prop", lambda s: s.estimation.prop("zone"), {}),
     ("mean_deff", lambda s: s.estimation.mean("y", by="zone", deff="wr"), {}),
     ("total_by_int", lambda s: s.estimation.total("y", by="zone"), {}),
     ("prop_by", lambda s: s.estimation.prop("sex", by="region"), {}),
@@ -250,7 +250,7 @@ LABELLED_CASES = [
     ("mean_by_raw", lambda s: s.estimation.mean("y", by=["zone", "sex"]), {"tidy": False}),
     ("mean_by_off", lambda s: s.estimation.mean("y", by="zone"), {"use_labels": False}),
     ("prop", lambda s: s.estimation.prop("zone", by="sex"), {}),
-    ("mean_as_factor", lambda s: s.estimation.mean("zone", as_factor=True), {}),
+    ("prop_no_by", lambda s: s.estimation.prop("zone"), {}),
     ("unlabelled_by", lambda s: s.estimation.mean("y", by="region"), {}),
     ("mean_list", lambda s: s.estimation.mean(["y", "z"], by="zone"), {}),
     ("table_one", lambda s: s.categorical.tabulate("zone"), {}),
@@ -312,7 +312,7 @@ def test_raw_rows_carry_label_lists(labelled):
 
 
 def test_printing_still_shows_labels_in_place(labelled):
-    printable = labelled.estimation.mean("y", by="zone").to_polars_printable()
+    printable = labelled.estimation.mean("y", by="zone")._to_polars_printable()
     assert printable.columns[0] == "Zone of residence"
     assert set(printable[printable.columns[0]]) == {"Urban", "Rural", "Peri-urban"}
 

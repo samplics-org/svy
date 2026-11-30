@@ -205,16 +205,16 @@ class TestUseLabelsSetting:
 
 
 # =============================================================================
-# Test to_polars_printable with labels
+# Test _to_polars_printable with labels
 # =============================================================================
 
 
 class TestToPolarsWithLabels:
-    """Tests for to_polars_printable() with label support."""
+    """Tests for _to_polars_printable() with label support."""
 
     def test_printable_without_metadata_shows_raw(self, estimate_no_meta):
         """Without metadata, shows raw values."""
-        df = estimate_no_meta.to_polars_printable()
+        df = estimate_no_meta._to_polars_printable()
         assert "region" in df.columns
         values = df["region"].to_list()
         assert "N" in values
@@ -222,7 +222,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_with_metadata_shows_labels(self, estimate_with_meta):
         """With metadata, shows value labels."""
-        df = estimate_with_meta.to_polars_printable()
+        df = estimate_with_meta._to_polars_printable()
         # Column should use variable label
         assert "Geographic Region" in df.columns
         values = df["Geographic Region"].to_list()
@@ -231,7 +231,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_use_labels_false(self, estimate_with_meta):
         """use_labels=False shows raw values even with metadata."""
-        df = estimate_with_meta.to_polars_printable(use_labels=False)
+        df = estimate_with_meta._to_polars_printable(use_labels=False)
         # Column should use raw name
         assert "region" in df.columns
         values = df["region"].to_list()
@@ -242,12 +242,12 @@ class TestToPolarsWithLabels:
         """use_labels parameter overrides instance setting."""
         estimate_with_meta.use_labels = False
         # Override with explicit True
-        df = estimate_with_meta.to_polars_printable(use_labels=True)
+        df = estimate_with_meta._to_polars_printable(use_labels=True)
         assert "Geographic Region" in df.columns
 
     def test_printable_y_level_with_labels(self, prop_estimate_with_meta):
         """y_level values get labels for proportions."""
-        df = prop_estimate_with_meta.to_polars_printable()
+        df = prop_estimate_with_meta._to_polars_printable()
         # Should have y column with label
         assert "Employment Status" in df.columns
         # y_level=1 should show "Employed"
@@ -256,7 +256,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_by_level_integer_keys(self, prop_estimate_with_meta):
         """by_level with integer keys gets labels."""
-        df = prop_estimate_with_meta.to_polars_printable()
+        df = prop_estimate_with_meta._to_polars_printable()
         # gender column should use label
         assert "Sex of Respondent" in df.columns
         values = df["Sex of Respondent"].to_list()
@@ -341,7 +341,7 @@ class TestEdgeCases:
     def test_empty_estimate_with_metadata(self, metadata_store):
         """Empty estimate with metadata doesn't break display."""
         est = Estimate(PopParam.MEAN, metadata=metadata_store)
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         assert df.is_empty()
 
     def test_estimate_no_by_cols(self, metadata_store):
@@ -350,7 +350,7 @@ class TestEdgeCases:
         est.estimates = [
             ParamEst(y="income", est=50000, se=1000, cv=0.02, lci=48000, uci=52000),
         ]
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         assert not df.is_empty()
 
     def test_partial_labels(self, metadata_store):
@@ -378,7 +378,7 @@ class TestEdgeCases:
                 by_level=("X",),
             ),  # No label for "X"
         ]
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         values = df["Geographic Region"].to_list()
         assert "North" in values
         assert "X" in values  # Falls back to raw value
@@ -399,7 +399,7 @@ class TestEdgeCases:
             ),
         ]
         # Should not raise
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         assert not df.is_empty()
 
 

@@ -9455,9 +9455,7 @@
     "CONTRAST_OPERAND_INVALID": "'CONTRAST_OPERAND_INVALID'",
     "CONTRAST_UNKNOWN_KEY": "'CONTRAST_UNKNOWN_KEY'",
     "CONTRAST_UNSUPPORTED_PARAM": "'CONTRAST_UNSUPPORTED_PARAM'",
-    "CORR_KIND_NOT_IMPLEMENTED": "'CORR_KIND_NOT_IMPLEMENTED'",
-    "CORR_KIND_UNKNOWN": "'CORR_KIND_UNKNOWN'",
-    "CORR_METHOD_IS_KIND": "'CORR_METHOD_IS_KIND'",
+    "CORR_METHOD_IS_COEFFICIENT": "'CORR_METHOD_IS_COEFFICIENT'",
     "DEFF_BOOL_REJECTED": "'DEFF_BOOL_REJECTED'",
     "DEFF_NOT_COMPUTABLE": "'DEFF_NOT_COMPUTABLE'",
     "DEFF_REFERENCE_UNKNOWN": "'DEFF_REFERENCE_UNKNOWN'",
@@ -21865,7 +21863,7 @@
      "annotation": "Any"
     }
    ],
-   "returns": "EstRef"
+   "returns": "ContrastExpr"
   },
   "svy.estimation.Contrast": {
    "kind": "class",
@@ -22094,12 +22092,6 @@
       "annotation": "float"
      },
      {
-      "name": "rstate",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "RandomState"
-     },
-     {
       "name": "metadata",
       "kind": "keyword_only",
       "default": "None",
@@ -22215,7 +22207,7 @@
      "kind": "property",
      "returns": "int | None"
     },
-    "q_method": {
+    "quantile_rule": {
      "kind": "field"
     },
     "set_default_print_width": {
@@ -22310,18 +22302,6 @@
      ],
      "returns": "pl.DataFrame"
     },
-    "to_polars_printable": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_labels",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
-      }
-     ],
-     "returns": "pl.DataFrame"
-    },
     "use_labels": {
      "kind": "property",
      "returns": "bool"
@@ -22398,12 +22378,6 @@
        "name": "cols",
        "kind": "positional_or_keyword",
        "annotation": "tuple[str, str] | Sequence[str] | Sequence[tuple[str, str]]"
-      },
-      {
-       "name": "kind",
-       "kind": "keyword_only",
-       "default": "'pearson'",
-       "annotation": "Literal['pearson']"
       },
       {
        "name": "by",
@@ -22560,12 +22534,6 @@
        "annotation": "float"
       },
       {
-       "name": "as_factor",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
        "name": "variance_center",
        "kind": "keyword_only",
        "default": "'rep_mean'",
@@ -22584,7 +22552,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | list[Estimate]"
+     "returns": "Estimate | EstimateList"
     },
     "median": {
      "kind": "method",
@@ -22619,7 +22587,7 @@
        "annotation": "float"
       },
       {
-       "name": "q_method",
+       "name": "quantile_rule",
        "kind": "keyword_only",
        "default": "'higher'",
        "annotation": "Literal['higher', 'lower', 'nearest', 'linear', 'middle']"
@@ -22643,7 +22611,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | list[Estimate]"
+     "returns": "Estimate | EstimateList"
     },
     "prop": {
      "kind": "method",
@@ -22675,7 +22643,7 @@
        "name": "ci_method",
        "kind": "keyword_only",
        "default": "'logit'",
-       "annotation": "Literal['logit', 'beta', 'korn-graubard', 'wilson']"
+       "annotation": "Literal['logit', 'korn-graubard', 'wilson']"
       },
       {
        "name": "deff",
@@ -22708,7 +22676,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | list[Estimate]"
+     "returns": "Estimate | EstimateList"
     },
     "quantile": {
      "kind": "method",
@@ -22749,7 +22717,7 @@
        "annotation": "float"
       },
       {
-       "name": "q_method",
+       "name": "quantile_rule",
        "kind": "keyword_only",
        "default": "'higher'",
        "annotation": "Literal['higher', 'lower', 'nearest', 'linear', 'middle']"
@@ -22837,7 +22805,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | list[Estimate]"
+     "returns": "Estimate | EstimateList"
     },
     "total": {
      "kind": "method",
@@ -22902,7 +22870,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | list[Estimate]"
+     "returns": "Estimate | EstimateList"
     }
    }
   },
@@ -22986,7 +22954,7 @@
       "annotation": "int | float | None"
      },
      {
-      "name": "prob",
+      "name": "p",
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "int | float | None"
@@ -23032,7 +23000,7 @@
      "kind": "field",
      "annotation": "int | None"
     },
-    "prob": {
+    "p": {
      "kind": "field",
      "annotation": "Number | None"
     },
@@ -26932,7 +26900,7 @@
       "annotation": "str | None"
      },
      {
-      "name": "q_method",
+      "name": "quantile_rule",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -27048,7 +27016,7 @@
      "kind": "field",
      "annotation": "str"
     },
-    "q_method": {
+    "quantile_rule": {
      "kind": "field",
      "annotation": "str | None"
     },
@@ -27978,7 +27946,7 @@
       "annotation": "int | float | None"
      },
      {
-      "name": "prob",
+      "name": "p",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "float | None"
@@ -28024,7 +27992,7 @@
      "kind": "field",
      "annotation": "int | None"
     },
-    "prob": {
+    "p": {
      "kind": "field",
      "annotation": "float | None"
     },

@@ -47,7 +47,7 @@ def _make_estimate() -> Estimate:
     est.method = "Taylor"
     est.n_strata = 10
     est.n_psus = 20
-    est.q_method = QuantileMethod.LINEAR
+    est.quantile_rule = QuantileMethod.LINEAR
     est.where_clause = None
     est.estimates = [
         ParamEst(
@@ -357,7 +357,7 @@ def test_from_json_payload_without_nonfinite_field():
     raw["estimates"][0]["lci"] = None
     data = from_json(json.dumps(raw).encode())
     assert np.isnan(data.estimates[0].lci)
-    assert data.estimates[0].prob is None
+    assert data.estimates[0].p is None
 
 
 def test_estimate_fields():
@@ -366,7 +366,7 @@ def test_estimate_fields():
     data = serialize(result)
     assert data.param == "Mean"
     assert data.method == "Taylor"
-    assert data.q_method == "Linear"
+    assert data.quantile_rule == "Linear"
     assert data.alpha == 0.05
     assert data.n_strata == 10
     assert data.n_psus == 20

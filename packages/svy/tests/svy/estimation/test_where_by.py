@@ -233,7 +233,7 @@ class TestWhereWithBy:
             "hivstatusfinal",
             by="gender",
             where=[col("bt_status") == 1, col("age") >= 15],
-            ci_method="beta",
+            ci_method="korn-graubard",
         )
 
         assert isinstance(result, Estimate)
@@ -697,30 +697,30 @@ class TestWhereConsistency:
             ci_method="logit",
         )
 
-        beta_result = hiv_sample.estimation.prop(
+        kg_result = hiv_sample.estimation.prop(
             "hivstatusfinal",
             by="gender",
             where=where_cond,
-            ci_method="beta",
+            ci_method="korn-graubard",
         )
 
         # Build lookup by (by_level, y_level) for comparison
         logit_by_key = {(e.by_level, e.y_level): e for e in logit_result.estimates}
-        beta_by_key = {(e.by_level, e.y_level): e for e in beta_result.estimates}
+        kg_by_key = {(e.by_level, e.y_level): e for e in kg_result.estimates}
 
         # Ensure same keys exist
-        assert logit_by_key.keys() == beta_by_key.keys()
+        assert logit_by_key.keys() == kg_by_key.keys()
 
         # Point estimates and SEs should be the same for matching groups
         for key in logit_by_key:
             logit_est = logit_by_key[key]
-            beta_est = beta_by_key[key]
+            kg_est = kg_by_key[key]
 
-            assert abs(logit_est.est - beta_est.est) < 1e-10, (
-                f"Point estimates differ for {key}: {logit_est.est} vs {beta_est.est}"
+            assert abs(logit_est.est - kg_est.est) < 1e-10, (
+                f"Point estimates differ for {key}: {logit_est.est} vs {kg_est.est}"
             )
-            assert abs(logit_est.se - beta_est.se) < 1e-10, (
-                f"SEs differ for {key}: {logit_est.se} vs {beta_est.se}"
+            assert abs(logit_est.se - kg_est.se) < 1e-10, (
+                f"SEs differ for {key}: {logit_est.se} vs {kg_est.se}"
             )
 
 
@@ -749,7 +749,7 @@ class TestWhereIntegration:
             "hivstatusfinal",
             by="gender",
             where=[col("bt_status") == 1, col("age") >= 15],
-            ci_method="beta",
+            ci_method="korn-graubard",
         )
 
         # Verify structure

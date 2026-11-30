@@ -142,7 +142,7 @@ def _param_est_to_data(p: Any) -> ParamEstData:
         x_level=p.x_level,
         deff=_f(p.deff) if p.deff is not None else None,
         df=as_df(p.df) if p.df is not None else None,
-        prob=_f(p.prob) if getattr(p, "prob", None) is not None else None,
+        p=_f(p.p) if p.p is not None else None,
         n=p.n,
     )
 
@@ -365,7 +365,7 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
         n_strata=_i(result.n_strata),
         n_psus=_i(result.n_psus),
         where_clause=result.where_clause,
-        q_method=_enum(result.q_method) if result.q_method is not None else None,
+        quantile_rule=_enum(result.quantile_rule) if result.quantile_rule is not None else None,
         ci_method=result.ci_method,
         deff_ref=result.deff_ref,
         as_factor=bool(result.as_factor),

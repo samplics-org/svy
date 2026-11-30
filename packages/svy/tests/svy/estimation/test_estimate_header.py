@@ -105,10 +105,7 @@ class TestTableAlreadyNamesTheVariable:
     def test_prop_has_no_y_line(self, sample, by):
         res = sample.estimation.prop("hi_api", by=by, where=WHERE)
         assert heads(res) == [f"where: {res.where_clause}"]
-        assert "hi_api" in res.to_polars_printable().columns
-
-    def test_factor_mean_has_no_y_line(self, sample):
-        assert heads(sample.estimation.mean("hi_api", as_factor=True)) == []
+        assert "hi_api" in res._to_polars_printable().columns
 
 
 class TestLabels:
@@ -132,7 +129,7 @@ class TestEstimateList:
     def test_shared_variable_is_a_header_line_not_a_title_suffix(self, sample):
         res = sample.estimation.quantile("api00", p=(0.25, 0.75))
         assert isinstance(res, EstimateList)
-        assert plain_head(res)[0] == "Estimate: QUANTILE (TAYLOR, q_method=higher)"
+        assert plain_head(res)[0] == "Estimate: QUANTILE (TAYLOR, quantile_rule=higher)"
         assert heads(res) == ["y: api00"]
 
     def test_varying_variables_stay_a_column(self, sample):

@@ -205,7 +205,7 @@ class TestMedianBasic:
 
         results = {}
         for method in [QuantileMethod.LOWER, QuantileMethod.HIGHER, QuantileMethod.LINEAR]:
-            result = sample.estimation.median("income", q_method=method)
+            result = sample.estimation.median("income", quantile_rule=method)
             results[method.name] = result.estimates[0].est
 
         # LOWER should be <= HIGHER

@@ -52,7 +52,7 @@ CASES = {
     "quantile": (
         lambda s, **kw: s.estimation.quantile("y", p=0.5, by="g", **kw),
         {},
-        ["y_var", "prob", "g", "g_label", *NUM, "cv", "df", "n", "param", "variance", "alpha"],
+        ["y_var", "p", "g", "g_label", *NUM, "cv", "df", "n", "param", "variance", "alpha"],
     ),
     "contrast": (
         lambda s, **kw: s.estimation.mean("y", by="g", **kw).contrast(estd(2) - estd(1)),

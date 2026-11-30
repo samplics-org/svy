@@ -252,23 +252,23 @@ def test_probabilities_of_wrong_type(sample, p):
     )
 
 
-def test_q_method_of_wrong_type(sample):
+def test_quantile_rule_of_wrong_type(sample):
     _raises(
         EstimationError,
         TypeError,
         Code.INVALID_TYPE,
-        lambda: sample.estimation.quantile("y", p=0.5, q_method=3),
-        param="q_method",
+        lambda: sample.estimation.quantile("y", p=0.5, quantile_rule=3),
+        param="quantile_rule",
     )
 
 
-def test_unknown_q_method(sample):
+def test_unknown_quantile_rule(sample):
     e = _raises(
         EstimationError,
         ValueError,
         Code.INVALID_CHOICE,
-        lambda: sample.estimation.quantile("y", p=0.5, q_method="nope"),
-        param="q_method",
+        lambda: sample.estimation.quantile("y", p=0.5, quantile_rule="nope"),
+        param="quantile_rule",
     )
     assert e.expected == ["higher", "lower", "nearest", "linear", "middle"]
 

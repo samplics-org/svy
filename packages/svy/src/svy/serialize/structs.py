@@ -112,7 +112,7 @@ class ParamEstData(msgspec.Struct, kw_only=True, frozen=True):
     x_level: CatValue | None = None
     deff: float | None = None
     df: int | float | None = None
-    prob: float | None = None
+    p: float | None = msgspec.field(default=None, name="prob")  # wire name until 1.0
     n: int | None = None
 
 
@@ -309,8 +309,8 @@ class EstimateData(msgspec.Struct, kw_only=True, frozen=True):
     where_clause: str | None = None
     #: Quantile rule of a median or quantile; None for every other parameter.
     #: Payloads written before this carry "Linear" there, and still decode.
-    q_method: str | None = None
-    #: How the intervals were built ("logit", "beta", "korn-graubard",
+    quantile_rule: str | None = msgspec.field(default=None, name="q_method")  # wire name until 1.0
+    #: How the intervals were built ("logit", "korn-graubard",
     #: "wilson", "fisher", "woodruff" or "wald"); None when decoded from an
     #: older payload.
     ci_method: str | None = None

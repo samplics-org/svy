@@ -6,6 +6,20 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: `median(q_method=)` and `quantile(q_method=)` become `quantile_rule=`,** and so do `Estimate.q_method` and `EstimateData.q_method`. Values are unchanged. The JSON field stays `q_method` until `svy-result/1.0`.
+- **Breaking: a quantile row's probability is `ParamEst.p`, as in `quantile(p=)`,** no longer `prob`; `to_polars()` names the column `p` and `ParamEstData.prob` becomes `.p`. The JSON field stays `prob` until `svy-result/1.0`.
+- **Breaking: `Estimate.to_polars_printable()` is private.** Use `to_polars()`, or `str()` for the printed table.
+- Estimation methods given several variables are annotated as returning an `EstimateList`, which they already did; `estd()` as returning a `ContrastExpr`.
+
+### Removed
+
+- **Breaking: `mean(as_factor=)`.** `prop()` estimates the same thing, with `ci_method=`; `total(as_factor=)` stays.
+- **Breaking: `prop(ci_method="beta")`.** It was Korn–Graubard without the cap of the effective sample size at `n`; `ci_method="korn-graubard"` gives the same interval wherever that cap does not bind (design effect at least 1) and a one-sided interval at 0 and 1.
+- **Breaking: `corr(kind=)`.** Its one value was `"pearson"`, which `corr()` estimates. The codes `CORR_KIND_NOT_IMPLEMENTED` and `CORR_KIND_UNKNOWN` go with it; `CORR_METHOD_IS_KIND` becomes `CORR_METHOD_IS_COEFFICIENT`.
+- **Breaking: `Estimate(rstate=)`,** which nothing read.
+
 ## [0.37.0] — 2026-11-09
 
 Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.21.0, which carries the kernel changes below.

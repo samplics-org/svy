@@ -35,14 +35,14 @@ def sample() -> Sample:
 
 
 def _shown(result, col: str) -> list:
-    return list(dict.fromkeys(result.to_polars_printable()[col].to_list()))
+    return list(dict.fromkeys(result._to_polars_printable()[col].to_list()))
 
 
 @pytest.mark.parametrize("method", ["taylor", "replication"])
 def test_prop_prints_levels_in_code_order(sample, method):
     r = sample.estimation.prop("a4", by="area", method=method)
     assert _shown(r, "area") == ["URBANA", "RURAL"]
-    df = r.to_polars_printable()
+    df = r._to_polars_printable()
     assert df.filter(pl.col("area") == "RURAL")["a4"].to_list() == [
         "Não",
         "Sim",
@@ -54,7 +54,7 @@ def test_prop_prints_levels_in_code_order(sample, method):
 def test_print_and_data_view_list_rows_alike(sample):
     r = sample.estimation.prop("a4", by="area")
     data = r.to_polars().select("area", "a4").rows()
-    shown = r.to_polars_printable().select("area", "a4").rows()
+    shown = r._to_polars_printable().select("area", "a4").rows()
     assert shown == [(AREA[a], ANSWER[v]) for a, v in data]
 
 

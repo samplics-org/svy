@@ -10,7 +10,7 @@ import numpy as np
 import polars as pl
 
 from svy.core.enumerations import PopParam, QuantileMethod
-from svy.core.types import Category, Number, RandomState
+from svy.core.types import Category, Number
 from svy.errors import Code, EstimationError
 from svy.errors._api import guided_getattr
 from svy.errors._findings import merge_findings
@@ -315,9 +315,9 @@ def estimate_frame(
                 r[col] = var
                 if pair_labelled:
                     r[f"{col}_label"] = (labels[var].var_label if var in labels else "") or var
-        if show_prob and est.prob is not None:
+        if show_prob and est.p is not None:
             # Leading column, so quantiles read p → estimate left to right.
-            r["prob"] = est.prob
+            r["p"] = est.p
         for col, raw in _row_levels(est, names, n_by):
             lab = labels.get(col)
             if display:
@@ -444,7 +444,7 @@ class ParamEst(msgspec.Struct, frozen=True):
     deff: Number | None = None
     df: Number | None = None
     #: Target probability, set only for quantile estimates (0.5 for the median).
-    prob: Number | None = None
+    p: Number | None = None
     #: Records behind this row: in its domain, with a nonzero weight and the
     #: variables present (after ``where=`` and null handling).
     n: int | None = None
@@ -472,7 +472,7 @@ class Estimate:
 
     __slots__ = (
         "param",
-        "q_method",
+        "quantile_rule",
         "ci_method",
         "alpha",
         "estimates",
@@ -502,7 +502,6 @@ class Estimate:
         param: PopParam,
         *,
         alpha: float = 0.05,
-        rstate: RandomState = None,
         metadata: "MetadataStore | None" = None,
     ):
         self.param = param
@@ -524,8 +523,8 @@ class Estimate:
         #: in the Enum's order; the rows list those levels in this order.
         self.level_orders: dict[str, list[str]] = {}
         #: Quantile rule of a median or quantile; None for every other parameter.
-        self.q_method: QuantileMethod | None = None
-        #: How the intervals were built: "logit", "beta", "korn-graubard" or
+        self.quantile_rule: QuantileMethod | None = None
+        #: How the intervals were built: "logit", "korn-graubard" or
         #: "wilson" for proportions, "fisher" for correlations, "woodruff" for
         #: Taylor quantiles, "wald" (est ± t·se) otherwise.
         self.ci_method: str | None = None
@@ -606,8 +605,8 @@ class Estimate:
         `to_polars` deliberately carries no provenance at all.
         """
         parts = [self.method.upper()]
-        if self.param in _QUANTILE_PARAMS and self.q_method is not None:
-            parts.append(f"q_method={self.q_method.value.lower()}")
+        if self.param in _QUANTILE_PARAMS and self.quantile_rule is not None:
+            parts.append(f"quantile_rule={self.quantile_rule.value.lower()}")
         if self.deff_ref:
             parts.append(f"deff={self.deff_ref}")
         return ", ".join(parts)
@@ -709,8 +708,7 @@ class Estimate:
         each variable that has value labels gets a ``<var>_label`` column
         next to it. With ``tidy=False``, ``by_level`` (and ``by_label``) is a
         struct keyed by variable, and ``y_level_label`` follows ``y_level``.
-        Rows sort by code. Printing uses the labelled view instead, see
-        ``to_polars_printable()``.
+        Rows sort by code.
 
         Parameters
         ----------
@@ -735,7 +733,7 @@ class Estimate:
             },
         )
 
-    def to_polars_printable(self, *, use_labels: bool | None = None) -> pl.DataFrame:
+    def _to_polars_printable(self, *, use_labels: bool | None = None) -> pl.DataFrame:
         """
         Convert estimates to a printable DataFrame.
 
@@ -791,7 +789,7 @@ class Estimate:
     def _y_level_column(self, *, use_labels: bool | None = None) -> str | None:
         """Name of the column holding this estimate's category levels, if any.
 
-        Proportions (and ``as_factor`` means) put the level in a column named
+        Proportions (and ``as_factor`` totals) put the level in a column named
         after the variable itself, which reads well alone but collides when
         several are stacked -- see ``EstimateList._combined``.
         """
@@ -805,7 +803,7 @@ class Estimate:
     def _estimand_line(self, *, use_labels: bool | None = None) -> tuple[str, str] | None:
         """The header line naming the estimated variable, or None when the table does.
 
-        Proportions (and ``as_factor`` means) head their level column with the
+        Proportions (and ``as_factor`` totals) head their level column with the
         variable. Correlations and covariances vary their pair by row.
         """
         if not self.estimates or self.as_factor:
@@ -893,7 +891,7 @@ class Estimate:
         """Keys as they were spelled when levels came back as strings.
 
         Levels used to be the kernel's text (``"false"``, and ``"1.0"`` for an
-        ``as_factor`` mean), so contrasts written against those keys still
+        ``as_factor`` total), so contrasts written against those keys still
         resolve. Pairs rather than a dict, so a spelling shared by two rows
         is dropped as ambiguous instead of silently picking one.
         """
@@ -1070,7 +1068,7 @@ class Estimate:
         Plain-text fallback used when rich is not installed.
         Called by printing.plain_text_fallback(); must NOT call str(self).
         """
-        df = self.to_polars_printable()
+        df = self._to_polars_printable()
         if df.is_empty():
             return f"Estimate: {self.param.name} ({self._context()}) — <no estimates>"
 
@@ -1105,7 +1103,7 @@ class Estimate:
         from rich.table import Table
         from rich.text import Text
 
-        df = self.to_polars_printable()
+        df = self._to_polars_printable()
 
         if df.is_empty():
             yield Text("<no estimates>", style="italic dim")
@@ -1195,7 +1193,7 @@ class EstimateList(list):
     This is a plain ``list`` subclass, so indexing, iteration, ``len()``, and
     ``isinstance(result, list)`` all behave exactly as before; the only addition
     is rendering. Printing stacks the members into a single table with a leading
-    column for whatever differs between them (``y``, ``prob``, or both), because
+    column for whatever differs between them (``y``, ``p``, or both), because
     a bare list would otherwise print object reprs.
     """
 
@@ -1245,7 +1243,7 @@ class EstimateList(list):
     def _combined(self, *, use_labels: bool | None = None) -> pl.DataFrame:
         """The printable frame, with ``y`` and ``x`` columns added when they differ.
 
-        ``prob`` already arrives as a column on quantile members, so only the
+        ``p`` already arrives as a column on quantile members, so only the
         variables need re-attaching: one shared by every member stays out of
         the table (it is in the header), while one that varies needs a column
         to keep the rows readable.
@@ -1272,14 +1270,14 @@ class EstimateList(list):
         level_name = ""
         if level_cols:
             taken = {
-                c for m in members for c in m.to_polars_printable(use_labels=use_labels).columns
+                c for m in members for c in m._to_polars_printable(use_labels=use_labels).columns
             }
             taken -= set(level_cols.values())
             level_name = next(n for n in ("level", "y_level", "category") if n not in taken)
 
         frames = []
         for m, y, x in zip(members, ys, xs):
-            f = m.to_polars_printable(use_labels=use_labels)
+            f = m._to_polars_printable(use_labels=use_labels)
             if f.is_empty():
                 continue
             own = level_cols.get(id(m))
@@ -1307,13 +1305,15 @@ class EstimateList(list):
         methods = {m.method.upper() for m in members}
         param = params.pop() if len(params) == 1 else "MIXED"
         method = methods.pop() if len(methods) == 1 else "MIXED"
-        q_methods = {
-            m.q_method.value.lower()
+        quantile_rules = {
+            m.quantile_rule.value.lower()
             for m in members
-            if m.param in _QUANTILE_PARAMS and m.q_method is not None
+            if m.param in _QUANTILE_PARAMS and m.quantile_rule is not None
         }
-        if q_methods:
-            method += f", q_method={q_methods.pop() if len(q_methods) == 1 else 'mixed'}"
+        if quantile_rules:
+            method += (
+                f", quantile_rule={quantile_rules.pop() if len(quantile_rules) == 1 else 'mixed'}"
+            )
         return f"Estimate: [bold]{param}[/bold] ({method})"
 
     def _header_lines(self) -> list[tuple[str, str]]:

@@ -36,69 +36,22 @@ if TYPE_CHECKING:
     from .base import Estimation
 
 
-#: Coefficients ``kind=`` accepts today. Widening this tuple is backward
-#: compatible; ``_KNOWN_KINDS`` below is what keeps an unimplemented but
-#: recognised name reporting "not supported yet" instead of "invalid".
-SUPPORTED_KINDS = ("pearson",)
-
-#: Recognised but not yet implemented — named so the error can say so.
-_PLANNED_KINDS = ("spearman", "kendall")
-
-
-def normalize_kind(kind: str) -> str:
-    """Canonicalise ``kind``, distinguishing "not yet" from "no such thing"."""
-    k = str(kind).lower().replace("_", "-").strip()
-    if k in ("pearson", "corr", "correlation"):
-        return "pearson"
-    if k in _PLANNED_KINDS:
-        raise EstimationError.NotImplementedError(
-            title=f"Correlation kind {k!r} is not supported yet",
-            detail=(
-                f"Only {', '.join(SUPPORTED_KINDS)} is implemented today. "
-                f"{k!r} is planned but needs its own linearization: its ranks "
-                "are themselves estimated, so the Pearson score would "
-                "understate the variance."
-            ),
-            code=Code.CORR_KIND_NOT_IMPLEMENTED,
-            where="estimation.corr",
-            param="kind",
-            expected=f"one of {SUPPORTED_KINDS}",
-            got=k,
-            hint="Use kind='pearson', or track the issue for rank-based support.",
-        )
-    raise EstimationError.ValueError(
-        title=f"Unknown correlation kind {k!r}",
-        detail=f"kind must be one of {SUPPORTED_KINDS}.",
-        code=Code.CORR_KIND_UNKNOWN,
-        where="estimation.corr",
-        param="kind",
-        expected=f"one of {SUPPORTED_KINDS}",
-        got=k,
-        hint="Use kind='pearson'.",
-    )
-
-
 def guard_pandas_method(method: object) -> None:
-    """Redirect ``method='spearman'`` to ``kind=``.
-
-    pandas spells the coefficient ``method=``; here ``method`` selects the
-    variance estimator. Someone reaching for muscle memory should be told which
-    argument they wanted, not handed a message about Taylor linearization.
-    """
-    if isinstance(method, str) and method.lower() in ("pearson", *_PLANNED_KINDS):
+    """Say that ``method=`` is the variance estimator when given a pandas coefficient name."""
+    if isinstance(method, str) and method.lower() in ("pearson", "spearman", "kendall"):
         raise EstimationError.ValueError(
-            title=f"{method!r} is a correlation kind, not a variance method",
+            title=f"{method!r} is a correlation coefficient, not a variance method",
             detail=(
                 "In svy, method= selects the variance estimator ('taylor' or "
-                "'replication'); the coefficient is chosen with kind=. pandas "
+                "'replication'), and corr() estimates Pearson's coefficient. pandas "
                 "spells the coefficient method=, which is the likely mix-up."
             ),
-            code=Code.CORR_METHOD_IS_KIND,
+            code=Code.CORR_METHOD_IS_COEFFICIENT,
             where="estimation.corr",
             param="method",
             expected="'taylor' or 'replication'",
             got=method,
-            hint=f"Use kind={method!r} instead of method={method!r}.",
+            hint="Drop method=, or pass method='taylor' or 'replication'.",
         )
 
 

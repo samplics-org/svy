@@ -500,13 +500,15 @@ def replicate_median(
     *,
     method: RepWgts,
     fay_coef: float = 0.0,
-    q_method: QuantileMethod = QuantileMethod.HIGHER,
+    quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
     variance_center: str = "rep_mean",
     alpha: float = 0.05,
 ) -> Estimate:
     rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
     data = est._ensure_float64(prep.df, rep_weight_cols)
-    q_method_str = q_method.value if hasattr(q_method, "value") else str(q_method).lower()
+    quantile_rule_str = (
+        quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
+    )
     result_df = rs.replicate_median(
         data,
         value_col=y,
@@ -516,7 +518,7 @@ def replicate_median(
         center=variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
-        quantile_method=q_method_str,
+        quantile_method=quantile_rule_str,
     )
     est_list = est._replicate_median_result_to_param_est(result_df, y, alpha, prep.by_col)
     return est._build_estimate_result_light(
@@ -527,7 +529,7 @@ def replicate_median(
         prep.by_cols,
         as_factor=False,
         method=method,
-        q_method=q_method,
+        quantile_rule=quantile_rule,
     )
 
 
@@ -539,7 +541,7 @@ def replicate_quantile(
     *,
     method: RepWgts,
     fay_coef: float = 0.0,
-    q_method: QuantileMethod = QuantileMethod.HIGHER,
+    quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
     variance_center: str = "rep_mean",
     alpha: float = 0.05,
 ) -> list[Estimate]:
@@ -550,7 +552,9 @@ def replicate_quantile(
     """
     rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
     data = est._ensure_float64(prep.df, rep_weight_cols)
-    q_method_str = q_method.value if hasattr(q_method, "value") else str(q_method).lower()
+    quantile_rule_str = (
+        quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
+    )
     result_df = rs.replicate_quantile(
         data,
         value_col=y,
@@ -561,7 +565,7 @@ def replicate_quantile(
         center=variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
-        quantile_method=q_method_str,
+        quantile_method=quantile_rule_str,
     )
 
     results: list[Estimate] = []
@@ -577,7 +581,7 @@ def replicate_quantile(
                 prep.by_cols,
                 as_factor=False,
                 method=method,
-                q_method=q_method,
+                quantile_rule=quantile_rule,
             )
         )
     return results
