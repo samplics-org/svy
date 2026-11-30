@@ -42,12 +42,6 @@ def test_result_keeps_the_codes(sample):
     assert {e.group_level for e in t.estimates} == {1.0, 2.0}
 
 
-def test_use_labels_false_prints_codes(sample):
-    t = sample.categorical.ttest("y", group="area", use_labels=False)
-    assert t.groups.labels is None
-    assert "Groups: area = [1.0 vs 2.0]" in t.__plain_str__()
-
-
 def test_unlabelled_group_unchanged(sample):
     t = sample.categorical.ttest("y", group="reg")
     assert t.groups.labels is None
@@ -64,8 +58,8 @@ def test_to_polars_carries_a_label_column(sample):
 
 
 def test_no_label_column_without_labels(sample):
-    t = sample.categorical.ttest("y", group="area", use_labels=False)
-    assert "area_label" not in t.to_polars("estimates").columns
+    t = sample.categorical.ttest("y", group="area")
+    assert "area_label" not in t.to_polars("estimates", use_labels=False).columns
 
 
 def test_unlabelled_code_falls_back_to_the_code(sample):
@@ -99,9 +93,3 @@ def test_multi_by_headers_use_each_variables_labels(sample):
     sample.set_value_labels("sex", {1: "M", 2: "F"})
     out = sample.categorical.ttest("y", group="area", by=["reg", "sex"]).__plain_str__()
     assert "── reg = Sul, sex = F " in out
-
-
-def test_by_headers_use_labels_false(sample):
-    sample.set_value_labels("reg", {1: "Norte", 2: "Sul"})
-    r = sample.categorical.ttest("y", group="area", by="reg", use_labels=False)
-    assert "── reg = 1 " in r.__plain_str__()

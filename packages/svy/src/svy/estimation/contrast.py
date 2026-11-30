@@ -291,7 +291,7 @@ def _evaluate(
     raise TypeError(f"unknown contrast expression node: {type(node).__name__}")
 
 
-def estd(*key: Any) -> EstRef:
+def estd(*key: Any) -> ContrastExpr:
     """Reference an estimand by key, for use in a contrast expression.
 
     The key names one row of a result: a domain level (``estd("E")``), a

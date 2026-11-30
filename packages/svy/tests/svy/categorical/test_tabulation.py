@@ -7,7 +7,7 @@ import pytest
 
 from svy import Design, Sample
 from svy.categorical import CellEst, Table
-from svy.enums import TableType, TableUnits
+from svy.enums import TableUnits
 
 
 def _declare(sample, method, **kw):
@@ -74,7 +74,6 @@ def test_plain_fallback_when_rich_missing(monkeypatch, capsys):
     monkeypatch.setattr(builtins, "__import__", fake_import)
 
     tbl = Table(
-        type=TableType.TWO_WAY,
         rowvar="r",
         colvar="c",
         estimates=[CellEst("A", "X", 0.1, 0.01, 0.08, 0.05, 0.15)],
@@ -331,7 +330,7 @@ def test_tabulate_two_way_with_multikey_stratum_psu(df_multikey):
     assert tbl.estimates is not None
 
     # Basic sanity checks: no exception, right table type, non-empty estimates
-    assert tbl.type == TableType.TWO_WAY
+    assert tbl.colvar is not None
     assert len(tbl.estimates) > 0
 
 
@@ -346,7 +345,7 @@ def test_tabulate_one_way_with_multikey_psu_single_stratum(df_multikey):
     tbl = sample.categorical.tabulate(rowvar="row", drop_nulls=True)
     assert tbl.estimates is not None
 
-    assert tbl.type == TableType.ONE_WAY
+    assert tbl.colvar is None
     assert len(tbl.estimates) > 0
 
 
@@ -361,7 +360,7 @@ def test_tabulate_two_way_with_multikey_stratum_singlekey_psu(df_multikey):
     tbl = sample.categorical.tabulate(rowvar="row", colvar="col", drop_nulls=True)
     assert tbl.estimates is not None
 
-    assert tbl.type == TableType.TWO_WAY
+    assert tbl.colvar is not None
     assert len(tbl.estimates) > 0
 
 
@@ -473,7 +472,7 @@ def test_two_way_numeric_levels_int_and_float(mock_design, row_is_float, col_is_
         assert math.isclose(got.get(k, 0.0), v, rel_tol=1e-12)
 
     # And table type should be TWO_WAY
-    assert tbl.type == TableType.TWO_WAY
+    assert tbl.colvar is not None
 
 
 def test_one_way_rows_align_natural_numeric_order():
@@ -482,7 +481,7 @@ def test_one_way_rows_align_natural_numeric_order():
         CellEst("2", "", 2.0, 0.1, 0.0, 0, 0),
         CellEst("10", "", 3.0, 0.1, 0.0, 0, 0),
     ]
-    t = Table.one_way(rowvar="hhsize", estimates=ests, rowvals=["1", "2", "10"])
+    t = Table(rowvar="hhsize", estimates=ests, rowvals=["1", "2", "10"])
 
     from svy.categorical.table import _rows_for_display
 
@@ -501,9 +500,7 @@ def test_two_way_print_alignment():
         CellEst("10", "1", 5, 0, 0, 0, 0),
         CellEst("10", "2", 6, 0, 0, 0, 0),
     ]
-    t = Table.two_way(
-        rowvar="r", colvar="c", estimates=ests, rowvals=["1", "2", "10"], colvals=["1", "2"]
-    )
+    t = Table(rowvar="r", colvar="c", estimates=ests, rowvals=["1", "2", "10"], colvals=["1", "2"])
     wide = t.crosstab("est")
     assert wide.drop("r").to_numpy().tolist() == [[1, 2], [3, 4], [5, 6]]
 

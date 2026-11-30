@@ -52,7 +52,7 @@ CASES = {
     "quantile": (
         lambda s, **kw: s.estimation.quantile("y", p=0.5, by="g", **kw),
         {},
-        ["y_var", "prob", "g", "g_label", *NUM, "cv", "df", "n", "param", "variance", "alpha"],
+        ["y_var", "p", "g", "g_label", *NUM, "cv", "df", "n", "param", "variance", "alpha"],
     ),
     "contrast": (
         lambda s, **kw: s.estimation.mean("y", by="g", **kw).contrast(estd(2) - estd(1)),
@@ -249,9 +249,9 @@ def test_empty_table_keeps_its_columns(colvar):
     from svy.categorical.table import Table
 
     table = (
-        Table.one_way(rowvar="a", estimates=[])
+        Table(rowvar="a", estimates=[])
         if colvar is None
-        else Table.two_way(rowvar="a", colvar=colvar, estimates=[])
+        else Table(rowvar="a", colvar=colvar, estimates=[])
     )
     df = table.to_polars()
     levels = ["a"] if colvar is None else ["a", "b"]

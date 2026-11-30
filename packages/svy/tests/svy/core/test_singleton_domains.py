@@ -403,16 +403,6 @@ class TestPolicy:
         json.dumps(d)
         assert d["findings"][0]["code"] == "DOMAIN_SINGLETON_PSU"
 
-    @pytest.mark.parametrize("group", [None, "reg"])
-    def test_findings_are_plain_in_ttest_to_dict(self, data, design, group):
-        c = _declare(svy.Sample(data, design), "center").categorical
-        kw = {"mean_h0": 4} if group is None else {"group": group}
-        r = c.ttest("y", where=dom("g1"), **kw)
-        d = r.to_dict()
-        json.dumps(d)
-        assert d["findings"] == [f.to_dict() for f in r.findings]
-        assert d["findings"][0]["code"] == "DOMAIN_SINGLETON_PSU"
-
 
 @pytest.mark.parametrize("domains", ["standard", "apply"])
 @pytest.mark.parametrize("on", ["ignore", "warn"])

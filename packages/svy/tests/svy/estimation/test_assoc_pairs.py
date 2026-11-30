@@ -48,7 +48,7 @@ def test_frame_leads_with_the_pair(sample, verb):
 
 
 def test_single_pair_is_named(sample):
-    df = sample.estimation.corr(("api00", "enroll")).to_polars_printable()
+    df = sample.estimation.corr(("api00", "enroll"))._to_polars_printable()
     assert _pairs(df) == [("api00", "enroll")]
 
 
@@ -58,7 +58,7 @@ def test_pairs_follow_the_domain_in_request_order(sample):
     df = r.to_polars()
     assert df.columns[:3] == ["y_var", "x_var", "stype"]
     assert list(zip(df["stype"], df["y_var"], df["x_var"])) == wanted
-    df = r.to_polars_printable()
+    df = r._to_polars_printable()
     assert df.columns[:3] == ["stype", "y", "x"]
     assert list(zip(df["stype"], df["y"], df["x"])) == wanted
 
@@ -78,7 +78,7 @@ def test_printed_tables_show_the_pair(sample):
 
 def test_display_uses_variable_labels(labelled):
     r = labelled.estimation.corr(COLS, by="stype")
-    df = r.to_polars_printable()
+    df = r._to_polars_printable()
     assert df.columns[:3] == ["School type", "y", "x"]
     assert df["y"].to_list()[:3] == ["API 2000", "API 2000", "api99"]
     assert df["School type"].unique(maintain_order=True).to_list() == [
@@ -113,7 +113,7 @@ def test_domain_named_like_a_printed_pair_column_raises(sample):
     s = sample.wrangling.rename_columns({"stype": "x"})
     r = s.estimation.corr(COLS, by="x")
     with pytest.raises(EstimationError) as exc:
-        r.to_polars_printable()
+        r._to_polars_printable()
     assert exc.value.code == "PAIR_COLUMN_CLASH"
 
 

@@ -287,7 +287,7 @@ def sort_display_rows(
     like ``"1. Urban"`` / ``"2. Rural"`` sort by their leading number rather
     than alphabetically.
 
-    Called by ``Estimate.to_polars_printable()`` and any other result class
+    Called by ``Estimate._to_polars_printable()`` and any other result class
     that builds a row-dict list before rendering, ensuring consistent ordering
     across all output types.
 

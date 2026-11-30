@@ -8,7 +8,23 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Changed
 
+- **Breaking: `median(q_method=)` and `quantile(q_method=)` become `quantile_rule=`,** and so do `Estimate.q_method` and `EstimateData.q_method`. Values are unchanged. The JSON field stays `q_method` until `svy-result/1.0`.
+- **Breaking: a quantile row's probability is `ParamEst.p`, as in `quantile(p=)`,** no longer `prob`; `to_polars()` names the column `p` and `ParamEstData.prob` becomes `.p`. The JSON field stays `prob` until `svy-result/1.0`.
+- **Breaking: `Estimate.to_polars_printable()` is private.** Use `to_polars()`, or `str()` for the printed table.
+- `ranktest(score=)` is annotated with the score names only, without the internal enum.
+- Estimation methods given several variables are annotated as returning an `EstimateList`, which they already did; `estd()` as returning a `ContrastExpr`.
 - Batched Taylor means, totals, and proportions partition their result rows once. This reduces the time spent returning estimates for surveys with many outcome columns.
+
+### Removed
+
+- **Breaking: `mean(as_factor=)`.** `prop()` estimates the same thing, with `ci_method=`; `total(as_factor=)` stays.
+- **Breaking: `prop(ci_method="beta")`.** It was Korn–Graubard without the cap of the effective sample size at `n`; `ci_method="korn-graubard"` gives the same interval wherever that cap does not bind (design effect at least 1) and a one-sided interval at 0 and 1.
+- **Breaking: `corr(kind=)`.** Its one value was `"pearson"`, which `corr()` estimates. The codes `CORR_KIND_NOT_IMPLEMENTED` and `CORR_KIND_UNKNOWN` go with it; `CORR_METHOD_IS_KIND` becomes `CORR_METHOD_IS_COEFFICIENT`.
+- **Breaking: `Estimate(rstate=)`,** which nothing read.
+- **Breaking: `use_labels=` on `tabulate`, `ttest` and `ranktest`.** Results always keep the value labels; show or hide them on the result, with `table.style(use_labels=)` or `to_polars(use_labels=)`.
+- **Breaking: the `Table` builder methods** `add_estimate`, `add_param`, `extend_estimates`, `extend_params`, `set_stats`, `set_levels`, `update`, `fill_missing`, `one_way` and `two_way`, and `CellEst.from_param`. A table is read-only; `tabulate()` builds it.
+- **Breaking: `Table.to_dataframe()`** (use `crosstab()`, which it called with other defaults), **`Table.to_records()`, and `to_dict()` on `Table` and the t-test and rank-test results.** For records use `to_polars().to_dicts()`; for the whole result, `svy.serialize.to_dict()`.
+- **Breaking: `Table.type`, `Table.is_crosstab` and `svy.enums.TableType`.** A table is two-way when `colvar` is set. The saved `TableData.type` stays until `svy-result/1.0`.
 
 ## [0.37.0] — 2026-11-09
 

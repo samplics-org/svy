@@ -1,6 +1,6 @@
 # tests/svy/estimation/test_prop_ci_boundary_note.py
 """
-A proportion at 0 or 1 has no logit/beta/wilson interval. That is a finding about
+A proportion at 0 or 1 has no logit/wilson interval. That is a finding about
 the returned estimate, handled like the domain-singleton one: kept in
 ``sample.warnings`` at INFO, on the estimate's ``findings`` at WARNING, and
 printed as one note under its table, never raised as a Python warning.
@@ -26,7 +26,7 @@ from svy.errors._findings import Severity
 from svy.estimation.base import prop_ci_boundary_note
 
 
-NAN_AT_BOUNDARY = ["logit", "beta", "wilson"]
+NAN_AT_BOUNDARY = ["logit", "wilson"]
 NOTE_2 = "note: CI undefined at p = 0 or 1 for 2 rows (ci_method='{}')"
 
 
@@ -110,19 +110,6 @@ def test_prop_records_note_without_warning(method, ci_method, domain):
     (kept,) = _boundary(s)
     assert kept.level == Severity.INFO
     assert kept.detail == f.detail
-
-
-@pytest.mark.parametrize("method", ["taylor", "replication"])
-def test_mean_as_factor_records_note_without_warning(method):
-    s, kw = _estimate(method, by="female")
-    r = _no_warning(lambda: s.estimation.mean("y_one", as_factor=True, **kw))
-    (f,) = r.findings
-    assert f.where == "estimation.mean"
-    assert f.got == "logit"
-    assert prop_ci_boundary_note([f]) == NOTE_2.format("logit")
-    # mean() has no ci_method, so the hint names prop().
-    assert "prop(..., ci_method='korn-graubard')" in f.hint
-    assert len(_boundary(s)) == 1
 
 
 @pytest.mark.parametrize("method", ["taylor", "replication"])
@@ -250,8 +237,8 @@ def test_to_polars_is_unchanged_by_the_finding():
 
 def test_note_prints_under_the_table():
     s = _sample()
-    r = s.estimation.prop("y_zero", by="female", ci_method="beta")
-    note = NOTE_2.format("beta")
+    r = s.estimation.prop("y_zero", by="female", ci_method="wilson")
+    note = NOTE_2.format("wilson")
     for text in (_plain(str(r)), r.__plain_str__()):
         assert text.count("note:") == 1
         assert note in text

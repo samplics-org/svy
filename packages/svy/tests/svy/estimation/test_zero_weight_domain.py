@@ -160,13 +160,6 @@ class TestTaylorMatchesR:
         _assert_undefined(rows[("q", "0")])
         _assert_undefined(rows[("q", "1")])
 
-    def test_mean_as_factor_by(self, taylor):
-        rows = _rows(taylor.estimation.mean("b", by="r", as_factor=True))
-        for key, ref in R_PROP.items():
-            _assert_r(rows[key], ref)
-        _assert_undefined(rows[("q", "0")])
-        _assert_undefined(rows[("q", "1")])
-
     def test_ratio_by(self, taylor):
         rows = _rows(taylor.estimation.ratio("y", "x", by="r"))
         assert set(rows) == {("q",), ("z",)}
@@ -192,7 +185,6 @@ class TestTaylorMatchesR:
 ESTIMATORS = {
     "mean": lambda e, **kw: e.mean("y", **kw),
     "prop": lambda e, **kw: e.prop("b", **kw),
-    "mean_factor": lambda e, **kw: e.mean("b", as_factor=True, **kw),
     "ratio": lambda e, **kw: e.ratio("y", "x", **kw),
     "median": lambda e, **kw: e.median("y", **kw),
 }

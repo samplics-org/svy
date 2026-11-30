@@ -2,8 +2,8 @@
 """
 median() and quantile() report the quantile rule they were computed with.
 
-``Estimate.q_method`` used to stay at its constructor default (``LINEAR``)
-whatever ``q_method=`` was passed, so the attribute, the printed header and
+``Estimate.quantile_rule`` used to stay at its constructor default (``LINEAR``)
+whatever ``quantile_rule=`` was passed, so the attribute, the printed header and
 the serialized ``q_method`` field all misreported it, while the values
 themselves used the requested rule.
 """
@@ -73,9 +73,9 @@ def _assert_reported(res, expected: QuantileMethod) -> None:
     members = _members(res)
     assert members
     for m in members:
-        assert m.q_method is expected
+        assert m.quantile_rule is expected
         assert json.loads(to_json(m))["q_method"] == expected.value
-        assert f"q_method={expected.value.lower()}" in m.__plain_str__().splitlines()[0]
+        assert f"quantile_rule={expected.value.lower()}" in m.__plain_str__().splitlines()[0]
 
 
 # ---------------------------------------------------------------------------
@@ -103,14 +103,14 @@ class TestEveryCombination:
     def test_median(self, q_method, shape, variance, sample, jk_sample, bs_sample):
         s = self._sample(variance, sample, jk_sample, bs_sample)
         res = s.estimation.median(
-            "y", q_method=q_method, method=self._method(variance), **SHAPES[shape]
+            "y", quantile_rule=q_method, method=self._method(variance), **SHAPES[shape]
         )
         _assert_reported(res, Q_METHODS[q_method])
 
     def test_median_several_y(self, q_method, shape, variance, sample, jk_sample, bs_sample):
         s = self._sample(variance, sample, jk_sample, bs_sample)
         res = s.estimation.median(
-            ["y", "z"], q_method=q_method, method=self._method(variance), **SHAPES[shape]
+            ["y", "z"], quantile_rule=q_method, method=self._method(variance), **SHAPES[shape]
         )
         assert len(res) == 2
         _assert_reported(res, Q_METHODS[q_method])
@@ -118,7 +118,7 @@ class TestEveryCombination:
     def test_quantile_scalar_p(self, q_method, shape, variance, sample, jk_sample, bs_sample):
         s = self._sample(variance, sample, jk_sample, bs_sample)
         res = s.estimation.quantile(
-            "y", p=0.3, q_method=q_method, method=self._method(variance), **SHAPES[shape]
+            "y", p=0.3, quantile_rule=q_method, method=self._method(variance), **SHAPES[shape]
         )
         assert not isinstance(res, list)
         _assert_reported(res, Q_METHODS[q_method])
@@ -130,7 +130,7 @@ class TestEveryCombination:
         res = s.estimation.quantile(
             ["y", "z"],
             p=[0.1, 0.5, 0.9],
-            q_method=q_method,
+            quantile_rule=q_method,
             method=self._method(variance),
             **SHAPES[shape],
         )
@@ -138,7 +138,7 @@ class TestEveryCombination:
         assert len(res) == 6
         _assert_reported(res, Q_METHODS[q_method])
         head = res.__plain_str__().splitlines()[0]
-        assert f"q_method={q_method}" in head
+        assert f"quantile_rule={q_method}" in head
 
 
 # ---------------------------------------------------------------------------
@@ -161,25 +161,27 @@ class TestDefaults:
 
     @pytest.mark.parametrize("spelling", ["LOWER", " Lower ", "lower"])
     def test_spelling_is_normalized(self, sample, spelling):
-        _assert_reported(sample.estimation.median("y", q_method=spelling), QuantileMethod.LOWER)
+        _assert_reported(
+            sample.estimation.median("y", quantile_rule=spelling), QuantileMethod.LOWER
+        )
 
     def test_unknown_rule_still_raises(self, sample):
         with pytest.raises(ValueError, match="Unknown quantile method"):
-            sample.estimation.quantile("y", p=0.3, q_method="hf7")
+            sample.estimation.quantile("y", p=0.3, quantile_rule="hf7")
 
     def test_reported_rule_is_the_one_used(self, sample):
         """Each reported rule reproduces its own value, and the rules differ here."""
         values = {}
         for name in Q_METHODS:
-            r = sample.estimation.quantile("z", p=0.3, q_method=name)
-            values[r.q_method] = r.estimates[0].est
+            r = sample.estimation.quantile("z", p=0.3, quantile_rule=name)
+            values[r.quantile_rule] = r.estimates[0].est
         assert len(set(values.values())) > 1
         for qm, est in values.items():
-            again = sample.estimation.quantile("z", p=0.3, q_method=qm.value.lower())
+            again = sample.estimation.quantile("z", p=0.3, quantile_rule=qm.value.lower())
             assert again.estimates[0].est == est
 
     def test_non_quantile_header_has_no_rule(self, sample):
-        assert "q_method" not in sample.estimation.mean("y").__plain_str__()
+        assert "quantile_rule" not in sample.estimation.mean("y").__plain_str__()
 
 
 # ---------------------------------------------------------------------------
@@ -190,23 +192,25 @@ class TestDefaults:
 class TestEdgeCases:
     @pytest.mark.parametrize("q_method", sorted(Q_METHODS))
     def test_all_equal_values(self, sample, q_method):
-        res = sample.estimation.quantile("const", p=[0.25, 0.75], q_method=q_method)
+        res = sample.estimation.quantile("const", p=[0.25, 0.75], quantile_rule=q_method)
         _assert_reported(res, Q_METHODS[q_method])
         assert all(m.estimates[0].est == 3.0 for m in res)
 
     @pytest.mark.parametrize("q_method", sorted(Q_METHODS))
     def test_extreme_probabilities(self, sample, jk_sample, q_method):
         for s, method in ((sample, None), (jk_sample, "replication")):
-            res = s.estimation.quantile("y", p=[0.001, 0.999], q_method=q_method, method=method)
+            res = s.estimation.quantile(
+                "y", p=[0.001, 0.999], quantile_rule=q_method, method=method
+            )
             _assert_reported(res, Q_METHODS[q_method])
 
     @pytest.mark.parametrize("p", [0.0, 1.0])
     def test_boundary_probabilities_still_refused(self, sample, p):
         with pytest.raises(ValueError, match="strictly"):
-            sample.estimation.quantile("y", p=p, q_method="lower")
+            sample.estimation.quantile("y", p=p, quantile_rule="lower")
 
     def test_single_row_domain(self, sample):
-        res = sample.estimation.median("y", by="g", q_method="nearest")
+        res = sample.estimation.median("y", by="g", quantile_rule="nearest")
         assert "solo" in [e.by_level[0] for e in res.estimates]
         _assert_reported(res, QuantileMethod.NEAREST)
 
@@ -214,10 +218,10 @@ class TestEdgeCases:
     def test_where_selects_nothing(self, sample, q_method):
         where = svy.col("z") > 1e9
         _assert_reported(
-            sample.estimation.median("y", where=where, q_method=q_method), Q_METHODS[q_method]
+            sample.estimation.median("y", where=where, quantile_rule=q_method), Q_METHODS[q_method]
         )
         _assert_reported(
-            sample.estimation.quantile("y", p=[0.2, 0.8], where=where, q_method=q_method),
+            sample.estimation.quantile("y", p=[0.2, 0.8], where=where, quantile_rule=q_method),
             Q_METHODS[q_method],
         )
 
@@ -228,10 +232,10 @@ class TestEdgeCases:
         )
         s = svy.Sample(with_nulls, svy.Design(stratum="stratum", psu="psu", wgt="wgt"))
         _assert_reported(
-            s.estimation.median("y", q_method=q_method, drop_nulls=True), Q_METHODS[q_method]
+            s.estimation.median("y", quantile_rule=q_method, drop_nulls=True), Q_METHODS[q_method]
         )
         _assert_reported(
-            s.estimation.quantile("y", p=[0.3, 0.6], q_method=q_method, drop_nulls=True),
+            s.estimation.quantile("y", p=[0.3, 0.6], quantile_rule=q_method, drop_nulls=True),
             Q_METHODS[q_method],
         )
 
@@ -243,54 +247,58 @@ class TestEdgeCases:
 
 class TestPrintingAndSerialization:
     def test_rich_header_shows_rule(self, sample, jk_sample):
-        assert "q_method=nearest" in str(sample.estimation.median("y", q_method="nearest"))
-        rep = jk_sample.estimation.quantile("y", p=0.4, q_method="middle", method="replication")
+        assert "quantile_rule=nearest" in str(
+            sample.estimation.median("y", quantile_rule="nearest")
+        )
+        rep = jk_sample.estimation.quantile(
+            "y", p=0.4, quantile_rule="middle", method="replication"
+        )
         text = str(rep)
         assert "JACKKNIFE" in text
-        assert "q_method=middle" in text
+        assert "quantile_rule=middle" in text
 
     def test_rich_header_of_a_list(self, sample):
-        res = sample.estimation.quantile("y", p=[0.2, 0.8], q_method="lower")
-        assert "q_method=lower" in str(res)
+        res = sample.estimation.quantile("y", p=[0.2, 0.8], quantile_rule="lower")
+        assert "quantile_rule=lower" in str(res)
 
     def test_header_keeps_deff_reference(self, sample):
         res = sample.estimation.mean("y", deff="wr")
         head = res.__plain_str__().splitlines()[0]
-        assert "deff=" in head and "q_method" not in head
+        assert "deff=" in head and "quantile_rule" not in head
 
     def test_list_mixing_params(self, sample):
         mixed = EstimateList(
-            [sample.estimation.mean("y"), sample.estimation.median("y", q_method="lower")]
+            [sample.estimation.mean("y"), sample.estimation.median("y", quantile_rule="lower")]
         )
         head = mixed.__plain_str__().splitlines()[0]
-        assert "MIXED" in head and "q_method=lower" in head
+        assert "MIXED" in head and "quantile_rule=lower" in head
 
     def test_list_mixing_rules(self, sample):
         mixed = EstimateList(
             [
-                sample.estimation.median("y", q_method="higher"),
-                sample.estimation.median("y", q_method="lower"),
+                sample.estimation.median("y", quantile_rule="higher"),
+                sample.estimation.median("y", quantile_rule="lower"),
             ]
         )
-        assert "q_method=mixed" in mixed.__plain_str__().splitlines()[0]
+        assert "quantile_rule=mixed" in mixed.__plain_str__().splitlines()[0]
 
     def test_list_without_quantiles_has_no_rule(self, sample):
         res = EstimateList([sample.estimation.mean("y"), sample.estimation.total("y")])
-        assert "q_method" not in res.__plain_str__()
+        assert "quantile_rule" not in res.__plain_str__()
 
     @pytest.mark.parametrize("q_method", sorted(Q_METHODS))
     def test_json_round_trip(self, sample, jk_sample, q_method):
         expected = Q_METHODS[q_method].value
-        single = from_json(to_json(sample.estimation.median("y", q_method=q_method)))
-        assert single.q_method == expected
+        single = from_json(to_json(sample.estimation.median("y", quantile_rule=q_method)))
+        assert single.quantile_rule == expected
         many = from_json(
             to_json(
                 jk_sample.estimation.quantile(
-                    ["y", "z"], p=[0.25, 0.75], q_method=q_method, method="replication"
+                    ["y", "z"], p=[0.25, 0.75], quantile_rule=q_method, method="replication"
                 )
             )
         )
-        assert [e.q_method for e in many.estimates] == [expected] * 4
+        assert [e.quantile_rule for e in many.estimates] == [expected] * 4
 
 
 # ---------------------------------------------------------------------------
@@ -299,7 +307,6 @@ class TestPrintingAndSerialization:
 
 NON_QUANTILE = {
     "mean": lambda s, **kw: s.estimation.mean("y", **kw),
-    "mean_as_factor": lambda s, **kw: s.estimation.mean("g", as_factor=True, **kw),
     "total": lambda s, **kw: s.estimation.total("y", **kw),
     "total_as_factor": lambda s, **kw: s.estimation.total("g", as_factor=True, **kw),
     "prop": lambda s, **kw: s.estimation.prop("g", **kw),
@@ -312,10 +319,10 @@ NON_QUANTILE = {
 
 def _assert_no_rule(res) -> None:
     for m in _members(res):
-        assert m.q_method is None
+        assert m.quantile_rule is None
         assert json.loads(to_json(m))["q_method"] is None
-        assert from_json(to_json(m)).q_method is None
-        assert "q_method" not in m.__plain_str__()
+        assert from_json(to_json(m)).quantile_rule is None
+        assert "quantile_rule" not in m.__plain_str__()
 
 
 class TestNonQuantileHasNoRule:
@@ -335,7 +342,7 @@ class TestNonQuantileHasNoRule:
         assert "deff=wr" in res.__plain_str__().splitlines()[0]
 
     def test_median_with_where_keeps_rule(self, sample):
-        res = sample.estimation.median("y", q_method="lower", where=svy.col("z") > 8)
+        res = sample.estimation.median("y", quantile_rule="lower", where=svy.col("z") > 8)
         _assert_reported(res, QuantileMethod.LOWER)
         assert res.where_clause is not None
 
@@ -343,30 +350,30 @@ class TestNonQuantileHasNoRule:
         mixed = EstimateList(
             [
                 sample.estimation.mean("y"),
-                sample.estimation.median("y", q_method="nearest"),
+                sample.estimation.median("y", quantile_rule="nearest"),
                 sample.estimation.total("y"),
             ]
         )
-        assert [m.q_method for m in mixed] == [None, QuantileMethod.NEAREST, None]
+        assert [m.quantile_rule for m in mixed] == [None, QuantileMethod.NEAREST, None]
         payload = json.loads(to_json(mixed))
         assert [e["q_method"] for e in payload["estimates"]] == [None, "Nearest", None]
         back = from_json(to_json(mixed))
-        assert [e.q_method for e in back.estimates] == [None, "Nearest", None]
-        assert "q_method=nearest" in mixed.__plain_str__().splitlines()[0]
+        assert [e.quantile_rule for e in back.estimates] == [None, "Nearest", None]
+        assert "quantile_rule=nearest" in mixed.__plain_str__().splitlines()[0]
 
     def test_old_payload_with_linear_still_decodes(self, sample):
         payload = json.loads(to_json(sample.estimation.mean("y")))
         payload["q_method"] = "Linear"
-        assert from_json(json.dumps(payload).encode()).q_method == "Linear"
+        assert from_json(json.dumps(payload).encode()).quantile_rule == "Linear"
 
     def test_payload_without_the_field_decodes_to_none(self, sample):
         payload = json.loads(to_json(sample.estimation.mean("y")))
         del payload["q_method"]
-        assert from_json(json.dumps(payload).encode()).q_method is None
+        assert from_json(json.dumps(payload).encode()).quantile_rule is None
 
     def test_default_on_a_new_estimate(self):
         from svy.core.enumerations import PopParam
         from svy.estimation.estimate import Estimate
 
-        assert Estimate(PopParam.MEAN).q_method is None
-        assert Estimate(PopParam.MEDIAN).q_method is None
+        assert Estimate(PopParam.MEAN).quantile_rule is None
+        assert Estimate(PopParam.MEDIAN).quantile_rule is None

@@ -8,10 +8,8 @@ Reference values generated from:
 
 Dataset: svy_synthetic_sample_07082025.csv, 922 rows after complete.cases.
 
-Design effects are all > 1 for this dataset, so beta and korn-graubard
-produce identical CIs on the real data.  The two methods diverge only on:
-  - p=0 / p=1 edge cases (tested with dummy data from Stata)
-  - deff < 1 scenarios (tested with synthetic parameters)
+Design effects are all > 1 for this dataset, so korn-graubard's n_eff truncation
+does not bind and its CIs equal R's beta method exactly; those R values pin it.
 
 References
 ----------
@@ -51,7 +49,7 @@ TOL = 1e-7  # 0.05% tolerance for CI bounds
 
 
 # =========================================================================
-# R survey::svyciprop(method="beta") — Korn-Graubard, R implementation
+# R survey::svyciprop(method="beta"), which korn-graubard equals while n_eff <= n
 #
 # R survey 4.4-2, dataset: 922 rows, resp2_bin==1 proportion
 # =========================================================================
@@ -63,7 +61,7 @@ class TestBetaSRS:
     p, se, n, df = 0.507348258357226, 0.0192309892530454, 922, 921
 
     def test_ci(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.468954757876348, abs=TOL)
         assert uci == pytest.approx(0.545677337133621, abs=TOL)
 
@@ -74,7 +72,7 @@ class TestBetaStratified:
     p, se, n, df = 0.507348258357226, 0.0192537392244595, 922, 918
 
     def test_ci(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.468908426601806, abs=TOL)
         assert uci == pytest.approx(0.545723513770539, abs=TOL)
 
@@ -85,7 +83,7 @@ class TestBetaClustered:
     p, se, n, df = 0.507348258357226, 0.0164967611954173, 922, 59
 
     def test_ci(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.47383814353398, abs=TOL)
         assert uci == pytest.approx(0.540809220838568, abs=TOL)
 
@@ -96,7 +94,7 @@ class TestBetaStratClus:
     p, se, n, df = 0.507348258357226, 0.0167712595840644, 922, 56
 
     def test_ci(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.473233376535445, abs=TOL)
         assert uci == pytest.approx(0.541412207644769, abs=TOL)
 
@@ -115,7 +113,7 @@ class TestBetaSubsetHighSchool:
     p, se, n, df = 0.471999767708621, 0.0348828290040279, 276, 56
 
     def test_ci(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.400786658613709, abs=TOL)
         assert uci == pytest.approx(0.544064683764286, abs=TOL)
 
@@ -126,7 +124,7 @@ class TestBetaSubsetPostgraduate:
     p, se, n, df = 0.501335861736522, 0.0438888962101757, 167, 52
 
     def test_ci(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.410824184861583, abs=TOL)
         assert uci == pytest.approx(0.5917831333426, abs=TOL)
 
@@ -199,13 +197,6 @@ class TestKornGraubardStratClus:
         assert lci == pytest.approx(0.4732, abs=1e-3)
         assert uci == pytest.approx(0.5414, abs=1e-3)
 
-    def test_matches_beta_when_deff_gt_1(self):
-        """When deff > 1, korn-graubard == beta (no truncation needed)."""
-        lci_b, uci_b = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
-        lci_k, uci_k = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
-        assert lci_k == pytest.approx(lci_b, abs=1e-6)
-        assert uci_k == pytest.approx(uci_b, abs=1e-6)
-
 
 class TestKornGraubardSubsetHighSchool:
     """E. Stata: subpop(hs). n*=197.79, df=56."""
@@ -240,7 +231,7 @@ class TestKornGraubardSRS:
 
 
 class TestKornGraubardPZero:
-    """p=0/1: korn-graubard gives a one-sided CI; beta has none and returns NaN."""
+    """p=0/1: korn-graubard gives a one-sided CI."""
 
     n, df = 100, 5
 
@@ -255,16 +246,6 @@ class TestKornGraubardPZero:
         assert uci == 1.0
         # Stata: lower CI for p=1 ≈ 0.94
         assert lci == pytest.approx(0.94, abs=0.005)
-
-    def test_beta_p_zero_nan(self):
-        """R beta returns NaN when p=0: n_eff = p(1-p)/var is 0/0."""
-        lci, uci = compute_prop_ci(0.0, 0.0, ALPHA, self.df, self.n, "beta")
-        assert math.isnan(lci) and math.isnan(uci)
-
-    def test_beta_p_one_nan(self):
-        """R beta returns NaN when p=1."""
-        lci, uci = compute_prop_ci(1.0, 0.0, ALPHA, self.df, self.n, "beta")
-        assert math.isnan(lci) and math.isnan(uci)
 
 
 class TestKornGraubardPZeroEffectiveSampleSize:
@@ -284,38 +265,6 @@ class TestKornGraubardPZeroEffectiveSampleSize:
         lci, uci = compute_prop_ci(0.0, 0.0, ALPHA, 5, 100, "korn-graubard")
         assert lci == 0.0
         assert uci == pytest.approx(1 - (ALPHA / 2) ** (1 / n_star), abs=1e-12)
-
-
-# =========================================================================
-# Truncation: deff < 1 (synthetic parameters)
-# =========================================================================
-
-
-class TestTruncationDeffLessThanOne:
-    """When deff < 1, n_eff > n. NCHS truncates at n; R does not."""
-
-    p, n, df = 0.5, 100, 50
-    se = 0.03  # → n_eff ≈ 277.8, deff ≈ 0.36
-
-    def test_kg_wider_than_beta(self):
-        """KG truncates to n=100, giving wider CI than beta (n_eff=277.8)."""
-        lci_b, uci_b = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
-        lci_k, uci_k = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
-        assert (uci_k - lci_k) > (uci_b - lci_b)
-
-    def test_beta_uses_uncapped_neff(self):
-        """Beta uses n_eff > n without truncation."""
-        n_eff = (self.p * (1 - self.p)) / (self.se**2)
-        assert n_eff > self.n  # 277.8 > 100
-
-    def test_kg_caps_at_n(self):
-        """KG caps n_eff_df at n."""
-        n_eff = (self.p * (1 - self.p)) / (self.se**2)
-        t_n = stats.t.ppf(1 - ALPHA / 2, self.n - 1)
-        t_df = stats.t.ppf(1 - ALPHA / 2, self.df)
-        t_adj = (t_n / t_df) ** 2
-        n_eff_df = min(self.n, n_eff * t_adj)
-        assert n_eff_df == self.n  # capped
 
 
 # =========================================================================
@@ -354,11 +303,6 @@ class TestAliases:
 
 
 class TestEdgeCases:
-    def test_se_zero_beta(self):
-        lci, uci = compute_prop_ci(0.5, 0.0, ALPHA, 100, 1000, "beta")
-        assert lci == 0.5
-        assert uci == 0.5
-
     def test_se_zero_kg(self):
         lci, uci = compute_prop_ci(0.5, 0.0, ALPHA, 100, 1000, "korn-graubard")
         assert lci == 0.5
@@ -394,11 +338,6 @@ class TestWardExample1:
 
     p, se, n, df = 0.0157735, 0.0013157, 45710, 2129
 
-    def test_beta(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
-        assert lci == pytest.approx(0.0133, abs=1e-4)
-        assert uci == pytest.approx(0.0186, abs=1e-4)
-
     def test_korn_graubard(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         assert lci == pytest.approx(0.0133, abs=1e-4)
@@ -412,11 +351,6 @@ class TestWardExample2:
     """
 
     p, se, n, df = 0.0388459, 0.0177429, 440, 1958
-
-    def test_beta(self):
-        lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
-        assert lci == pytest.approx(0.0120, abs=1e-4)
-        assert uci == pytest.approx(0.0910, abs=1e-4)
 
     def test_korn_graubard(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
@@ -437,7 +371,7 @@ class TestWardExample2:
 # Reference values computed manually in R using:
 #   n_eff = p(1-p)/var, df-adjusted via (t_{n-1}/t_{df})^2,
 #   then Wilson score formula with t-quantile.
-# Same p, se, n, df as beta/logit tests above.
+# Same p, se, n, df as the R beta/logit tests above.
 # =========================================================================
 
 
@@ -485,14 +419,14 @@ class TestWilsonStratClus:
         assert uci == pytest.approx(0.541527041874996, abs=TOL)
 
     def test_width_ordering(self):
-        """Logit narrowest, then beta, then Wilson widest (for this design)."""
+        """Logit narrowest, then korn-graubard, then Wilson widest (for this design)."""
         lci_l, uci_l = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "logit")
-        lci_b, uci_b = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "beta")
+        lci_k, uci_k = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         lci_w, uci_w = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
         width_logit = uci_l - lci_l
-        width_beta = uci_b - lci_b
+        width_kg = uci_k - lci_k
         width_wilson = uci_w - lci_w
-        assert width_logit < width_beta < width_wilson
+        assert width_logit < width_kg < width_wilson
 
 
 class TestWilsonSubsetHighSchool:

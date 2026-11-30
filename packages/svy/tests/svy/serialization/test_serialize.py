@@ -28,7 +28,7 @@ from svy.core import ChiSquare, DescribeResult, FDist
 from svy.core.containers import TDist
 from svy.core.describe import DescribeContinuous
 from svy.core.enumerations import MeasurementType, QuantileMethod
-from svy.enums import PopParam, TableType
+from svy.enums import PopParam
 from svy.estimation import Estimate, ParamEst
 from svy.regression import GLMFit, GLMPred
 from svy.regression.glm import GLMCoef, GLMStats
@@ -47,7 +47,7 @@ def _make_estimate() -> Estimate:
     est.method = "Taylor"
     est.n_strata = 10
     est.n_psus = 20
-    est.q_method = QuantileMethod.LINEAR
+    est.quantile_rule = QuantileMethod.LINEAR
     est.where_clause = None
     est.estimates = [
         ParamEst(
@@ -131,7 +131,6 @@ def _make_chi_square() -> ChiSquare:
 
 def _make_table() -> Table:
     return Table(
-        type=TableType.TWO_WAY,
         rowvar="education",
         colvar="region",
         alpha=0.05,
@@ -357,7 +356,7 @@ def test_from_json_payload_without_nonfinite_field():
     raw["estimates"][0]["lci"] = None
     data = from_json(json.dumps(raw).encode())
     assert np.isnan(data.estimates[0].lci)
-    assert data.estimates[0].prob is None
+    assert data.estimates[0].p is None
 
 
 def test_estimate_fields():
@@ -366,7 +365,7 @@ def test_estimate_fields():
     data = serialize(result)
     assert data.param == "Mean"
     assert data.method == "Taylor"
-    assert data.q_method == "Linear"
+    assert data.quantile_rule == "Linear"
     assert data.alpha == 0.05
     assert data.n_strata == 10
     assert data.n_psus == 20

@@ -2,7 +2,7 @@
 """Domain and category levels keep the source column's type.
 
 The kernel groups on strings, so levels used to come back as text
-(``"3"``, ``"false"``, ``"1.0"`` for an ``as_factor`` mean). They are now
+(``"3"``, ``"false"``, ``"1.0"`` for a proportion's levels). They are now
 mapped back to the column's own values; contrasts still accept the old
 string keys.
 """
@@ -154,8 +154,8 @@ class TestReplicationByLevels:
         for r in rep_sample.estimation.quantile("y", p=[0.25], by="zone", method=REP):
             assert _levels(_by(r)) == _source(data, "zone")
 
-    def test_as_factor(self, rep_sample):
-        r = rep_sample.estimation.mean("zone", as_factor=True, method=REP)
+    def test_prop_levels(self, rep_sample):
+        r = rep_sample.estimation.prop("zone", method=REP)
         assert [p.y_level for p in r.estimates] == [1, 2, 3]
 
 
@@ -187,17 +187,8 @@ class TestPropLevelsAcrossMethods:
 
 
 class TestYLevels:
-    def test_as_factor_int(self, sample):
-        r = sample.estimation.mean("zone", as_factor=True)
-        assert [p.y_level for p in r.estimates] == [1, 2, 3]
-        assert all(type(p.y_level) is int for p in r.estimates)
-
-    def test_as_factor_bool(self, sample):
-        r = sample.estimation.mean("b", as_factor=True)
-        assert _levels(p.y_level for p in r.estimates) == {(bool, False), (bool, True)}
-
-    def test_as_factor_by(self, sample, data):
-        r = sample.estimation.mean("zone", by="b", as_factor=True)
+    def test_prop_by_levels(self, sample, data):
+        r = sample.estimation.prop("zone", by="b")
         assert _levels(_by(r)) == _source(data, "b")
         assert _levels(p.y_level for p in r.estimates) == _source(data, "zone")
 
@@ -254,7 +245,7 @@ class TestContrastKeys:
         assert r.contrast({(1, "true"): 1, ("1", False): -1}).estimates[0].est == native
 
     def test_as_factor_float_spelling(self, sample):
-        r = sample.estimation.mean("zone", as_factor=True)
+        r = sample.estimation.total("zone", as_factor=True)
         native = r.contrast({3: 1, 1: -1}).estimates[0].est
         assert r.contrast({"3.0": 1, "1.0": -1}).estimates[0].est == native
         assert r.contrast({"3": 1, "1": -1}).estimates[0].est == native
@@ -307,16 +298,16 @@ class TestSerialization:
 
 class TestDisplay:
     def test_bool_prints_lowercase(self, sample):
-        df = sample.estimation.mean("y", by="b").to_polars_printable()
+        df = sample.estimation.mean("y", by="b")._to_polars_printable()
         assert sorted(df["b"].to_list()) == ["false", "true"]
 
-    def test_as_factor_prints_integer(self, sample):
-        df = sample.estimation.mean("zone", as_factor=True).to_polars_printable()
+    def test_prop_prints_integer(self, sample):
+        df = sample.estimation.prop("zone")._to_polars_printable()
         assert df["zone"].to_list() == ["1", "2", "3"]
 
     def test_data_view_keeps_types(self, sample):
         assert sample.estimation.mean("y", by="b").to_polars().schema["b"] == pl.Boolean
-        df = sample.estimation.mean("zone", as_factor=True).to_polars()
+        df = sample.estimation.prop("zone").to_polars()
         assert df["zone"].to_list() == [1, 2, 3]
 
 

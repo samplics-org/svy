@@ -95,11 +95,6 @@ class TestEnumOrder:
             itertools.product(Q_ORDER, S_ORDER)
         )
 
-    def test_mean_as_factor(self, request, which):
-        s = request.getfixturevalue(which)
-        r = s.estimation.mean("status", as_factor=True, **_method(which))
-        assert [p.y_level for p in r.estimates] == S_ORDER
-
     def test_several_by(self, request, which):
         s = request.getfixturevalue(which)
         r = s.estimation.mean("y", by=["quarter", "region"], **_method(which))
@@ -151,7 +146,7 @@ class TestTables:
         r = s.estimation.mean("y", by="quarter")
         assert r.to_polars()["quarter"].to_list() == Q_ORDER
         assert r.to_polars()["quarter_label"].to_list() == ["d", "c", "b", "a"]
-        assert r.to_polars_printable()["quarter"].to_list() == ["d", "c", "b", "a"]
+        assert r._to_polars_printable()["quarter"].to_list() == ["d", "c", "b", "a"]
 
     def test_saved_payload_keeps_order(self, sample):
         r = sample.estimation.prop("status", by="quarter")
