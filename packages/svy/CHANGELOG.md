@@ -13,6 +13,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `Estimate.to_polars_printable()` is private.** Use `to_polars()`, or `str()` for the printed table.
 - `ranktest(score=)` is annotated with the score names only, without the internal enum.
 - Estimation methods given several variables are annotated as returning an `EstimateList`, which they already did; `estd()` as returning a `ContrastExpr`.
+- Batched Taylor means, totals, and proportions partition their result rows once. This reduces the time spent returning estimates for surveys with many outcome columns.
 
 ### Removed
 
