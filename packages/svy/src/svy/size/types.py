@@ -63,7 +63,7 @@ class TargetTwoProps(msgspec.Struct, frozen=True, tag="two_prop"):
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
     var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props"
-    two_sides: bool = True
+    alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided"
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
     deff: NumberOrMap = 1.0
@@ -82,7 +82,7 @@ class TargetTwoMeans(msgspec.Struct, frozen=True, tag="two_mean"):
     alloc_ratio: NumberOrMap = 1.0  # allocation ratio n2/n1
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
-    two_sides: bool = True
+    alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided"
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
     deff: NumberOrMap = 1.0
@@ -99,7 +99,7 @@ class TargetTestMean(msgspec.Struct, frozen=True, tag="test_mean"):
     sigma: NumberOrMap
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
-    two_sides: bool = True
+    alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided"
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
     deff: NumberOrMap = 1.0
@@ -114,7 +114,7 @@ class TargetTestProp(msgspec.Struct, frozen=True, tag="test_prop"):
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
     method: Literal["wald", "score", "arcsine"] = "wald"
-    two_sides: bool = True
+    alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided"
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
     deff: NumberOrMap = 1.0

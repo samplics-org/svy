@@ -54,7 +54,7 @@ def power_z(
     alpha: float,
     n_eff: float,
 ) -> float:
-    """Power of the test at ``n_eff`` SRS-equivalent units; both tails when two-sided."""
+    """Power at ``n_eff`` SRS-equivalent units; both tails when two-sided, H1: effect > delta else."""
     from scipy.stats import norm
 
     sqrt_n = math.sqrt(n_eff) if math.isfinite(n_eff) else math.inf
@@ -68,7 +68,7 @@ def power_z(
         shift = _shift(effect, sqrt_n)
         return float(norm.cdf((shift - z * s0) / s1) + norm.cdf((-shift - z * s0) / s1))
     z = float(norm.isf(alpha))
-    shift = _shift(abs(effect) if delta == 0.0 else effect - delta, sqrt_n)
+    shift = _shift(effect - delta, sqrt_n)
     return float(norm.cdf((shift - z * s0) / s1))
 
 

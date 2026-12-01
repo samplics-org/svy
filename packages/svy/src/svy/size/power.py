@@ -102,7 +102,7 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alpha: Number | DomainScalarMap = 0.05,
         deff: Number | DomainScalarMap = 1.0,
@@ -116,9 +116,9 @@ class Power:
         there; ``deff``, ``resp_rate`` and ``pop_size`` are undone exactly (no rounding)
         to the SRS-equivalent ``n_eff`` the z formula uses.
 
-        Power is returned whatever the effect: at ``epsilon <= delta`` it is at most
-        ``alpha``. With ``two_sides`` and ``delta == 0`` both tails count; one-sided with
-        ``delta == 0`` it is the power of the test on the side where ``mu1 - mu0`` lies.
+        Power is returned whatever the effect: an effect on the null side of a one-sided
+        ``alternative`` gets at most ``alpha``. ``"two-sided"`` counts both tails;
+        ``"equivalence"`` is the power that both one-sided tests against ``delta`` reject.
 
         Raises
         ------
@@ -133,7 +133,7 @@ class Power:
             sigma,
             n,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alpha=alpha,
             deff=deff,
@@ -147,7 +147,7 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         method: Literal["wald", "score", "arcsine"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
@@ -173,7 +173,7 @@ class Power:
             p1,
             n,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             method=method,
             alpha=alpha,
@@ -190,7 +190,7 @@ class Power:
         *,
         sigma2: Number | DomainScalarMap | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
         alpha: Number | DomainScalarMap = 0.05,
@@ -229,7 +229,7 @@ class Power:
             n,
             sigma2=sigma2,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
             alpha=alpha,
@@ -246,7 +246,7 @@ class Power:
         n: Number | tuple[Number, Number] | DomainScalarMap,
         *,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
         alpha: Number | DomainScalarMap = 0.05,
@@ -273,7 +273,7 @@ class Power:
             p2,
             n,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
             alpha=alpha,
@@ -291,9 +291,9 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alpha: Number | DomainScalarMap = 0.05,
         deff: Number | DomainScalarMap = 1.0,
@@ -303,17 +303,18 @@ class Power:
         Minimum detectable effect of the z test of H0: mu = mu0: the smallest ``mu1 - mu0``
         that ``n`` selected units detect with probability ``power``.
 
-        The result is in ``.effect`` (the alternative is ``mu0 + .effect``); ``direction`` picks
-        the side of the null, and ``"lower"`` gives a negative effect. Everything else is as in
+        The result is in ``.effect`` (the alternative is ``mu0 + .effect``). The side follows
+        ``alternative`` (``"less"`` gives a negative effect); ``direction`` picks it for a
+        two-sided test, where a proportion's two sides differ. Everything else is as in
         ``test_mean``, whose power at ``mu1 = mu0 + .effect`` is ``power``.
 
         Raises
         ------
         SelectionError
             ``INVALID_RANGE`` unless ``alpha < power < 1`` (with no effect the power is
-            ``alpha``); ``INVALID_VALUE`` for an equivalence test (two-sided with ``delta``),
-            which has no minimum detectable effect, and for ``direction="lower"`` with a
-            margin; ``POWER_UNREACHABLE`` when no effect reaches ``power``.
+            ``alpha``); ``INVALID_VALUE`` for ``alternative="equivalence"``, which has no
+            minimum detectable effect, and for a ``direction`` against a one-sided
+            ``alternative``; ``POWER_UNREACHABLE`` when no effect reaches ``power``.
         """
         return _mde_mean(
             Power(),
@@ -323,7 +324,7 @@ class Power:
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alpha=alpha,
             deff=deff,
@@ -336,9 +337,9 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         method: Literal["wald", "score", "arcsine"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
@@ -347,7 +348,7 @@ class Power:
     ) -> Power:
         """
         Minimum detectable effect of the test of H0: p = p0: the proportion nearest ``p0``,
-        on the ``direction`` side, that ``n`` selected units detect with probability ``power``.
+        on the side ``alternative`` (or ``direction``) picks, that ``n`` selected units detect with probability ``power``.
 
         The result is in ``.effect`` (the alternative is ``p0 + .effect``). With
         ``method="wald"`` the variance is estimated under the alternative, so near 0 or 1 it
@@ -362,7 +363,7 @@ class Power:
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             method=method,
             alpha=alpha,
@@ -378,9 +379,9 @@ class Power:
         *,
         sigma2: Number | DomainScalarMap | None = None,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
         alpha: Number | DomainScalarMap = 0.05,
@@ -403,7 +404,7 @@ class Power:
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
             alpha=alpha,
@@ -419,9 +420,9 @@ class Power:
         n: Number | tuple[Number, Number] | DomainScalarMap,
         *,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
         alpha: Number | DomainScalarMap = 0.05,
@@ -443,7 +444,7 @@ class Power:
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
             alpha=alpha,

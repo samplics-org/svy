@@ -1343,10 +1343,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1424,10 +1424,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1517,8 +1517,8 @@
       {
        "name": "direction",
        "kind": "keyword_only",
-       "default": "'upper'",
-       "annotation": "Literal['upper', 'lower']"
+       "default": "None",
+       "annotation": "Literal['upper', 'lower'] | None"
       },
       {
        "name": "pop_size",
@@ -1527,10 +1527,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1592,8 +1592,8 @@
       {
        "name": "direction",
        "kind": "keyword_only",
-       "default": "'upper'",
-       "annotation": "Literal['upper', 'lower']"
+       "default": "None",
+       "annotation": "Literal['upper', 'lower'] | None"
       },
       {
        "name": "pop_size",
@@ -1602,10 +1602,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1674,8 +1674,8 @@
       {
        "name": "direction",
        "kind": "keyword_only",
-       "default": "'upper'",
-       "annotation": "Literal['upper', 'lower']"
+       "default": "None",
+       "annotation": "Literal['upper', 'lower'] | None"
       },
       {
        "name": "pop_size",
@@ -1684,10 +1684,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1744,8 +1744,8 @@
       {
        "name": "direction",
        "kind": "keyword_only",
-       "default": "'upper'",
-       "annotation": "Literal['upper', 'lower']"
+       "default": "None",
+       "annotation": "Literal['upper', 'lower'] | None"
       },
       {
        "name": "pop_size",
@@ -1754,10 +1754,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1856,10 +1856,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -1913,10 +1913,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -2599,10 +2599,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -2681,10 +2681,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -2876,10 +2876,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -2934,10 +2934,10 @@
        "annotation": "Number | DomainScalarMap | None"
       },
       {
-       "name": "two_sides",
+       "name": "alternative",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "'two-sided'",
+       "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
       },
       {
        "name": "delta",
@@ -28832,10 +28832,10 @@
       "annotation": "int | float | dict[Any, int | float]"
      },
      {
-      "name": "two_sides",
+      "name": "alternative",
       "kind": "positional_or_keyword",
-      "default": "True",
-      "annotation": "bool"
+      "default": "'two-sided'",
+      "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
      },
      {
       "name": "delta",
@@ -28868,6 +28868,10 @@
      "kind": "field",
      "annotation": "NumberOrMap"
     },
+    "alternative": {
+     "kind": "field",
+     "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
+    },
     "deff": {
      "kind": "field",
      "annotation": "NumberOrMap"
@@ -28899,10 +28903,6 @@
     "sigma": {
      "kind": "field",
      "annotation": "NumberOrMap"
-    },
-    "two_sides": {
-     "kind": "field",
-     "annotation": "bool"
     }
    }
   },
@@ -28942,10 +28942,10 @@
       "annotation": "Literal['wald', 'score', 'arcsine']"
      },
      {
-      "name": "two_sides",
+      "name": "alternative",
       "kind": "positional_or_keyword",
-      "default": "True",
-      "annotation": "bool"
+      "default": "'two-sided'",
+      "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
      },
      {
       "name": "delta",
@@ -28978,6 +28978,10 @@
      "kind": "field",
      "annotation": "NumberOrMap"
     },
+    "alternative": {
+     "kind": "field",
+     "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
+    },
     "deff": {
      "kind": "field",
      "annotation": "NumberOrMap"
@@ -29009,10 +29013,6 @@
     "resp_rate": {
      "kind": "field",
      "annotation": "NumberOrMap"
-    },
-    "two_sides": {
-     "kind": "field",
-     "annotation": "bool"
     }
    }
   },
@@ -29064,10 +29064,10 @@
       "annotation": "int | float | dict[Any, int | float]"
      },
      {
-      "name": "two_sides",
+      "name": "alternative",
       "kind": "positional_or_keyword",
-      "default": "True",
-      "annotation": "bool"
+      "default": "'two-sided'",
+      "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
      },
      {
       "name": "delta",
@@ -29116,6 +29116,10 @@
      "kind": "field",
      "annotation": "NumberOrMap"
     },
+    "alternative": {
+     "kind": "field",
+     "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
+    },
     "deff": {
      "kind": "field",
      "annotation": "NumberOrMap"
@@ -29159,10 +29163,6 @@
     "sigma2": {
      "kind": "field",
      "annotation": "NumberOrMap | None"
-    },
-    "two_sides": {
-     "kind": "field",
-     "annotation": "bool"
     }
    }
   },
@@ -29208,10 +29208,10 @@
       "annotation": "Literal['alt-props', 'pooled-prop', 'max-var']"
      },
      {
-      "name": "two_sides",
+      "name": "alternative",
       "kind": "positional_or_keyword",
-      "default": "True",
-      "annotation": "bool"
+      "default": "'two-sided'",
+      "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
      },
      {
       "name": "delta",
@@ -29260,6 +29260,10 @@
      "kind": "field",
      "annotation": "NumberOrMap"
     },
+    "alternative": {
+     "kind": "field",
+     "annotation": "Literal['two-sided', 'less', 'greater', 'equivalence']"
+    },
     "deff": {
      "kind": "field",
      "annotation": "NumberOrMap"
@@ -29295,10 +29299,6 @@
     "rho": {
      "kind": "field",
      "annotation": "NumberOrMap"
-    },
-    "two_sides": {
-     "kind": "field",
-     "annotation": "bool"
     },
     "var_mode": {
      "kind": "field",

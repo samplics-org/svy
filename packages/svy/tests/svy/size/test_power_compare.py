@@ -28,7 +28,7 @@ class TestCompareMeans:
 
     def test_one_sided(self):
         # Stata ... n(64) onesided: 0.6388
-        assert Power().compare_means(0, 0.5, 1, 32, two_sides=False).power == pytest.approx(
+        assert Power().compare_means(0, 0.5, 1, 32, alternative="greater").power == pytest.approx(
             0.6388, abs=5e-5
         )
 
@@ -50,7 +50,7 @@ class TestCompareMeans:
     def test_full_overlap_is_a_paired_test(self):
         # Stata power pairedmeans 0 .5, sd1(1) sd2(1) corr(.5) knownsd n(40): 0.8854; onesided 0.9354
         two = Power().compare_means(0, 0.5, 1, 40, rho=0.5, overlap=1).power
-        one = Power().compare_means(0, 0.5, 1, 40, rho=0.5, overlap=1, two_sides=False).power
+        one = Power().compare_means(0, 0.5, 1, 40, rho=0.5, overlap=1, alternative="greater").power
         assert two == pytest.approx(0.885379140762, abs=1e-10)
         assert one == pytest.approx(0.935420170048, abs=1e-10)
 
@@ -66,11 +66,11 @@ class TestCompareMeans:
 
     def test_non_inferiority(self):
         # one-sided, delta = -.1, eps = 0, Var = 2/200: pnorm(.1/sqrt(.01) - qnorm(.95))
-        p = Power().compare_means(0, 0, 1, 200, two_sides=False, delta=-0.1).power
+        p = Power().compare_means(0, 0, 1, 200, alternative="greater", delta=-0.1).power
         assert p == pytest.approx(0.259511022841, abs=1e-10)
 
     def test_equivalence(self):
-        p = Power().compare_means(0, 0.05, 1, 300, delta=0.3).power
+        p = Power().compare_means(0, 0.05, 1, 300, delta=0.3, alternative="equivalence").power
         assert p == pytest.approx(0.917635882464, abs=1e-10)
 
     def test_effect_is_group_2_minus_group_1(self):
@@ -120,7 +120,7 @@ class TestCompareProps:
         assert p == pytest.approx(power, abs=1e-10)
 
     def test_one_sided(self):
-        assert Power().compare_props(0.5, 0.6, 385, two_sides=False).power == pytest.approx(
+        assert Power().compare_props(0.5, 0.6, 385, alternative="greater").power == pytest.approx(
             0.876609994701, abs=1e-10
         )
 
@@ -245,7 +245,7 @@ class TestErrors:
 
 GRID = [
     {},
-    {"two_sides": False},
+    {"alternative": "greater"},
     {"alpha": 0.01},
     {"deff": (1.7, 1.2), "resp_rate": (0.8, 0.9)},
     {"deff": 2.0, "pop_size": 3000, "resp_rate": 0.8},
