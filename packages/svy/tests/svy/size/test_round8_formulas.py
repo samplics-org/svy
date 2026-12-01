@@ -43,7 +43,7 @@ class TestCompareMeans:
             mu2=9.8,
             sigma1=2.0,
             delta=-0.5,
-            two_sides=False,
+            alternative="greater",
             alpha=0.025,
             power=0.80,
         )
@@ -136,7 +136,7 @@ class TestNonInferioritySigned:
             p1=0.60,
             p2=0.58,
             delta=-0.05,
-            two_sides=False,
+            alternative="greater",
             alpha=0.025,
             power=0.80,
         )
@@ -144,7 +144,7 @@ class TestNonInferioritySigned:
 
     def test_superiority_unchanged(self):
         """delta=0: signed eps changes nothing (denominator squared)."""
-        ss = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=False)
+        ss = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="greater")
         assert ss.size[0].n0 == (72, 72)
 
     def test_equivalence_branch_keeps_delta_minus_abs_eps(self):
@@ -224,7 +224,7 @@ class TestCrashGuards:
     def test_delta_equals_epsilon_raises(self):
         """delta == eps used to crash with OverflowError."""
         with pytest.raises(SelectionError):
-            SampleSize().compare_props(p1=0.6, p2=0.5, delta=-0.10, two_sides=False)
+            SampleSize().compare_props(p1=0.6, p2=0.5, delta=-0.10, alternative="greater")
 
 
 # =============================================================================

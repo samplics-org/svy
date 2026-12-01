@@ -32,7 +32,7 @@ def _kish_n1(v1, v2, eps, *, rho, overlap, k=1.0, **z):
     [
         (dict(mu1=0, mu2=2, sigma1=10, rho=0.6), 157),
         (dict(mu1=0, mu2=2, sigma1=10, sigma2=14, rho=0.3), 416),
-        (dict(mu1=0, mu2=3, sigma1=8, rho=0.0, two_sides=False), 88),
+        (dict(mu1=0, mu2=3, sigma1=8, rho=0.0, alternative="greater"), 88),
     ],
 )
 def test_full_overlap_is_stata_paired_means(kw, stata_n):

@@ -19,6 +19,7 @@ from svy.core.types import DomainScalarMap, Number
 from svy.engine.size_and_power.one_sample import size_z, terms_prop
 from svy.engine.size_and_power.size import _apply_deff, _apply_fpc_srswor, _apply_nonresponse
 from svy.errors import Code, SelectionError
+from svy.size._alternative import Alternative, check_alternative, check_margin, check_side
 from svy.size._normalize import _normalize_one_prop_test_method
 from svy.size.estimation_goals import _as_input, _build_sizes, _checked_alpha, _require_positive
 from svy.size.types import TargetTestMean, TargetTestProp
@@ -63,13 +64,6 @@ def _positive(x: Any, *, param: str, where: str, hint: str) -> float:
     if not v > 0.0:
         raise SelectionError.invalid_range(where=where, param=param, got=x, min_=0, hint=hint)
     return v
-
-
-def _check_two_sides(two_sides: Any, *, where: str) -> None:
-    if not isinstance(two_sides, bool):
-        raise SelectionError.invalid_type(
-            where=where, param="two_sides", got=two_sides, expected="True or False"
-        )
 
 
 def _check_margin(method: OnePropTestMethod, delta: float, *, where: str) -> None:
@@ -130,7 +124,7 @@ def test_mean(
     sigma: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alpha: Number | DomainScalarMap = 0.05,
     power: Number | DomainScalarMap = 0.80,
@@ -154,12 +148,11 @@ def test_mean(
         Population standard deviation.
     pop_size : Number | DomainScalarMap | None, default None
         Target population size. If None, no finite population correction is applied.
-    two_sides : bool, default True
-        Two-sided test. One-sided with ``delta == 0`` tests on the side where
-        ``mu1 - mu0`` lies.
+    alternative : {"two-sided", "less", "greater", "equivalence"}, default "two-sided"
+        H1: epsilon != 0, epsilon < delta, epsilon > delta, or |epsilon| < delta.
     delta : Number | DomainScalarMap, default 0.0
-        Margin. One-sided: H0: epsilon <= delta (non-inferiority: delta < 0).
-        Two-sided and ``delta != 0``: equivalence, H0: |epsilon| >= delta.
+        Margin of a one-sided test (non-inferiority: "greater" with delta < 0) or of an
+        equivalence test (delta > 0); a two-sided test takes none.
     alpha, power : Number | DomainScalarMap
         Significance level (0.05) and desired power (0.80).
     deff, resp_rate : Number | DomainScalarMap
@@ -174,11 +167,11 @@ def test_mean(
     ------
     SelectionError
         ``INFEASIBLE_DESIGN`` when no sample size can power the test:
-        ``epsilon == delta``, a one-sided ``epsilon < delta``, or an
+        ``epsilon == delta``, an effect on the null side of a one-sided test, or an
         equivalence with ``|epsilon| >= delta``.
     """
     where = "SampleSize.test_mean"
-    _check_two_sides(two_sides, where=where)
+    two_sides, sign = check_alternative(alternative, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
 
@@ -189,7 +182,7 @@ def test_mean(
         sigma=_as_input(sigma),
         alpha=_as_input(alpha),
         power=_as_input(power),
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -219,9 +212,12 @@ def test_mean(
         power_k = _open_unit(
             r["power"], param="power", where=where, hint="power is a probability, e.g. 0.80."
         )
+        delta_k = _number(r["delta"], param="delta", where=where)
+        check_margin(alternative, delta_k, where=where)
+        check_side(alternative, mu1_k - mu0_k, delta_k, where=where)
         n0[k] = size_z(
-            effect=mu1_k - mu0_k,
-            delta=_number(r["delta"], param="delta", where=where),
+            effect=sign * (mu1_k - mu0_k),
+            delta=sign * delta_k,
             s0=sigma_k,
             s1=sigma_k,
             two_sides=two_sides,
@@ -240,7 +236,7 @@ def test_prop(
     p1: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     method: Literal["wald", "score", "arcsine"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
@@ -263,11 +259,11 @@ def test_prop(
         True proportion under the alternative.
     pop_size : Number | DomainScalarMap | None, default None
         Target population size. If None, no finite population correction is applied.
-    two_sides : bool, default True
-        Two-sided test. One-sided with ``delta == 0`` tests on the side where
-        ``p1 - p0`` lies.
+    alternative : {"two-sided", "less", "greater", "equivalence"}, default "two-sided"
+        H1: epsilon != 0, epsilon < delta, epsilon > delta, or |epsilon| < delta.
     delta : Number | DomainScalarMap, default 0.0
-        Margin, as in ``test_mean``. Only ``method='wald'`` takes a nonzero one.
+        Margin of a one-sided test (non-inferiority: "greater" with delta < 0) or of an
+        equivalence test (delta > 0); a two-sided test takes none.
     method : {'wald', 'score', 'arcsine'}, default 'wald'
         ``'wald'``: the statistic's variance is estimated under the alternative, as a
         design-based analysis tests a proportion. ``'score'``: variance under the null.
@@ -289,7 +285,7 @@ def test_prop(
         margin with ``'score'`` or ``'arcsine'``.
     """
     where = "SampleSize.test_prop"
-    _check_two_sides(two_sides, where=where)
+    two_sides, sign = check_alternative(alternative, where=where)
     _method = _normalize_one_prop_test_method(method, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
@@ -301,7 +297,7 @@ def test_prop(
         alpha=_as_input(alpha),
         power=_as_input(power),
         method=method,
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -329,10 +325,12 @@ def test_prop(
         power_k = _open_unit(
             r["power"], param="power", where=where, hint="power is a probability, e.g. 0.80."
         )
+        check_margin(alternative, delta_k, where=where)
+        check_side(alternative, p1_k - p0_k, delta_k, where=where)
         _, stat_effect, s0, s1 = terms_prop(p0=p0_k, p1=p1_k, method=_method)
         n0[k] = size_z(
-            effect=stat_effect,
-            delta=delta_k,
+            effect=sign * stat_effect,
+            delta=sign * delta_k,
             s0=s0,
             s1=s1,
             two_sides=two_sides,

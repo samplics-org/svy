@@ -36,13 +36,13 @@ class TestMdeMean:
 
     def test_one_sided(self):
         # R: (qnorm(.95) + qnorm(.8)) / sqrt(32)
-        assert Power().mde_mean(0, 1, 32, two_sides=False).effect == pytest.approx(
+        assert Power().mde_mean(0, 1, 32, alternative="greater").effect == pytest.approx(
             0.439550808782, abs=1e-10
         )
 
     def test_non_inferiority_margin(self):
         # one-sided, delta = -.2: eps = delta + (qnorm(.95) + qnorm(.8)) / sqrt(32)
-        r = Power().mde_mean(0, 1, 32, two_sides=False, delta=-0.2)
+        r = Power().mde_mean(0, 1, 32, alternative="greater", delta=-0.2)
         assert r.effect == pytest.approx(0.239550808782, abs=1e-10)
 
     def test_alpha_and_power(self):
@@ -59,7 +59,10 @@ class TestMdeMean:
 
     def test_census_detects_any_effect(self):
         assert Power().mde_mean(0, 1, 100, pop_size=100).effect == 0.0
-        assert Power().mde_mean(0, 1, 100, pop_size=100, two_sides=False, delta=0.1).effect == 0.1
+        assert (
+            Power().mde_mean(0, 1, 100, pop_size=100, alternative="greater", delta=0.1).effect
+            == 0.1
+        )
 
     def test_stratified(self):
         out = Power().mde_mean(0, {"a": 1, "b": 2}, {"a": 32, "b": 128})
@@ -72,11 +75,13 @@ class TestMdeMean:
         assert pw.target.goal == "mde_mean" and pw.target.solve == "effect"
         assert pw.target.args["power"] == 0.8 and pw.rows[0].n_eff == 32
 
-    @pytest.mark.parametrize("two_sides", [True, False])
+    @pytest.mark.parametrize("alternative", ["two-sided", "greater", "less"])
     @pytest.mark.parametrize("power", [0.2, 0.5, 0.8, 0.95, 0.999])
-    def test_power_at_the_mde_is_the_target(self, two_sides, power):
-        e = Power().mde_mean(1, 2, 57, power=power, two_sides=two_sides, deff=1.4).effect
-        got = Power().test_mean(1, 1 + e, 2, 57, two_sides=two_sides, deff=1.4).power
+    def test_power_at_the_mde_is_the_target(self, alternative, power):
+        kw = dict(alternative=alternative, deff=1.4)
+        e = Power().mde_mean(1, 2, 57, power=power, **kw).effect
+        assert (e < 0) == (alternative == "less")
+        got = Power().test_mean(1, 1 + e, 2, 57, **kw).power
         assert got == pytest.approx(power, abs=1e-9)
 
 
@@ -106,10 +111,12 @@ class TestMdeProp:
         assert down == pytest.approx(-0.122009259858, abs=1e-10)
 
     @pytest.mark.parametrize("method", ["wald", "score", "arcsine"])
-    @pytest.mark.parametrize("direction", ["upper", "lower"])
-    @pytest.mark.parametrize("two_sides", [True, False])
-    def test_power_at_the_mde_is_the_target(self, method, direction, two_sides):
-        kw = dict(method=method, two_sides=two_sides, deff=1.3, pop_size=900)
+    @pytest.mark.parametrize(
+        "alternative, direction",
+        [("two-sided", "upper"), ("two-sided", "lower"), ("greater", None), ("less", None)],
+    )
+    def test_power_at_the_mde_is_the_target(self, method, alternative, direction):
+        kw = dict(method=method, alternative=alternative, deff=1.3, pop_size=900)
         e = Power().mde_prop(0.35, 120, direction=direction, **kw).effect
         got = Power().test_prop(0.35, 0.35 + e, 120, **kw).power
         assert got == pytest.approx(0.8, abs=1e-8)
@@ -134,12 +141,12 @@ class TestMdeProp:
 
     def test_margin_beyond_one(self):
         with pytest.raises(SelectionError) as e:
-            Power().mde_prop(0.9, 100, two_sides=False, delta=0.2)
+            Power().mde_prop(0.9, 100, alternative="greater", delta=0.2)
         assert _code(e) == Code.POWER_UNREACHABLE
 
     def test_margin_needs_wald(self):
         with pytest.raises(SelectionError) as e:
-            Power().mde_prop(0.5, 100, two_sides=False, delta=0.05, method="score")
+            Power().mde_prop(0.5, 100, alternative="greater", delta=0.05, method="score")
         assert _code(e) == Code.SIZE_METHOD_MARGIN
 
     def test_wald_near_the_boundary_is_still_a_proportion(self):
@@ -193,7 +200,7 @@ class TestMdeComparisons:
         assert got == pytest.approx(0.8, abs=1e-8)
 
     def test_means_power_at_the_mde_is_the_target(self):
-        kw = dict(sigma2=1.5, alloc_ratio=1.0, deff=(1.2, 1.6), two_sides=False)
+        kw = dict(sigma2=1.5, alloc_ratio=1.0, deff=(1.2, 1.6), alternative="greater")
         e = Power().mde_means(2, 1, (80, 60), **kw).effect
         assert Power().compare_means(2, 2 + e, 1, (80, 60), **kw).power == pytest.approx(
             0.8, abs=1e-8
@@ -225,12 +232,12 @@ class TestErrors:
             Power().mde_mean(0, 1, 32, delta=0.5)
         assert _code(e) == Code.INVALID_VALUE and "equivalence" in str(e.value)
 
-    def test_lower_needs_no_margin(self):
+    def test_direction_must_agree_with_a_one_sided_alternative(self):
         with pytest.raises(SelectionError) as e:
-            Power().mde_mean(0, 1, 32, two_sides=False, delta=0.1, direction="lower")
+            Power().mde_mean(0, 1, 32, alternative="greater", delta=0.1, direction="lower")
         assert _code(e) == Code.INVALID_VALUE and "direction" in str(e.value)
 
-    @pytest.mark.parametrize("direction", ["up", "both", None, "Upper"])
+    @pytest.mark.parametrize("direction", ["up", "both", "Upper"])
     def test_direction_choices(self, direction):
         with pytest.raises(SelectionError) as e:
             Power().mde_prop(0.5, 100, direction=direction)
