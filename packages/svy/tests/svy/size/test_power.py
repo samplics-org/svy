@@ -61,7 +61,7 @@ class TestSizeMean:
 
     def test_pipeline_deff_fpc_nonresponse(self):
         # n0 32 -> x2 = 64 -> N=500: ceil(500*64/563) = 57 -> /0.8 = 71.25 -> 72
-        size = SampleSize().test_mean(0, 0.5, 1, deff=2, pop_size=500, resp_rate=0.8).size
+        (size,) = SampleSize().test_mean(0, 0.5, 1, deff=2, pop_size=500, resp_rate=0.8).size
         assert (size.n0, size.n1_deff, size.n2_fpc, size.n) == (32, 64, 57, 72)
 
     def test_stratified_equals_scalar_per_stratum(self):
@@ -75,11 +75,13 @@ class TestSizeMean:
     def test_target_records_the_call(self):
         t = SampleSize().test_mean(0, 0.5, 1, deff=2).target
         assert isinstance(t, TargetTestMean)
-        assert (t.mu0, t.mu1, t.sigma, t.deff, t.method) == (0, 0.5, 1, 2, "wald")
+        assert (t.mu0, t.mu1, t.sigma, t.deff) == (0, 0.5, 1, 2)
 
-    def test_replaces_the_goal_held(self):
+    def test_returns_a_new_sample_size(self):
         ss = SampleSize().allocate(20, pop_size={"a": 10, "b": 30})
-        assert ss.test_mean(0, 0.5, 1).n == 32 and ss.allocation is None
+        out = ss.test_mean(0, 0.5, 1)
+        assert out.n == 32 and out.allocation is None
+        assert ss.n == {"a": 5, "b": 15}
 
 
 class TestSizeProp:
@@ -112,7 +114,7 @@ class TestSizeProp:
 
     def test_pipeline(self):
         # R: n0 189 -> ceil(1.5 * 189) = 284 -> ceil(2000*284/2283) = 249 -> ceil(249/.9) = 277
-        size = SampleSize().test_prop(0.5, 0.6, deff=1.5, pop_size=2000, resp_rate=0.9).size
+        (size,) = SampleSize().test_prop(0.5, 0.6, deff=1.5, pop_size=2000, resp_rate=0.9).size
         assert (size.n0, size.n1_deff, size.n2_fpc, size.n) == (189, 284, 249, 277)
 
     def test_stratified(self):
@@ -200,9 +202,8 @@ class TestSizeErrors:
         with pytest.raises(SelectionError) as e:
             SampleSize().test_prop(0.5, 0.6, method="fleiss")
         assert _code(e) == Code.INVALID_CHOICE
-        with pytest.raises(SelectionError) as e:
-            SampleSize().test_mean(0, 0.5, 1, method="score")
-        assert _code(e) == Code.INVALID_CHOICE
+        with pytest.raises(TypeError, match="method"):
+            SampleSize().test_mean(0, 0.5, 1, method="wald")
 
     def test_method_is_case_insensitive(self):
         assert SampleSize().test_prop(0.5, 0.6, method="Score").n == 194
@@ -414,11 +415,12 @@ class TestPowerOutput:
         ]
         assert isinstance(pw.power, float) and pw.n == 194
 
-    def test_a_new_goal_replaces_the_held_one(self):
+    def test_each_goal_is_a_new_power(self):
         pw = Power()
-        pw.test_mean(0, 0.5, 1, 32)
-        pw.test_prop(0.5, 0.6, 194)
-        assert pw.target.goal == "test_prop" and len(pw.rows) == 1
+        a = pw.test_mean(0, 0.5, 1, 32)
+        b = pw.test_prop(0.5, 0.6, 194)
+        assert a is not b and pw.target is None and pw.rows == []
+        assert (a.target.goal, b.target.goal) == ("test_mean", "test_prop")
 
     def test_empty(self):
         pw = Power()
@@ -427,12 +429,13 @@ class TestPowerOutput:
 
     def test_to_polars(self):
         df = Power().test_mean(0, {"a": 0.5, "b": 0.25}, 1, 32).to_polars()
-        assert df.columns == ["stratum", "n", "n_eff", "effect", "power"]
+        assert df.columns[:7] == ["stratum", "n", "n_eff", "effect", "power", "goal", "solve"]
         assert df["stratum"].to_list() == ["a", "b"]
+        assert df["mu1"].to_list() == [0.5, 0.25] and df["mu0"].to_list() == [0, 0]
         assert df["power"][0] == pytest.approx(0.807430419433, abs=1e-10)
 
     def test_to_polars_unstratified_has_no_stratum_column(self):
-        assert Power().test_mean(0, 0.5, 1, 32).to_polars().columns == [
+        assert Power().test_mean(0, 0.5, 1, 32).to_polars().columns[:4] == [
             "n",
             "n_eff",
             "effect",
@@ -450,19 +453,13 @@ class TestPowerOutput:
         assert svy.Power is Power and "Power" in svy.__all__
 
 
-class TestExperimental:
-    def test_warns_once_and_says_so(self):
-        import sys
-
-        exp = sys.modules["svy.utils.experimental"]
-        exp._WARNED.discard("Power.test_mean")
+class TestStable:
+    def test_power_is_not_experimental(self):
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             Power().test_mean(0, 0.5, 1, 32)
-            Power().test_mean(0, 0.5, 1, 32)
-        assert [type(x.message) for x in w] == [ExperimentalWarning]
-        assert "Experimental" in Power.test_mean.__doc__
-        assert Power.test_prop.__svy_experimental__ is True
+        assert not [x for x in w if issubclass(x.category, ExperimentalWarning)]
+        assert not any(hasattr(getattr(Power, m), "__svy_experimental__") for m in dir(Power))
 
     def test_sample_size_goals_are_stable(self):
         assert not hasattr(SampleSize.test_mean, "__svy_experimental__")

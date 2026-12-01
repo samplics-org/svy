@@ -160,12 +160,14 @@ class TestCompareProps:
 
     def test_to_polars_has_both_groups(self):
         df = Power().compare_props(0.5, 0.6, (300, 600)).to_polars()
-        assert df.columns == ["n1", "n2", "n_eff1", "n_eff2", "effect", "power"]
-        assert df.row(0)[:2] == (300.0, 600.0)
+        assert df.columns[:5] == ["group", "n", "n_eff", "effect", "power"]
+        assert df["group"].to_list() == ["group1", "group2"]
+        assert df["n"].to_list() == [300.0, 600.0]
+        assert df["power"][0] == df["power"][1]
 
     def test_print(self):
         out = str(Power().compare_props({"a": 0.5, "b": 0.2}, {"a": 0.6, "b": 0.4}, 385))
-        assert "n_eff2" in out and "stratum" in out
+        assert "n_eff" in out and "group" in out and "stratum" in out
 
 
 class TestErrors:
@@ -215,10 +217,9 @@ class TestErrors:
             Power().compare_props(0.5, 0.6, 100, var_mode="pooled")
         assert _code(e) == Code.INVALID_CHOICE and "Power.compare_props" in str(e.value)
 
-    def test_method_choice(self):
-        with pytest.raises(SelectionError) as e:
-            Power().compare_props(0.5, 0.6, 100, method="score")
-        assert _code(e) == Code.INVALID_CHOICE
+    def test_no_method_choice(self):
+        with pytest.raises(TypeError, match="method"):
+            Power().compare_props(0.5, 0.6, 100, method="wald")
 
     @pytest.mark.parametrize("p", [0, 1, 1.5])
     def test_proportions_stay_inside_the_unit_interval(self, p):

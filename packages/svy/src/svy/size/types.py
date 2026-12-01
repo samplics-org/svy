@@ -15,7 +15,7 @@ svy/size/types.py  — size-specific domain objects (Size, Target*, …)
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import msgspec
 
@@ -37,7 +37,7 @@ class TargetProp(msgspec.Struct, frozen=True, tag="prop"):
     p: NumberOrMap
     moe: NumberOrMap
     alpha: NumberOrMap = 0.05
-    method: Any = "wald"
+    method: Literal["wald", "fleiss"] = "wald"
     pop_size: NumberOrMap | None = None
     deff: NumberOrMap = 1.0
     resp_rate: NumberOrMap = 1.0
@@ -49,7 +49,6 @@ class TargetMean(msgspec.Struct, frozen=True, tag="mean"):
     sigma: NumberOrMap
     moe: NumberOrMap
     alpha: NumberOrMap = 0.05
-    method: Any = "wald"
     pop_size: NumberOrMap | None = None
     deff: NumberOrMap = 1.0
     resp_rate: NumberOrMap = 1.0
@@ -63,8 +62,7 @@ class TargetTwoProps(msgspec.Struct, frozen=True, tag="two_prop"):
     alloc_ratio: NumberOrMap = 1.0  # allocation ratio n2/n1
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
-    method: str = "wald"
-    var_mode: str = "alt-props"
+    var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props"
     two_sides: bool = True
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
@@ -84,7 +82,6 @@ class TargetTwoMeans(msgspec.Struct, frozen=True, tag="two_mean"):
     alloc_ratio: NumberOrMap = 1.0  # allocation ratio n2/n1
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
-    method: str = "wald"
     two_sides: bool = True
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
@@ -102,7 +99,6 @@ class TargetTestMean(msgspec.Struct, frozen=True, tag="test_mean"):
     sigma: NumberOrMap
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
-    method: str = "wald"
     two_sides: bool = True
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
@@ -117,7 +113,7 @@ class TargetTestProp(msgspec.Struct, frozen=True, tag="test_prop"):
     p1: NumberOrMap
     alpha: NumberOrMap = 0.05
     power: NumberOrMap = 0.80
-    method: str = "wald"
+    method: Literal["wald", "score", "arcsine"] = "wald"
     two_sides: bool = True
     delta: NumberOrMap = 0.0
     pop_size: NumberOrMap | None = None
@@ -135,8 +131,10 @@ class TargetPower(msgspec.Struct, frozen=True, tag="power"):
 
 class TargetAllocation(msgspec.Struct, frozen=True, tag="allocation"):
     n: int
-    method: str = "proportional"
-    power: Number = 1.0
+    method: Literal["proportional", "neyman", "equal"] = "proportional"
+    exponent: Number = 1.0
+    min_n: int = 1
+    cap_at_population: bool = True
     #: The goal n was read from ("mean", "prop") when allocate() was called
     #: without n, and that goal's unrounded n; None when n was given.
     from_goal: str | None = None

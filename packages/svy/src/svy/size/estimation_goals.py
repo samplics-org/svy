@@ -2,7 +2,7 @@
 """
 Estimation-goal sample size functions.
 
-Each function takes a SampleSize instance and returns it (chainable).
+Each function fills the new SampleSize it is given and returns it.
 The SampleSize class in base.py delegates to these functions directly.
 
 Adding a new estimation goal:
@@ -127,7 +127,7 @@ def estimate_prop(
     moe: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    method: Literal["wald", "fleiss"] | DomainScalarMap = "wald",
+    method: Literal["wald", "fleiss"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
@@ -138,7 +138,7 @@ def estimate_prop(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     p : Number | DomainScalarMap
         Expected proportion. Scalar for unstratified; dict for stratified.
     moe : Number | DomainScalarMap
@@ -158,7 +158,7 @@ def estimate_prop(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
     """
     alpha = _checked_alpha(alpha, where="SampleSize.estimate_prop")
     _require_positive(where="SampleSize.estimate_prop", pop_size=pop_size)
@@ -167,7 +167,7 @@ def estimate_prop(
         p=_as_input(p),
         moe=_as_input(moe),
         alpha=_as_input(alpha),
-        method=_as_input(method),
+        method=method,
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
         resp_rate=_as_input(resp_rate),
@@ -240,7 +240,6 @@ def estimate_mean(
     moe: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
@@ -251,7 +250,7 @@ def estimate_mean(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     sigma : Number | DomainScalarMap
         Expected population standard deviation. Scalar or per-stratum mapping.
     moe : Number | DomainScalarMap
@@ -259,8 +258,6 @@ def estimate_mean(
     pop_size : Number | DomainScalarMap | None, default None
         Target population size. If None, no finite population correction is applied.
         Scalar or per-stratum mapping.
-    method : str, default 'wald'
-        Calculation method. Only ``'wald'`` is available.
     alpha : Number | DomainScalarMap, default 0.05
         Significance level.
     deff : Number | DomainScalarMap, default 1.0
@@ -271,26 +268,16 @@ def estimate_mean(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
     """
     alpha = _checked_alpha(alpha, where="SampleSize.estimate_mean")
     _require_positive(where="SampleSize.estimate_mean", pop_size=pop_size)
-
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where="SampleSize.estimate_mean",
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="The Fleiss correction applies to proportions (estimate_prop), not to means.",
-        )
 
     ss._param = PopParam.MEAN
     ss._target = TargetMean(
         sigma=_as_input(sigma),
         moe=_as_input(moe),
         alpha=_as_input(alpha),
-        method=_as_input(method),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
         resp_rate=_as_input(resp_rate),

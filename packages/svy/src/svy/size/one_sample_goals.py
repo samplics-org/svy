@@ -72,17 +72,6 @@ def _check_two_sides(two_sides: Any, *, where: str) -> None:
         )
 
 
-def _check_mean_method(method: Any, *, where: str) -> None:
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where=where,
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="The test of a mean is the z test with known sigma.",
-        )
-
-
 def _check_margin(method: OnePropTestMethod, delta: float, *, where: str) -> None:
     if method is not OnePropTestMethod.WALD and delta != 0.0:
         raise SelectionError.ValueError(
@@ -143,7 +132,6 @@ def test_mean(
     pop_size: Number | DomainScalarMap | None = None,
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     power: Number | DomainScalarMap = 0.80,
     deff: Number | DomainScalarMap = 1.0,
@@ -157,7 +145,7 @@ def test_mean(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     mu0 : Number | DomainScalarMap
         Mean under the null. Scalar or per-stratum mapping.
     mu1 : Number | DomainScalarMap
@@ -172,8 +160,6 @@ def test_mean(
     delta : Number | DomainScalarMap, default 0.0
         Margin. One-sided: H0: epsilon <= delta (non-inferiority: delta < 0).
         Two-sided and ``delta != 0``: equivalence, H0: |epsilon| >= delta.
-    method : str, default 'wald'
-        Only ``'wald'`` is available.
     alpha, power : Number | DomainScalarMap
         Significance level (0.05) and desired power (0.80).
     deff, resp_rate : Number | DomainScalarMap
@@ -182,7 +168,7 @@ def test_mean(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
 
     Raises
     ------
@@ -193,7 +179,6 @@ def test_mean(
     """
     where = "SampleSize.test_mean"
     _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
 
@@ -204,7 +189,6 @@ def test_mean(
         sigma=_as_input(sigma),
         alpha=_as_input(alpha),
         power=_as_input(power),
-        method=method,
         two_sides=two_sides,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
@@ -272,7 +256,7 @@ def test_prop(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     p0 : Number | DomainScalarMap
         Proportion under the null. Scalar or per-stratum mapping.
     p1 : Number | DomainScalarMap
@@ -296,7 +280,7 @@ def test_prop(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
 
     Raises
     ------

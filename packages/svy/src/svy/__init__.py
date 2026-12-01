@@ -59,7 +59,7 @@ from svy.core import (
 )
 from svy.errors import SvyError, SvyWarning
 from svy.estimation import estd
-from svy.size import Power, SampleSize, TargetMean, TargetProp, TargetTwoMeans, TargetTwoProps
+from svy.size import Power, SampleSize
 from svy.weighting import Threshold, TrimConfig
 
 
@@ -110,10 +110,6 @@ __all__ = [
     "estd",
     "SampleSize",
     "Power",
-    "TargetMean",
-    "TargetProp",
-    "TargetTwoMeans",
-    "TargetTwoProps",
     "Threshold",
     "TrimConfig",
     # --- Errors ---

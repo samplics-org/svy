@@ -129,7 +129,6 @@ def power_compare_means(
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
@@ -138,10 +137,6 @@ def power_compare_means(
 ) -> Power:
     where = "Power.compare_means"
     _check_two_sides(two_sides, where=where)
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where=where, param="method", got=method, allowed=["wald"]
-        )
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = dict(
@@ -152,7 +147,6 @@ def power_compare_means(
         n=_as_input(n),
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
-        method=method,
         two_sides=two_sides,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
@@ -212,7 +206,6 @@ def power_compare_props(
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
     deff: Number | DomainScalarMap = 1.0,
@@ -222,15 +215,6 @@ def power_compare_props(
 ) -> Power:
     where = "Power.compare_props"
     _check_two_sides(two_sides, where=where)
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where=where,
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="Use method='wald'; var_mode='alt-props', 'pooled-prop' or 'max-var' "
-            "sets its variance.",
-        )
     _var_mode: PropVarMode = _normalize_prop_var_mode(var_mode, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
@@ -240,7 +224,6 @@ def power_compare_props(
         n=_as_input(n),
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
-        method=method,
         var_mode=var_mode,
         two_sides=two_sides,
         delta=_as_input(delta),
