@@ -41,6 +41,7 @@ _ALIASES: dict[str, dict[str, str]] = {
         "Cap": "svy.Threshold, the same class",
         "selection": "svy.sampling, the same module",
         "Selection": "svy.sampling.Sampling, the same class",
+        "regression": "svy.glm, the same module",
         "sample": "svy.Sample(data, design)",
         "mean": "svy.Sample(data, design).estimation.mean(...)",
         "read_excel": "polars.read_excel(...), then svy.Sample(...)",
@@ -168,7 +169,7 @@ _RESULTS = frozenset(
 def _namespace_index() -> dict[str, tuple[str, ...]]:
     from svy.categorical.base import Categorical
     from svy.estimation.base import Estimation
-    from svy.regression.base import GLM
+    from svy.glm.base import GLM
     from svy.sampling.base import Sampling
     from svy.weighting.base import Weighting
     from svy.wrangling.base import Wrangling

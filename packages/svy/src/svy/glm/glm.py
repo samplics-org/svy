@@ -1,0 +1,669 @@
+# src/svy/glm/glm.py
+"""
+Result containers for GLM.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Mapping, Sequence
+
+import msgspec
+import numpy as np
+import polars as pl
+
+from msgspec import field
+
+from svy.core.containers import FDist, TDist
+from svy.errors import Code, ModelError
+from svy.errors._api import guided_getattr
+from svy.errors._findings import SvyWarning, merge_findings
+from svy.estimation.estimate import with_settings
+from svy.glm.links import FAMILY_LABELS
+from svy.ui.printing import (
+    finding_notes,
+    make_panel,
+    render_plain_table,
+    render_rich_to_str,
+    resolve_width,
+)
+from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
+
+
+if TYPE_CHECKING:
+    from svy.core.terms import Cat
+    from svy.estimation.contrast import Contrast, ContrastExpr
+    from svy.glm.margins import GLMMargins, GLMMarginsList
+    from svy.glm.prediction import GLMPred
+
+log = logging.getLogger(__name__)
+
+
+def offset_values(fit: GLMFit, data: pl.DataFrame) -> np.ndarray | float:
+    """
+    The model's offset over `data`, or 0.0 when it was fitted without one.
+
+    Scalar rather than a zero vector on the common path so that
+    ``eta = X @ beta + offset_values(fit, data)`` costs nothing when unused.
+    """
+    if fit.offset is None:
+        return 0.0
+    if fit.offset not in data.columns:
+        raise ModelError.ValueError(
+            title="Offset column missing",
+            detail=f"model was fitted with offset={fit.offset!r}, so that column must be "
+            f"present in the data passed here; got {list(data.columns)}.",
+            code=Code.PRED_COLUMN_MISSING,
+            where="GLM.predict",
+            param="offset",
+            got=fit.offset,
+        )
+    return data.get_column(fit.offset).to_numpy().astype(float)
+
+
+# A coefficient the fit does not identify has a NaN row and column in the
+# covariance. A quantity whose gradient on it is below this does not depend on
+# it: the gradient comes from rows the fit drove to the boundary, where
+# d mu / d eta has collapsed with mu to the scale of the convergence tolerance
+# (and it is exactly 0 on a row whose column is 0).
+_UNIDENTIFIED_GRAD_TOL = 1e-6
+
+
+def delta_var(grad: np.ndarray, cov: np.ndarray) -> np.ndarray:
+    """
+    Delta-method variances ``g' V g``, one per row of ``grad`` (or one for a
+    single gradient), NaN where the quantity depends on an unidentified
+    coefficient.
+    """
+    g = np.atleast_2d(np.asarray(grad, dtype=float))
+    unid = np.isnan(np.diag(cov))
+    if unid.any():
+        cov = np.where(unid[:, None] | unid[None, :], 0.0, cov)
+    var = np.sum((g @ cov) * g, axis=1)
+    if unid.any():
+        var[np.abs(g[:, unid]).max(axis=1) > _UNIDENTIFIED_GRAD_TOL] = np.nan
+    return var[0] if np.ndim(grad) == 1 else var
+
+
+# =============================================================================
+# Result Structs
+# =============================================================================
+
+
+# exp(beta) is a ratio only where the linear predictor is the log of something:
+# log-odds, log-mean, log-cumulative-hazard. On identity, probit, cauchit,
+# sqrt, inverse and inverse_squared it is a number with no interpretation, so
+# `exponentiate=` refuses there instead of printing it.
+RATIO_LINKS: dict[str, tuple[str, str]] = {
+    "logit": ("odds_ratio", "Odds ratio"),
+    "log": ("rate_ratio", "Rate ratio"),
+    "cloglog": ("hazard_ratio", "Hazard ratio"),
+}
+
+
+def _ratio_labels(link: str) -> tuple[str, str]:
+    """(column name, display header) for exp(beta) under `link`."""
+    try:
+        return RATIO_LINKS[link]
+    except KeyError:
+        raise ModelError.ValueError(
+            title="Not a ratio",
+            detail=f"exponentiate=True is not meaningful for the {link!r} link: exp(beta) "
+            f"is a ratio only for {', '.join(sorted(RATIO_LINKS))}.",
+            code=Code.EXPONENTIATE_NOT_RATIO,
+            where="GLMFit",
+            param="exponentiate",
+            got=link,
+            expected=sorted(RATIO_LINKS),
+            hint="Leave exponentiate=False for this link; the coefficients are on its own scale.",
+        ) from None
+
+
+def _print_width(width: Any, *, where: str) -> int:
+    try:
+        w = int(width)
+    except Exception as ex:
+        raise ModelError.invalid_type(
+            where=where, param="width", got=width, expected="int or None"
+        ) from ex
+    if w <= 20:
+        raise ModelError.invalid_range(
+            where=where, param="width", got=width, min_=20, hint="Use more than 20 characters."
+        )
+    return w
+
+
+class GLMCoef(msgspec.Struct, frozen=True):
+    """A single coefficient in a regression table."""
+
+    term: str
+    est: float
+    se: float
+    lci: float
+    uci: float
+    wald: TDist | None = None
+    label: str | None = None  # printed name from value labels; `term` stays the column name
+
+
+class GLMStats(msgspec.Struct, frozen=True):
+    """Model-level goodness-of-fit statistics."""
+
+    n: int
+    wald: FDist
+    wald_adj: FDist
+    scale: float
+    deviance: float
+    aic: float | None = None
+    bic: float | None = None
+    r_squared: float | None = None
+    r_squared_adj: float | None = None
+    iterations: int | None = None
+    #: Negative binomial dispersion: Var(mu) = mu + mu^2/theta. `theta_se` is
+    #: design-based, from the joint (coefficients, theta) sandwich.
+    theta: float | None = None
+    theta_se: float | None = None
+
+
+class FitRows:
+    """The rows a fit used, kept for margins(); never serialized."""
+
+    __slots__ = ("frame", "weight_col", "domain_col")
+
+    def __init__(self, frame: pl.DataFrame, weight_col: str, domain_col: str | None) -> None:
+        self.frame = frame
+        self.weight_col = weight_col
+        self.domain_col = domain_col
+
+
+class GLMFit(msgspec.Struct, frozen=True):
+    """A fitted GLM: coefficients, model statistics, and what predict() and margins() need."""
+
+    PRINT_WIDTH: ClassVar[int | None] = None
+
+    __getattr__ = guided_getattr("GLMFit", "GLMFit")
+
+    y: str
+    family: str  # as fit(family=) spells it
+    link: str
+    stats: GLMStats
+    coefs: list[GLMCoef] = field(default_factory=list)
+    covariance: np.ndarray | None = None
+    offset: str | None = None
+    #: Significance level of the coefficient intervals.
+    alpha: float = 0.05
+    variance: str = "Taylor"  # or the replicate method
+    #: The fit's ``where=`` domain, formatted for display; None without one.
+    where_clause: str | None = None
+    #: What the call found that bears on the result (e.g. DOMAIN_SINGLETON_PSU).
+    findings: tuple[SvyWarning, ...] = ()
+    _term_info: dict | None = None
+    _rows: FitRows | None = None
+
+    @classmethod
+    def set_default_print_width(cls, width: int | None) -> None:
+        if width is None:
+            cls.PRINT_WIDTH = None
+            return
+        cls.PRINT_WIDTH = _print_width(width, where="GLMFit.set_default_print_width")
+
+    def _add_findings(self, found: Sequence[SvyWarning]) -> GLMFit:
+        return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
+
+    def _ci_headers(self) -> tuple[str, str]:
+        return f"[{_fmt_level(self.alpha / 2)}", f"{_fmt_level(1 - self.alpha / 2)}]"
+
+    # --- Contrasts & term tests ---
+
+    def keys(self) -> list[str]:
+        """Contrast keys: the coefficient names, in covariance order."""
+        return [c.term for c in self.coefs]
+
+    def _design_df(self) -> float:
+        # Every coefficient's Wald t is referred to the same design df.
+        for c in self.coefs:
+            if c.wald is not None:
+                return float(c.wald.df)
+        raise ModelError.ValueError(
+            title="No degrees of freedom on this fit",
+            detail="The fit carries no Wald statistics to take the design df from.",
+            code=Code.GLM_NO_DF,
+            where="GLM.contrast",
+        )
+
+    def contrast(
+        self, contrasts: "Mapping[Any, Any] | ContrastExpr", *, alpha: float | None = None
+    ) -> "Contrast":
+        """Estimate linear contrasts between coefficients.
+
+        ``contrasts`` is a contrast expression over coefficient names
+        (``estd("stype_H") - estd("stype_M")``), a sparse ``{name: coef}``
+        dict, or several named contrasts. Inference is t-based on the same
+        design df as the coefficient table; ``alpha=None`` uses the fit's.
+        """
+        from svy.estimation.contrast import linear_contrast
+
+        alpha = self._alpha(alpha, where="GLM.contrast")
+
+        if self.covariance is None:
+            raise ModelError.ValueError(
+                title="No covariance on this fit",
+                detail="The fit carries no coefficient covariance matrix.",
+                code=Code.GLM_NO_COVARIANCE,
+                where="GLM.contrast",
+            )
+        values = np.array([c.est for c in self.coefs], dtype=float)
+        return linear_contrast(
+            self.keys(),
+            values,
+            self.covariance,
+            contrasts,
+            df=self._design_df(),
+            alpha=alpha,
+            method="GLM",
+        )
+
+    def term_test(self, term: "str | Cat") -> FDist:
+        """Joint Wald test that every coefficient of a model term is zero.
+
+        ``term`` is a feature as passed to ``fit`` — a continuous column
+        name, a categorical (by name or ``Cat``), or one exact coefficient
+        name. For a categorical this jointly tests all its non-reference
+        dummies: ``F = β̂ᵀ V⁻¹ β̂ / q`` on ``(q, design df)``, the
+        counterpart of R's ``regTermTest(method="Wald")`` (the working
+        likelihood-ratio variant is not implemented).
+        """
+        from scipy import stats as sp_stats
+
+        name = getattr(term, "name", term)
+        if not isinstance(name, str):
+            raise ModelError.invalid_type(
+                where="GLMFit.term_test", param="term", got=term, expected="a str or Cat"
+            )
+
+        info = (self._term_info or {}).get(name)
+        if info is not None and info.get("type") == "categorical":
+            cols = [f"{name}_{lvl}" for lvl in info["levels"][1:]]
+        else:
+            cols = [name]
+        names = self.keys()
+        missing = [c for c in cols if c not in names]
+        if missing or self.covariance is None:
+            raise ModelError.KeyError(
+                title="Unknown model term",
+                detail=(
+                    f"term {name!r} resolves to coefficients {cols!r}, but "
+                    f"{missing!r} are not in the fit (coefficients: {names!r})."
+                    if missing
+                    else "The fit carries no coefficient covariance matrix."
+                ),
+                code=Code.GLM_UNKNOWN_TERM,
+                where="GLM.term_test",
+                param="term",
+                got=name,
+            )
+
+        idx = [names.index(c) for c in cols]
+        beta = np.array([self.coefs[i].est for i in idx], dtype=float)
+        v_sub = self.covariance[np.ix_(idx, idx)]
+        q = len(idx)
+        f_val = float(beta @ np.linalg.solve(v_sub, beta)) / q
+        df_den = self._design_df()
+        p_val = float(sp_stats.f.sf(f_val, q, df_den))
+        return FDist(df_num=q, df_den=df_den, value=f_val, p_value=p_val)
+
+    def _alpha(self, alpha: float | None, *, where: str) -> float:
+        from svy.utils.checks import validate_alpha
+
+        return self.alpha if alpha is None else validate_alpha(alpha, where=where)
+
+    def predict(self, new_data: pl.DataFrame, *, alpha: float | None = None) -> GLMPred:
+        """
+        Predicted means over ``new_data`` with delta-method intervals.
+
+        Residuals come with them when ``new_data`` holds the response column.
+        ``alpha=None`` uses the fit's.
+        """
+        from svy.glm.prediction import predict
+
+        return predict(self, new_data, alpha=self._alpha(alpha, where="GLM.predict"))
+
+    def margins(
+        self,
+        at: dict[str | tuple[str, ...], list | None] | None = None,
+        variables: str | Sequence[str] | None = None,
+        *,
+        alpha: float | None = None,
+    ) -> GLMMargins | GLMMarginsList:
+        """Predictive margins or average marginal effects; see ``svy.glm.margins``."""
+        from svy.glm.margins import margins
+
+        return margins(
+            self, at=at, variables=variables, alpha=self._alpha(alpha, where="GLM.margins")
+        )
+
+    def to_polars(
+        self,
+        *,
+        component: Literal["coefs", "stats"] = "coefs",
+        exponentiate: bool = False,
+    ) -> pl.DataFrame:
+        """
+        One row per coefficient, or with ``component="stats"`` one row of
+        model statistics.
+
+        With ``exponentiate=True`` the estimate and its confidence bounds are
+        returned on the ratio scale — an odds ratio for ``logit``, a rate ratio
+        for ``log``, a hazard ratio for ``cloglog`` — and the estimate column is
+        renamed accordingly. The bounds are the exponentiated *link-scale*
+        bounds, so they are not symmetric about the ratio. ``se``, ``t`` and
+        the p-value are left on the link scale, where the Wald
+        test is computed; a symmetric standard error around a ratio is the
+        mistake this is meant to prevent.
+        """
+        return glm_frame(self, component=component, exponentiate=exponentiate)
+
+    def __rich_console__(self, console, options):
+        yield from self._render_panel(exponentiate=False)
+
+    def _render_panel(self, *, exponentiate: bool) -> Any:
+        from rich import box
+        from rich.console import Group
+        from rich.table import Table as RTable
+        from rich.text import Text
+
+        if not self.coefs:
+            yield Text("Empty GLM Model", style="red")
+            return
+
+        # Stats grid
+        st = self.stats
+        df_resid = st.wald.df_den if st.wald else "-"
+
+        stats_rows = [
+            ("Observations", str(st.n), "AIC", _fmt_smart(st.aic)),
+            ("DF Residuals", str(df_resid), "BIC", _fmt_smart(st.bic)),
+            ("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
+        ]
+        if st.theta is not None:
+            stats_rows.append(
+                ("Theta", _fmt_smart(st.theta), "SE(theta)", _fmt_smart(st.theta_se))
+            )
+        if st.r_squared is not None:
+            stats_rows.append(
+                (
+                    "R-squared",
+                    _fmt_fixed(st.r_squared),
+                    "R-sq (adj)",
+                    _fmt_fixed(st.r_squared_adj),
+                )
+            )
+        if st.iterations:
+            stats_rows.append(("", "", "Iterations", str(st.iterations)))
+        if st.wald_adj:
+            stats_rows.append(
+                (
+                    "F-stat (adj)",
+                    _fmt_fixed(st.wald_adj.value),
+                    "Prob (F-adj)",
+                    _fmt_p(st.wald_adj.p_value),
+                )
+            )
+
+        stats_grid = RTable.grid(padding=(0, 2))
+        stats_grid.add_column(style="bold")
+        stats_grid.add_column(justify="right")
+        stats_grid.add_column(style="bold")
+        stats_grid.add_column(justify="right")
+        for r in stats_rows:
+            stats_grid.add_row(*r)
+
+        # Coefficients table
+        coef_tbl = RTable(
+            show_header=True,
+            header_style="bold",
+            box=box.SIMPLE_HEAVY,
+            show_edge=True,
+            show_lines=False,
+            pad_edge=False,
+            expand=False,
+        )
+        coef_header = "Coef."
+        if exponentiate:
+            _, coef_header = _ratio_labels(self.link)
+        lci_header, uci_header = self._ci_headers()
+
+        for name, justify in [
+            ("Term", "left"),
+            (coef_header, "right"),
+            ("Std.Err.", "right"),
+            ("t", "right"),
+            ("P>|t|", "right"),
+            (lci_header, "right"),
+            (uci_header, "right"),
+        ]:
+            coef_tbl.add_column(name, justify=justify)  # type: ignore[arg-type]
+
+        for row in self.coefs:
+            t_val = row.wald.value if row.wald else 0.0
+            p_val = row.wald.p_value if row.wald else 1.0
+            p_style = "bold red" if p_val < self.alpha else ""
+            est, lci, uci = row.est, row.lci, row.uci
+            if exponentiate:
+                est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
+            coef_tbl.add_row(
+                row.label or row.term,
+                _fmt_fixed(est),
+                _fmt_fixed(row.se),
+                _fmt_fixed(t_val),
+                Text(_fmt_p(p_val), style=p_style),
+                _fmt_fixed(lci),
+                _fmt_fixed(uci),
+            )
+
+        parts = [Text(f"Modeling: {self.y}", style="dim")]
+        if self.where_clause:
+            where_text = Text()
+            where_text.append("where: ", style="dim")
+            where_text.append(self.where_clause)
+            parts.append(where_text)
+        parts += [
+            Text(""),
+            stats_grid,
+            Text(""),
+            coef_tbl,
+        ]
+        if exponentiate:
+            parts.append(
+                Text(
+                    "Std.Err., t and P>|t| are on the link scale; "
+                    "the interval is exp() of the link-scale bounds.",
+                    style="dim",
+                )
+            )
+        parts.extend(Text(n, style="dim") for n in finding_notes(self.findings))
+        content = Group(*parts)
+        yield make_panel(
+            [content],
+            title=f"GLM: {self._family_label()} ({self.link})",
+            obj=self,
+            kind="estimate",
+        )
+
+    def __plain_str__(self, *, exponentiate: bool = False) -> str:
+        st = self.stats
+        df_resid = str(st.wald.df_den if st.wald else "-")
+
+        # Two-column stats grid — left and right labels share fixed widths so
+        # values stay aligned regardless of their length.
+        _L = 13  # left label width
+        _V = 12  # left value width
+        _R = 13  # right label width
+
+        def _row(lbl, val, rbl="", rval=""):
+            left = f"{lbl:<{_L}}: {str(val):<{_V}}"
+            right = f"  {rbl:<{_R}}: {rval}" if rbl else ""
+            return f"  {left}{right}".rstrip()
+
+        lines = [f"GLM: {self._family_label()} ({self.link})", f"  Modeling : {self.y}"]
+        if self.where_clause:
+            lines.append(f"  where    : {self.where_clause}")
+        lines += [
+            _row("n", st.n, "DF Residuals", df_resid),
+            _row("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
+            _row("AIC", _fmt_smart(st.aic), "BIC", _fmt_smart(st.bic)),
+        ]
+        if st.theta is not None:
+            lines.append(_row("Theta", _fmt_smart(st.theta), "SE(theta)", _fmt_smart(st.theta_se)))
+        if st.r_squared is not None:
+            lines.append(
+                _row(
+                    "R-squared",
+                    _fmt_fixed(st.r_squared),
+                    "R-sq (adj)",
+                    _fmt_fixed(st.r_squared_adj),
+                )
+            )
+        if st.wald_adj:
+            lines.append(
+                _row(
+                    "F-stat (adj)",
+                    _fmt_fixed(st.wald_adj.value),
+                    "Prob (F-adj)",
+                    _fmt_p(st.wald_adj.p_value),
+                )
+            )
+        lines += ["", "Coefficients:"]
+        coef_header = "Coef."
+        if exponentiate:
+            _, coef_header = _ratio_labels(self.link)
+        headers = ["Term", coef_header, "Std.Err.", "t", "P>|t|", *self._ci_headers()]
+        rows = []
+        for c in self.coefs:
+            t_val = c.wald.value if c.wald else 0.0
+            p_val = c.wald.p_value if c.wald else 1.0
+            est, lci, uci = c.est, c.lci, c.uci
+            if exponentiate:
+                est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
+            rows.append(
+                [
+                    c.label or c.term,
+                    _fmt_fixed(est),
+                    _fmt_fixed(c.se),
+                    _fmt_fixed(t_val),
+                    _fmt_p(p_val),
+                    _fmt_fixed(lci),
+                    _fmt_fixed(uci),
+                ]
+            )
+        lines.append(render_plain_table(headers, rows))
+        if exponentiate:
+            lines.append(
+                "Std.Err., t and P>|t| are on the link scale; "
+                "the interval is exp() of the link-scale bounds."
+            )
+        lines.extend(finding_notes(self.findings))
+        return "\n".join(lines)
+
+    def _family_label(self) -> str:
+        return FAMILY_LABELS.get(self.family, self.family)
+
+    def __str__(self) -> str:
+        return render_rich_to_str(self, width=resolve_width(self))
+
+    def __repr__(self) -> str:
+        return f"GLMFit(y={self.y!r}, family={self.family!r}, n={self.stats.n}, coefs={len(self.coefs)})"
+
+    def show(self, *, use_rich: bool = True, exponentiate: bool = False) -> None:
+        """
+        Print the fit. ``exponentiate=True`` shows exp(beta) and exp(CI) — odds
+        ratios for ``logit``, rate ratios for ``log``, hazard ratios for
+        ``cloglog`` — and raises for links where that is not a ratio.
+        """
+        from svy.ui.printing import rich_available
+
+        if exponentiate:
+            _ratio_labels(self.link)  # fail before printing anything
+
+        if use_rich and rich_available():
+            import sys
+
+            from rich.console import Console
+
+            fit = self
+
+            class _View:
+                def __rich_console__(self, console: Any, options: Any) -> Any:
+                    yield from fit._render_panel(exponentiate=exponentiate)
+
+            Console(
+                file=sys.stdout,
+                force_terminal=True,
+                emoji=False,
+                width=resolve_width(self),
+                soft_wrap=True,
+            ).print(_View() if exponentiate else self)
+            return
+        print(self.__plain_str__(exponentiate=exponentiate))
+
+
+def glm_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -> pl.DataFrame:
+    """The table of a ``GLMFit``, shared with its serialized form (same field names)."""
+    if component not in ("coefs", "stats"):
+        raise ModelError.invalid_choice(
+            where="GLMFit.to_polars", param="component", got=component, allowed=["coefs", "stats"]
+        )
+    if component == "stats":
+        return _stats_frame(r)
+    est_col = _ratio_labels(r.link)[0] if exponentiate else "est"
+    scale = math.exp if exponentiate else float
+    labelled = any(getattr(c, "label", None) for c in r.coefs)
+    rows = []
+    for c in r.coefs:
+        row: dict[str, Any] = {"term": c.term}
+        if labelled:
+            row["term_label"] = getattr(c, "label", None) or c.term
+        row |= {"y_var": r.y, est_col: scale(c.est), "se": c.se}
+        row |= {"lci": scale(c.lci), "uci": scale(c.uci)}
+        wald = c.wald
+        row |= {
+            "t": wald.value if wald else None,
+            "df": float(wald.df) if wald else None,
+            "p_value": wald.p_value if wald else None,
+        }
+        rows.append(row)
+    numbers = [est_col, "se", "lci", "uci", "t", "df", "p_value"]
+    df = pl.DataFrame(rows).with_columns(pl.col(numbers).cast(pl.Float64))
+    return with_settings(df, _settings(r), where="GLMFit.to_polars")
+
+
+def _stats_frame(r: Any) -> pl.DataFrame:
+    st = r.stats
+    row: dict[str, Any] = {"y_var": r.y, "n": int(st.n)}
+    for name in ("deviance", "scale", "aic", "bic", "r_squared", "r_squared_adj"):
+        row[name] = getattr(st, name)
+    row["iterations"] = st.iterations
+    row |= {"theta": st.theta, "theta_se": st.theta_se}
+    for prefix, f in (("", st.wald), ("adj_", st.wald_adj)):
+        row |= {
+            f"{prefix}f": f.value,
+            f"{prefix}df_num": float(f.df_num),
+            f"{prefix}df_den": float(f.df_den),
+            f"{prefix}p_value": f.p_value,
+        }
+    floats = [k for k in row if k not in ("y_var", "n", "iterations")]
+    df = pl.DataFrame([row]).with_columns(
+        pl.col(floats).cast(pl.Float64), pl.col("iterations").cast(pl.Int64)
+    )
+    return with_settings(df, _settings(r), where="GLMFit.to_polars")
+
+
+def _settings(r: Any) -> dict[str, Any]:
+    return {
+        "family": r.family,
+        "link": r.link,
+        "where": getattr(r, "where_clause", None),
+        "variance": r.variance,
+        "alpha": float(r.alpha),
+    }

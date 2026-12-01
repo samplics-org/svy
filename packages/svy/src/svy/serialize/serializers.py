@@ -29,8 +29,8 @@ from svy.core.design import Design, PopSize
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, EstimateList, as_df
-from svy.regression.glm import GLMFit
-from svy.regression.prediction import GLMPred
+from svy.glm.glm import GLMFit
+from svy.glm.prediction import GLMPred
 from svy.serialize.structs import (
     _KIND_TO_STRUCT,
     CellEstData,
@@ -463,7 +463,7 @@ def _serialize_table(result: Table) -> TableData:
 
 @_register(GLMFit)
 def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
-    """Serialize ``svy.regression.glm.GLMFit``."""
+    """Serialize ``svy.glm.glm.GLMFit``."""
     term_info = result._term_info or {}
     dummies = {
         dummy: (var, level)
@@ -488,7 +488,7 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
 
 @_register(GLMPred)
 def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
-    """Serialize ``svy.regression.prediction.GLMPred``."""
+    """Serialize ``svy.glm.prediction.GLMPred``."""
     return GLMPredData(
         df=_f(result.df),
         alpha=_f(result.alpha),

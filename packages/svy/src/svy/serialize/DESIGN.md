@@ -369,7 +369,7 @@ Source: `svy.categorical.table.Table` (not msgspec; `__slots__`)
 
 #### GLMFitData (`kind = "glm_fit"`)
 
-Source: `svy.regression.glm.GLMFit` (msgspec.Struct)
+Source: `svy.glm.glm.GLMFit` (msgspec.Struct)
 
 | Field           | Type                  | Source attribute   |
 | --------------- | --------------------- | ------------------ |
@@ -390,7 +390,7 @@ Excluded: `covariance`.
 
 #### GLMPredData (`kind = "glm_pred"`)
 
-Source: `svy.regression.prediction.GLMPred` (msgspec.Struct)
+Source: `svy.glm.prediction.GLMPred` (msgspec.Struct)
 
 | Field          | Type              | Source attribute |
 | -------------- | ----------------- | ---------------- |
@@ -580,7 +580,7 @@ Source: `svy.estimation.contrast.ContrastEst`
 
 #### GLMCoefData
 
-Source: `svy.regression.glm.GLMCoef`
+Source: `svy.glm.glm.GLMCoef`
 
 | Field      | Type                 |
 | ---------- | -------------------- |
@@ -609,7 +609,7 @@ A predictor of the fit: `name: str`, `type: "continuous" | "categorical"`,
 
 #### GLMStatsData
 
-Source: `svy.regression.glm.GLMStats`
+Source: `svy.glm.glm.GLMStats`
 
 | Field           | Type                |
 | --------------- | ------------------- |

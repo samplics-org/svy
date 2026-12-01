@@ -21,8 +21,8 @@ from svy import (  # noqa: F401  (subpackages, reached as svy.categorical, ...)
     errors,
     estimation,
     extensions,
+    glm,
     io,
-    regression,
     sampling,
     serialize,
     size,
@@ -140,7 +140,7 @@ _MOVED: dict[str, str] = {
         ],
         "svy.estimation",
     ),
-    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
+    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.glm"),
     **dict.fromkeys(enums.__all__, "svy.enums"),
     **dict.fromkeys(typing.__all__, "svy.typing"),
     **dict.fromkeys(

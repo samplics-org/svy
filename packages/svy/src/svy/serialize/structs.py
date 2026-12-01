@@ -238,7 +238,7 @@ class TermData(msgspec.Struct, kw_only=True, frozen=True):
 
 
 class GLMCoefData(msgspec.Struct, kw_only=True, frozen=True):
-    """A single coefficient in a regression table (mirrors ``svy.regression.glm.GLMCoef``)."""
+    """A single coefficient in a regression table (mirrors ``svy.glm.glm.GLMCoef``)."""
 
     term: str
     est: float
@@ -255,7 +255,7 @@ class GLMCoefData(msgspec.Struct, kw_only=True, frozen=True):
 
 
 class GLMStatsData(msgspec.Struct, kw_only=True, frozen=True):
-    """Model-level goodness-of-fit statistics (mirrors ``svy.regression.glm.GLMStats``)."""
+    """Model-level goodness-of-fit statistics (mirrors ``svy.glm.glm.GLMStats``)."""
 
     n: int
     wald: FDistData
@@ -479,7 +479,7 @@ class TableData(msgspec.Struct, kw_only=True, frozen=True):
 @_kinded("glm_fit")
 class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     """
-    Serialization struct for ``svy.regression.glm.GLMFit``.
+    Serialization struct for ``svy.glm.glm.GLMFit``.
 
     Excludes: covariance. ``term_info`` travels as ``terms``.
     """
@@ -509,7 +509,7 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
 
 @_kinded("glm_pred")
 class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
-    """Serialization struct for ``svy.regression.prediction.GLMPred``."""
+    """Serialization struct for ``svy.glm.prediction.GLMPred``."""
 
     kind: Literal["glm_pred"] = "glm_pred"
     schema_version: str = SCHEMA_VERSION

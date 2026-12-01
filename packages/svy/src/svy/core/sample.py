@@ -57,8 +57,8 @@ if TYPE_CHECKING:
     from svy.categorical import Categorical
     from svy.core.check import SampleCheck
     from svy.estimation import Estimation
+    from svy.glm import GLM
     from svy.metadata import LabellingCatalog
-    from svy.regression import GLM
     from svy.sampling import Sampling
     from svy.weighting import Weighting
     from svy.wrangling import Wrangling
@@ -1558,7 +1558,7 @@ class Sample:
 
     @property
     def glm(self) -> GLM:
-        from svy.regression import GLM
+        from svy.glm import GLM
 
         return GLM(self)
 

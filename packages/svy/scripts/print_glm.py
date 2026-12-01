@@ -5,7 +5,7 @@ import polars as pl
 from svy.core.design import Design
 from svy.core.enumerations import DistFamily
 from svy.core.sample import Sample
-from svy.regression.glm import GLMFit
+from svy.glm.glm import GLMFit
 
 
 DATA_PATH = Path("tests/test_data/apistrat.csv")
