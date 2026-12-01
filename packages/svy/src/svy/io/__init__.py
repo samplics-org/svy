@@ -1,75 +1,36 @@
+"""Read files into a labelled ``Sample``, and write a ``Sample`` out."""
+
 from .base import (
-    create_from_csv,
-    create_from_dta,
-    create_from_parquet,
-    create_from_sas,
-    create_from_sav,
-    create_from_spss,
-    create_from_stata,
-    create_from_xpt,
     read_csv,
-    read_dta,
-    read_dta_with_labels,
     read_parquet,
     read_sas,
-    read_sas_with_labels,
-    read_sav,
-    read_sav_with_labels,
     read_spss,
-    read_spss_with_labels,
     read_stata,
-    read_stata_with_labels,
-    read_xpt,
-    read_xpt_with_labels,
-    scan_csv,
-    scan_parquet,
     write_csv,
-    write_dta,
     write_parquet,
     write_sas,
-    write_sav,
     write_spss,
     write_stata,
-    write_xpt,
 )
 
 
 __all__ = [
-    ## SAS
-    "create_from_sas",
-    "read_sas",
-    "read_sas_with_labels",
-    "write_sas",
-    "create_from_xpt",
-    "read_xpt",
-    "read_xpt_with_labels",
-    "write_xpt",
-    "create_from_sav",
-    ## SPSS
-    "create_from_spss",
-    "read_spss",
-    "read_spss_with_labels",
-    "write_spss",
-    "read_sav",
-    "read_sav_with_labels",
-    "write_sav",
-    ## STATA
-    "create_from_stata",
-    "read_stata",
-    "read_stata_with_labels",
-    "write_stata",
-    "create_from_dta",
-    "read_dta",
-    "read_dta_with_labels",
-    "write_dta",
-    ## CSV
-    "create_from_csv",
     "read_csv",
-    "scan_csv",
-    "write_csv",
-    ## PARQUET
-    "create_from_parquet",
     "read_parquet",
-    "scan_parquet",
+    "read_spss",
+    "read_stata",
+    "read_sas",
+    "write_csv",
     "write_parquet",
+    "write_spss",
+    "write_stata",
+    "write_sas",
 ]
+
+
+def __getattr__(name: str):
+    if name.startswith("_"):
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from svy.errors._api import UnknownNameError
+
+    raise UnknownNameError.unknown(owner="svy.io", label="svy.io", name=name, available=__all__)

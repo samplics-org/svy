@@ -157,7 +157,7 @@ def test_parquet_path_is_read_back(base, tmp_path, kind):
     path = tmp_path / "survey.parquet"
     svy.io.write_parquet(s, path)
     script = s.to_code(data=kind(path))
-    assert f"data = svy.io.read_parquet({str(path)!r})" in script
+    assert f"data = svy.io.read_parquet({str(path)!r}).data" in script
     back = _run(script)
     assert back.design == s.design
     assert _estimates(back, "api00", "sch.wide", "stype") == _estimates(

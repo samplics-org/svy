@@ -102,9 +102,6 @@ def test_sas_writes_xpt_with_variable_labels_and_says_value_labels_are_dropped(s
     assert recovered.get("q").label == "Question"
 
 
-def test_the_sas_format_argument_is_reported_as_ignored(store, df, tmp):
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
+def test_the_sas_writer_takes_no_format(store, df, tmp):
+    with pytest.raises(TypeError, match="format"):
         _write_sas(df, store, tmp / "t.xpt", format="sas7bdat")
-
-    assert any("ReadStat writes SAS Transport (XPT) only" in str(w.message) for w in caught)

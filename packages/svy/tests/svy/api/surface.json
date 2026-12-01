@@ -94,38 +94,16 @@
    "TargetTwoProps": "svy.size.TargetTwoProps"
   },
   "svy.io": {
-   "create_from_csv": "svy.io.create_from_csv",
-   "create_from_dta": "svy.io.create_from_dta",
-   "create_from_parquet": "svy.io.create_from_parquet",
-   "create_from_sas": "svy.io.create_from_sas",
-   "create_from_sav": "svy.io.create_from_sav",
-   "create_from_spss": "svy.io.create_from_sav",
-   "create_from_stata": "svy.io.create_from_dta",
-   "create_from_xpt": "svy.io.create_from_sas",
    "read_csv": "svy.io.read_csv",
-   "read_dta": "svy.io.read_dta",
-   "read_dta_with_labels": "svy.io.read_dta_with_labels",
    "read_parquet": "svy.io.read_parquet",
    "read_sas": "svy.io.read_sas",
-   "read_sas_with_labels": "svy.io.read_sas_with_labels",
-   "read_sav": "svy.io.read_sav",
-   "read_sav_with_labels": "svy.io.read_sav_with_labels",
-   "read_spss": "svy.io.read_sav",
-   "read_spss_with_labels": "svy.io.read_sav_with_labels",
-   "read_stata": "svy.io.read_dta",
-   "read_stata_with_labels": "svy.io.read_dta_with_labels",
-   "read_xpt": "svy.io.read_sas",
-   "read_xpt_with_labels": "svy.io.read_sas_with_labels",
-   "scan_csv": "svy.io.scan_csv",
-   "scan_parquet": "svy.io.scan_parquet",
+   "read_spss": "svy.io.read_spss",
+   "read_stata": "svy.io.read_stata",
    "write_csv": "svy.io.write_csv",
-   "write_dta": "svy.io.write_dta",
    "write_parquet": "svy.io.write_parquet",
    "write_sas": "svy.io.write_sas",
-   "write_sav": "svy.io.write_sav",
-   "write_spss": "svy.io.write_sav",
-   "write_stata": "svy.io.write_dta",
-   "write_xpt": "svy.io.write_sas"
+   "write_spss": "svy.io.write_spss",
+   "write_stata": "svy.io.write_stata"
   },
   "svy.metadata": {
    "CategoryScheme": "svy.metadata.CategoryScheme",
@@ -8734,7 +8712,6 @@
     "FILE_NOT_FOUND": "'FILE_NOT_FOUND'",
     "IO_BLANK_ROWS_LOST": "'IO_BLANK_ROWS_LOST'",
     "IO_LABELS_NOT_WRITTEN": "'IO_LABELS_NOT_WRITTEN'",
-    "IO_OPTION_IGNORED": "'IO_OPTION_IGNORED'",
     "IO_READ_FAILED": "'IO_READ_FAILED'",
     "IO_TEMPORAL_AS_NUMBER": "'IO_TEMPORAL_AS_NUMBER'",
     "IO_WRITE_FAILED": "'IO_WRITE_FAILED'",
@@ -23041,111 +23018,6 @@
    "kind": "module",
    "name": "svy.io"
   },
-  "svy.io.create_from_csv": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "name",
-     "kind": "positional_or_keyword",
-     "default": "None",
-     "annotation": "str | None"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "Sample"
-  },
-  "svy.io.create_from_dta": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "name",
-     "kind": "positional_or_keyword",
-     "default": "None",
-     "annotation": "str | None"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "Sample"
-  },
-  "svy.io.create_from_parquet": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "name",
-     "kind": "positional_or_keyword",
-     "default": "None",
-     "annotation": "str | None"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "Sample"
-  },
-  "svy.io.create_from_sas": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "name",
-     "kind": "positional_or_keyword",
-     "default": "None",
-     "annotation": "str | None"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "Sample"
-  },
-  "svy.io.create_from_sav": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "name",
-     "kind": "positional_or_keyword",
-     "default": "None",
-     "annotation": "str | None"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "Sample"
-  },
   "svy.io.read_csv": {
    "kind": "function",
    "params": [
@@ -23155,53 +23027,31 @@
      "annotation": "str | Path"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "pl.DataFrame"
-  },
-  "svy.io.read_dta": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
+     "name": "design",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Design | None"
     },
     {
-     "name": "columns",
+     "name": "cols",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "ColumnsArg"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "pl.DataFrame"
-  },
-  "svy.io.read_dta_with_labels": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "columns",
+     "name": "n_rows",
      "kind": "keyword_only",
      "default": "None",
-     "annotation": "ColumnsArg"
+     "annotation": "int | None"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "separator",
+     "kind": "keyword_only",
+     "default": "','",
+     "annotation": "str"
     }
    ],
-   "returns": "tuple[pl.DataFrame, dict, dict]"
+   "returns": "Sample"
   },
   "svy.io.read_parquet": {
    "kind": "function",
@@ -23212,11 +23062,25 @@
      "annotation": "str | Path"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "design",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Design | None"
+    },
+    {
+     "name": "cols",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "ColumnsArg"
+    },
+    {
+     "name": "n_rows",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "int | None"
     }
    ],
-   "returns": "pl.DataFrame"
+   "returns": "Sample"
   },
   "svy.io.read_sas": {
    "kind": "function",
@@ -23227,19 +23091,45 @@
      "annotation": "str | Path"
     },
     {
-     "name": "columns",
+     "name": "design",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Design | None"
+    },
+    {
+     "name": "cols",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "ColumnsArg"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "encoding",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "n_rows",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "int | None"
+    },
+    {
+     "name": "skip_rows",
+     "kind": "keyword_only",
+     "default": "0",
+     "annotation": "int"
+    },
+    {
+     "name": "catalog",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | Path | None"
     }
    ],
-   "returns": "pl.DataFrame"
+   "returns": "Sample"
   },
-  "svy.io.read_sas_with_labels": {
+  "svy.io.read_spss": {
    "kind": "function",
    "params": [
     {
@@ -23248,19 +23138,45 @@
      "annotation": "str | Path"
     },
     {
-     "name": "columns",
+     "name": "design",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Design | None"
+    },
+    {
+     "name": "cols",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "ColumnsArg"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "encoding",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "n_rows",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "int | None"
+    },
+    {
+     "name": "skip_rows",
+     "kind": "keyword_only",
+     "default": "0",
+     "annotation": "int"
+    },
+    {
+     "name": "user_missing",
+     "kind": "keyword_only",
+     "default": "False",
+     "annotation": "bool"
     }
    ],
-   "returns": "tuple[pl.DataFrame, dict, dict]"
+   "returns": "Sample"
   },
-  "svy.io.read_sav": {
+  "svy.io.read_stata": {
    "kind": "function",
    "params": [
     {
@@ -23269,90 +23185,39 @@
      "annotation": "str | Path"
     },
     {
-     "name": "columns",
+     "name": "design",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Design | None"
+    },
+    {
+     "name": "cols",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "ColumnsArg"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "pl.DataFrame"
-  },
-  "svy.io.read_sav_with_labels": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "columns",
+     "name": "encoding",
      "kind": "keyword_only",
      "default": "None",
-     "annotation": "ColumnsArg"
+     "annotation": "str | None"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "tuple[pl.DataFrame, dict, dict]"
-  },
-  "svy.io.scan_csv": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
+     "name": "n_rows",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "int | None"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "skip_rows",
+     "kind": "keyword_only",
+     "default": "0",
+     "annotation": "int"
     }
    ],
-   "returns": "pl.LazyFrame"
-  },
-  "svy.io.scan_parquet": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "pl.LazyFrame"
+   "returns": "Sample"
   },
   "svy.io.write_csv": {
-   "kind": "function",
-   "params": [
-    {
-     "name": "sample",
-     "kind": "positional_or_keyword",
-     "annotation": "Sample | pl.DataFrame"
-    },
-    {
-     "name": "path",
-     "kind": "positional_or_keyword",
-     "annotation": "str | Path"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
-    }
-   ],
-   "returns": "None"
-  },
-  "svy.io.write_dta": {
    "kind": "function",
    "params": [
     {
@@ -23364,10 +23229,6 @@
      "name": "path",
      "kind": "positional_or_keyword",
      "annotation": "str | Path"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
     }
    ],
    "returns": "None"
@@ -23378,16 +23239,12 @@
     {
      "name": "sample",
      "kind": "positional_or_keyword",
-     "annotation": "Sample | pl.DataFrame"
+     "annotation": "Sample"
     },
     {
      "name": "path",
      "kind": "positional_or_keyword",
      "annotation": "str | Path"
-    },
-    {
-     "name": "kwargs",
-     "kind": "var_keyword"
     }
    ],
    "returns": "None"
@@ -23406,13 +23263,21 @@
      "annotation": "str | Path"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "version",
+     "kind": "keyword_only",
+     "default": "8",
+     "annotation": "Literal[5, 8]"
+    },
+    {
+     "name": "label",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
     }
    ],
    "returns": "None"
   },
-  "svy.io.write_sav": {
+  "svy.io.write_spss": {
    "kind": "function",
    "params": [
     {
@@ -23426,8 +23291,38 @@
      "annotation": "str | Path"
     },
     {
-     "name": "kwargs",
-     "kind": "var_keyword"
+     "name": "compress",
+     "kind": "keyword_only",
+     "default": "'byte'",
+     "annotation": "Literal['byte', 'none', 'zsav']"
+    }
+   ],
+   "returns": "None"
+  },
+  "svy.io.write_stata": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "sample",
+     "kind": "positional_or_keyword",
+     "annotation": "Sample"
+    },
+    {
+     "name": "path",
+     "kind": "positional_or_keyword",
+     "annotation": "str | Path"
+    },
+    {
+     "name": "version",
+     "kind": "keyword_only",
+     "default": "15",
+     "annotation": "int"
+    },
+    {
+     "name": "label",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
     }
    ],
    "returns": "None"

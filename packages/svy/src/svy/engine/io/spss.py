@@ -76,7 +76,8 @@ def _write_spss(
     df: pl.DataFrame,
     store: MetadataStore,
     path: str | Path,
-    **kwargs,
+    *,
+    compress: str = "byte",
 ) -> None:
     """
     Write an SPSS file.
@@ -108,5 +109,5 @@ def _write_spss(
         str(path),
         var_labels=meta["var_labels"] or None,
         value_labels=meta["value_labels"] or None,
-        **kwargs,
+        compress=compress,
     )

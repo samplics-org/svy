@@ -2231,7 +2231,7 @@ class Sample:
         record, singleton handling).
 
         The data is the caller's: ``data`` only points to it. A ``.parquet`` path
-        adds ``data = svy.io.read_parquet(path)``, the pair of
+        adds ``data = svy.io.read_parquet(path).data``, the pair of
         ``svy.io.write_parquet(sample, path)``; without it the script expects a
         ``data`` frame. Metadata (labels) is not included.
 
@@ -2241,7 +2241,7 @@ class Sample:
         >>> print(sample.to_code(data="survey.parquet"))
         import svy
         <BLANKLINE>
-        data = svy.io.read_parquet('survey.parquet')
+        data = svy.io.read_parquet('survey.parquet').data
         sample = svy.Sample(data, svy.Design(stratum='region', psu='ea', wgt='w'))
         """
         lines = ["import svy", ""]
@@ -2258,7 +2258,7 @@ class Sample:
                     hint="Save the data with svy.io.write_parquet(sample, 'survey.parquet') "
                     "and pass that path, or pass nothing and define `data` yourself.",
                 )
-            lines.append(f"data = svy.io.read_parquet({path!r})")
+            lines.append(f"data = svy.io.read_parquet({path!r}).data")
         args = self.design._code_args()
         if any("datetime." in a for a in args):
             lines.insert(0, "import datetime")

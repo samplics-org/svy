@@ -46,7 +46,7 @@ TOL = 1e-12
 
 @pytest.fixture(scope="module")
 def apiclus1():
-    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
 
 
 @pytest.fixture(scope="module")
@@ -242,7 +242,7 @@ class TestBrrCovariance:
         import polars as pl
 
         data = (
-            svy.io.read_csv(BASE_DIR / "test_data/fake_survey_brr_24122025.csv")
+            svy.io.read_csv(BASE_DIR / "test_data/fake_survey_brr_24122025.csv").data
             .fill_nan(None)
             .drop_nulls()
             .with_columns(pl.col("income").cast(pl.Float64))

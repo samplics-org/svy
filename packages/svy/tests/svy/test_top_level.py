@@ -53,11 +53,8 @@ KEEP = [
 IO = [
     f"{verb}_{fmt}"
     for verb in ("read", "write")
-    for fmt in ("csv", "parquet", "sas", "xpt", "spss", "sav", "stata", "dta")
-] + [
-    f"create_from_{fmt}" for fmt in ("csv", "parquet", "sas", "xpt", "spss", "sav", "stata", "dta")
+    for fmt in ("csv", "parquet", "sas", "spss", "stata")
 ]
-IO += ["scan_csv", "scan_parquet"]
 
 MOVED = {
     **dict.fromkeys(IO, "svy.io"),
@@ -192,5 +189,5 @@ def test_to_code_writes_the_io_spelling():
 
     sample = svy.Sample(pl.DataFrame({"y": [1.0, 2.0], "w": [1.0, 1.0]}), svy.Design(wgt="w"))
     code = sample.to_code(data="survey.parquet")
-    assert "svy.io.read_parquet('survey.parquet')" in code
+    assert "svy.io.read_parquet('survey.parquet').data" in code
     assert "svy.read_parquet" not in code

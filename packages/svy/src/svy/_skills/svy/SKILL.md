@@ -45,8 +45,8 @@ There is no `svy.Survey`, `svy.SurveyDesign`, `svy.svydesign` or
 ```python
 import svy
 
-data = svy.io.read_csv("survey.csv")  # a polars DataFrame
-sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weight"))
+design = svy.Design(stratum="stratum", psu="cluster", wgt="weight")
+sample = svy.io.read_csv("survey.csv", design=design)  # a Sample; its frame is sample.data
 
 result = sample.estimation.mean("income", by="sex")
 print(result)  # a rounded display, for people
