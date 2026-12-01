@@ -1,13 +1,9 @@
 # src/svy/serialize/structs.py
 """
-Stable, versioned, JSON-safe structs for serializing svy result objects.
+Versioned, JSON-safe structs: the saved form of svy results and designs.
 
-These structs are the cross-package contract consumed by svy-agents and
-svyLab.  They are intentionally decoupled from svy's internal result classes:
-if an internal class changes, only the serializer function (in
-``serializers.py``) updates — this contract stays stable.
-
-See ``DESIGN.md`` in this directory for the full design rationale.
+- The contract consumers read; svy's result classes can change behind it, the serializers adapt.
+- ``SCHEMA_VERSION`` minors only add fields; a new major is refused on read.
 """
 
 from __future__ import annotations
@@ -75,8 +71,7 @@ class TDistData(msgspec.Struct, kw_only=True, frozen=True):
 
 # ---------------------------------------------------------------------------
 # ChiSquareData — top-level (kind-tagged) but also reused as a sub-struct
-# inside TableStatsData.  The kind/schema_version fields are harmless when
-# nested; see DESIGN.md §6.
+# inside TableStatsData, where its kind/schema_version fields are harmless.
 # ---------------------------------------------------------------------------
 
 

@@ -99,6 +99,20 @@ class SerializationError(SvyError):
         )
 
     @classmethod
+    def schema_mismatch(cls, *, got: str, expected: str, where: str) -> "SerializationError":
+        return cls.ValueError(
+            title="Payload from another schema version",
+            detail=f"The payload was written as {got!r}; this svy reads {expected!r}.",
+            code=Code.PAYLOAD_SCHEMA_MISMATCH,
+            where=where,
+            param="schema_version",
+            got=got,
+            expected=expected,
+            hint="Read it with the svy release that wrote it, or rerun the analysis to save it again.",
+            docs_url=_DOCS_URL,
+        )
+
+    @classmethod
     def unknown_kind(
         cls,
         *,

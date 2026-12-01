@@ -33,6 +33,8 @@ from svy.glm.glm import GLMFit
 from svy.glm.prediction import GLMPred
 from svy.serialize.structs import (
     _KIND_TO_STRUCT,
+    DESIGN_SCHEMA_VERSION,
+    SCHEMA_VERSION,
     CellEstData,
     ChiSquareData,
     CoefPartData,
@@ -780,7 +782,8 @@ def from_json(data: bytes) -> ResultData | DesignData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
     """
     return _decode(msgspec.json.decode(data), where="from_json")
 
@@ -796,7 +799,8 @@ def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
     """
     return _decode(copy.deepcopy(dict(data)), where="from_dict")
 
@@ -810,6 +814,7 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
         raise SerializationError.unknown_kind(
             kind=kind, known=sorted(_KIND_TO_STRUCT), where=where
         )
+    _check_schema(raw.get("schema_version"), cls, where=where)
     _put_special(raw, raw.pop(NONFINITE_FIELD, None) or {}, lambda tag, _: float(tag))
     temporal = raw.pop(TEMPORAL_FIELD, None) or {}
     data = msgspec.convert(_null_to_nan(raw, mi.type_info(cls)), type=cls)
@@ -818,6 +823,21 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
     # as str and are converted here.
     _put_special(data, temporal, lambda tag, s: msgspec.convert(s, type=_TEMPORAL[tag]))
     return cast(ResultData | DesignData, data)
+
+
+def _major(version: str) -> tuple[str, str]:
+    """("svy-result", "0") from "svy-result/0.13"."""
+    name, _, number = version.partition("/")
+    return name, number.split(".")[0]
+
+
+def _check_schema(version: Any, cls: type, *, where: str) -> None:
+    """A payload written under another schema or major version is refused; minors add only."""
+    if version is None:  # nothing to compare
+        return
+    expected = DESIGN_SCHEMA_VERSION if cls is DesignData else SCHEMA_VERSION
+    if not isinstance(version, str) or _major(version) != _major(expected):
+        raise SerializationError.schema_mismatch(got=str(version), expected=expected, where=where)
 
 
 def _is_float(t: mi.Type) -> bool:
