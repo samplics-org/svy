@@ -52,7 +52,7 @@ from svy.core.repwgts import (
     normalize_bootstrap_kind,
 )
 from svy.errors import WeightingError
-from svy.utils.checks import drop_missing
+from svy.utils.checks import assert_no_missing, drop_missing
 from svy.utils.random_state import RandomState, resolve_random_state
 from svy.weighting._helpers import (
     _name_rep_cols,
@@ -476,6 +476,31 @@ def _kernel_seed(rstate: RandomState) -> int | None:
     return int(resolve_random_state(rstate).integers(0, 2**63 - 1))
 
 
+def _unit_columns(sample: Sample, stratum: str | None, psu: str | None) -> list[str]:
+    """The source columns of the stratum and PSU the replicates are built from."""
+    design = sample._design
+    cols: list[str] = []
+    for spec in (
+        stratum if stratum is not None else design.stratum,
+        psu if psu is not None else design.variance_psu,
+    ):
+        if spec is not None:
+            cols.extend([spec] if isinstance(spec, str) else spec)
+    # A column absent from the data is reported later, by _resolve_build_units.
+    return [c for c in dict.fromkeys(cols) if c in sample._data.columns]
+
+
+def _settle_missing(sample: Sample, unit_cols: list[str], *, drop_nulls: bool) -> None:
+    """Drop or refuse rows missing a weight or unit before pairing and the
+    singleton check read them, so both see the rows the kernel builds from."""
+    if not drop_nulls:
+        assert_no_missing(df=sample._data, subset=unit_cols)
+        return
+    wgt = sample._design.wgt
+    cols = unit_cols + [wgt] if isinstance(wgt, str) else unit_cols
+    sample._data = drop_missing(df=sample._data, cols=cols, treat_infinite_as_missing=True)
+
+
 def create_brr_wgts(
     sample: Sample,
     n_reps: int | None = None,
@@ -507,6 +532,7 @@ def create_brr_wgts(
 
     if (psu if psu is not None else design.variance_psu) is None:
         raise WeightingError.psu_required(where=where, method="create_brr_wgts")
+    _settle_missing(sample, _unit_columns(sample, stratum, psu), drop_nulls=drop_nulls)
     units = _rule_units(sample, where=where, stratum=stratum, psu=psu, paired=True)
     if units is not None:
         stratum, psu = units
@@ -522,13 +548,7 @@ def create_brr_wgts(
         shuffle=shuffle,
         rstate=rstate,
     )
-    df = sample._data  # refreshed: pairing may have just added a column
-
-    if drop_nulls:
-        needed = list({c for c in [design.wgt, strat_col, psu_col] if isinstance(c, str)})
-        data = drop_missing(df=df, cols=needed, treat_infinite_as_missing=True)
-    else:
-        data = df
+    data = sample._data  # refreshed: pairing may have just added a column
 
     main_weights = _to_float_array(data, design.wgt, len(data))
     stratum_int = _to_int_array(data, strat_col)
@@ -615,13 +635,13 @@ def create_jk_wgts(
     Design's. The units used are recorded on the resulting weights, so a later
     reader does not have to assume they match the Design.
     """
-    df = sample._data
     design = sample._design
 
     where = "Sample.weighting.create_jk_wgts"
 
     if (psu if psu is not None else design.variance_psu) is None:
         raise WeightingError.psu_required(where=where, method="create_jk_wgts")
+    _settle_missing(sample, _unit_columns(sample, stratum, psu), drop_nulls=drop_nulls)
     units = _rule_units(sample, where=where, stratum=stratum, psu=psu, paired=paired)
     if units is not None:
         stratum, psu = units
@@ -639,13 +659,7 @@ def create_jk_wgts(
         shuffle=shuffle,
         rstate=rstate,
     )
-    df = sample._data  # refreshed: pairing may have just added a column
-
-    if drop_nulls:
-        needed = list({c for c in [design.wgt, strat_col, psu_col] if isinstance(c, str)})
-        data = drop_missing(df=df, cols=needed, treat_infinite_as_missing=True)
-    else:
-        data = df
+    data = sample._data  # refreshed: pairing may have just added a column
 
     main_weights = _to_float_array(data, design.wgt, len(data))
     psu_int = _to_int_array(data, psu_col)
@@ -770,7 +784,6 @@ def create_bs_wgts(
             min_=2,
             hint="Replicate weights need at least 2 replicates; a few hundred is usual.",
         )
-    df = sample._data
     design = sample._design
     kind = normalize_bootstrap_kind(kind)
 
@@ -792,6 +805,8 @@ def create_bs_wgts(
             note="kind='poisson' needs no psu.",
         )
 
+    unit_cols = _unit_columns(sample, stratum, psu) if kind == "rao-wu" else []
+    _settle_missing(sample, unit_cols, drop_nulls=drop_nulls)
     units = (
         _rule_units(sample, where="Sample.weighting.create_bs_wgts", stratum=stratum, psu=psu)
         if kind == "rao-wu"
@@ -806,17 +821,7 @@ def create_bs_wgts(
         stratum=stratum,
         psu=psu,
     )
-    df = sample._data  # refreshed: the rule's variance units are derived columns
-
-    if drop_nulls:
-        if kind == "poisson":
-            candidates: list[str | tuple[str, ...] | None] = [design.wgt]
-        else:
-            candidates = [design.wgt, strat_col, psu_col]
-        needed = list({c for c in candidates if isinstance(c, str)})
-        data = drop_missing(df=df, cols=needed, treat_infinite_as_missing=True)
-    else:
-        data = df
+    data = sample._data  # refreshed: the rule's variance units are derived columns
 
     main_weights = _to_float_array(data, design.wgt, len(data))
 
