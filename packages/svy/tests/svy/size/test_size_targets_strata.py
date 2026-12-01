@@ -48,7 +48,7 @@ def test_compare_props_records_every_argument():
         p1=0.3,
         p2=0.4,
         pop_size=20_000,
-        two_sides=False,
+        alternative="greater",
         delta=0.01,
         alloc_ratio=2.0,
         alpha=0.1,
@@ -64,7 +64,7 @@ def test_compare_props_records_every_argument():
         alpha=0.1,
         power=0.9,
         var_mode="pooled-prop",
-        two_sides=False,
+        alternative="greater",
         delta=0.01,
         pop_size=20_000,
         deff=1.2,
@@ -76,11 +76,11 @@ def test_compare_means_records_every_argument_and_a_missing_sigma2():
     ss = svy.SampleSize().compare_means(mu1=10, mu2=12, sigma1=3)
     assert ss.target == TargetTwoMeans(mu1=10, mu2=12, sigma1=3, sigma2=None)
     ss = svy.SampleSize().compare_means(
-        mu1=10, mu2=12, sigma1=3, sigma2=4, two_sides=False, delta=0.5, deff=1.3
+        mu1=10, mu2=12, sigma1=3, sigma2=4, alternative="greater", delta=0.5, deff=1.3
     )
-    assert (ss.target.sigma2, ss.target.two_sides, ss.target.delta, ss.target.deff) == (
+    assert (ss.target.sigma2, ss.target.alternative, ss.target.delta, ss.target.deff) == (
         4,
-        False,
+        "greater",
         0.5,
         1.3,
     )

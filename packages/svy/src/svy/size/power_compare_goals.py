@@ -10,9 +10,10 @@ from svy.core.types import DomainScalarMap, Number
 from svy.engine.size_and_power.size import _validate_overlap
 from svy.engine.size_and_power.two_sample import power_two_groups, prop_variances
 from svy.errors import Code, SelectionError, UsageError
+from svy.size._alternative import Alternative, check_alternative, check_margin
 from svy.size._normalize import _normalize_prop_var_mode
 from svy.size.estimation_goals import _as_input, _checked_alpha, _require_positive
-from svy.size.one_sample_goals import _check_two_sides, _number, _open_unit, _positive, _rows
+from svy.size.one_sample_goals import _number, _open_unit, _positive, _rows
 from svy.size.power_goals import _finish, _group_n
 from svy.size.types import PowerRow
 
@@ -79,10 +80,11 @@ def _compare(
     where: str,
     args: dict[str, Any],
     inputs: dict[str, Any],
-    two_sides: bool,
+    alternative: Alternative,
     variances,
     effect_of,
 ) -> Power:
+    two_sides, sign = check_alternative(alternative, where=where)
     _, keys, rows = _rows(inputs)
     out = []
     for k, r in zip(keys, rows):
@@ -92,6 +94,8 @@ def _compare(
             _number(r["overlap"], param="overlap", where=where),
         )
         effect = effect_of(r)
+        delta = _number(r["delta"], param="delta", where=where)
+        check_margin(alternative, delta, where=where)
         v1, v2 = variances(r, e1, e2)
         out.append(
             PowerRow(
@@ -100,8 +104,8 @@ def _compare(
                 n_eff=(e1, e2),
                 effect=effect,
                 power=power_two_groups(
-                    effect=effect,
-                    delta=_number(r["delta"], param="delta", where=where),
+                    effect=sign * effect,
+                    delta=sign * delta,
                     v1=v1,
                     v2=v2,
                     n1_eff=e1,
@@ -126,7 +130,7 @@ def power_compare_means(
     *,
     sigma2: Number | DomainScalarMap | None = None,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
     alpha: Number | DomainScalarMap = 0.05,
@@ -136,7 +140,7 @@ def power_compare_means(
     overlap: Number | DomainScalarMap = 0.0,
 ) -> Power:
     where = "Power.compare_means"
-    _check_two_sides(two_sides, where=where)
+    check_alternative(alternative, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = dict(
@@ -147,7 +151,7 @@ def power_compare_means(
         n=_as_input(n),
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -190,7 +194,7 @@ def power_compare_means(
         where=where,
         args=args,
         inputs=inputs,
-        two_sides=two_sides,
+        alternative=alternative,
         variances=variances,
         effect_of=effect_of,
     )
@@ -203,7 +207,7 @@ def power_compare_props(
     n: Number | tuple[Number, Number] | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
     alpha: Number | DomainScalarMap = 0.05,
@@ -214,7 +218,7 @@ def power_compare_props(
     overlap: Number | DomainScalarMap = 0.0,
 ) -> Power:
     where = "Power.compare_props"
-    _check_two_sides(two_sides, where=where)
+    check_alternative(alternative, where=where)
     _var_mode: PropVarMode = _normalize_prop_var_mode(var_mode, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
@@ -225,7 +229,7 @@ def power_compare_props(
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
         var_mode=var_mode,
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -268,7 +272,7 @@ def power_compare_props(
         where=where,
         args=args,
         inputs=inputs,
-        two_sides=two_sides,
+        alternative=alternative,
         variances=variances,
         effect_of=effect_of,
     )

@@ -41,6 +41,9 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `SampleSize.size` is always a list of `Size`,** one per stratum; `svy.size.Size` is exported.
 - **Breaking: `TargetMean`, `TargetProp`, `TargetTwoMeans` and `TargetTwoProps` leave the top level** for `svy.size`, where the other records are; `svy.TargetMean` raises naming `svy.size.TargetMean`. Their `method` and `var_mode` fields are typed with their values.
 - **Breaking: `SampleSize.to_rich_table()` goes;** `print()` renders the table.
+- **Breaking: `alternative="two-sided" | "less" | "greater" | "equivalence"` replaces `two_sides=` on every `SampleSize` and `Power` test and comparison,** as `ttest()` and `ranktest()` name it. `"equivalence"` is what `two_sides=True` with a margin was, and needs `delta > 0`; `"two-sided"` with a margin raises naming it. `"less"` is new: H1 epsilon < delta, so a non-inferiority margin works in either direction.
+- **Breaking: a one-sided test takes the side it names.** `two_sides=False` tested the side the effect was on, so `mu1 = 11` and `mu1 = 9` against `mu0 = 10` had the same power. Now `SampleSize` raises `INFEASIBLE_DESIGN` (`param="alternative"`) when the effect is on the null side, and `Power` returns the power of the test as named, at most `alpha` there.
+- **Breaking: `mde_*(direction=)` defaults to `None`, which follows `alternative`** (`"less"` looks down, the others up); `"upper"` or `"lower"` picks the side of a two-sided test, where a proportion's two sides differ, and raises against a one-sided `alternative`. `"less"` with a margin is now allowed, and `"equivalence"` raises, as a two-sided margin did.
 - The draws are annotated as returning a `Sample`, or a `list[Sample]` with `n_draws`; `n` as an `int` or a mapping to `int`, which is what they accept; `add_stage(next_stage=)` as a DataFrame, LazyFrame or `Sample`.
 
 ### Removed

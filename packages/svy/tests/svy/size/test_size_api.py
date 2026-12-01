@@ -86,3 +86,42 @@ def test_targets_left_the_top_level(name):
         getattr(svy, name)
     assert f"svy.size.{name}" in ei.value.detail
     assert getattr(svy.size, name).__name__ == name
+
+
+class TestAlternative:
+    def test_less_sizes_as_greater_mirrored(self):
+        # (1.6449 + 0.8416)^2 * 0.24 / 0.1^2 = 148.4
+        less = SampleSize().test_prop(0.5, 0.4, alternative="less").n
+        assert less == SampleSize().test_prop(0.5, 0.6, alternative="greater").n == 149
+
+    def test_less_with_a_margin(self):
+        # H1: epsilon < 0.5 at epsilon = 0: ((1.6449 + 0.8416) / 0.5)^2 = 24.7
+        assert SampleSize().test_mean(0, 0, 1, alternative="less", delta=0.5).n == 25
+
+    def test_equivalence(self):
+        # ((z_.95 + z_.90) / (0.5 - 0)) ^ 2 = ((1.6449 + 1.2816) / 0.5)^2 = 34.3
+        assert SampleSize().test_mean(0, 0, 1, alternative="equivalence", delta=0.5).n == 35
+
+    def test_side_is_checked_per_stratum(self):
+        with pytest.raises(SelectionError) as ei:
+            SampleSize().compare_means(
+                {"a": 0, "b": 0}, {"a": 1, "b": -1}, 1, alternative="greater"
+            )
+        assert ei.value.code == Code.INFEASIBLE_DESIGN and "epsilon=-1" in ei.value.detail
+
+    def test_mde_less_with_a_margin(self):
+        # 0.2 - (1.6449 + 0.8416) / sqrt(25)
+        e = Power().mde_mean(0, 1, 25, alternative="less", delta=0.2).effect
+        assert e == pytest.approx(0.2 - 0.497294972105, abs=1e-9)
+
+    def test_mde_side_follows_the_alternative(self):
+        up = Power().mde_prop(0.3, 200, alternative="greater")
+        down = Power().mde_prop(0.3, 200, alternative="less")
+        assert up.effect > 0 > down.effect
+        assert down.to_polars()["direction"].to_list() == ["lower"]
+
+    def test_frames_carry_the_alternative(self):
+        df = SampleSize().test_mean(0, 0.5, 1, alternative="greater").to_polars()
+        assert df["alternative"].to_list() == ["greater"] and "two_sides" not in df.columns
+        pw = Power().test_mean(0, 0.5, 1, 25, alternative="less").to_polars()
+        assert pw["alternative"].to_list() == ["less"]

@@ -10,7 +10,7 @@ Coverage:
   - Identity checks (deff=1, resp_rate=1, large pop)
   - Alpha and power sensitivity
   - alloc_ratio != 1 in compare_props
-  - two_sides=True vs False
+  - alternative="two-sided" vs False
   - Boundary proportions (p=0.1, 0.5, 0.9)
   - Return type and chaining
   - Key mismatch validation
@@ -516,7 +516,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=None,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.0,
@@ -533,7 +533,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=1000,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.0,
@@ -550,7 +550,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=1000,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.5,
@@ -567,7 +567,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=1000,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.5,
@@ -601,18 +601,18 @@ def test_compare_props_wald(args, n0, n_deff, n_fpc, n):
 
 def test_compare_props_two_sides_true_larger_than_false():
     """Two-sided test requires larger sample than one-sided."""
-    ss_two = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=True)
-    ss_one = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=False)
+    ss_two = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="two-sided")
+    ss_one = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="greater")
     assert ss_two.size[0].n0[0] > ss_one.size[0].n0[0]
 
 
 def test_compare_props_two_sides_true_values():
-    ss = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=True)
+    ss = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="two-sided")
     assert ss.size[0].n0 == (91, 91)
 
 
 def test_compare_props_two_sides_false_values():
-    ss = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=False)
+    ss = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="greater")
     assert ss.size[0].n0 == (72, 72)
 
 
