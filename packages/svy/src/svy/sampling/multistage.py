@@ -1,9 +1,9 @@
-# src/svy/selection/multistage.py
+# src/svy/sampling/multistage.py
 """
 Multi-stage / two-phase sampling — add_stage().
 
 Chains the next stage's frame or pre-selected Sample onto the current
-sample.  Called from the Selection facade in base.py.
+sample.  Called from the Sampling facade in base.py.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from svy.core.constants import (
     SVY_WEIGHT,
 )
 from svy.errors import SelectionError, SelectionWarning
-from svy.selection._helpers import _psu_list
-from svy.selection.combine_stages import CombineResult, _combine_stages
+from svy.sampling._helpers import _psu_list
+from svy.sampling.combine_stages import CombineResult, _combine_stages
 
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ def add_stage(
 
     Parameters
     ----------
-    sample     : current selected Sample (injected by the Selection facade)
+    sample     : current selected Sample (injected by the Sampling facade)
     next_stage : pl.DataFrame | pl.LazyFrame | Sample
         Rows join on ``next_stage.design.psu``, matched to the same-named
         column of the current sample, else to the stage-1 PSU. Three cases:

@@ -39,6 +39,8 @@ _ALIASES: dict[str, dict[str, str]] = {
         "svydesign": _SAMPLE_AND_DESIGN,
         "design": "svy.Design(...)",
         "Cap": "svy.Threshold, the same class",
+        "selection": "svy.sampling, the same module",
+        "Selection": "svy.sampling.Sampling, the same class",
         "sample": "svy.Sample(data, design)",
         "mean": "svy.Sample(data, design).estimation.mean(...)",
         "read_excel": "polars.read_excel(...), then svy.Sample(...)",
@@ -129,7 +131,7 @@ _ALIASES: dict[str, dict[str, str]] = {
         "cut": "categorize",
         "replace": "recode",
     },
-    "Selection": {
+    "Sampling": {
         "pps": "pps_sys (or pps_brewer, pps_rs, pps_wr)",
         "sample": "srs",
     },
@@ -167,12 +169,12 @@ def _namespace_index() -> dict[str, tuple[str, ...]]:
     from svy.categorical.base import Categorical
     from svy.estimation.base import Estimation
     from svy.regression.base import GLM
-    from svy.selection.base import Selection
+    from svy.sampling.base import Sampling
     from svy.weighting.base import Weighting
     from svy.wrangling.base import Wrangling
 
     classes = dict(
-        zip(_NAMESPACES, (Wrangling, Estimation, Categorical, GLM, Weighting, Selection))
+        zip(_NAMESPACES, (Wrangling, Estimation, Categorical, GLM, Weighting, Sampling))
     )
     index: dict[str, list[str]] = {}
     for ns, cls in classes.items():

@@ -1,8 +1,8 @@
-# src/svy/selection/srs.py
+# src/svy/sampling/srs.py
 """
 Simple Random Sampling (SRS) -- public method + internal engine glue.
 
-Called from the Selection facade in base.py.  All SRS-specific logic
+Called from the Sampling facade in base.py.  All SRS-specific logic
 (column prep, group-key construction, write-back) lives here; the
 combinatorial draw is delegated to svy.engine.sampling.srs._select_srs.
 """
@@ -36,19 +36,19 @@ from svy.core.constants import (
 from svy.core.data_prep import extract_where_cols
 from svy.core.types import DF, Category, Number, WhereArg
 from svy.errors import SelectionError
-from svy.selection._group_keys import (
+from svy.sampling._group_keys import (
     _build_group_keys,
     _compute_pop_sizes,
     _normalize_n_for_groups,
 )
-from svy.selection._helpers import (
+from svy.sampling._helpers import (
     _apply_order,
     _check_columns,
     _child_seeds,
     _warn_empty_strata,
     _warn_n_exceeds_population,
 )
-from svy.selection.combine_stages import _apply_chaining_writeback
+from svy.sampling.combine_stages import _apply_chaining_writeback
 from svy.utils.checks import assert_no_missing, drop_missing
 from svy.utils.helpers import _colspec_to_list
 from svy.utils.random_state import (
@@ -259,7 +259,7 @@ def srs(
 
     Parameters
     ----------
-    sample     : Sample instance (injected by the Selection facade)
+    sample     : Sample instance (injected by the Sampling facade)
     n          : sample size per group (scalar or mapping)
     by         : additional grouping beyond design stratum
     where      : row filter applied before selection.

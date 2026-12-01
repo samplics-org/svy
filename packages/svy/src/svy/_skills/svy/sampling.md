@@ -24,7 +24,7 @@ clusters = frame_sample.sampling.pps_sys(n=3, rstate=42)  # 3 clusters per regio
 | `pps_brewer(n)`, `pps_rs(n)`, `pps_murphy(n)` | PPS without replacement: Brewer, Rao-Sampford, Murphy (n=2) |
 | `pps_wr(n)` | PPS with replacement |
 | `add_stage(next_stage)` | chain the next stage's frame onto the selected units |
-| `multistage([Stage(...), ...])` | every stage in one call, from a frame holding all stages' ids (`from svy.selection import Stage`) |
+| `multistage([Stage(...), ...])` | every stage in one call, from a frame holding all stages' ids (`from svy.sampling import Stage`) |
 
 - `n` is per stratum: an int for every stratum, or `{stratum: n}`.
   `by=` selects within each level of another column.
@@ -32,7 +32,8 @@ clusters = frame_sample.sampling.pps_sys(n=3, rstate=42)  # 3 clusters per regio
   reproducible.
 - The result is a new `Sample` of the selected units with
   `svy_prob_selection` and `svy_sample_weight` columns, which the design now
-  uses. `prob_name=` and `wgt_name=` rename them.
+  uses; the frame sample is left as it was (`inplace=True` draws into it).
+  `prob_name=` and `wgt_name=` rename them.
 - No unit is taken with certainty by default. For `pps_sys`, `pps_brewer`
   and `pps_rs`, a unit whose n × size share reaches 1 raises; pass
   `certainty_threshold=1.0` to take such units with certainty.

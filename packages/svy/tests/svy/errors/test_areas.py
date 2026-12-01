@@ -44,7 +44,7 @@ from svy.errors import (
 from svy.errors._common import _Constructors
 from svy.errors._label import LabelAPIRemoved, LabelsReadOnly
 from svy.errors._singleton import SingletonAPIRemoved
-from svy.selection import Stage
+from svy.sampling import Stage
 
 
 SRC = pathlib.Path(svy.__file__).parent

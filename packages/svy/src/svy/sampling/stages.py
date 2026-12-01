@@ -1,4 +1,4 @@
-# src/svy/selection/stages.py
+# src/svy/sampling/stages.py
 """Several stages drawn in one call from a frame that holds every stage's ids."""
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ import polars as pl
 from svy.core.constants import SVY_PROB, SVY_WEIGHT
 from svy.errors import Code, SelectionError
 from svy.errors._findings import Severity
-from svy.selection._group_keys import _SEP, _build_group_keys, _normalize_n_for_groups
-from svy.selection._helpers import _finding
-from svy.selection.combine_stages import _stage_col
+from svy.sampling._group_keys import _SEP, _build_group_keys, _normalize_n_for_groups
+from svy.sampling._helpers import _finding
+from svy.sampling.combine_stages import _stage_col
 from svy.utils.random_state import RandomState, resolve_random_state
 
 
@@ -28,7 +28,7 @@ _SKEY = "__svy_ms_stratum__"
 
 class Stage(msgspec.Struct, frozen=True):
     """
-    One stage of :meth:`Selection.multistage`.
+    One stage of :meth:`Sampling.multistage`.
 
     Parameters
     ----------
@@ -38,7 +38,7 @@ class Stage(msgspec.Struct, frozen=True):
     n : int, mapping or None
         Units per stratum at stage 1; units per selected parent after; ``None`` takes all.
         A parent with fewer units gives all of them. At stage 1 a mapping is keyed as for
-        :meth:`Selection.srs`: by stratum (a tuple for several stratum columns), or by one
+        :meth:`Sampling.srs`: by stratum (a tuple for several stratum columns), or by one
         stratum variable, e.g. ``{"Urban": 6, "Rural": 4}`` for ``("region", "urbrur")``.
     mos : str, optional
         Size measure, constant within a unit; given, the stage is PPS.
@@ -84,7 +84,7 @@ def _stage_error(param: str, got: Any, expected: str) -> SelectionError:
         title="Invalid stage",
         detail=f"Stage {param}= got {got!r}; expected {expected}.",
         code=Code.INVALID_STAGE,
-        where="svy.selection.Stage",
+        where="svy.sampling.Stage",
         param=param,
         got=got,
         expected=expected,
@@ -173,7 +173,7 @@ def _check_stages(sample: "Sample", stages: list[Stage]) -> None:
     if not stages or not all(isinstance(s, Stage) for s in stages):
         raise SelectionError.ValueError(
             title="multistage needs a list of stages",
-            detail="Pass one svy.selection.Stage per stage, in order.",
+            detail="Pass one svy.sampling.Stage per stage, in order.",
             code=Code.INVALID_STAGE,
             where="Sample.sampling.multistage",
             param="stages",
@@ -302,12 +302,12 @@ def _draw_stage(
         )
         tmp = svy.Sample(frame, svy.Design(stratum=_PARENT, mos=stage.mos))
         if stage.method == "srs":
-            tmp.sampling.srs(draw, rstate=gen)
+            drawn = tmp.sampling.srs(draw, rstate=gen)
         else:
-            getattr(tmp.sampling, f"pps_{stage.method}")(
+            drawn = getattr(tmp.sampling, f"pps_{stage.method}")(
                 draw, rstate=gen, certainty_threshold=stage.certainty_threshold
             )
-        parts.append(tmp._data.select(keys + [SVY_PROB]))
+        parts.append(drawn._data.select(keys + [SVY_PROB]))
     return pl.concat(parts, how="vertical_relaxed")
 
 

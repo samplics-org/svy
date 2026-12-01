@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from svy.estimation import Estimation
     from svy.metadata import LabellingCatalog
     from svy.regression import GLM
-    from svy.selection import Selection
+    from svy.sampling import Sampling
     from svy.weighting import Weighting
     from svy.wrangling import Wrangling
 
@@ -67,6 +67,22 @@ log = logging.getLogger(__name__)
 
 # Width at which sample.to_code() puts one design argument per line.
 _CODE_WIDTH = 88
+
+# The state a call run on a fork may change; `_data` and `_design` go last so the
+# adopting sample gets a fresh data version.
+_ADOPTED_STATE = (
+    "_metadata",
+    "_schema",
+    "_singletons",
+    "_singleton_result",
+    "_internal_design",
+    "_warnings",
+    "_fpc",
+    "_print_width",
+    "_design_history",
+    "_design",
+    "_data",
+)
 
 INTEGER_DTYPES = {pl.Int8, pl.Int16, pl.Int32, pl.Int64, pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64}
 FLOAT_DTYPES = {pl.Float32, pl.Float64}
@@ -1445,6 +1461,13 @@ class Sample:
         """
         return self._replace_data(self._data)
 
+    def _adopt(self, other: "Sample") -> "Sample":
+        """Take on the state of ``other``, a fork this sample's work ran on."""
+        for name in _ADOPTED_STATE:
+            if hasattr(other, name):
+                setattr(self, name, getattr(other, name))
+        return self
+
     def _remove_invalid_weight(
         self, *, df: pl.DataFrame | None = None, wgt_col: str | None = None
     ) -> tuple[pl.DataFrame, dict[str, int]]:
@@ -1499,10 +1522,10 @@ class Sample:
         return Wrangling(self)
 
     @property
-    def sampling(self) -> Selection:
-        from svy.selection import Selection
+    def sampling(self) -> Sampling:
+        from svy.sampling import Sampling
 
-        return Selection(self)
+        return Sampling(self)
 
     @property
     def estimation(self) -> Estimation:

@@ -1,4 +1,4 @@
-# tests/svy/selection/test_normalize_n.py
+# tests/svy/sampling/test_normalize_n.py
 """
 Unit tests for _normalize_n_for_groups and _coerce_key.
 
@@ -62,7 +62,7 @@ from __future__ import annotations
 import pytest
 
 from svy.errors import SelectionError
-from svy.selection._group_keys import _coerce_key, _normalize_n_for_groups
+from svy.sampling._group_keys import _coerce_key, _normalize_n_for_groups
 
 
 # ---------------------------------------------------------------------------

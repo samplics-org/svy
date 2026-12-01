@@ -1,4 +1,4 @@
-# tests/svy/selection/test_multistage_stages.py
+# tests/svy/sampling/test_multistage_stages.py
 """sample.sampling.multistage: every stage drawn in one call from a register."""
 
 import numpy as np
@@ -8,7 +8,7 @@ import pytest
 import svy
 
 from svy.errors import SelectionError
-from svy.selection import Stage
+from svy.sampling import Stage
 
 
 def _register(seed=0) -> pl.DataFrame:

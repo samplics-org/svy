@@ -77,9 +77,9 @@
    "DtypeName": "svy.wrangling.DtypeName",
    "Wrangling": "svy.wrangling.Wrangling"
   },
-  "svy.selection": {
-   "Selection": "svy.selection.Selection",
-   "Stage": "svy.selection.Stage"
+  "svy.sampling": {
+   "Sampling": "svy.sampling.Sampling",
+   "Stage": "svy.sampling.Stage"
   },
   "svy.size": {
    "Allocation": "svy.size.Allocation",
@@ -2284,7 +2284,7 @@
     },
     "sampling": {
      "kind": "property",
-     "returns": "Selection"
+     "returns": "Sampling"
     },
     "set_categories": {
      "kind": "method",
@@ -24924,7 +24924,7 @@
     }
    }
   },
-  "svy.selection.Selection": {
+  "svy.sampling.Sampling": {
    "kind": "class",
    "bases": [],
    "init": {
@@ -24944,7 +24944,7 @@
       {
        "name": "next_stage",
        "kind": "positional_or_keyword",
-       "annotation": "'Any'"
+       "annotation": "'pl.DataFrame | pl.LazyFrame | Sample'"
       },
       {
        "name": "prob_name",
@@ -24974,6 +24974,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "RandomState"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample'"
@@ -24984,7 +24990,7 @@
       {
        "name": "n",
        "kind": "positional_or_keyword",
-       "annotation": "int | Mapping[Category, Number]"
+       "annotation": "int | Mapping[Category, int]"
       },
       {
        "name": "certainty_threshold",
@@ -25039,6 +25045,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "int | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample | list[Sample]'"
@@ -25049,7 +25061,7 @@
       {
        "name": "n",
        "kind": "positional_or_keyword",
-       "annotation": "int | Mapping[Category, Number]"
+       "annotation": "int | Mapping[Category, int]"
       },
       {
        "name": "certainty_threshold",
@@ -25104,6 +25116,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "int | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample | list[Sample]'"
@@ -25114,7 +25132,7 @@
       {
        "name": "n",
        "kind": "positional_or_keyword",
-       "annotation": "int | Mapping[Category, Number]"
+       "annotation": "int | Mapping[Category, int]"
       },
       {
        "name": "certainty_threshold",
@@ -25169,6 +25187,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "int | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample | list[Sample]'"
@@ -25179,7 +25203,7 @@
       {
        "name": "n",
        "kind": "positional_or_keyword",
-       "annotation": "int | Mapping[Category, Number]"
+       "annotation": "int | Mapping[Category, int]"
       },
       {
        "name": "certainty_threshold",
@@ -25246,6 +25270,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "int | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample | list[Sample]'"
@@ -25256,7 +25286,7 @@
       {
        "name": "n",
        "kind": "positional_or_keyword",
-       "annotation": "int | Mapping[Category, Number]"
+       "annotation": "int | Mapping[Category, int]"
       },
       {
        "name": "certainty_threshold",
@@ -25311,6 +25341,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "int | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample | list[Sample]'"
@@ -25321,7 +25357,7 @@
       {
        "name": "n",
        "kind": "positional_or_keyword",
-       "annotation": "int | Mapping[Category, Number]"
+       "annotation": "int | Mapping[Category, int]"
       },
       {
        "name": "by",
@@ -25388,13 +25424,19 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "int | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "'Sample | list[Sample]'"
     }
    }
   },
-  "svy.selection.Stage": {
+  "svy.sampling.Stage": {
    "kind": "class",
    "bases": [
     "msgspec.Struct"

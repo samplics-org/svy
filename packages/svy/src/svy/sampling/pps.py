@@ -1,4 +1,4 @@
-# src/svy/selection/pps.py
+# src/svy/sampling/pps.py
 """
 Probability-Proportional-to-Size (PPS) sampling.
 
@@ -32,12 +32,12 @@ from svy.core.data_prep import extract_where_cols
 from svy.core.enumerations import PPSMethod
 from svy.core.types import Category, Number, WhereArg
 from svy.errors import SelectionError
-from svy.selection._group_keys import (
+from svy.sampling._group_keys import (
     _build_group_keys,
     _compute_pop_sizes,
     _normalize_n_for_groups,
 )
-from svy.selection._helpers import (
+from svy.sampling._helpers import (
     _apply_order,
     _check_columns,
     _child_seeds,
@@ -45,8 +45,8 @@ from svy.selection._helpers import (
     _warn_n_exceeds_population,
     _warn_zero_mos,
 )
-from svy.selection.combine_stages import _apply_chaining_writeback
-from svy.selection.srs import (
+from svy.sampling.combine_stages import _apply_chaining_writeback
+from svy.sampling.srs import (
     _apply_where,
     _check_output_col_names,
     _encode_stratum,

@@ -82,7 +82,6 @@ MOVED = {
         "svy.estimation",
     ),
     **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
-    "Selection": "svy.selection",
     **dict.fromkeys(
         [
             "CaseStyle",
@@ -172,7 +171,7 @@ def test_svy_typing_does_not_shadow_the_standard_library():
 
 
 def test_subpackages_are_reachable():
-    for name in ("categorical", "estimation", "regression", "weighting", "selection", "errors"):
+    for name in ("categorical", "estimation", "regression", "weighting", "sampling", "errors"):
         assert importlib.import_module(f"svy.{name}") is getattr(svy, name)
 
 

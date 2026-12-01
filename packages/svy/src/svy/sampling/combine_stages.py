@@ -1,4 +1,4 @@
-# src/svy/selection/combine_stages.py
+# src/svy/sampling/combine_stages.py
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -364,7 +364,7 @@ def _combine_stages(
 
 
 # ---------------------------------------------------------------------------
-# Write-back helper used by Selection._pps and Selection.srs
+# Write-back helper used by the pps and srs draws
 # ---------------------------------------------------------------------------
 
 

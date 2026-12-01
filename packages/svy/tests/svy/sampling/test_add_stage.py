@@ -1,4 +1,4 @@
-# tests/svy/selection/test_add_stage.py
+# tests/svy/sampling/test_add_stage.py
 """
 Comprehensive tests for Selection.add_stage().
 
