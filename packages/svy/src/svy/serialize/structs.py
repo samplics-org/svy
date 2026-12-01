@@ -576,6 +576,7 @@ class _RepWgtsDataBase(msgspec.Struct, kw_only=True, frozen=True):
     stratum: str | list[str] | None = None
     psu: str | list[str] | None = None
     wgt: str | None = None
+    variance_center: str = "rep_mean"
 
 
 class BootstrapWgtsData(

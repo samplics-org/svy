@@ -1040,6 +1040,7 @@ class Design:
         scale: float | Sequence[float] | None | _MissingType = _MISSING,
         rep_coefs: tuple[float, ...] | None | _MissingType = _MISSING,
         kind: str | None | _MissingType = _MISSING,
+        variance_center: Literal["rep_mean", "estimate"] | _MissingType = _MISSING,
     ) -> Self:
         """Return a new Design with selected RepWeights fields updated.
 
@@ -1064,6 +1065,7 @@ class Design:
                 ("scale", scale),
                 ("rep_coefs", rep_coefs),
                 ("kind", kind),
+                ("variance_center", variance_center),
             )
             if not isinstance(value, _MissingType)
         }
@@ -1097,7 +1099,7 @@ class Design:
         # variant, and a parameter the new variant does not carry is refused
         # rather than dropped.
         if cur is not None:
-            for name in ("df", "padding", "scale", "rep_coefs"):
+            for name in ("df", "padding", "scale", "rep_coefs", "variance_center"):
                 supplied.setdefault(name, getattr(cur, name))
         return self.update(rep_wgts=RepWeights(method=method_name, **supplied))
 

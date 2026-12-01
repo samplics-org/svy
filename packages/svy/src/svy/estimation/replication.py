@@ -16,7 +16,7 @@ import polars as pl
 import svy_rs as rs
 
 from svy.core.enumerations import PopParam, QuantileMethod
-from svy.core.repwgts import BrrWgts, RepWgts, _RepWgtsBase
+from svy.core.repwgts import RepWgts, _RepWgtsBase
 from svy.errors import Code, EstimationError
 from svy.estimation.estimate import Estimate
 
@@ -91,13 +91,11 @@ def rep_weight_cols(sample: Sample) -> list[str]:
     return cols
 
 
-def _get_rep_params(est: Estimation, fay_coef: float = 0.0):
-    return replicate_params(est._sample, fay_coef, where="estimation.replication")
+def _get_rep_params(est: Estimation):
+    return replicate_params(est._sample, where="estimation.replication")
 
 
-def replicate_params(
-    sample: Sample, fay_coef: float = 0.0, *, where: str
-) -> tuple[list[str], float, list[float]]:
+def replicate_params(sample: Sample, *, where: str) -> tuple[list[str], float, list[float]]:
     """The replicate-weight columns, the design df and the per-replicate
     variance coefficients."""
     rw = sample._design.rep_wgts
@@ -126,14 +124,8 @@ def replicate_params(
             )
     # Per-replicate variance coefficients, computed by the variant rather than
     # re-derived from a method label on the far side of the FFI boundary. The
-    # resolved column count wins over the recorded n_reps, and an
-    # estimation-time fay_coef overrides the one stored on the design.
-    changes: dict[str, object] = {}
-    if rw.n_reps != n_reps:
-        changes["n_reps"] = n_reps
-    if fay_coef != 0.0 and isinstance(rw, BrrWgts):
-        changes["fay_coef"] = float(fay_coef)
-    effective = msgspec.structs.replace(rw, **changes) if changes else rw
+    # resolved column count wins over the recorded n_reps.
+    effective = msgspec.structs.replace(rw, n_reps=n_reps) if rw.n_reps != n_reps else rw
 
     return rep_cols, df_val, effective.coefficients()
 
@@ -151,9 +143,7 @@ def replicate_estimate(
     y: str,
     *,
     x: str | None = None,
-    fay_coef: float = 0.0,
     as_factor: bool = False,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     ci_method: str = "logit",
     deff_ref: str | None = None,
@@ -173,8 +163,6 @@ def replicate_estimate(
             y,
             param,
             method=method,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             deff_ref=deff_ref,
         )
@@ -184,8 +172,6 @@ def replicate_estimate(
             prep,
             y,
             method=method,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             deff_ref=deff_ref,
         )
@@ -195,8 +181,6 @@ def replicate_estimate(
             prep,
             y,
             method=method,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             deff_ref=deff_ref,
         )
@@ -209,8 +193,6 @@ def replicate_estimate(
             y,
             x,
             method=method,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             deff_ref=deff_ref,
         )
@@ -220,8 +202,6 @@ def replicate_estimate(
             prep,
             y,
             method=method,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             ci_method=ci_method,
             deff_ref=deff_ref,
@@ -241,12 +221,10 @@ def replicate_mean(
     y: str,
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     result_df, cov_flat = rs.replicate_mean(
         data,
@@ -254,7 +232,7 @@ def replicate_mean(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         domain_mask_col=prep.domain_mask_col,
@@ -289,12 +267,10 @@ def replicate_total(
     y: str,
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     result_df, cov_flat = rs.replicate_total(
         data,
@@ -302,7 +278,7 @@ def replicate_total(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         domain_mask_col=prep.domain_mask_col,
@@ -338,13 +314,11 @@ def replicate_factor(
     param: PopParam,
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
     """Per-level shares (``mean``) or counts (``total``) of ``y`` as a factor."""
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     # Levels are the values' text, as in the Taylor kernel, so any dtype works.
     # A null y is out of the domain with zero weight; the kernel has no null
@@ -359,7 +333,7 @@ def replicate_factor(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         domain_mask_col=prep.domain_mask_col,
@@ -389,12 +363,10 @@ def replicate_ratio(
     x: str,
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     result_df, cov_flat = rs.replicate_ratio(
         data,
@@ -403,7 +375,7 @@ def replicate_ratio(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         domain_mask_col=prep.domain_mask_col,
@@ -439,13 +411,11 @@ def replicate_prop(
     y: str,
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     ci_method: str = "logit",
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     # A null y is out of the domain with zero weight; the kernel has no null
     # level, so those rows go.
@@ -462,7 +432,7 @@ def replicate_prop(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         domain_mask_col=prep.domain_mask_col,
@@ -499,12 +469,10 @@ def replicate_median(
     y: str,
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
     quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     quantile_rule_str = (
         quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
@@ -515,7 +483,7 @@ def replicate_median(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         quantile_method=quantile_rule_str,
@@ -540,9 +508,7 @@ def replicate_quantile(
     probs: Sequence[float],
     *,
     method: RepWgts,
-    fay_coef: float = 0.0,
     quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
 ) -> list[Estimate]:
     """Replicate-weight quantiles, one ``Estimate`` per probability.
@@ -550,7 +516,7 @@ def replicate_quantile(
     Every probability is estimated from the same pass over the replicate
     weights; the frame is then sliced by probability.
     """
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     quantile_rule_str = (
         quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
@@ -562,7 +528,7 @@ def replicate_quantile(
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
         probs=list(probs),
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         quantile_method=quantile_rule_str,

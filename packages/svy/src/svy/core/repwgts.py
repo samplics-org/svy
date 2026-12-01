@@ -47,6 +47,9 @@ from svy.errors import Code, DesignError
 #: only these, so the Literal describes what is actually held. Authored code
 #: should use a canonical name and gets checked for it; a name arriving as data
 #: goes through ``RepWeights``, where no static type applies anyway.
+VarianceCenter = Literal["rep_mean", "estimate"]
+VARIANCE_CENTERS: tuple[str, ...] = get_args(VarianceCenter)
+
 BootstrapKind = Literal["rao-wu", "poisson"]
 BOOTSTRAP_KINDS: tuple[str, ...] = get_args(BootstrapKind)
 
@@ -309,6 +312,8 @@ class _RepWgtsBase(msgspec.Struct, frozen=True, kw_only=True):
     # from its own ``wgt`` when unset, so a stored design says which weight its
     # replicates belong to and svy can tell when the design moves off it.
     wgt: str | None = None
+    # Where the replicate spread is measured from; "estimate" is R's mse=TRUE.
+    variance_center: VarianceCenter = "rep_mean"
 
     def __post_init__(self) -> None:
         if not isinstance(self.prefix, str) or not self.prefix.strip():
@@ -340,6 +345,18 @@ class _RepWgtsBase(msgspec.Struct, frozen=True, kw_only=True):
         for _unit in ("stratum", "psu"):
             msgspec.structs.force_setattr(
                 self, _unit, _normalize_unit(getattr(self, _unit), _unit)
+            )
+        if self.variance_center not in VARIANCE_CENTERS:
+            raise DesignError.invalid_choice(
+                where="svy.RepWeights",
+                param="variance_center",
+                got=self.variance_center,
+                allowed=list(VARIANCE_CENTERS),
+                docs_url=None,
+                hint=(
+                    "'rep_mean' measures the spread around the replicates' mean; "
+                    "'estimate' around the full-sample estimate (R's mse=TRUE)."
+                ),
             )
         if self.df is not None and self.df <= 0:
             raise DesignError.invalid_range(
@@ -540,6 +557,8 @@ class _RepWgtsBase(msgspec.Struct, frozen=True, kw_only=True):
             parts.append(f"wgt={self.wgt!r}")
         parts.extend(self._unit_parts())
         parts.extend(self._coef_parts())
+        if self.variance_center != "rep_mean":
+            parts.append(f"variance_center={self.variance_center!r}")
         if self.padding is not None:
             parts.append(f"padding={self.padding}")
         return f"RepWeights({', '.join(parts)})"
@@ -564,6 +583,8 @@ class _RepWgtsBase(msgspec.Struct, frozen=True, kw_only=True):
             lines.append(f"Scale    : {_fmt_coefs(self.scale)}")
         elif self.rep_coefs is not None:
             lines.append(f"Coefs    : {_fmt_coefs(self.rep_coefs)} (derived)")
+        if self.variance_center != "rep_mean":
+            lines.append(f"Center   : {self.variance_center}")
         return "\n".join(lines)
 
     def _plain_variant_lines(self) -> list[str]:

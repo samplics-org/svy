@@ -313,6 +313,12 @@
       "annotation": "str | None"
      },
      {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "Literal['rep_mean', 'estimate']"
+     },
+     {
       "name": "kind",
       "kind": "keyword_only",
       "default": "'rao-wu'",
@@ -394,6 +400,10 @@
      "params": [],
      "returns": "str"
     },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "VarianceCenter"
+    },
     "wgt": {
      "kind": "field",
      "annotation": "str | None"
@@ -458,6 +468,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
+     },
+     {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "Literal['rep_mean', 'estimate']"
      },
      {
       "name": "fay_coef",
@@ -536,6 +552,10 @@
      "kind": "method",
      "params": [],
      "returns": "str"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "VarianceCenter"
     },
     "wgt": {
      "kind": "field",
@@ -924,6 +944,12 @@
        "kind": "keyword_only",
        "default": "<svy.core.design._MissingType object>",
        "annotation": "str | None | _MissingType"
+      },
+      {
+       "name": "variance_center",
+       "kind": "keyword_only",
+       "default": "<svy.core.design._MissingType object>",
+       "annotation": "Literal['rep_mean', 'estimate'] | _MissingType"
       }
      ],
      "returns": "Self"
@@ -1014,6 +1040,12 @@
       "annotation": "str | None"
      },
      {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "Literal['rep_mean', 'estimate']"
+     },
+     {
       "name": "kind",
       "kind": "keyword_only",
       "default": "None",
@@ -1094,6 +1126,10 @@
      "kind": "method",
      "params": [],
      "returns": "str"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "VarianceCenter"
     },
     "wgt": {
      "kind": "field",
@@ -2742,6 +2778,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
+     },
+     {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "Literal['rep_mean', 'estimate']"
      }
     ]
    },
@@ -2814,6 +2856,10 @@
      "kind": "method",
      "params": [],
      "returns": "str"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "VarianceCenter"
     },
     "wgt": {
      "kind": "field",
@@ -21220,18 +21266,6 @@
        "annotation": "Literal['wor', 'wr'] | None"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -21277,18 +21311,6 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Literal['wor', 'wr'] | None"
-      },
-      {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
       },
       {
        "name": "alpha",
@@ -21338,18 +21360,6 @@
        "annotation": "Literal['wor', 'wr'] | None"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -21391,22 +21401,10 @@
        "annotation": "Literal['taylor', 'replication']"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
        "name": "quantile_rule",
        "kind": "keyword_only",
        "default": "'higher'",
        "annotation": "Literal['higher', 'lower', 'nearest', 'linear', 'middle']"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
       },
       {
        "name": "alpha",
@@ -21462,18 +21460,6 @@
        "annotation": "Literal['wor', 'wr'] | None"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -21521,22 +21507,10 @@
        "annotation": "Literal['taylor', 'replication']"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
        "name": "quantile_rule",
        "kind": "keyword_only",
        "default": "'higher'",
        "annotation": "Literal['higher', 'lower', 'nearest', 'linear', 'middle']"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
       },
       {
        "name": "alpha",
@@ -21591,18 +21565,6 @@
        "annotation": "Literal['wor', 'wr'] | None"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -21650,22 +21612,10 @@
        "annotation": "Literal['wor', 'wr'] | None"
       },
       {
-       "name": "fay_coef",
-       "kind": "keyword_only",
-       "default": "0.0",
-       "annotation": "float"
-      },
-      {
        "name": "as_factor",
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "variance_center",
-       "kind": "keyword_only",
-       "default": "'rep_mean'",
-       "annotation": "Literal['rep_mean', 'estimate']"
       },
       {
        "name": "alpha",
@@ -24309,6 +24259,12 @@
       "annotation": "str | None"
      },
      {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "str"
+     },
+     {
       "name": "kind",
       "kind": "keyword_only",
       "default": "'rao-wu'",
@@ -24352,6 +24308,10 @@
     "stratum": {
      "kind": "field",
      "annotation": "str | list[str] | None"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "str"
     },
     "wgt": {
      "kind": "field",
@@ -24419,6 +24379,12 @@
       "annotation": "str | None"
      },
      {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "str"
+     },
+     {
       "name": "fay_coef",
       "kind": "keyword_only",
       "default": "0.0",
@@ -24462,6 +24428,10 @@
     "stratum": {
      "kind": "field",
      "annotation": "str | list[str] | None"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "str"
     },
     "wgt": {
      "kind": "field",
@@ -26149,6 +26119,12 @@
       "annotation": "str | None"
      },
      {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "str"
+     },
+     {
       "name": "kind",
       "kind": "keyword_only",
       "default": "None",
@@ -26192,6 +26168,10 @@
     "stratum": {
      "kind": "field",
      "annotation": "str | list[str] | None"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "str"
     },
     "wgt": {
      "kind": "field",
@@ -26486,6 +26466,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
+     },
+     {
+      "name": "variance_center",
+      "kind": "keyword_only",
+      "default": "'rep_mean'",
+      "annotation": "str"
      }
     ]
    },
@@ -26521,6 +26507,10 @@
     "stratum": {
      "kind": "field",
      "annotation": "str | list[str] | None"
+    },
+    "variance_center": {
+     "kind": "field",
+     "annotation": "str"
     },
     "wgt": {
      "kind": "field",

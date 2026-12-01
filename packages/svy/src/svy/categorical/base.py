@@ -287,7 +287,12 @@ class Categorical:
             require_singleton_rule(self._sample, where=where, use_replicates=_USE_REPLICATES)
             return None
         cols, df_val, coefs = replicate_params(self._sample, where=where)
-        return {"rep_weight_cols": cols, "rep_coefs": coefs, "rep_df": float(df_val)}
+        return {
+            "rep_weight_cols": cols,
+            "rep_coefs": coefs,
+            "rep_df": float(df_val),
+            "variance_center": self._sample._design.rep_wgts.variance_center,
+        }
 
     # ════════════════════════════════════════════════════════════════════════
     # TABULATE (Rust backend)

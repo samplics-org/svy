@@ -33,8 +33,12 @@ def brr_sample():
     return s.weighting.create_brr_wgts(fay_coef=0.5)
 
 
-def _se(sample, **kwargs) -> float:
-    return sample.estimation.mean("y", method="replication", **kwargs).to_dicts()[0]["se"]
+def _se(sample) -> float:
+    return sample.estimation.mean("y", method="replication").to_dicts()[0]["se"]
+
+
+def _with_fay(sample, fay_coef):
+    return sample.set_design(sample.design.update_rep_weights(fay_coef=fay_coef))
 
 
 def test_design_fay_coefficient_is_used_by_default(brr_sample):
@@ -42,26 +46,17 @@ def test_design_fay_coefficient_is_used_by_default(brr_sample):
     assert _se(brr_sample) > 0
 
 
-def test_estimation_time_fay_overrides_the_design(brr_sample):
+def test_fay_coef_on_the_design_scales_the_se(brr_sample):
     """BRR scale is 1/(B(1-f)^2), so the SE scales as 1/(1-f) exactly."""
     at_design = _se(brr_sample)  # f = 0.5
-    at_override = _se(brr_sample, fay_coef=0.25)
-    assert at_design / at_override == pytest.approx((1 - 0.25) / (1 - 0.5), rel=1e-12)
+    at_quarter = _se(_with_fay(brr_sample, 0.25))
+    assert at_design / at_quarter == pytest.approx((1 - 0.25) / (1 - 0.5), rel=1e-12)
 
 
-def test_fay_coef_zero_means_no_override_not_fay_zero(brr_sample):
-    """0.0 is the sentinel for 'unset', so it must not reset the design's 0.5."""
-    assert _se(brr_sample, fay_coef=0.0) == pytest.approx(_se(brr_sample), rel=1e-15)
-
-
-def test_fay_override_is_ignored_for_methods_without_one(brr_sample):
-    """A bootstrap has no Fay coefficient; passing one must not change anything."""
-    data = brr_sample.data
-    boot = svy.Sample(
-        data=data,
-        design=svy.Design(wgt="wgt", stratum="stratum", psu="psu"),
-    ).weighting.create_bs_wgts(n_reps=16, rep_prefix="bs", rstate=5)
-    assert _se(boot, fay_coef=0.4) == pytest.approx(_se(boot), rel=1e-15)
+def test_fay_coef_zero_on_the_design_is_plain_brr(brr_sample):
+    """0.0 is a value, not 'unset': it undoes the design's 0.5."""
+    at_zero = _se(_with_fay(brr_sample, 0.0))
+    assert at_zero / _se(brr_sample) == pytest.approx((1 - 0.5) / (1 - 0.0), rel=1e-12)
 
 
 @pytest.mark.parametrize(

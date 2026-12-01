@@ -46,7 +46,8 @@ strata, singleton strata and duplicated case ids. `sample.n_strata`,
 
 Many public files ship replicate weights instead of strata and PSUs. Declare
 them with the method the documentation names; take `df` and `fay_coef` from
-the documentation when it gives them.
+the documentation when it gives them, and set `variance_center="estimate"`
+when it centres the replicates on the full-sample estimate (an MSE variance).
 
 ```python
 rep_design = svy.Design(
