@@ -141,7 +141,6 @@ def test_every_public_method_is_in_its_file(namespace):
     methods = {
         n for n in dir(accessor) if not n.startswith("_") and callable(getattr(accessor, n))
     }
-    methods -= {"set_default_print_width", "set_print_width"}
     text = (Path(str(SKILLS_ROOT)) / "svy" / f"{namespace}.md").read_text()
     missing = sorted(m for m in methods if not re.search(rf"\b{m}\b", text))
     assert not missing, f"{namespace}.md does not mention {missing}"

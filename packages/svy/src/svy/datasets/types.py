@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from typing import TYPE_CHECKING, Any, ClassVar, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 import msgspec
 
@@ -119,11 +119,6 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
             for var, spec in self._variables.items()
         }
 
-    # ---- display ---------------------------------------------------------
-    # Class-level print-width override (ClassVar so msgspec treats it as a
-    # class attribute, not a struct field).
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     def __rich_console__(self, console, options):
         from rich.table import Table as RTable
 
@@ -204,8 +199,6 @@ class DatasetCatalog(tuple):
     prints as a compact table and can be exported to Polars.  Use
     :meth:`get` to drill into a single dataset's full metadata.
     """
-
-    PRINT_WIDTH: int | None = None
 
     def get(self, name: str) -> Dataset:
         """The :class:`Dataset` named ``name``; ``DATASET_NOT_FOUND`` if there is none."""

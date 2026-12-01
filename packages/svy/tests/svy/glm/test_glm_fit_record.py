@@ -130,8 +130,8 @@ class TestWhereClause:
         plain = fit.__plain_str__()
         assert f"where    : {clause}" in plain.splitlines()[2]
         assert "where: " in str(fit) and clause in str(fit)
-        assert clause in fit.__plain_str__(exponentiate=True)
-        fit.show(use_rich=True, exponentiate=True)
+        assert clause in fit.style(exponentiate=True).__plain_str__()
+        print(fit.style(exponentiate=True))
         out = capsys.readouterr().out
         assert "where: " in out and "Odds ratio" in out
 

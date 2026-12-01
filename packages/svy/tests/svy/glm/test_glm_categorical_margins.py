@@ -165,10 +165,10 @@ class TestExponentiatedCoefficients:
         with pytest.raises(ValueError, match="not meaningful"):
             fit.to_polars(exponentiate=True)
         with pytest.raises(ValueError, match="not meaningful"):
-            fit.show(exponentiate=True)
+            fit.style(exponentiate=True)
 
-    def test_show_renders_the_ratio_header(self, model):
-        text = model.__plain_str__(exponentiate=True)
+    def test_style_renders_the_ratio_header(self, model):
+        text = model.style(exponentiate=True).__plain_str__()
 
         assert "Odds ratio" in text
         assert "link scale" in text

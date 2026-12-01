@@ -9,13 +9,13 @@ from svy.categorical.table import CellEst, Table
 # -----------------------------------------------------------------------------
 
 
-def test_table_show_uses_rich_is_captured_by_capsys(capsys):
+def test_table_print_is_captured_by_capsys(capsys):
     tbl = Table(
         rowvar="row",
         colvar="col",
         estimates=[CellEst("A", "X", 1.0, 0.1, 0.0, 0.9, 1.1)],
     )
-    tbl.show(use_rich=True)
+    print(tbl)
     out = capsys.readouterr().out
     assert "Estimate" in out and "row" in out and "col" in out
 

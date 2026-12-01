@@ -15,6 +15,7 @@ from svy.errors import (
     DesignError,
     SingletonError,
     SvyError,
+    UsageError,
     WeightingError,
 )
 
@@ -278,19 +279,21 @@ def test_case_id_column_missing():
     )
 
 
-def test_sample_print_width(df):
-    s = svy.Sample(df, svy.Design(wgt="w"))
+def test_global_print_width():
     _raises(
-        DesignError, ValueError, Code.INVALID_RANGE, lambda: s.set_print_width(20), param="width"
-    )
-    _raises(
-        DesignError,
-        TypeError,
-        Code.INVALID_TYPE,
-        lambda: s.set_print_width("wide"),
+        UsageError,
+        ValueError,
+        Code.INVALID_RANGE,
+        lambda: svy.set_print_options(width=20),
         param="width",
     )
-    assert s.set_print_width(21) is s
+    _raises(
+        UsageError,
+        TypeError,
+        Code.INVALID_TYPE,
+        lambda: svy.set_print_options(width="wide"),
+        param="width",
+    )
 
 
 def test_describe_with_no_visible_column(df):

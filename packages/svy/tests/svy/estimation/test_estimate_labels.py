@@ -3,6 +3,8 @@
 
 import pytest
 
+import svy
+
 from svy.core.enumerations import PopParam
 from svy.estimation.estimate import Estimate, ParamEst
 from svy.metadata import MetadataStore
@@ -162,40 +164,28 @@ class TestUseLabelsSetting:
 
     def test_use_labels_can_be_set_false(self, estimate_no_meta):
         """use_labels can be set to False."""
-        estimate_no_meta.use_labels = False
+        estimate_no_meta.style(use_labels=False)
         assert estimate_no_meta.use_labels is False
 
     def test_use_labels_can_be_set_true(self, estimate_no_meta):
         """use_labels can be set to True."""
-        estimate_no_meta.use_labels = False
-        estimate_no_meta.use_labels = True
+        estimate_no_meta.style(use_labels=False)
+        estimate_no_meta.style(use_labels=True)
         assert estimate_no_meta.use_labels is True
 
-    def test_use_labels_none_uses_class_default(self, estimate_no_meta):
-        """use_labels=None falls back to class default."""
-        estimate_no_meta.use_labels = None
-        assert estimate_no_meta.use_labels is True
+    def test_style_none_leaves_use_labels(self, estimate_no_meta):
+        """style(use_labels=None) leaves the setting as it was."""
+        estimate_no_meta.style(use_labels=False)
+        assert estimate_no_meta.style(use_labels=None).use_labels is False
 
-    def test_class_level_use_labels_default(self):
-        """Class-level USE_LABELS can be changed."""
-        original = Estimate.USE_LABELS
+    def test_global_use_labels_default(self):
+        """svy.set_print_options(use_labels=) is the default of every unstyled result."""
         try:
-            Estimate.USE_LABELS = False
-            est = Estimate(PopParam.MEAN)
-            assert est.use_labels is False
+            svy.set_print_options(use_labels=False)
+            assert Estimate(PopParam.MEAN).use_labels is False
         finally:
-            Estimate.USE_LABELS = original
-
-    def test_set_default_use_labels_class_method(self):
-        """set_default_use_labels() changes class default."""
-        original = Estimate.USE_LABELS
-        try:
-            Estimate.set_default_use_labels(False)
-            assert Estimate.USE_LABELS is False
-            Estimate.set_default_use_labels(True)
-            assert Estimate.USE_LABELS is True
-        finally:
-            Estimate.USE_LABELS = original
+            svy.set_print_options(use_labels=None)
+        assert Estimate(PopParam.MEAN).use_labels is True
 
     def test_style_method_sets_use_labels(self, estimate_no_meta):
         """style() method can set use_labels."""
@@ -240,7 +230,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_use_labels_override(self, estimate_with_meta):
         """use_labels parameter overrides instance setting."""
-        estimate_with_meta.use_labels = False
+        estimate_with_meta.style(use_labels=False)
         # Override with explicit True
         df = estimate_with_meta._to_polars_printable(use_labels=True)
         assert "Geographic Region" in df.columns

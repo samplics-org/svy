@@ -50,6 +50,7 @@ sample = svy.io.read_csv("survey.csv", design=design)  # a Sample; its frame is 
 
 result = sample.estimation.mean("income", by="sex")
 print(result)  # a rounded display, for people
+print(result.style(decimals=2))  # this result only; svy.set_print_options(...) for all
 
 rows = result.to_polars()  # full precision, one row per sex
 for row in rows.iter_rows(named=True):

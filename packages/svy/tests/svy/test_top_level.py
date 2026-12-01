@@ -48,6 +48,7 @@ KEEP = [
     "TrimConfig",
     "SvyError",
     "SvyWarning",
+    "set_print_options",
 ]
 
 IO = [

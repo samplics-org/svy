@@ -160,8 +160,9 @@ class TestPrinting:
             assert "[0.025" not in text
 
     @pytest.mark.parametrize("use_rich", [True, False])
-    def test_show(self, sample, capsys, use_rich):
-        sample.glm.fit("y_num", x=["x"], alpha=0.1).show(use_rich=use_rich)
+    def test_print(self, sample, capsys, use_rich):
+        fit = sample.glm.fit("y_num", x=["x"], alpha=0.1)
+        print(fit if use_rich else fit.__plain_str__())
         out = capsys.readouterr().out
         assert "[0.05" in out and "0.95]" in out
 
@@ -176,13 +177,14 @@ class TestPrinting:
     @pytest.mark.parametrize("use_rich", [True, False])
     def test_exponentiate(self, sample, capsys, family, link, y, header, use_rich):
         fit = sample.glm.fit(y, x=["x"], family=family, link=link, alpha=0.01)
-        fit.show(use_rich=use_rich, exponentiate=True)
+        ratios = fit.style(exponentiate=True)
+        print(ratios if use_rich else ratios.__plain_str__())
         out = capsys.readouterr().out
         assert header in out
         assert "[0.005" in out and "0.995]" in out
         assert "[0.025" not in out
 
-        plain = fit.__plain_str__(exponentiate=True)
+        plain = ratios.__plain_str__()
         assert "[0.005" in plain and "0.995]" in plain
 
         # The printed bounds are exp() of the link-scale bounds at this alpha.

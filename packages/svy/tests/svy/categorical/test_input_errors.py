@@ -9,7 +9,7 @@ import pytest
 
 import svy
 
-from svy.categorical import Table, TTestOneGroup, TTestTwoGroups
+from svy.categorical import Table
 from svy.errors import Code, DataError, EstimationError, SvyError
 
 
@@ -195,18 +195,6 @@ def test_unknown_frame_component(sample, result):
     )
 
 
-@pytest.mark.parametrize("cls", [Table, TTestOneGroup, TTestTwoGroups], ids=lambda c: c.__name__)
-@pytest.mark.parametrize(
-    "width, kind, code",
-    [(20, ValueError, Code.INVALID_RANGE), ("wide", TypeError, Code.INVALID_TYPE)],
-    ids=["too narrow", "text"],
-)
-def test_default_print_width(cls, width, kind, code):
-    before = cls.PRINT_WIDTH
-    _raises(EstimationError, kind, code, lambda: cls.set_default_print_width(width), param="width")
-    assert cls.PRINT_WIDTH == before
-
-
 @pytest.fixture
 def table(sample) -> Table:
     return sample.categorical.tabulate("c", "g")
@@ -217,18 +205,17 @@ def test_table_print_width(table):
         EstimationError,
         ValueError,
         Code.INVALID_RANGE,
-        lambda: setattr(table, "print_width", 5),
-        param="width",
+        lambda: table.style(print_width=5),
+        param="print_width",
     )
-    table.print_width = 21
-    assert table.print_width == 21
+    assert table.style(print_width=21).print_width == 21
 
 
 @pytest.mark.parametrize(
     "call, kind, code",
     [
-        (lambda t: setattr(t, "decimals", 1.5), TypeError, Code.INVALID_TYPE),
-        (lambda t: t.set_decimals(2, bad=1), ValueError, Code.INVALID_CHOICE),
+        (lambda t: t.style(decimals=1.5), TypeError, Code.INVALID_TYPE),
+        (lambda t: t.style(decimals={"est": 2, "bad": 1}), ValueError, Code.INVALID_CHOICE),
     ],
     ids=["decimals float", "unknown key"],
 )

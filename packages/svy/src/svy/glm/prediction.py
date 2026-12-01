@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 import msgspec
 import numpy as np
@@ -17,7 +17,7 @@ from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
 from svy.glm._terms import prediction_matrix
-from svy.glm.glm import _print_width, delta_var, offset_values
+from svy.glm.glm import delta_var, offset_values
 from svy.glm.links import link_inverse, link_mu_eta
 from svy.ui.printing import make_panel, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_conf_pct
@@ -33,8 +33,6 @@ log = logging.getLogger(__name__)
 class GLMPred(msgspec.Struct, frozen=True):
     """Prediction results from a fitted GLM."""
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     __getattr__ = guided_getattr("GLMPred", "GLMPred")
 
     y: str  # the fit's response
@@ -46,13 +44,6 @@ class GLMPred(msgspec.Struct, frozen=True):
     alpha: float
     residuals: np.ndarray | None = None
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = _print_width(width, where="GLMPred.set_default_print_width")
 
     def to_polars(self) -> pl.DataFrame:
         """One row per row of ``new_data``, in its order; ``row`` is the position."""
@@ -125,24 +116,6 @@ class GLMPred(msgspec.Struct, frozen=True):
         children = [grid, Text(""), Text("Use .to_polars() for full results", style="dim")]
         title = f"GLM Predictions ({conf_pct}% CI)"
         yield make_panel(children, title=title, obj=self, kind="estimate")
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
 
 
 def glm_pred_frame(r: Any) -> pl.DataFrame:

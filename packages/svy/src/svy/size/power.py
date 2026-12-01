@@ -50,8 +50,6 @@ class Power:
     """
 
     _PANEL_TITLE: str = "Power"
-    PRINT_WIDTH: int | None = None
-
     __slots__ = ("_target", "_rows", "_group_labels")
 
     def __init__(self) -> None:

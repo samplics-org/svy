@@ -15,9 +15,7 @@ from ._codes import Code
 
 _NAMESPACES = ("wrangling", "estimation", "categorical", "glm", "weighting", "sampling")
 # Present on several objects; pointing to one namespace for them would mislead.
-_NOT_INDEXED = frozenset(
-    {"to_polars", "keys", "contrast", "set_print_width", "set_default_print_width"}
-)
+_NOT_INDEXED = frozenset({"to_polars", "keys", "contrast"})
 
 _SAMPLE_AND_DESIGN = "svy.Sample(data, svy.Design(stratum=..., psu=..., wgt=...))"
 _FILTER = (
@@ -200,6 +198,30 @@ _ALIASES: dict[str, dict[str, str]] = {
     },
 }
 
+_GLOBAL_PRINT = {
+    "set_print_width": "svy.set_print_options(width=...)",
+    "set_default_print_width": "svy.set_print_options(width=...)",
+    "set_default_use_labels": "svy.set_print_options(use_labels=...)",
+    "PRINT_WIDTH": "svy.set_print_options(width=...)",
+    "DECIMALS": "svy.set_print_options(decimals=...)",
+    "USE_LABELS": "svy.set_print_options(use_labels=...)",
+    "show": "print(...)",
+}
+_STYLED = {
+    "set_print_width": "style(print_width=...), or svy.set_print_options(width=...) for every object",
+}
+for _owner in (
+    "Sample", "Design", "Estimate", "Table", "GLMFit", "GLMPred", "GLMMargins", "GLMMarginsList",
+    "TTestOneGroup", "TTestTwoGroups", "TTestByResult",
+):  # fmt: skip
+    _names = _ALIASES.setdefault(_owner, {})
+    for _name, _use in _GLOBAL_PRINT.items():
+        _names.setdefault(_name, _use)
+for _owner in ("Estimate", "Table", "GLMFit"):
+    _ALIASES[_owner].update(_STYLED)
+_ALIASES["Table"]["set_decimals"] = "style(decimals=...)"
+_ALIASES["GLMFit"]["show"] = "print(fit), or print(fit.style(exponentiate=True)) for ratios"
+
 # Owners that are results: their columns come from to_polars().
 _RESULTS = frozenset(
     {
@@ -315,13 +337,13 @@ class UnknownNameError(UsageError, AttributeError):
         homes = [] if owner in _RESULTS else _namespace_index().get(name, ())
         close = difflib.get_close_matches(name, available, n=3, cutoff=0.7)
         did_you_mean = "Did you mean " + ", ".join(close) + "?" if close else ""
-        if owner in _RESULTS:
+        if alias:
+            detail = f"Use {alias}."
+        elif owner in _RESULTS:
             detail = (
                 f"Results are not DataFrames: {_TO_POLARS} returns every column "
                 f"(est, se, lci, uci, df, n, ...) at full precision. {did_you_mean}"
             ).strip()
-        elif alias:
-            detail = f"Use {alias}."
         elif homes:
             detail = "It is " + " or ".join(f"sample.{ns}.{name}" for ns in homes) + "."
         else:

@@ -34,6 +34,7 @@
    "max_horizontal": "svy.max_horizontal",
    "min_horizontal": "svy.min_horizontal",
    "serialize": "svy.serialize",
+   "set_print_options": "svy.set_print_options",
    "sum_horizontal": "svy.sum_horizontal",
    "when": "svy.when"
   },
@@ -712,11 +713,6 @@
     "returns": "None"
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "case_id": {
      "kind": "field",
      "annotation": "str | tuple[str, ...] | None"
@@ -764,17 +760,6 @@
     "rep_wgts": {
      "kind": "property",
      "returns": "RepWgts | None"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
     },
     "singleton": {
      "kind": "property",
@@ -1181,11 +1166,6 @@
     "returns": "None"
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "compare_means": {
      "kind": "method",
      "params": [
@@ -1909,11 +1889,6 @@
     "returns": "None"
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "categorical": {
      "kind": "property",
      "returns": "Categorical"
@@ -2058,17 +2033,6 @@
      "kind": "property",
      "returns": "Sampling"
     },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
     "set_design": {
      "kind": "method",
      "params": [
@@ -2085,17 +2049,6 @@
       }
      ],
      "returns": "Sample"
-    },
-    "set_print_width": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "'Sample'"
     },
     "show_data": {
      "kind": "method",
@@ -2240,11 +2193,6 @@
     "returns": "None"
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "allocate": {
      "kind": "method",
      "params": [
@@ -4399,11 +4347,6 @@
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -4431,29 +4374,6 @@
     "pair": {
      "kind": "field",
      "annotation": "tuple[str, str] | None"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
     },
     "stats": {
      "kind": "field",
@@ -4561,11 +4481,6 @@
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -4597,29 +4512,6 @@
     "paired": {
      "kind": "field",
      "annotation": "bool"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
     },
     "stats": {
      "kind": "field",
@@ -4739,21 +4631,6 @@
     "returns": "None"
    },
    "attributes": {
-    "DECIMALS": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "USE_LABELS": {
-     "kind": "value",
-     "type": "bool",
-     "repr": "True"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -4843,66 +4720,9 @@
      "kind": "field",
      "annotation": "str"
     },
-    "set_decimals": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "every",
-       "kind": "positional_only",
-       "default": "None",
-       "annotation": "int | None"
-      },
-      {
-       "name": "overrides",
-       "kind": "var_keyword",
-       "annotation": "int"
-      }
-     ],
-     "returns": "Self"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "set_default_use_labels": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "use",
-       "kind": "positional_or_keyword",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
     "share_of": {
      "kind": "field",
      "annotation": "Literal['total', 'row', 'col']"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "decimals",
-       "kind": "keyword_only",
-       "default": "5",
-       "annotation": "int"
-      },
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
     },
     "stats": {
      "kind": "field",
@@ -5185,20 +5005,10 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "str | None"
-     },
-     {
-      "name": "PRINT_WIDTH",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | None"
      }
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "field",
-     "annotation": "int | None"
-    },
     "drop_nulls": {
      "kind": "field",
      "annotation": "bool"
@@ -6811,11 +6621,6 @@
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "citation": {
      "kind": "field",
      "annotation": "str"
@@ -6897,11 +6702,6 @@
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "get": {
      "kind": "method",
      "params": [
@@ -20956,21 +20756,6 @@
     ]
    },
    "attributes": {
-    "DECIMALS": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "USE_LABELS": {
-     "kind": "value",
-     "type": "bool",
-     "repr": "True"
-    },
     "alpha": {
      "kind": "field"
     },
@@ -21065,39 +20850,6 @@
     },
     "quantile_rule": {
      "kind": "field"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "set_default_use_labels": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "use",
-       "kind": "positional_or_keyword",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
-    "set_print_width": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "'Estimate'"
     },
     "singletons": {
      "kind": "field"
@@ -22060,15 +21812,28 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "svy.glm.glm.FitRows | None"
+     },
+     {
+      "name": "_exponentiate",
+      "kind": "positional_or_keyword",
+      "default": "False",
+      "annotation": "bool"
+     },
+     {
+      "name": "_decimals",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | None"
+     },
+     {
+      "name": "_print_width",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | None"
      }
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -22160,38 +21925,33 @@
      ],
      "returns": "GLMPred"
     },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "exponentiate",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
     "stats": {
      "kind": "field",
      "annotation": "GLMStats"
+    },
+    "style": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      },
+      {
+       "name": "decimals",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "int | None"
+      },
+      {
+       "name": "print_width",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "int | None"
+      }
+     ],
+     "returns": "GLMFit"
     },
     "term_test": {
      "kind": "method",
@@ -22307,11 +22067,6 @@
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -22343,29 +22098,6 @@
     "se": {
      "kind": "field",
      "annotation": "np.ndarray"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
     },
     "term": {
      "kind": "field",
@@ -22405,18 +22137,6 @@
     ]
    },
    "attributes": {
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
     "to_polars": {
      "kind": "method",
      "params": [],
@@ -22481,11 +22201,6 @@
     ]
    },
    "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
     "alpha": {
      "kind": "field",
      "annotation": "float"
@@ -22509,29 +22224,6 @@
     "se": {
      "kind": "field",
      "annotation": "np.ndarray"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
     },
     "to_polars": {
      "kind": "method",
@@ -27757,6 +27449,30 @@
     }
    ],
    "returns": "pl.DataFrame"
+  },
+  "svy.set_print_options": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "width",
+     "kind": "keyword_only",
+     "default": "<MISSING>",
+     "annotation": "int | None | _MissingType"
+    },
+    {
+     "name": "decimals",
+     "kind": "keyword_only",
+     "default": "<MISSING>",
+     "annotation": "int | None | _MissingType"
+    },
+    {
+     "name": "use_labels",
+     "kind": "keyword_only",
+     "default": "<MISSING>",
+     "annotation": "bool | None | _MissingType"
+    }
+   ],
+   "returns": "None"
   },
   "svy.size.Allocation": {
    "kind": "class",
