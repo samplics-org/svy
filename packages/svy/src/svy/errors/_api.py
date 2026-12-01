@@ -50,6 +50,10 @@ _ALIASES: dict[str, dict[str, str]] = {
         "mean": "svy.Sample(data, design).estimation.mean(...)",
         "read_excel": "polars.read_excel(...), then svy.Sample(...)",
     },
+    "svy.metadata": {
+        "MetadataSource": "svy.enums.MetadataSource, the same enum",
+        "Label": "sample.meta.set_var_labels(...) and sample.meta.set_value_labels(...)",
+    },
     "svy.io": {
         "read_sav": "svy.io.read_spss",
         "write_sav": "svy.io.write_spss",
@@ -159,6 +163,7 @@ _ALIASES: dict[str, dict[str, str]] = {
         "merge": "join",
         "cut": "categorize",
         "replace": "recode",
+        "apply_labels": "sample.meta.set_var_labels(...) and sample.meta.set_value_labels(...)",
     },
     "Sampling": {
         "pps": "pps_sys (or pps_brewer, pps_rs, pps_wr)",

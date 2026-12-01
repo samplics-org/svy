@@ -474,7 +474,7 @@ def _update_metadata_keys(
     if store is None or not renames:
         return
 
-    store.rename_variables(renames)
+    store._rename_variables(renames)
 
 
 # ----------------------------

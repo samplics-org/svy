@@ -26,8 +26,8 @@ def sample():
         y=((pl.col("area") == 2).cast(int) + pl.col("renda") * 0.3 + noise > 1.5).cast(int)
     )
     s = svy.Sample(df, svy.Design(stratum="str", psu="psu", wgt="w"))
-    s.set_value_labels("area", {1: "URBANA", 2: "RURAL"})
-    s.set_value_labels("renda", {1: "Até 1 SM", 2: "Mais de 1 SM até 2 SM", 3: "2+ SM"})
+    s.meta.set_value_labels({"area": {1: "URBANA", 2: "RURAL"}})
+    s.meta.set_value_labels({"renda": {1: "Até 1 SM", 2: "Mais de 1 SM até 2 SM", 3: "2+ SM"}})
     return s
 
 
@@ -68,14 +68,14 @@ def test_unknown_ref_still_raises(sample):
 
 
 def test_ref_label_shared_by_two_levels_raises(sample):
-    sample.set_value_labels("renda", {1: "A", 2: "B", 3: "B"})
+    sample.meta.set_value_labels({"renda": {1: "A", 2: "B", 3: "B"}})
     with pytest.raises(ModelError) as e:
         _fit(sample, svy.Cat("renda", ref="B"))
     assert e.value.code == "CAT_REF_AMBIGUOUS"
 
 
 def test_shared_label_names_carry_the_code(sample):
-    sample.set_value_labels("renda", {1: "A", 2: "B", 3: "B"})
+    sample.meta.set_value_labels({"renda": {1: "A", 2: "B", 3: "B"}})
     fit = _fit(sample, svy.Cat("renda"))
     assert [c.label for c in fit.coefs[1:]] == ["renda_B (2)", "renda_B (3)"]
 

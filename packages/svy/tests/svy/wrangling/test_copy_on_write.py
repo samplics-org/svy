@@ -13,6 +13,7 @@ import pytest
 from svy.core.design import Design
 from svy.core.expr import col
 from svy.core.sample import Sample
+from svy.errors import DataWarning
 
 
 # ---------- Fixtures ----------
@@ -140,12 +141,6 @@ class TestCopyOnWriteDefault:
         assert "b" not in s._data.columns
         assert "b" in out._data.columns
 
-    def test_apply_labels(self):
-        s = Sample(pl.DataFrame({"a": [1, 2]}))
-        out = s.wrangling.apply_labels(labels={"a": "My A"})
-        assert out is not s
-        assert out.meta.get("a").label == "My A"
-
 
 # ==================== Inplace: every method ====================
 
@@ -206,12 +201,6 @@ class TestInplace:
         out = s.wrangling.top_code({"a": 7}, into="a", inplace=True)
         assert out is s
         assert s._data["a"].to_list() == [1, 5, 7]
-
-    def test_apply_labels(self):
-        s = Sample(pl.DataFrame({"a": [1, 2]}))
-        out = s.wrangling.apply_labels(labels={"a": "My A"}, inplace=True)
-        assert out is s
-        assert s.meta.get("a").label == "My A"
 
 
 # ==================== Concat column rebuild ====================
@@ -296,23 +285,18 @@ class TestMetadataIsolation:
 
     def test_labels_do_not_leak_back(self):
         s = Sample(pl.DataFrame({"a": [1, 2, 3]}))
-        labeled = s.wrangling.apply_labels(labels={"a": "Labeled A"})
-        # The fork should have the label
-        assert labeled.meta.get("a").label == "Labeled A"
-        # The original should NOT
-        orig_meta = s.meta.get("a")
-        assert orig_meta is None or orig_meta.label is None
+        fork = s.wrangling.mutate({"b": 1})
+        fork.meta.set_var_labels({"a": "Labeled A"})
+        assert fork.meta.get("a").label == "Labeled A"
+        assert s.meta.get("a").label is None
 
     def test_warnings_do_not_leak_back(self):
         s = Sample(pl.DataFrame({"a": [1, 2]}))
-        # Apply labels with extra keys to trigger a warning
-        labeled = s.wrangling.apply_labels(categories={"a": {1: "One", 2: "Two", 99: "Unknown"}})
-        # The fork should have the warning
-        fork_warns = [w for w in labeled.warnings if w.code == "LABEL_KEY_NOT_IN_DATA"]
-        assert len(fork_warns) == 1
-        # The original should NOT
-        orig_warns = [w for w in s.warnings if w.code == "LABEL_KEY_NOT_IN_DATA"]
-        assert len(orig_warns) == 0
+        other = pl.DataFrame({"a": [1], "z": [9]})
+        with pytest.warns(DataWarning):
+            joined = s.wrangling.join(other, on="a", on_unmatched="warn")
+        assert [w.code for w in joined.warnings.list(code="JOIN_UNMATCHED")]
+        assert not s.warnings.list(code="JOIN_UNMATCHED")
 
     def test_sequential_filters_on_same_original(self):
         """Multiple filters on the same original should each see full data."""

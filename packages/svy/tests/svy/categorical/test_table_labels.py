@@ -19,20 +19,21 @@ from svy.metadata import MetadataStore
 def metadata_store():
     """MetadataStore with labels for testing."""
     store = MetadataStore()
-    store.set_var_label("gender", "Sex of respondent")
-    store.set_value_labels("gender", {1: "Male", 2: "Female"})
-    store.set_var_label("region", "Geographic region")
-    store.set_value_labels("region", {"N": "North", "S": "South", "E": "East", "W": "West"})
-    store.set_var_label("satisfaction", "How satisfied are you?")
+    store.set_var_labels({"gender": "Sex of respondent"})
+    store.set_value_labels({"gender": {1: "Male", 2: "Female"}})
+    store.set_var_labels({"region": "Geographic region"})
+    store.set_value_labels({"region": {"N": "North", "S": "South", "E": "East", "W": "West"}})
+    store.set_var_labels({"satisfaction": "How satisfied are you?"})
     store.set_value_labels(
-        "satisfaction",
         {
-            1: "Very dissatisfied",
-            2: "Dissatisfied",
-            3: "Neutral",
-            4: "Satisfied",
-            5: "Very satisfied",
-        },
+            "satisfaction": {
+                1: "Very dissatisfied",
+                2: "Dissatisfied",
+                3: "Neutral",
+                4: "Satisfied",
+                5: "Very satisfied",
+            }
+        }
     )
     return store
 
@@ -490,7 +491,7 @@ class TestEdgeCases:
     def test_metadata_with_no_labels_for_variable(self):
         """Metadata store without labels for the table variable."""
         store = MetadataStore()
-        store.set_var_label("other_var", "Other Variable")  # Different variable
+        store.set_var_labels({"other_var": "Other Variable"})  # Different variable
 
         tbl = Table(
             rowvar="gender",

@@ -399,7 +399,7 @@ class TestLabelResolution:
 
         r = dclus1.estimation.mean("api00", by="stype")
         store = MetadataStore()
-        store.set_value_labels("stype", {"E": "Elementary", "H": "High", "M": "Middle"})
+        store.set_value_labels({"stype": {"E": "Elementary", "H": "High", "M": "Middle"}})
         r.metadata = store
         return r
 

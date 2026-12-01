@@ -48,9 +48,9 @@ def sample() -> svy.Sample:
 @pytest.fixture(scope="module")
 def labelled(sample) -> svy.Sample:
     s = svy.Sample(sample.data, sample.design)
-    s.meta.set_var_label("zone", "Zone of residence")
-    s.meta.set_value_labels("zone", {1: "Urban", 2: "Rural", 3: "Peri-urban"})
-    s.meta.set_value_labels("sex", {"f": "Female", "m": "Male"})
+    s.meta.set_var_labels({"zone": "Zone of residence"})
+    s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
+    s.meta.set_value_labels({"sex": {"f": "Female", "m": "Male"}})
     return s
 
 
@@ -322,7 +322,7 @@ def test_payload_stores_only_present_levels(labelled):
 def test_label_column_clash_raises(sample):
 
     s = svy.Sample(sample.data.with_columns(zone_label=pl.col("sex")), sample.design)
-    s.meta.set_value_labels("zone", {1: "Urban", 2: "Rural", 3: "Peri-urban"})
+    s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
     with pytest.raises(EstimationError) as exc:
         s.estimation.mean("y", by=["zone", "zone_label"]).to_polars()
     assert exc.value.code == "LABEL_COLUMN_CLASH"
@@ -373,7 +373,7 @@ def test_temporal_level_in_labels_and_prop(sample):
         sample.data.with_columns(t=pl.Series([days[i % 2] for i in range(sample.data.height)])),
         sample.design,
     )
-    s.meta.set_value_labels("t", {days[0]: "New year", days[1]: "Day after"})
+    s.meta.set_value_labels({"t": {days[0]: "New year", days[1]: "Day after"}})
     result = s.estimation.prop("t")
     data = from_json(to_json(result))
     assert {p.y_level for p in data.estimates} == set(days)

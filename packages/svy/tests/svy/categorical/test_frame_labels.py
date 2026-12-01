@@ -59,8 +59,8 @@ def _data() -> pl.DataFrame:
 def _labelled(df: pl.DataFrame) -> svy.Sample:
     s = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w"))
     for var, labels in LABELS.items():
-        s.set_value_labels(var, labels)
-    s.set_value_labels("r", R_LABELS)
+        s.meta.set_value_labels({var: labels})
+    s.meta.set_value_labels({"r": R_LABELS})
     return s.weighting.create_jk_wgts()
 
 
@@ -144,14 +144,14 @@ def test_unlabelled_variable_has_no_label_column(sample):
 
 def test_partly_labelled_variable_falls_back_to_the_code():
     s = svy.Sample(_data(), svy.Design(wgt="w"))
-    s.set_value_labels("vi", {1: "Low"})
+    s.meta.set_value_labels({"vi": {1: "Low"}})
     assert s.categorical.tabulate("vi").to_polars()["vi_label"].to_list() == ["Low", "2"]
 
 
 def test_single_level_table():
     df = _data().with_columns(one=pl.lit(1))
     s = svy.Sample(df, svy.Design(wgt="w"))
-    s.set_value_labels("one", {1: "Only"})
+    s.meta.set_value_labels({"one": {1: "Only"}})
     out = s.categorical.tabulate("one").to_polars()
     assert out.select("one", "one_label").rows() == [(1, "Only")]
 
@@ -159,7 +159,7 @@ def test_single_level_table():
 def test_label_column_clash_raises():
     df = _data().with_columns(vi_label=pl.col("u"))
     s = svy.Sample(df, svy.Design(wgt="w"))
-    s.set_value_labels("vi", LABELS["vi"])
+    s.meta.set_value_labels({"vi": LABELS["vi"]})
     with pytest.raises(EstimationError) as exc:
         s.categorical.tabulate("vi", "vi_label").to_polars()
     assert exc.value.code == "LABEL_COLUMN_CLASH"
@@ -223,7 +223,7 @@ def test_test_labels_off(sample, test, component):
 
 def test_group_label_follows_to_polars_switch():
     s = svy.Sample(_data(), svy.Design(wgt="w"))
-    s.set_value_labels("g", {1: "Men", 2: "Women"})
+    s.meta.set_value_labels({"g": {1: "Men", 2: "Women"}})
     t = s.categorical.ttest("y", group="g")
     assert t.to_polars("estimates")["g_label"].to_list() == ["Men", "Women"]
     assert "g_label" not in t.to_polars("estimates", use_labels=False).columns
