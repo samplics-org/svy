@@ -18,7 +18,6 @@ from svy.size._normalize import _normalize_one_prop_test_method, _normalize_prop
 from svy.size.estimation_goals import _as_input, _checked_alpha, _require_positive
 from svy.size.one_sample_goals import (
     _check_margin,
-    _check_mean_method,
     _check_two_sides,
     _number,
     _open_unit,
@@ -121,14 +120,12 @@ def mde_mean(
     pop_size: Number | DomainScalarMap | None = None,
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
 ) -> Power:
     where = "Power.mde_mean"
     _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
     lower = _check_direction(direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
@@ -138,7 +135,6 @@ def mde_mean(
         n=n,
         power=power,
         direction=direction,
-        method=method,
         two_sides=two_sides,
         alpha=alpha,
         delta=delta,
@@ -302,7 +298,6 @@ def mde_means(
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
@@ -311,7 +306,6 @@ def mde_means(
 ) -> Power:
     where = "Power.mde_means"
     _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
     lower = _check_direction(direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
@@ -323,7 +317,6 @@ def mde_means(
         power=power,
         direction=direction,
         alloc_ratio=alloc_ratio,
-        method=method,
         two_sides=two_sides,
         alpha=alpha,
         delta=delta,
@@ -405,7 +398,6 @@ def mde_props(
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
     deff: Number | DomainScalarMap = 1.0,
@@ -415,15 +407,6 @@ def mde_props(
 ) -> Power:
     where = "Power.mde_props"
     _check_two_sides(two_sides, where=where)
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where=where,
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="Use method='wald'; var_mode='alt-props', 'pooled-prop' or 'max-var' "
-            "sets its variance.",
-        )
     _var_mode: PropVarMode = _normalize_prop_var_mode(var_mode, where=where)
     lower = _check_direction(direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
@@ -434,7 +417,6 @@ def mde_props(
         power=power,
         direction=direction,
         alloc_ratio=alloc_ratio,
-        method=method,
         var_mode=var_mode,
         two_sides=two_sides,
         alpha=alpha,

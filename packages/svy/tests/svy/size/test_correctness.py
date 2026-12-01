@@ -5,9 +5,9 @@ from svy import SampleSize
 
 def test_samp_size_number_wald():
     samp_size = SampleSize().estimate_mean(sigma=7000, moe=1000, deff=1.2, resp_rate=0.90)
-    assert samp_size.size.n0 == 189.0
-    assert samp_size.size.n1_deff == 227.0  # ceil(1.2 * n0)
-    assert samp_size.size.n == 253.0  # inflated for 90% response
+    assert samp_size.size[0].n0 == 189.0
+    assert samp_size.size[0].n1_deff == 227.0  # ceil(1.2 * n0)
+    assert samp_size.size[0].n == 253.0  # inflated for 90% response
 
 
 def test_samp_size_dict_wald():
@@ -72,10 +72,10 @@ def test_samp_size_dict_wald():
 def test_samp_size_prop_wald(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().estimate_prop(**args)
 
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 @pytest.mark.parametrize(
@@ -148,10 +148,10 @@ def test_samp_size_prop_wald(args, n0, n_deff, n_fpc, n):
 def test_samp_size_prop_fleiss(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().estimate_prop(**args)
 
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 # ============================================================
@@ -201,10 +201,10 @@ def test_samp_size_prop_fleiss(args, n0, n_deff, n_fpc, n):
 def test_samp_size_mean_wald(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().estimate_mean(**args)
 
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 # ============================================================
@@ -294,7 +294,7 @@ def test_samp_size_mean_wald(args, n0, n_deff, n_fpc, n):
 def test_samp_size_compare_props(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().compare_props(**args)
 
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n

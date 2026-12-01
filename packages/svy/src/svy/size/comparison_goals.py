@@ -2,7 +2,7 @@
 """
 Comparison-goal sample size functions.
 
-Each function takes a SampleSize instance and returns it (chainable).
+Each function fills the new SampleSize it is given and returns it.
 The SampleSize class in base.py delegates to these functions directly.
 
 Adding a new comparison goal:
@@ -54,7 +54,6 @@ def compare_props(
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     power: Number | DomainScalarMap = 0.80,
     var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
@@ -73,7 +72,7 @@ def compare_props(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     p1 : Number | DomainScalarMap
         Proportion in group 1. Scalar or per-stratum mapping.
     p2 : Number | DomainScalarMap
@@ -87,8 +86,6 @@ def compare_props(
         Non-inferiority / equivalence margin.
     alloc_ratio : Number | DomainScalarMap, default 1.0
         Allocation ratio n2/n1.
-    method : str, default 'wald'
-        Calculation method. Only ``'wald'`` is available; ``var_mode`` sets its variance.
     alpha : Number | DomainScalarMap, default 0.05
         Significance level.
     power : Number | DomainScalarMap, default 0.80
@@ -109,7 +106,7 @@ def compare_props(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
     """
     alpha = _checked_alpha(alpha, where="SampleSize.compare_props")
     if not isinstance(two_sides, bool):
@@ -121,16 +118,6 @@ def compare_props(
         )
     _require_positive(where="SampleSize.compare_props", pop_size=pop_size, alloc_ratio=alloc_ratio)
 
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where="SampleSize.compare_props",
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="Use method='wald'; var_mode='alt-props', 'pooled-prop' or 'max-var' "
-            "sets its variance.",
-        )
-
     ss._param = PopParam.PROP
     ss._target = TargetTwoProps(
         p1=_as_input(p1),
@@ -138,7 +125,6 @@ def compare_props(
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
         power=_as_input(power),
-        method=method,
         var_mode=var_mode,
         two_sides=two_sides,
         delta=_as_input(delta),
@@ -268,13 +254,12 @@ def compare_means(
     mu1: Number | DomainScalarMap,
     mu2: Number | DomainScalarMap,
     sigma1: Number | DomainScalarMap,
-    sigma2: Number | DomainScalarMap | None = None,
     *,
+    sigma2: Number | DomainScalarMap | None = None,
     pop_size: Number | DomainScalarMap | None = None,
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     power: Number | DomainScalarMap = 0.80,
     deff: Number | DomainScalarMap = 1.0,
@@ -292,7 +277,7 @@ def compare_means(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     mu1 : Number | DomainScalarMap
         Mean in group 1. Scalar or per-stratum mapping.
     mu2 : Number | DomainScalarMap
@@ -310,8 +295,6 @@ def compare_means(
         Non-inferiority / equivalence margin.
     alloc_ratio : Number | DomainScalarMap, default 1.0
         Allocation ratio n2/n1.
-    method : str, default 'wald'
-        Calculation method. Only ``'wald'`` is currently implemented.
     alpha : Number | DomainScalarMap, default 0.05
         Significance level.
     power : Number | DomainScalarMap, default 0.80
@@ -330,7 +313,7 @@ def compare_means(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
     """
     alpha = _checked_alpha(alpha, where="SampleSize.compare_means")
     if not isinstance(two_sides, bool):
@@ -351,7 +334,6 @@ def compare_means(
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
         power=_as_input(power),
-        method=method,
         two_sides=two_sides,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
@@ -360,14 +342,6 @@ def compare_means(
         rho=_as_input(rho),
         overlap=_as_input(overlap),
     )
-
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where="SampleSize.compare_means",
-            param="method",
-            got=method,
-            allowed=["wald"],
-        )
 
     stratified = any(
         isinstance(v, Mapping)

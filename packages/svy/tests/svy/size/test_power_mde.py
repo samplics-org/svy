@@ -255,6 +255,6 @@ class TestErrors:
             Power().mde_props(0.5, 100, var_mode="pooled")
 
 
-def test_the_mde_methods_are_experimental():
+def test_the_mde_methods_are_stable():
     for name in ("mde_mean", "mde_prop", "mde_means", "mde_props"):
-        assert getattr(Power, name).__svy_experimental__ is True
+        assert not hasattr(getattr(Power, name), "__svy_experimental__")

@@ -17,10 +17,6 @@
    "Singleton": "svy.Singleton",
    "SvyError": "svy.SvyError",
    "SvyWarning": "svy.SvyWarning",
-   "TargetMean": "svy.TargetMean",
-   "TargetProp": "svy.TargetProp",
-   "TargetTwoMeans": "svy.TargetTwoMeans",
-   "TargetTwoProps": "svy.TargetTwoProps",
    "Threshold": "svy.Threshold",
    "TrimConfig": "svy.TrimConfig",
    "all_horizontal": "svy.all_horizontal",
@@ -86,15 +82,16 @@
    "Power": "svy.Power",
    "PowerRow": "svy.size.PowerRow",
    "SampleSize": "svy.SampleSize",
+   "Size": "svy.size.Size",
    "Target": "svy.size.Target",
    "TargetAllocation": "svy.size.TargetAllocation",
-   "TargetMean": "svy.TargetMean",
+   "TargetMean": "svy.size.TargetMean",
    "TargetPower": "svy.size.TargetPower",
-   "TargetProp": "svy.TargetProp",
+   "TargetProp": "svy.size.TargetProp",
    "TargetTestMean": "svy.size.TargetTestMean",
    "TargetTestProp": "svy.size.TargetTestProp",
-   "TargetTwoMeans": "svy.TargetTwoMeans",
-   "TargetTwoProps": "svy.TargetTwoProps"
+   "TargetTwoMeans": "svy.size.TargetTwoMeans",
+   "TargetTwoProps": "svy.size.TargetTwoProps"
   },
   "svy.io": {
    "create_from_csv": "svy.io.create_from_csv",
@@ -1386,12 +1383,6 @@
        "annotation": "Number | DomainScalarMap"
       },
       {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -1420,10 +1411,15 @@
        "kind": "keyword_only",
        "default": "0.0",
        "annotation": "Number | DomainScalarMap"
+      },
+      {
+       "name": "group_labels",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[str] | None"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "compare_props": {
      "kind": "method",
@@ -1468,12 +1464,6 @@
        "annotation": "Number | DomainScalarMap"
       },
       {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -1508,10 +1498,15 @@
        "kind": "keyword_only",
        "default": "0.0",
        "annotation": "Number | DomainScalarMap"
+      },
+      {
+       "name": "group_labels",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[str] | None"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "effect": {
      "kind": "property",
@@ -1566,12 +1561,6 @@
        "annotation": "Number | DomainScalarMap"
       },
       {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -1590,8 +1579,7 @@
        "annotation": "Number | DomainScalarMap"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "mde_means": {
      "kind": "method",
@@ -1654,12 +1642,6 @@
        "annotation": "Number | DomainScalarMap"
       },
       {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -1690,8 +1672,7 @@
        "annotation": "Number | DomainScalarMap"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "mde_prop": {
      "kind": "method",
@@ -1761,8 +1742,7 @@
        "annotation": "Number | DomainScalarMap"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "mde_props": {
      "kind": "method",
@@ -1814,12 +1794,6 @@
        "annotation": "Number | DomainScalarMap"
       },
       {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -1856,8 +1830,7 @@
        "annotation": "Number | DomainScalarMap"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "n": {
      "kind": "property",
@@ -1917,12 +1890,6 @@
        "annotation": "Number | DomainScalarMap"
       },
       {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
-      },
-      {
        "name": "alpha",
        "kind": "keyword_only",
        "default": "0.05",
@@ -1941,8 +1908,7 @@
        "annotation": "Number | DomainScalarMap"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "test_prop": {
      "kind": "method",
@@ -2005,12 +1971,12 @@
        "annotation": "Number | DomainScalarMap"
       }
      ],
-     "returns": "Power",
-     "experimental": true
+     "returns": "Power"
     },
     "to_polars": {
      "kind": "method",
-     "params": []
+     "params": [],
+     "returns": "pl.DataFrame"
     }
    }
   },
@@ -2564,7 +2530,8 @@
    "kind": "class",
    "bases": [],
    "init": {
-    "params": []
+    "params": [],
+    "returns": "None"
    },
    "attributes": {
     "PRINT_WIDTH": {
@@ -2599,7 +2566,7 @@
        "annotation": "Number | Mapping[object, Number] | None"
       },
       {
-       "name": "power",
+       "name": "exponent",
        "kind": "keyword_only",
        "default": "1.0",
        "annotation": "Number"
@@ -2643,7 +2610,7 @@
       },
       {
        "name": "sigma2",
-       "kind": "positional_or_keyword",
+       "kind": "keyword_only",
        "default": "None",
        "annotation": "Number | DomainScalarMap | None"
       },
@@ -2670,12 +2637,6 @@
        "kind": "keyword_only",
        "default": "1.0",
        "annotation": "Number | DomainScalarMap"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
       },
       {
        "name": "alpha",
@@ -2717,7 +2678,7 @@
        "name": "group_labels",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "list[str] | None"
+       "annotation": "Sequence[str] | None"
       }
      ],
      "returns": "'SampleSize'"
@@ -2758,12 +2719,6 @@
        "kind": "keyword_only",
        "default": "1.0",
        "annotation": "Number | DomainScalarMap"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
       },
       {
        "name": "alpha",
@@ -2811,7 +2766,7 @@
        "name": "group_labels",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "list[str] | None"
+       "annotation": "Sequence[str] | None"
       }
      ],
      "returns": "'SampleSize'"
@@ -2834,12 +2789,6 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Number | DomainScalarMap | None"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
       },
       {
        "name": "alpha",
@@ -2885,7 +2834,7 @@
        "name": "method",
        "kind": "keyword_only",
        "default": "'wald'",
-       "annotation": "Literal['wald', 'fleiss'] | DomainScalarMap"
+       "annotation": "Literal['wald', 'fleiss']"
       },
       {
        "name": "alpha",
@@ -2910,7 +2859,7 @@
     },
     "n": {
      "kind": "property",
-     "returns": "int | float | dict[object, int | float] | None"
+     "returns": "int | tuple[int, int] | dict[object, int | tuple[int, int]] | None"
     },
     "param": {
      "kind": "property",
@@ -2918,7 +2867,7 @@
     },
     "size": {
      "kind": "property",
-     "returns": "Size | list[Size] | None"
+     "returns": "list[Size]"
     },
     "target": {
      "kind": "property",
@@ -2959,12 +2908,6 @@
        "kind": "keyword_only",
        "default": "0.0",
        "annotation": "Number | DomainScalarMap"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "'wald'",
-       "annotation": "Literal['wald']"
       },
       {
        "name": "alpha",
@@ -3061,53 +3004,13 @@
      "kind": "method",
      "params": [
       {
-       "name": "order_by",
+       "name": "component",
        "kind": "positional_or_keyword",
        "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "ascending",
-       "kind": "positional_or_keyword",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "natural",
-       "kind": "positional_or_keyword",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "overall_first",
-       "kind": "positional_or_keyword",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "group_labels",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "list[str] | None"
-      },
-      {
-       "name": "include_stratum",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "bool | None"
+       "annotation": "Literal['sizes', 'allocation'] | None"
       }
-     ]
-    },
-    "to_rich_table": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "title",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ]
+     ],
+     "returns": "pl.DataFrame"
     }
    }
   },
@@ -4236,476 +4139,6 @@
      "kind": "value",
      "type": "NoneType",
      "repr": "None"
-    }
-   }
-  },
-  "svy.TargetMean": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "sigma",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "moe",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "default": "0.05",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "method",
-      "kind": "positional_or_keyword",
-      "default": "'wald'",
-      "annotation": "Any"
-     },
-     {
-      "name": "pop_size",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | float | dict[Any, int | float] | None"
-     },
-     {
-      "name": "deff",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "resp_rate",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     }
-    ]
-   },
-   "attributes": {
-    "alpha": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "deff": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "method": {
-     "kind": "field",
-     "annotation": "Any"
-    },
-    "moe": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "pop_size": {
-     "kind": "field",
-     "annotation": "NumberOrMap | None"
-    },
-    "resp_rate": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "sigma": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    }
-   }
-  },
-  "svy.TargetProp": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "p",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "moe",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "default": "0.05",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "method",
-      "kind": "positional_or_keyword",
-      "default": "'wald'",
-      "annotation": "Any"
-     },
-     {
-      "name": "pop_size",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | float | dict[Any, int | float] | None"
-     },
-     {
-      "name": "deff",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "resp_rate",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     }
-    ]
-   },
-   "attributes": {
-    "alpha": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "deff": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "method": {
-     "kind": "field",
-     "annotation": "Any"
-    },
-    "moe": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "p": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "pop_size": {
-     "kind": "field",
-     "annotation": "NumberOrMap | None"
-    },
-    "resp_rate": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    }
-   }
-  },
-  "svy.TargetTwoMeans": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "mu1",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "mu2",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "sigma1",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | float | dict[Any, int | float] | None"
-     },
-     {
-      "name": "sigma2",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | float | dict[Any, int | float] | None"
-     },
-     {
-      "name": "alloc_ratio",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "default": "0.05",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "power",
-      "kind": "positional_or_keyword",
-      "default": "0.8",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "method",
-      "kind": "positional_or_keyword",
-      "default": "'wald'",
-      "annotation": "str"
-     },
-     {
-      "name": "two_sides",
-      "kind": "positional_or_keyword",
-      "default": "True",
-      "annotation": "bool"
-     },
-     {
-      "name": "delta",
-      "kind": "positional_or_keyword",
-      "default": "0.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "pop_size",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | float | dict[Any, int | float] | None"
-     },
-     {
-      "name": "deff",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "resp_rate",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "rho",
-      "kind": "positional_or_keyword",
-      "default": "0.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "overlap",
-      "kind": "positional_or_keyword",
-      "default": "0.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     }
-    ]
-   },
-   "attributes": {
-    "alloc_ratio": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "alpha": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "deff": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "delta": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "method": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "mu1": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "mu2": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "overlap": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "pop_size": {
-     "kind": "field",
-     "annotation": "NumberOrMap | None"
-    },
-    "power": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "resp_rate": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "rho": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "sigma1": {
-     "kind": "field",
-     "annotation": "NumberOrMap | None"
-    },
-    "sigma2": {
-     "kind": "field",
-     "annotation": "NumberOrMap | None"
-    },
-    "two_sides": {
-     "kind": "field",
-     "annotation": "bool"
-    }
-   }
-  },
-  "svy.TargetTwoProps": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "p1",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "p2",
-      "kind": "positional_or_keyword",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "alloc_ratio",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "default": "0.05",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "power",
-      "kind": "positional_or_keyword",
-      "default": "0.8",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "method",
-      "kind": "positional_or_keyword",
-      "default": "'wald'",
-      "annotation": "str"
-     },
-     {
-      "name": "var_mode",
-      "kind": "positional_or_keyword",
-      "default": "'alt-props'",
-      "annotation": "str"
-     },
-     {
-      "name": "two_sides",
-      "kind": "positional_or_keyword",
-      "default": "True",
-      "annotation": "bool"
-     },
-     {
-      "name": "delta",
-      "kind": "positional_or_keyword",
-      "default": "0.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "pop_size",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | float | dict[Any, int | float] | None"
-     },
-     {
-      "name": "deff",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "resp_rate",
-      "kind": "positional_or_keyword",
-      "default": "1.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "rho",
-      "kind": "positional_or_keyword",
-      "default": "0.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "overlap",
-      "kind": "positional_or_keyword",
-      "default": "0.0",
-      "annotation": "int | float | dict[Any, int | float]"
-     }
-    ]
-   },
-   "attributes": {
-    "alloc_ratio": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "alpha": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "deff": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "delta": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "method": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "overlap": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "p1": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "p2": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "pop_size": {
-     "kind": "field",
-     "annotation": "NumberOrMap | None"
-    },
-    "power": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "resp_rate": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "rho": {
-     "kind": "field",
-     "annotation": "NumberOrMap"
-    },
-    "two_sides": {
-     "kind": "field",
-     "annotation": "bool"
-    },
-    "var_mode": {
-     "kind": "field",
-     "annotation": "str"
     }
    }
   },
@@ -29131,9 +28564,71 @@
     }
    }
   },
+  "svy.size.Size": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "stratum",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Any"
+     },
+     {
+      "name": "n0",
+      "kind": "positional_or_keyword",
+      "default": "0",
+      "annotation": "int | float | tuple[int | float, int | float]"
+     },
+     {
+      "name": "n1_deff",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | tuple[int | float, int | float] | None"
+     },
+     {
+      "name": "n2_fpc",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | tuple[int | float, int | float] | None"
+     },
+     {
+      "name": "n",
+      "kind": "positional_or_keyword",
+      "default": "0",
+      "annotation": "int | float | tuple[int | float, int | float]"
+     }
+    ]
+   },
+   "attributes": {
+    "n": {
+     "kind": "field",
+     "annotation": "Number | tuple[Number, Number]"
+    },
+    "n0": {
+     "kind": "field",
+     "annotation": "Number | tuple[Number, Number]"
+    },
+    "n1_deff": {
+     "kind": "field",
+     "annotation": "Number | tuple[Number, Number] | None"
+    },
+    "n2_fpc": {
+     "kind": "field",
+     "annotation": "Number | tuple[Number, Number] | None"
+    },
+    "stratum": {
+     "kind": "field",
+     "annotation": "Any"
+    }
+   }
+  },
   "svy.size.Target": {
    "kind": "alias",
-   "type": "svy.TargetProp | svy.TargetMean | svy.TargetTwoProps | svy.TargetTwoMeans | svy.size.TargetTestMean | svy.size.TargetTestProp | svy.size.TargetAllocation"
+   "type": "svy.size.TargetProp | svy.size.TargetMean | svy.size.TargetTwoProps | svy.size.TargetTwoMeans | svy.size.TargetTestMean | svy.size.TargetTestProp | svy.size.TargetAllocation"
   },
   "svy.size.TargetAllocation": {
    "kind": "class",
@@ -29151,13 +28646,25 @@
       "name": "method",
       "kind": "positional_or_keyword",
       "default": "'proportional'",
-      "annotation": "str"
+      "annotation": "Literal['proportional', 'neyman', 'equal']"
      },
      {
-      "name": "power",
+      "name": "exponent",
       "kind": "positional_or_keyword",
       "default": "1.0",
       "annotation": "int | float"
+     },
+     {
+      "name": "min_n",
+      "kind": "positional_or_keyword",
+      "default": "1",
+      "annotation": "int"
+     },
+     {
+      "name": "cap_at_population",
+      "kind": "positional_or_keyword",
+      "default": "True",
+      "annotation": "bool"
      },
      {
       "name": "from_goal",
@@ -29174,6 +28681,14 @@
     ]
    },
    "attributes": {
+    "cap_at_population": {
+     "kind": "field",
+     "annotation": "bool"
+    },
+    "exponent": {
+     "kind": "field",
+     "annotation": "Number"
+    },
     "from_goal": {
      "kind": "field",
      "annotation": "str | None"
@@ -29184,15 +28699,85 @@
     },
     "method": {
      "kind": "field",
-     "annotation": "str"
+     "annotation": "Literal['proportional', 'neyman', 'equal']"
+    },
+    "min_n": {
+     "kind": "field",
+     "annotation": "int"
     },
     "n": {
      "kind": "field",
      "annotation": "int"
-    },
-    "power": {
+    }
+   }
+  },
+  "svy.size.TargetMean": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "sigma",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "moe",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "default": "0.05",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "pop_size",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | dict[Any, int | float] | None"
+     },
+     {
+      "name": "deff",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "resp_rate",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
      "kind": "field",
-     "annotation": "Number"
+     "annotation": "NumberOrMap"
+    },
+    "deff": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "moe": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "pop_size": {
+     "kind": "field",
+     "annotation": "NumberOrMap | None"
+    },
+    "resp_rate": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "sigma": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
     }
    }
   },
@@ -29237,6 +28822,86 @@
     }
    }
   },
+  "svy.size.TargetProp": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "p",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "moe",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "default": "0.05",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "method",
+      "kind": "positional_or_keyword",
+      "default": "'wald'",
+      "annotation": "Literal['wald', 'fleiss']"
+     },
+     {
+      "name": "pop_size",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | dict[Any, int | float] | None"
+     },
+     {
+      "name": "deff",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "resp_rate",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "deff": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "method": {
+     "kind": "field",
+     "annotation": "Literal['wald', 'fleiss']"
+    },
+    "moe": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "p": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "pop_size": {
+     "kind": "field",
+     "annotation": "NumberOrMap | None"
+    },
+    "resp_rate": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    }
+   }
+  },
   "svy.size.TargetTestMean": {
    "kind": "class",
    "bases": [
@@ -29270,12 +28935,6 @@
       "kind": "positional_or_keyword",
       "default": "0.8",
       "annotation": "int | float | dict[Any, int | float]"
-     },
-     {
-      "name": "method",
-      "kind": "positional_or_keyword",
-      "default": "'wald'",
-      "annotation": "str"
      },
      {
       "name": "two_sides",
@@ -29321,10 +28980,6 @@
     "delta": {
      "kind": "field",
      "annotation": "NumberOrMap"
-    },
-    "method": {
-     "kind": "field",
-     "annotation": "str"
     },
     "mu0": {
      "kind": "field",
@@ -29389,7 +29044,7 @@
       "name": "method",
       "kind": "positional_or_keyword",
       "default": "'wald'",
-      "annotation": "str"
+      "annotation": "Literal['wald', 'score', 'arcsine']"
      },
      {
       "name": "two_sides",
@@ -29438,7 +29093,7 @@
     },
     "method": {
      "kind": "field",
-     "annotation": "str"
+     "annotation": "Literal['wald', 'score', 'arcsine']"
     },
     "p0": {
      "kind": "field",
@@ -29463,6 +29118,296 @@
     "two_sides": {
      "kind": "field",
      "annotation": "bool"
+    }
+   }
+  },
+  "svy.size.TargetTwoMeans": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "mu1",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "mu2",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "sigma1",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | dict[Any, int | float] | None"
+     },
+     {
+      "name": "sigma2",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | dict[Any, int | float] | None"
+     },
+     {
+      "name": "alloc_ratio",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "default": "0.05",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "power",
+      "kind": "positional_or_keyword",
+      "default": "0.8",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "two_sides",
+      "kind": "positional_or_keyword",
+      "default": "True",
+      "annotation": "bool"
+     },
+     {
+      "name": "delta",
+      "kind": "positional_or_keyword",
+      "default": "0.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "pop_size",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | dict[Any, int | float] | None"
+     },
+     {
+      "name": "deff",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "resp_rate",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "rho",
+      "kind": "positional_or_keyword",
+      "default": "0.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "overlap",
+      "kind": "positional_or_keyword",
+      "default": "0.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     }
+    ]
+   },
+   "attributes": {
+    "alloc_ratio": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "alpha": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "deff": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "delta": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "mu1": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "mu2": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "overlap": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "pop_size": {
+     "kind": "field",
+     "annotation": "NumberOrMap | None"
+    },
+    "power": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "resp_rate": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "rho": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "sigma1": {
+     "kind": "field",
+     "annotation": "NumberOrMap | None"
+    },
+    "sigma2": {
+     "kind": "field",
+     "annotation": "NumberOrMap | None"
+    },
+    "two_sides": {
+     "kind": "field",
+     "annotation": "bool"
+    }
+   }
+  },
+  "svy.size.TargetTwoProps": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "p1",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "p2",
+      "kind": "positional_or_keyword",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "alloc_ratio",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "default": "0.05",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "power",
+      "kind": "positional_or_keyword",
+      "default": "0.8",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "var_mode",
+      "kind": "positional_or_keyword",
+      "default": "'alt-props'",
+      "annotation": "Literal['alt-props', 'pooled-prop', 'max-var']"
+     },
+     {
+      "name": "two_sides",
+      "kind": "positional_or_keyword",
+      "default": "True",
+      "annotation": "bool"
+     },
+     {
+      "name": "delta",
+      "kind": "positional_or_keyword",
+      "default": "0.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "pop_size",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | dict[Any, int | float] | None"
+     },
+     {
+      "name": "deff",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "resp_rate",
+      "kind": "positional_or_keyword",
+      "default": "1.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "rho",
+      "kind": "positional_or_keyword",
+      "default": "0.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     },
+     {
+      "name": "overlap",
+      "kind": "positional_or_keyword",
+      "default": "0.0",
+      "annotation": "int | float | dict[Any, int | float]"
+     }
+    ]
+   },
+   "attributes": {
+    "alloc_ratio": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "alpha": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "deff": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "delta": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "overlap": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "p1": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "p2": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "pop_size": {
+     "kind": "field",
+     "annotation": "NumberOrMap | None"
+    },
+    "power": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "resp_rate": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "rho": {
+     "kind": "field",
+     "annotation": "NumberOrMap"
+    },
+    "two_sides": {
+     "kind": "field",
+     "annotation": "bool"
+    },
+    "var_mode": {
+     "kind": "field",
+     "annotation": "Literal['alt-props', 'pooled-prop', 'max-var']"
     }
    }
   },

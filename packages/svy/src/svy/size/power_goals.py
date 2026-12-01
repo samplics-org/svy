@@ -16,7 +16,6 @@ from svy.size._normalize import _normalize_one_prop_test_method
 from svy.size.estimation_goals import _as_input, _checked_alpha, _require_positive
 from svy.size.one_sample_goals import (
     _check_margin,
-    _check_mean_method,
     _check_two_sides,
     _number,
     _open_unit,
@@ -90,7 +89,6 @@ def power_test_mean(
     pop_size: Number | DomainScalarMap | None = None,
     two_sides: bool = True,
     delta: Number | DomainScalarMap = 0.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
@@ -98,7 +96,6 @@ def power_test_mean(
     """Power of the z test of H0: mu = mu0 when the true mean is mu1, given n selected units."""
     where = "Power.test_mean"
     _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = dict(
@@ -107,7 +104,6 @@ def power_test_mean(
         sigma=_as_input(sigma),
         n=_as_input(n),
         alpha=_as_input(alpha),
-        method=method,
         two_sides=two_sides,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),

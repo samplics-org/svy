@@ -324,12 +324,12 @@ def test_group_labels_reach_the_table():
     assert sorted(table["group"].to_list()) == ["control", "treated"]
 
 
-def test_to_polars_checks_its_own_labels():
+def test_power_checks_its_labels():
     _raises(
         SelectionError,
         ValueError,
         Code.GROUP_LABELS_LENGTH,
-        lambda: S().compare_props(p1=0.5, p2=0.4).to_polars(group_labels=["x"]),
+        lambda: svy.Power().compare_props(p1=0.5, p2=0.4, n=100, group_labels=["x"]),
         param="group_labels",
     )
 

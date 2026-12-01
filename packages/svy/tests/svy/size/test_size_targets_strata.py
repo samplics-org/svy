@@ -51,7 +51,6 @@ def test_compare_props_records_every_argument():
         two_sides=False,
         delta=0.01,
         alloc_ratio=2.0,
-        method="wald",
         alpha=0.1,
         power=0.9,
         var_mode="pooled-prop",
@@ -64,7 +63,6 @@ def test_compare_props_records_every_argument():
         alloc_ratio=2.0,
         alpha=0.1,
         power=0.9,
-        method="wald",
         var_mode="pooled-prop",
         two_sides=False,
         delta=0.01,
@@ -104,24 +102,22 @@ def test_recorded_inputs_are_copies():
 
 
 def test_allocate_records_its_target():
-    ss = svy.SampleSize().allocate(30, pop_size={"a": 100, "b": 200}, power=0.5)
-    assert ss.target == TargetAllocation(n=30, method="proportional", power=0.5)
+    ss = svy.SampleSize().allocate(30, pop_size={"a": 100, "b": 200}, exponent=0.5, min_n=2)
+    assert ss.target == TargetAllocation(n=30, method="proportional", exponent=0.5, min_n=2)
     assert ss.param is None
 
 
-def test_the_last_goal_owns_target_size_and_allocation():
-    ss = svy.SampleSize().allocate(30, pop_size={"a": 100, "b": 200})
-    ss.estimate_mean(sigma=12, moe=1.5)
-    assert isinstance(ss.target, TargetMean)
-    assert ss.allocation is None
-    ss.allocate(pop_size={"a": 100, "b": 200})
-    assert isinstance(ss.target, TargetAllocation)
-    assert ss.target.from_goal == "mean"
+def test_allocating_a_goal_keeps_its_target():
+    goal = svy.SampleSize().estimate_mean(sigma=12, moe=1.5)
+    ss = goal.allocate(pop_size={"a": 100, "b": 200})
+    assert isinstance(ss.target, TargetMean) and ss.target is goal.target
+    assert ss.to_polars()["from_goal"].to_list() == ["mean", "mean"]
+    assert goal.allocation is None
 
 
 def test_empty_sample_size():
     ss = svy.SampleSize()
-    assert (ss.target, ss.size, ss.allocation, ss.n, ss.param) == (None, None, None, None, None)
+    assert (ss.target, ss.size, ss.allocation, ss.n, ss.param) == (None, [], None, None, None)
     assert ss.to_polars().height == 0
 
 
@@ -155,10 +151,11 @@ def test_integer_keys_including_zero():
     assert alloc.to_polars()["stratum"].to_list() == ["0", "1"]
 
 
-def test_unstratified_n_is_a_number_and_comparisons_a_pair():
-    assert isinstance(svy.SampleSize().estimate_prop(p=0.3, moe=0.05).n, float)
+def test_unstratified_n_is_a_count_and_comparisons_a_pair():
+    n = svy.SampleSize().estimate_prop(p=0.3, moe=0.05).n
+    assert type(n) is int and n == 323
     n = svy.SampleSize().compare_props(p1=0.3, p2=0.4).n
-    assert isinstance(n, tuple) and len(n) == 2
+    assert isinstance(n, tuple) and all(type(x) is int for x in n)
 
 
 def test_stratified_comparison_keys_are_kept():
