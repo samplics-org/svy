@@ -448,7 +448,9 @@ class TestGLMMarginInvariants:
             pl.when(pl.int_range(pl.len()) < 5).then(None).otherwise(pl.col("ell")).alias("ell")
         )
         sample = Sample(data, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.fit(
+            y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL, drop_nulls=True
+        )
 
         ame = model.margins(variables=["ell"])[0]
         assert np.isfinite(ame.est[0])

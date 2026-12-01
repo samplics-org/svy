@@ -299,7 +299,7 @@ def test_null_covariate_matches_r(self=None):
         pl.when(pl.int_range(pl.len()) < 5).then(None).otherwise(pl.col("ell")).alias("ell")
     )
     s = Sample(api2, Design(stratum="stype", wgt="pw"))
-    m = s.glm.fit(y="api00", x=["ell", "meals"])
+    m = s.glm.fit(y="api00", x=["ell", "meals"], drop_nulls=True)
     got_c = [c.est for c in m.coefs]
     got_s = [c.se for c in m.coefs]
     np.testing.assert_allclose(got_c, [822.39263891, -0.58973797, -3.04680103], rtol=1e-6)
@@ -319,7 +319,7 @@ def test_unweighted_null_y_counts(api_strat=None):
         pl.when(pl.int_range(pl.len()) < 10).then(None).otherwise(pl.col("y")).alias("y")
     )
     s = Sample(df)  # unweighted design
-    m = s.glm.fit(y="y", x=["x"])
+    m = s.glm.fit(y="y", x=["x"], drop_nulls=True)
     st = m.stats
     assert st.n == 90
     # df = (n_in - 1) - (k - 1) = 89 - 1 = 88

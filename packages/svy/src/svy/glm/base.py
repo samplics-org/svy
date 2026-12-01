@@ -315,7 +315,7 @@ class GLM:
         offset: str | None = None,
         where: WhereArg = None,
         method: Literal["taylor", "replication"] = "taylor",
-        drop_nulls: bool = True,
+        drop_nulls: bool = False,
         tol: float = 1e-8,
         max_iter: int = 100,
         alpha: float = 0.05,
@@ -375,9 +375,10 @@ class GLM:
             takes the spread of the coefficients (R's ``svyglm`` on a
             ``svrepdesign``), with df the replicate df less the extra
             coefficients.
-        drop_nulls : bool
+        drop_nulls : bool, default False
             Exclude rows missing the response or a covariate from the fit; they keep
-            their place in the variance. A missing stratum, PSU or weight raises.
+            their place in the variance. Without it such a row raises, as does a
+            missing stratum, PSU or weight.
         tol : float
             Convergence tolerance.
         max_iter : int

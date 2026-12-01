@@ -21629,7 +21629,7 @@
       {
        "name": "drop_nulls",
        "kind": "keyword_only",
-       "default": "True",
+       "default": "False",
        "annotation": "bool"
       },
       {
