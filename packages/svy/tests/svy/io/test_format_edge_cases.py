@@ -41,7 +41,9 @@ def _roundtrip(tmp_path, sample, fmt):
 
 
 def _labelled(df, var, labels):
-    return svy.Sample(df).set_value_labels(var, labels)
+    sample = svy.Sample(df)
+    sample.meta.set_value_labels({var: labels})
+    return sample
 
 
 # ---- values and missing values ----
@@ -209,7 +211,8 @@ def test_label_codes_of_any_spelling_are_written(tmp_path, fmt, key):
 
 def test_spss_keeps_fractional_and_text_codes(tmp_path):
     df = pl.DataFrame({"x": [1.5, 2.0], "s": ["a", "b"]})
-    sample = _labelled(df, "x", {1.5: "half", 2: "two"}).set_value_labels("s", {"a": "Alpha"})
+    sample = _labelled(df, "x", {1.5: "half", 2: "two"})
+    sample.meta.set_value_labels({"s": {"a": "Alpha"}})
     back, _ = _roundtrip(tmp_path, sample, "sav")
     assert back.meta.value_labels["x"] == {"1.5": "half", "2": "two"}
     assert back.meta.value_labels["s"] == {"a": "Alpha"}
@@ -217,11 +220,8 @@ def test_spss_keeps_fractional_and_text_codes(tmp_path):
 
 def test_stata_skips_label_sets_it_cannot_hold_and_says_so(tmp_path):
     df = pl.DataFrame({"x": [1.5, 2.0], "s": ["a", "b"], "ok": [1.0, 2.0]})
-    sample = (
-        _labelled(df, "x", {1.5: "half"})
-        .set_value_labels("s", {"a": "Alpha"})
-        .set_value_labels("ok", {1: "yes"})
-    )
+    sample = _labelled(df, "x", {1.5: "half"})
+    sample.meta.set_value_labels({"s": {"a": "Alpha"}, "ok": {1: "yes"}})
     back, warned = _roundtrip(tmp_path, sample, "dta")
     assert back.meta.value_labels["ok"] == {"1": "yes"}
     assert not back.meta.value_labels.get("x") and not back.meta.value_labels.get("s")
@@ -236,7 +236,8 @@ def test_xpt_says_value_labels_are_not_written(tmp_path):
 
 @pytest.mark.parametrize("fmt", FORMATS)
 def test_variable_labels_survive(tmp_path, fmt):
-    sample = svy.Sample(pl.DataFrame({"x": [1.0]})).set_var_label("x", "Région (déclarée)")
+    sample = svy.Sample(pl.DataFrame({"x": [1.0]}))
+    sample.meta.set_var_labels({"x": "Région (déclarée)"})
     back, _ = _roundtrip(tmp_path, sample, fmt)
     assert back.meta.var_labels["x"] == "Région (déclarée)"
 

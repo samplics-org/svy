@@ -45,7 +45,7 @@ def sample() -> svy.Sample:
     )
     df = df.with_columns(d=(pl.col("y") + (pl.col("sex") == 2) * 3 > 52).cast(int))
     s = svy.Sample(df, svy.Design(stratum="stratum", psu="psu", wgt="w"))
-    s.set_value_labels("sex", {1: "Female", 2: "Male"})
+    s.meta.set_value_labels({"sex": {1: "Female", 2: "Male"}})
     return s
 
 

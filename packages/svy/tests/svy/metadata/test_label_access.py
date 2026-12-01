@@ -16,9 +16,8 @@ def store():
         CategoryScheme(concept="yesno", entries={1: "Yes", 0: "No"})
     )
     s = MetadataStore(catalog=catalog)
-    s.set_var_label("sex", "Gender")
-    s.set_value_labels("sex", {1: "Male", 2: "Female"})
-    s.set_var_label("age", "Age in years")
+    s.set_var_labels({"sex": "Gender", "age": "Age in years"})
+    s.set_value_labels({"sex": {1: "Male", 2: "Female"}})
     s.set("q", VariableMeta(name="q", scheme_ref=SchemeRef(concept="yesno")))
     return s
 
@@ -28,7 +27,7 @@ class TestVarLabels:
         assert store.var_labels == {"sex": "Gender", "age": "Age in years"}
 
     def test_follows_later_setters(self, store):
-        store.set_var_label("age", "Age")
+        store.set_var_labels({"age": "Age"})
         assert store.var_labels["age"] == "Age"
 
 
@@ -40,7 +39,7 @@ class TestValueLabels:
         assert "age" not in store.value_labels
 
     def test_follows_later_setters(self, store):
-        store.set_value_labels("age", {0: "Under 1"})
+        store.set_value_labels({"age": {0: "Under 1"}})
         assert store.value_labels["age"] == {0: "Under 1"}
 
     def test_prints_as_a_dict(self, store):
@@ -119,6 +118,7 @@ class TestRemovedNames:
 
 def test_sample_meta_reaches_the_same_labels():
     s = Sample(pl.DataFrame({"sex": [1, 2]}))
-    s.set_var_label("sex", "Gender").set_value_labels("sex", {1: "Male", 2: "Female"})
+    s.meta.set_var_labels({"sex": "Gender"})
+    s.meta.set_value_labels({"sex": {1: "Male", 2: "Female"}})
     assert s.meta.var_labels["sex"] == "Gender"
     assert s.meta.value_labels["sex"] == {1: "Male", 2: "Female"}

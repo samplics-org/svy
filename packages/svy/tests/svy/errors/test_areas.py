@@ -28,7 +28,6 @@ from svy.errors import (
     EstimationWarning,
     IoError,
     LabelError,
-    LabelWarning,
     ModelError,
     ModelWarning,
     SelectionWarning,
@@ -484,18 +483,12 @@ WARNS = {
         lambda s: s.wrangling.remove_columns("psu", force=True),
         DesignWarning,
     ),
-    "LABEL_KEY_NOT_IN_DATA": (
-        lambda s: svy.Sample(pl.DataFrame({"a": [1, 2]})).wrangling.apply_labels(
-            categories={"a": {1: "One", 2: "Two", 99: "Unknown"}}
-        ),
-        LabelWarning,
-    ),
     "STAGE_TAKES_ALL": (_stage_takes_all, SelectionWarning),
 }
 
 
 # Recorded at INFO: kept on the sample, not raised.
-_INFO = {"LABEL_KEY_NOT_IN_DATA", "STAGE_TAKES_ALL"}
+_INFO = {"STAGE_TAKES_ALL"}
 _RAISED = [c for c in WARNS if c not in _INFO]
 
 

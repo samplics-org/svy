@@ -107,11 +107,11 @@
   },
   "svy.metadata": {
    "CategoryScheme": "svy.metadata.CategoryScheme",
-   "Label": "svy.metadata.Label",
    "LabellingCatalog": "svy.metadata.LabellingCatalog",
-   "MetadataSource": "svy.metadata.MetadataSource",
    "MetadataStore": "svy.metadata.MetadataStore",
+   "SchemeEntry": "svy.metadata.SchemeEntry",
    "SchemeRef": "svy.metadata.SchemeRef",
+   "ValueLabel": "svy.metadata.ValueLabel",
    "VariableMeta": "svy.metadata.VariableMeta"
   },
   "svy.serialize": {
@@ -210,6 +210,7 @@
    "LetterCase": "svy.enums.LetterCase",
    "LinkFunction": "svy.enums.LinkFunction",
    "MeasurementType": "svy.enums.MeasurementType",
+   "MetadataSource": "svy.enums.MetadataSource",
    "OnePropSizeMethod": "svy.enums.OnePropSizeMethod",
    "OnePropTestMethod": "svy.enums.OnePropTestMethod",
    "PPSMethod": "svy.enums.PPSMethod",
@@ -2230,28 +2231,6 @@
      "kind": "property",
      "returns": "Sampling"
     },
-    "set_categories": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "col",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "categories",
-       "kind": "positional_or_keyword",
-       "annotation": "Sequence"
-      },
-      {
-       "name": "ordered",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
-      }
-     ],
-     "returns": "'Sample'"
-    },
     "set_data": {
      "kind": "method",
      "params": [
@@ -2295,65 +2274,6 @@
       }
      ],
      "returns": "'Sample'"
-    },
-    "set_type": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "col",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "mtype",
-       "kind": "positional_or_keyword",
-       "annotation": "MeasurementType"
-      }
-     ],
-     "returns": "'Sample'"
-    },
-    "set_value_labels": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "labels",
-       "kind": "positional_or_keyword",
-       "annotation": "dict[Category, str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "set_var_label": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "label",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "Self"
-    },
-    "set_var_labels": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "labels",
-       "kind": "var_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "Self"
     },
     "show_data": {
      "kind": "method",
@@ -2448,22 +2368,6 @@
       {
        "name": "kwargs",
        "kind": "var_keyword"
-      }
-     ],
-     "returns": "Self"
-    },
-    "use_scheme": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "concept",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -8346,6 +8250,20 @@
    },
    "attributes": {}
   },
+  "svy.enums.MetadataSource": {
+   "kind": "enum",
+   "bases": [
+    "enum.StrEnum"
+   ],
+   "members": {
+    "INFERRED": "'inferred'",
+    "SCHEMA": "'schema'",
+    "QUESTIONNAIRE": "'questionnaire'",
+    "IMPORTED": "'imported'",
+    "USER": "'user'"
+   },
+   "attributes": {}
+  },
   "svy.enums.OnePropSizeMethod": {
    "kind": "enum",
    "bases": [
@@ -8668,17 +8586,14 @@
     "COMBINE_CATALOGS_RESOLVED": "'COMBINE_CATALOGS_RESOLVED'",
     "COMBINE_LABELS_CONFLICT": "'COMBINE_LABELS_CONFLICT'",
     "COMBINE_MTYPE_CONFLICT": "'COMBINE_MTYPE_CONFLICT'",
-    "DATA_VALUE_NOT_LABELED": "'DATA_VALUE_NOT_LABELED'",
     "LABEL_API_REMOVED": "'LABEL_API_REMOVED'",
     "LABEL_DUPLICATE_CODE": "'LABEL_DUPLICATE_CODE'",
-    "LABEL_KEY_NOT_IN_DATA": "'LABEL_KEY_NOT_IN_DATA'",
     "LABEL_NAN_KEY": "'LABEL_NAN_KEY'",
     "LABEL_READ_ONLY": "'LABEL_READ_ONLY'",
     "LABEL_SCHEME_EXISTS": "'LABEL_SCHEME_EXISTS'",
     "LABEL_SERIALIZATION_ERROR": "'LABEL_SERIALIZATION_ERROR'",
     "LABEL_SOURCE_CONFLICT": "'LABEL_SOURCE_CONFLICT'",
     "LABEL_UNKNOWN_SCHEME": "'LABEL_UNKNOWN_SCHEME'",
-    "LABEL_VARIABLE_UNKNOWN": "'LABEL_VARIABLE_UNKNOWN'",
     "AMBIGUOUS_BINS": "'AMBIGUOUS_BINS'",
     "CAST_DTYPE_REQUIRED": "'CAST_DTYPE_REQUIRED'",
     "CAST_FAILED": "'CAST_FAILED'",
@@ -8698,7 +8613,6 @@
     "LABELS_LENGTH_MISMATCH": "'LABELS_LENGTH_MISMATCH'",
     "MEAN_FILL_INT_CAST": "'MEAN_FILL_INT_CAST'",
     "MISSING_BINS": "'MISSING_BINS'",
-    "MISSING_LABELS": "'MISSING_LABELS'",
     "MISSING_VALUES": "'MISSING_VALUES'",
     "MUTATE_COMPILE_FAILED": "'MUTATE_COMPILE_FAILED'",
     "MUTATE_DEPENDENCY_ERROR": "'MUTATE_DEPENDENCY_ERROR'",
@@ -23365,7 +23279,7 @@
       "name": "entries",
       "kind": "keyword_only",
       "default": "()",
-      "annotation": "tuple[svy.metadata.labels.SchemeEntry, ...]"
+      "annotation": "tuple[svy.metadata.SchemeEntry, ...]"
      },
      {
       "name": "title",
@@ -23419,51 +23333,6 @@
     }
    }
   },
-  "svy.metadata.Label": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "label",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "categories",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "tuple[svy.metadata.variable_meta.ValueLabel, ...] | None"
-     }
-    ]
-   },
-   "attributes": {
-    "categories": {
-     "kind": "field",
-     "annotation": "tuple[ValueLabel, ...] | None"
-    },
-    "clone": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "overrides",
-       "kind": "var_keyword"
-      }
-     ],
-     "returns": "Self"
-    },
-    "label": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "label_map": {
-     "kind": "property",
-     "returns": "dict[Category, str]"
-    }
-   }
-  },
   "svy.metadata.LabellingCatalog": {
    "kind": "class",
    "bases": [],
@@ -23512,23 +23381,6 @@
      ],
      "returns": "'LabellingCatalog'"
     },
-    "add_schemes": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "defs",
-       "kind": "var_positional",
-       "annotation": "dict"
-      },
-      {
-       "name": "overwrite",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "'LabellingCatalog'"
-    },
     "from_bytes": {
      "kind": "classmethod",
      "params": [
@@ -23559,14 +23411,7 @@
     },
     "list": {
      "kind": "method",
-     "params": [
-      {
-       "name": "concept",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ],
+     "params": [],
      "returns": "builtins.list[CategoryScheme]"
     },
     "load": {
@@ -23586,40 +23431,12 @@
      ],
      "returns": "'LabellingCatalog'"
     },
-    "pick": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "concept",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "CategoryScheme"
-    },
     "register": {
      "kind": "method",
      "params": [
       {
        "name": "scheme",
        "kind": "positional_or_keyword",
-       "annotation": "CategoryScheme"
-      },
-      {
-       "name": "overwrite",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "'LabellingCatalog'"
-    },
-    "register_many": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "schemes",
-       "kind": "var_positional",
        "annotation": "CategoryScheme"
       },
       {
@@ -23668,44 +23485,8 @@
      "kind": "method",
      "params": [],
      "returns": "bytes"
-    },
-    "to_label": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var_label",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "concept",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "overrides",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Mapping[Category, str] | None"
-      }
-     ],
-     "returns": "Label"
     }
    }
-  },
-  "svy.metadata.MetadataSource": {
-   "kind": "enum",
-   "bases": [
-    "enum.StrEnum"
-   ],
-   "members": {
-    "INFERRED": "'inferred'",
-    "SCHEMA": "'schema'",
-    "QUESTIONNAIRE": "'questionnaire'",
-    "IMPORTED": "'imported'",
-    "USER": "'user'"
-   },
-   "attributes": {}
   },
   "svy.metadata.MetadataStore": {
    "kind": "class",
@@ -23721,32 +23502,9 @@
     ]
    },
    "attributes": {
-    "align_to_dataframe": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "df",
-       "kind": "positional_or_keyword",
-       "annotation": "pl.DataFrame"
-      }
-     ],
-     "returns": "Self"
-    },
     "catalog": {
      "kind": "property",
      "returns": "LabellingCatalog | None"
-    },
-    "coverage": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "data",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "pl.DataFrame | None"
-      }
-     ],
-     "returns": "pl.DataFrame"
     },
     "get": {
      "kind": "method",
@@ -23758,95 +23516,6 @@
       }
      ],
      "returns": "VariableMeta | None"
-    },
-    "import_from_schema": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "schema",
-       "kind": "positional_or_keyword",
-       "annotation": "Any"
-      }
-     ],
-     "returns": "Self"
-    },
-    "infer_from_dataframe": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "df",
-       "kind": "positional_or_keyword",
-       "annotation": "pl.DataFrame"
-      },
-      {
-       "name": "overwrite",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      },
-      {
-       "name": "max_categories",
-       "kind": "keyword_only",
-       "default": "1000",
-       "annotation": "int"
-      }
-     ],
-     "returns": "Self"
-    },
-    "inspect": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "vars",
-       "kind": "positional_or_keyword",
-       "annotation": "str | list[str]"
-      }
-     ],
-     "returns": "pl.DataFrame"
-    },
-    "orphaned": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "data",
-       "kind": "positional_or_keyword",
-       "annotation": "pl.DataFrame"
-      }
-     ],
-     "returns": "list[str]"
-    },
-    "remove": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "VariableMeta | None"
-    },
-    "rename_variables": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "renames",
-       "kind": "positional_or_keyword",
-       "annotation": "Mapping[str, str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "require": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "VariableMeta"
     },
     "set": {
      "kind": "method",
@@ -23884,23 +23553,18 @@
        "annotation": "bool | None"
       }
      ],
-     "returns": "Self"
+     "returns": "None"
     },
     "set_scheme": {
      "kind": "method",
      "params": [
       {
-       "name": "var",
+       "name": "schemes",
        "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "concept",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
+       "annotation": "Mapping[str, str]"
       }
      ],
-     "returns": "Self"
+     "returns": "None"
     },
     "set_type": {
      "kind": "method",
@@ -23916,50 +23580,29 @@
        "annotation": "MeasurementType"
       }
      ],
-     "returns": "Self"
+     "returns": "None"
     },
     "set_value_labels": {
      "kind": "method",
      "params": [
       {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
        "name": "labels",
        "kind": "positional_or_keyword",
-       "annotation": "dict[Category, str]"
+       "annotation": "Mapping[str, Mapping[Category, str]]"
       }
      ],
-     "returns": "Self"
-    },
-    "set_var_label": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "var",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "label",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "Self"
+     "returns": "None"
     },
     "set_var_labels": {
      "kind": "method",
      "params": [
       {
        "name": "labels",
-       "kind": "var_keyword",
-       "annotation": "str"
+       "kind": "positional_or_keyword",
+       "annotation": "Mapping[str, str]"
       }
      ],
-     "returns": "Self"
+     "returns": "None"
     },
     "summary": {
      "kind": "method",
@@ -23972,17 +23615,6 @@
       }
      ],
      "returns": "pl.DataFrame"
-    },
-    "unlabeled": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "data",
-       "kind": "positional_or_keyword",
-       "annotation": "pl.DataFrame"
-      }
-     ],
-     "returns": "list[str]"
     },
     "update": {
      "kind": "method",
@@ -24012,6 +23644,36 @@
     "variables": {
      "kind": "property",
      "returns": "list[str]"
+    }
+   }
+  },
+  "svy.metadata.SchemeEntry": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "code",
+      "kind": "positional_or_keyword",
+      "annotation": "str | int | float | bool"
+     },
+     {
+      "name": "label",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     }
+    ]
+   },
+   "attributes": {
+    "code": {
+     "kind": "field",
+     "annotation": "Category"
+    },
+    "label": {
+     "kind": "field",
+     "annotation": "str"
     }
    }
   },
@@ -24047,6 +23709,36 @@
     }
    }
   },
+  "svy.metadata.ValueLabel": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "code",
+      "kind": "positional_or_keyword",
+      "annotation": "str | int | float | bool"
+     },
+     {
+      "name": "label",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     }
+    ]
+   },
+   "attributes": {
+    "code": {
+     "kind": "field",
+     "annotation": "Category"
+    },
+    "label": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
   "svy.metadata.VariableMeta": {
    "kind": "class",
    "bases": [
@@ -24069,7 +23761,7 @@
       "name": "value_labels",
       "kind": "positional_or_keyword",
       "default": "None",
-      "annotation": "tuple[svy.metadata.variable_meta.ValueLabel, ...] | None"
+      "annotation": "tuple[svy.metadata.ValueLabel, ...] | None"
      },
      {
       "name": "scheme_ref",
@@ -24105,7 +23797,7 @@
       "name": "source",
       "kind": "positional_or_keyword",
       "default": "<MetadataSource.INFERRED: 'inferred'>",
-      "annotation": "svy.metadata.MetadataSource"
+      "annotation": "svy.enums.MetadataSource"
      }
     ]
    },
@@ -24113,17 +23805,6 @@
     "categories": {
      "kind": "field",
      "annotation": "tuple[Category, ...] | None"
-    },
-    "clone": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "overrides",
-       "kind": "var_keyword",
-       "annotation": "Any"
-      }
-     ],
-     "returns": "VariableMeta"
     },
     "has_labels": {
      "kind": "property",
@@ -24176,68 +23857,6 @@
     "value_labels": {
      "kind": "field",
      "annotation": "tuple[ValueLabel, ...] | None"
-    },
-    "with_categories": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "categories",
-       "kind": "positional_or_keyword",
-       "annotation": "Iterable[Category]"
-      },
-      {
-       "name": "ordered",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
-      }
-     ],
-     "returns": "VariableMeta"
-    },
-    "with_label": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "label",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      }
-     ],
-     "returns": "VariableMeta"
-    },
-    "with_scheme_ref": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "concept",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "clear_labels",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "VariableMeta"
-    },
-    "with_value_labels": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "labels",
-       "kind": "positional_or_keyword",
-       "annotation": "dict[Category, str]"
-      },
-      {
-       "name": "clear_scheme",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "VariableMeta"
     }
    }
   },
@@ -30456,42 +30075,6 @@
     "returns": "None"
    },
    "attributes": {
-    "apply_labels": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "labels",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "dict[str, str] | None"
-      },
-      {
-       "name": "categories",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "dict[str, dict[Any, str]] | None"
-      },
-      {
-       "name": "strict",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "overwrite",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "inplace",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "'Sample'"
-    },
     "bottom_and_top_code": {
      "kind": "method",
      "params": [

@@ -23,9 +23,8 @@ from svy.metadata import MetadataStore
 @pytest.fixture
 def store():
     s = MetadataStore()
-    s.set_var_label("q", "Question")
-    s.set_value_labels("q", {1: "Yes", 99: "Refused"})
-    s.set_var_label("age", "Age")
+    s.set_var_labels({"q": "Question", "age": "Age"})
+    s.set_value_labels({"q": {1: "Yes", 99: "Refused"}})
     return s
 
 

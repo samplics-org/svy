@@ -30,12 +30,12 @@ def base_sample():
 
 def test_use_weight_metadata_is_isolated(base_sample):
     derived = base_sample.use_weight("w2")
-    derived.set_var_label("age", "Age in years")
+    derived.meta.set_var_labels({"age": "Age in years"})
 
     assert "age" not in base_sample.meta.var_labels
     assert derived.meta.var_labels["age"] == "Age in years"
 
-    base_sample.set_var_label("age", "Original label")
+    base_sample.meta.set_var_labels({"age": "Original label"})
     assert derived.meta.var_labels["age"] == "Age in years"
 
 
@@ -43,7 +43,7 @@ def test_use_weight_value_labels_are_isolated(base_sample):
     # Was written against set_missing; the guarantee under test is isolation of
     # metadata state, not the missing model, so it moves to a field that exists.
     derived = base_sample.use_weight("w2")
-    derived.set_value_labels("age", {-99: "Don't know"})
+    derived.meta.set_value_labels({"age": {-99: "Don't know"}})
 
     base_meta = base_sample.meta.get("age")
     assert base_meta is None or base_meta.value_labels is None
@@ -74,14 +74,14 @@ def test_use_weight_updates_design_without_mutating_original(base_sample):
 
 def test_replace_data_isolates_metadata(base_sample):
     derived = base_sample._replace_data(base_sample._data)
-    derived.set_var_label("age", "changed")
+    derived.meta.set_var_labels({"age": "changed"})
     assert "age" not in base_sample.meta.var_labels
 
 
 def test_wrangling_fork_metadata_is_isolated_both_ways(base_sample):
     derived = base_sample.wrangling.mutate({"age2": svy.col("age") * 2})
-    derived.set_value_labels("age", {10: "ten"})
-    base_sample.set_var_label("age", "Age")
+    derived.meta.set_value_labels({"age": {10: "ten"}})
+    base_sample.meta.set_var_labels({"age": "Age"})
 
     base_meta = base_sample.meta.get("age")
     assert base_meta.value_labels in (None, ())
@@ -96,7 +96,7 @@ def test_wrangling_works_on_a_sample_with_a_catalog():
         CategoryScheme(concept="yesno", entries={1: "Yes", 0: "No"})
     )
     s = svy.Sample(pl.DataFrame({"q": [0, 1, 1], "w": [1.0, 1.0, 2.0]}), catalog=catalog)
-    s.use_scheme("q", "yesno")
+    s.meta.set_scheme({"q": "yesno"})
 
     derived = s.wrangling.mutate({"q2": svy.col("q") + 1})
 

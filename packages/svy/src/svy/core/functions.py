@@ -293,7 +293,7 @@ def _merge_metadata(combined: Sample, samples: Sequence[Sample]) -> None:
     for name, patch in patches.items():
         existing = combined.meta.get(name)
         if existing is not None and patch:
-            combined.meta.set(name, existing.clone(**patch))
+            combined.meta.set(name, existing._clone(**patch))
 
     catalogs: list = []
     for s in samples:
@@ -308,9 +308,9 @@ def _merge_metadata(combined: Sample, samples: Sequence[Sample]) -> None:
             if meta is not None and meta.scheme_ref is not None:
                 known = resolved.get(name)
                 if known and name not in conflicted:
-                    combined.meta.set(name, meta.with_value_labels(known))
+                    combined.meta.set(name, meta._with_value_labels(known))
                 else:
-                    combined.meta.set(name, meta.clone(scheme_ref=None))
+                    combined.meta.set(name, meta._clone(scheme_ref=None))
         combined.warn(
             LabelWarning(
                 code=Code.COMBINE_CATALOGS_RESOLVED,
@@ -974,11 +974,11 @@ def combine_samples(
                 ),
                 hint="Pass a list to keep the existing labels, or relabel before combining.",
             )
-        combined.meta.set_value_labels(wave_name, label_map)
+        combined.meta.set_value_labels({wave_name: label_map})
         _warn_if_numeric_labels_unordered(wave_labels, combined)
     elif created:
         combined.meta.set_value_labels(
-            wave_name, {c: f"wave {i}" for i, c in enumerate(codes, start=1)}
+            {wave_name: {c: f"wave {i}" for i, c in enumerate(codes, start=1)}}
         )
 
     return combined

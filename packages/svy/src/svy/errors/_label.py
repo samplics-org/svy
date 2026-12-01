@@ -152,7 +152,7 @@ class LabelAPIRemoved(LabelError, AttributeError):
             code=Code.LABEL_API_REMOVED,
             where=where,
             hint="meta.var_labels[var] gives the variable label and meta.value_labels[var] "
-            "the code-to-label mapping; set them with set_var_label(s) and set_value_labels.",
+            "the code-to-label mapping; set them with sample.meta.set_var_labels and set_value_labels.",
         )
 
 

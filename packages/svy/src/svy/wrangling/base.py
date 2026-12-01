@@ -27,7 +27,6 @@ from svy.wrangling.columns import remove_columns as _remove_columns
 from svy.wrangling.columns import rename_columns as _rename_columns
 from svy.wrangling.columns import rename_rep_wgts as _rename_rep_wgts
 from svy.wrangling.join import join as _join
-from svy.wrangling.labels import apply_labels as _apply_labels
 from svy.wrangling.mutate import mutate as _mutate
 from svy.wrangling.panel import lag as _lag
 from svy.wrangling.rows import distinct as _distinct
@@ -462,26 +461,3 @@ class Wrangling:
     ) -> "Sample":
         """Create or transform columns using expressions, scalars, or arrays."""
         return _mutate(self._sample, specs, inplace=inplace)
-
-    # ------------------------------------------------------------------ #
-    # Labels
-    # ------------------------------------------------------------------ #
-
-    def apply_labels(
-        self,
-        labels: dict[str, str] | None = None,
-        categories: dict[str, dict[Any, str]] | None = None,
-        *,
-        strict: bool = True,
-        overwrite: bool = True,
-        inplace: bool = False,
-    ) -> "Sample":
-        """Apply variable labels and/or value labels."""
-        return _apply_labels(
-            self._sample,
-            labels=labels,
-            categories=categories,
-            strict=strict,
-            overwrite=overwrite,
-            inplace=inplace,
-        )

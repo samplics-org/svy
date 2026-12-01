@@ -355,7 +355,7 @@ G_LABELS = {1.0: "High", 2.0: "Middle", 3.0: "Low"}
 
 def _labelled(df: pl.DataFrame) -> svy.Sample:
     s = _sample(df.with_columns(pl.col("g").replace_strict(G_CODES).alias("gc")))
-    s.meta.set_value_labels("gc", G_LABELS)
+    s.meta.set_value_labels({"gc": G_LABELS})
     return s
 
 

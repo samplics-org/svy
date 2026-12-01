@@ -33,7 +33,6 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 | `join(other, on=)` | left-join columns from another frame or sample |
 | `filter_records(where)` | keep rows; not for subpopulation estimates |
 | `distinct`, `order_by`, `with_row_index` | deduplicate, sort, index rows |
-| `apply_labels(labels=, categories=)` | variable and value labels |
 | `rename_rep_wgts`, `lag` | rename replicate weight sets; panel lags |
 
 ## Derived variables
@@ -101,12 +100,12 @@ similar, estimate with `where=` or `by=` (see [estimation.md](estimation.md)).
 ## Labels
 
 ```python
-sample = sample.wrangling.apply_labels(
-    labels={"employed": "Employed last week"},
-    categories={"employed": {1: "Yes", 0: "No"}},
-)
+sample.meta.set_var_labels({"employed": "Employed last week"})
+sample.meta.set_value_labels({"employed": {1: "Yes", 0: "No"}})
 sample.meta.var_labels["employed"]
 ```
 
-Value labels show in printed results; `to_polars()` keeps the codes.
+Labels live in `sample.meta`, which changes in place; wrangling changes the
+data and carries labels along (a renamed column keeps its labels). Value labels
+show in printed results; `to_polars()` keeps the codes.
 `svy.io.read_stata` and `svy.io.read_spss` bring the file's labels in.

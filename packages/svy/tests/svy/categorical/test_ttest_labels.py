@@ -21,7 +21,7 @@ def sample():
         }
     )
     s = svy.Sample(df, svy.Design(stratum="str", psu="psu", wgt="w"))
-    s.set_value_labels("area", {1: "URBANA", 2: "RURAL"})
+    s.meta.set_value_labels({"area": {1: "URBANA", 2: "RURAL"}})
     return s
 
 
@@ -63,7 +63,7 @@ def test_no_label_column_without_labels(sample):
 
 
 def test_unlabelled_code_falls_back_to_the_code(sample):
-    sample.set_value_labels("area", {1: "URBANA"})
+    sample.meta.set_value_labels({"area": {1: "URBANA"}})
     t = sample.categorical.ttest("y", group="area")
     assert t.groups.labels == ("URBANA", "2.0")
 
@@ -83,13 +83,13 @@ def test_saved_result_still_round_trips(sample):
 
 
 def test_by_headers_use_labels(sample):
-    sample.set_value_labels("reg", {1: "Norte", 2: "Sul"})
+    sample.meta.set_value_labels({"reg": {1: "Norte", 2: "Sul"}})
     out = sample.categorical.ttest("y", group="area", by="reg").__plain_str__()
     assert "── reg = Norte " in out and "── reg = Sul " in out
 
 
 def test_multi_by_headers_use_each_variables_labels(sample):
-    sample.set_value_labels("reg", {1: "Norte", 2: "Sul"})
-    sample.set_value_labels("sex", {1: "M", 2: "F"})
+    sample.meta.set_value_labels({"reg": {1: "Norte", 2: "Sul"}})
+    sample.meta.set_value_labels({"sex": {1: "M", 2: "F"}})
     out = sample.categorical.ttest("y", group="area", by=["reg", "sex"]).__plain_str__()
     assert "── reg = Sul, sex = F " in out

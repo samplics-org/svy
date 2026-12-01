@@ -231,7 +231,7 @@ def import_labels_from_svyio_meta(
             existing = store.get(var)
             if existing is not None:
                 # Update existing metadata
-                new_meta = existing.clone(
+                new_meta = existing._clone(
                     label=var_label if var_label else existing.label,
                     value_labels=dict(values) if values else existing.value_labels,
                     mtype=mtype if mtype is not None else existing.mtype,
@@ -271,7 +271,7 @@ def import_labels_from_svyio_meta(
             existing = store.get(var)
             if existing is not None:
                 # Update existing metadata
-                new_meta = existing.clone(
+                new_meta = existing._clone(
                     label=var_label if var_label else existing.label,
                     value_labels=dict(values) if values else existing.value_labels,
                     mtype=mtype if mtype is not None else existing.mtype,

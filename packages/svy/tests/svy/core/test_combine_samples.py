@@ -446,8 +446,8 @@ def test_dtype_conflict_errors(two_cycles):
 
 def test_value_label_conflict_drops_and_warns(two_cycles):
     s1, s2 = two_cycles
-    s1.meta.set_value_labels("x", {1: "low", 2: "high"})
-    s2.meta.set_value_labels("x", {1: "bottom", 2: "top"})
+    s1.meta.set_value_labels({"x": {1: "low", 2: "high"}})
+    s2.meta.set_value_labels({"x": {1: "bottom", 2: "top"}})
     with pytest.warns(UserWarning, match="Value labels conflict"):
         c = svy.combine_samples([s1, s2])
     meta = c.meta.get("x")
@@ -459,7 +459,10 @@ def test_full_variable_meta_carried(two_cycles):
     s1, s2 = two_cycles
     s1.meta.set_type("x", MeasurementType.NOMINAL)
     s1.meta.set(
-        "x", s1.meta.get("x").clone(unit="kg", notes="measured twice", source=MetadataSource.USER)
+        "x",
+        msgspec.structs.replace(
+            s1.meta.get("x"), unit="kg", notes="measured twice", source=MetadataSource.USER
+        ),
     )
     c = svy.combine_samples([s1, s2])
     assert c.meta.get("x").mtype == MeasurementType.NOMINAL
@@ -481,8 +484,8 @@ def test_shared_catalog_and_scheme_refs_carried(two_cycles):
     catalog = LabellingCatalog().add_scheme(concept="yn", mapping={1: "yes", 2: "no"})
     s1.meta.catalog = catalog
     s2.meta.catalog = catalog
-    s1.meta.set_scheme("x", "yn")
-    s2.meta.set_scheme("x", "yn")
+    s1.meta.set_scheme({"x": "yn"})
+    s2.meta.set_scheme({"x": "yn"})
     c = svy.combine_samples([s1, s2])
     assert c.meta.catalog is catalog
     assert c.meta.value_labels["x"] == {1: "yes", 2: "no"}
@@ -495,8 +498,8 @@ def test_differing_catalogs_materialize_labels(two_cycles):
     cat2 = LabellingCatalog().add_scheme(concept="yn", mapping={1: "yes", 2: "no"})
     s1.meta.catalog = cat1
     s2.meta.catalog = cat2
-    s1.meta.set_scheme("x", "yn")
-    s2.meta.set_scheme("x", "yn")
+    s1.meta.set_scheme({"x": "yn"})
+    s2.meta.set_scheme({"x": "yn"})
     with pytest.warns(UserWarning, match="different labelling catalogs"):
         c = svy.combine_samples([s1, s2])
     assert c.meta.catalog is None
@@ -509,8 +512,8 @@ def test_scheme_vs_direct_label_conflict_dropped(two_cycles):
     s1, s2 = two_cycles
     catalog = LabellingCatalog().add_scheme(concept="yn", mapping={1: "YES", 2: "NO"})
     s1.meta.catalog = catalog
-    s1.meta.set_scheme("x", "yn")
-    s2.meta.set_value_labels("x", {1: "male", 2: "female"})
+    s1.meta.set_scheme({"x": "yn"})
+    s2.meta.set_value_labels({"x": {1: "male", 2: "female"}})
     with pytest.warns(UserWarning, match="Value labels conflict"):
         c = svy.combine_samples([s1, s2])
     assert "x" not in c.meta.value_labels
@@ -525,9 +528,9 @@ def test_sample_names_propagate(two_cycles):
 
 def test_identical_value_labels_merge(two_cycles):
     s1, s2 = two_cycles
-    s1.meta.set_value_labels("x", {1: "low", 2: "high"})
-    s2.meta.set_value_labels("x", {1: "low", 2: "high"})
-    s1.meta.set_var_label("x", "The X")
+    s1.meta.set_value_labels({"x": {1: "low", 2: "high"}})
+    s2.meta.set_value_labels({"x": {1: "low", 2: "high"}})
+    s1.meta.set_var_labels({"x": "The X"})
     c = svy.combine_samples([s1, s2])
     assert c.meta.get("x").labels == {1: "low", 2: "high"}
     assert c.meta.get("x").label == "The X"

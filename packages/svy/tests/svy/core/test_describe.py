@@ -35,12 +35,12 @@ def sample():
     s = Sample(data=df, design=Design(wgt="wgt"))
 
     # Optional: mark intended types (metadata already infers; this locks our intent)
-    s.set_type("income", MeasurementType.CONTINUOUS)
-    s.set_type("age", MeasurementType.DISCRETE)
-    s.set_type("kids", MeasurementType.DISCRETE)
-    s.set_type("sex", MeasurementType.NOMINAL)
-    s.set_type("is_urban", MeasurementType.BOOLEAN)
-    s.set_type("status", MeasurementType.STRING)
+    s.meta.set_type("income", MeasurementType.CONTINUOUS)
+    s.meta.set_type("age", MeasurementType.DISCRETE)
+    s.meta.set_type("kids", MeasurementType.DISCRETE)
+    s.meta.set_type("sex", MeasurementType.NOMINAL)
+    s.meta.set_type("is_urban", MeasurementType.BOOLEAN)
+    s.meta.set_type("status", MeasurementType.STRING)
 
     return s
 

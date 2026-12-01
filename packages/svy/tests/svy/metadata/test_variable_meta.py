@@ -9,9 +9,9 @@ import pytest
 
 from svy import Sample
 from svy.core.enumerations import MeasurementType, MetadataSource
+from svy.errors import Code, LabelError
 from svy.metadata import (
     CategoryScheme,
-    Label,
     MetadataStore,
     SchemeRef,
     VariableMeta,
@@ -53,9 +53,9 @@ class TestValueLabelRoundTrip:
         the workflow that would have hit it.
         """
         store = MetadataStore()
-        store.set_var_label("sex", "Sex of respondent")
+        store.set_var_labels({"sex": "Sex of respondent"})
         # 8 is a value like any other: it gets a label and prints as one.
-        store.set_value_labels("sex", {1: "Male", 2: "Female", 8: "Don't know"})
+        store.set_value_labels({"sex": {1: "Male", 2: "Female", 8: "Don't know"}})
 
         payload = {name: store.get(name) for name in store.variables}
         back = msgspec.json.decode(msgspec.json.encode(payload), type=dict[str, VariableMeta])
@@ -77,8 +77,11 @@ class TestCloneNormalizes:
     shape can.
     """
 
-    def test_with_value_labels_stores_pairs(self):
-        m = VariableMeta(name="q1", label="Satisfied?").with_value_labels({1: "Yes", 2: "No"})
+    def test_value_labels_are_stored_as_pairs(self):
+        store = MetadataStore()
+        store.set("q1", VariableMeta(name="q1", label="Satisfied?"))
+        store.set_value_labels({"q1": {1: "Yes", 2: "No"}})
+        m = store.get("q1")
         assert m.value_labels == (
             ValueLabel(code=1, label="Yes"),
             ValueLabel(code=2, label="No"),
@@ -86,34 +89,25 @@ class TestCloneNormalizes:
         assert m.labels == {1: "Yes", 2: "No"}
 
     def test_clone_stores_pairs(self):
-        m = VariableMeta(name="q1").clone(value_labels={1: "Yes"})
+        m = VariableMeta(name="q1")._clone(value_labels={1: "Yes"})
         assert m.value_labels == (ValueLabel(code=1, label="Yes"),)
 
     def test_clone_still_enforces_the_invariants(self):
         m = VariableMeta(name="q1")
         with pytest.raises(ValueError, match="both value_labels and scheme_ref"):
-            m.clone(value_labels={1: "Yes"}, scheme_ref=SchemeRef(concept="yes_no"))
-
-    def test_label_clone_stores_pairs(self):
-        lab = Label(label="Sex").clone(categories={1: "Male", 2: "Female"})
-        assert lab.categories == (
-            ValueLabel(code=1, label="Male"),
-            ValueLabel(code=2, label="Female"),
-        )
+            m._clone(value_labels={1: "Yes"}, scheme_ref=SchemeRef(concept="yes_no"))
 
     def test_scheme_clone_stores_entries(self):
         scheme = CategoryScheme(concept="sex").clone(entries={1: "Male", 2: "Female"})
         assert scheme.labels == {1: "Male", 2: "Female"}
         assert all(isinstance(e, SchemeEntry) for e in scheme.entries)
 
-    def test_apply_labels_survives_the_read_back(self):
+    def test_labels_set_on_a_sample_read_back(self):
         """The tutorial cell that surfaced this, end to end."""
         s = Sample(pl.DataFrame({"q1": [1, 2, 1, 2]}))
-        out = s.wrangling.apply_labels(
-            labels={"q1": "Satisfaction with service"},
-            categories={"q1": {1: "Yes", 2: "No"}},
-        )
-        assert out.meta.value_labels["q1"] == {1: "Yes", 2: "No"}
+        s.meta.set_var_labels({"q1": "Satisfaction with service"})
+        s.meta.set_value_labels({"q1": {1: "Yes", 2: "No"}})
+        assert s.meta.value_labels["q1"] == {1: "Yes", 2: "No"}
 
 
 class TestSchemeRef:
@@ -212,41 +206,33 @@ class TestVariableMeta:
         assert VariableMeta(name="q1", mtype=MeasurementType.ORDINAL).is_ordered
         assert not VariableMeta(name="q1", mtype=MeasurementType.NOMINAL).is_ordered
 
-    def test_with_label(self):
-        """Test with_label method."""
-        m1 = VariableMeta(name="q1")
-        m2 = m1.with_label("New label")
+    def test_setting_a_label_marks_the_record_as_the_users(self):
+        store = MetadataStore()
+        store.set("q1", VariableMeta(name="q1"))
+        store.set_var_labels({"q1": "New label"})
+        assert store.get("q1").label == "New label"
+        assert store.get("q1").source == MetadataSource.USER
 
-        assert m1.label is None
-        assert m2.label == "New label"
-        assert m2.source == MetadataSource.USER
+    def test_value_labels_replace_a_scheme(self):
+        store = MetadataStore()
+        store.set("q1", VariableMeta(name="q1", scheme_ref=SchemeRef(concept="test")))
+        store.set_value_labels({"q1": {1: "Yes", 0: "No"}})
+        assert store.get("q1").scheme_ref is None
+        assert store.get("q1").labels == {1: "Yes", 0: "No"}
 
-    def test_with_value_labels(self):
-        """Test with_value_labels method."""
-        m1 = VariableMeta(name="q1", scheme_ref=SchemeRef(concept="test"))
-        m2 = m1.with_value_labels({1: "Yes", 0: "No"})
+    def test_a_scheme_replaces_value_labels(self):
+        store = MetadataStore()
+        store.set("q1", VariableMeta(name="q1", value_labels={1: "Yes"}))
+        store.set_scheme({"q1": "yes_no"})
+        assert store.get("q1").value_labels is None
+        assert store.get("q1").scheme_ref.concept == "yes_no"
 
-        assert m1.scheme_ref is not None
-        assert m2.scheme_ref is None  # Cleared by default
-        assert m2.labels == {1: "Yes", 0: "No"}
-
-    def test_with_scheme_ref(self):
-        """Test with_scheme_ref method."""
-        m1 = VariableMeta(name="q1", value_labels={1: "Yes"})
-        m2 = m1.with_scheme_ref("yes_no")
-
-        assert m1.value_labels is not None
-        assert m2.value_labels is None  # Cleared by default
-        assert m2.scheme_ref.concept == "yes_no"
-
-    def test_with_categories(self):
-        """Test with_categories method."""
-        m1 = VariableMeta(name="q1", mtype=MeasurementType.NOMINAL)
-        m2 = m1.with_categories([1, 2, 3], ordered=True)
-
-        assert m1.categories is None
-        assert m2.categories == (1, 2, 3)
-        assert m2.mtype == MeasurementType.ORDINAL
+    def test_ordered_categories_make_the_variable_ordinal(self):
+        store = MetadataStore()
+        store.set("q1", VariableMeta(name="q1", mtype=MeasurementType.NOMINAL))
+        store.set_categories("q1", [1, 2, 3], ordered=True)
+        assert store.get("q1").categories == (1, 2, 3)
+        assert store.get("q1").mtype == MeasurementType.ORDINAL
 
 
 class TestResolvedLabels:
@@ -344,26 +330,20 @@ class TestMetadataStore:
         store = MetadataStore()
         assert store.get("q1") is None
 
-    def test_require_raises(self):
-        """Require raises for nonexistent."""
-        store = MetadataStore()
-        with pytest.raises(KeyError):
-            store.require("q1")
-
-    def test_remove(self):
-        """Remove metadata."""
-        store = MetadataStore()
-        store.set("q1", VariableMeta(name="q1"))
-        assert "q1" in store
-
-        removed = store.remove("q1")
-        assert removed is not None
-        assert "q1" not in store
+    @pytest.mark.parametrize(
+        "name",
+        ["require", "remove", "rename_variables", "infer_from_dataframe", "align_to_dataframe",
+         "inspect", "coverage", "unlabeled", "orphaned", "set_var_label"],
+    )  # fmt: skip
+    def test_removed_names_guide(self, name):
+        with pytest.raises(AttributeError) as e:
+            getattr(MetadataStore(), name)
+        assert e.value.code == Code.LABEL_API_REMOVED
 
     def test_set_label(self):
         """Set variable label convenience method."""
         store = MetadataStore()
-        store.set_var_label("q1", "What is your age?")
+        store.set_var_labels({"q1": "What is your age?"})
 
         assert store.get("q1") is not None
         assert store.get("q1").label == "What is your age?"
@@ -372,11 +352,7 @@ class TestMetadataStore:
     def test_set_labels(self):
         """Set multiple labels."""
         store = MetadataStore()
-        store.set_var_labels(
-            q1="Question 1",
-            q2="Question 2",
-            q3="Question 3",
-        )
+        store.set_var_labels({"q1": "Question 1", "q2": "Question 2", "q3": "Question 3"})
 
         assert store.get("q1").label == "Question 1"
         assert store.get("q2").label == "Question 2"
@@ -385,14 +361,14 @@ class TestMetadataStore:
     def test_set_value_labels(self):
         """Set value labels convenience method."""
         store = MetadataStore()
-        store.set_value_labels("gender", {1: "Male", 2: "Female"})
+        store.set_value_labels({"gender": {1: "Male", 2: "Female"}})
 
         assert store.get("gender").labels == {1: "Male", 2: "Female"}
 
     def test_set_scheme(self):
         """Set scheme reference."""
         store = MetadataStore()
-        store.set_scheme("q1", "agreement")
+        store.set_scheme({"q1": "agreement"})
 
         meta = store.get("q1")
         assert meta.scheme_ref is not None
@@ -463,8 +439,7 @@ class TestMetadataStore:
         assert r2.var_label == "Test 2"
         assert r1 is not r2
 
-    def test_infer_from_dataframe(self):
-        """Infer metadata from DataFrame."""
+    def test_a_sample_infers_types_from_its_data(self):
         df = pl.DataFrame(
             {
                 "age": [25, 30, 35],
@@ -473,82 +448,42 @@ class TestMetadataStore:
                 "active": [True, False, True],
             }
         )
+        meta = Sample(df).meta
+        assert {"age", "name", "score", "active"} <= set(meta.variables)
+        assert meta.get("age").mtype == MeasurementType.DISCRETE
+        assert meta.get("name").mtype == MeasurementType.NOMINAL
+        assert meta.get("score").mtype == MeasurementType.CONTINUOUS
+        assert meta.get("active").mtype == MeasurementType.BOOLEAN
 
+    def test_a_new_column_keeps_the_labels_already_set(self):
+        s = Sample(pl.DataFrame({"age": [25, 30]}))
+        s.meta.set_var_labels({"age": "What is your age?"})
+        out = s.wrangling.mutate({"name": pl.lit("A")})
+        assert out.meta.get("age").label == "What is your age?"
+        assert "name" in out.meta
+
+    def test_sample_meta_follows_the_data(self):
+        s = Sample(pl.DataFrame({"a": [1, 2], "b": [1, 2], "c": [1, 2]}))
+        s.meta.set_var_labels({"a": "Column A", "b": "Column B", "c": "Column C"})
+        out = s.wrangling.remove_columns(["a", "c"]).wrangling.mutate({"d": pl.col("b")})
+        assert "a" not in out.meta and "c" not in out.meta
+        assert "d" in out.meta
+        assert out.meta.get("b").label == "Column B"
+
+    def test_setters_change_the_store_and_return_nothing(self):
         store = MetadataStore()
-        store.infer_from_dataframe(df)
-
-        assert "age" in store
-        assert "name" in store
-        assert "score" in store
-        assert "active" in store
-
-        assert store.get("age").mtype == MeasurementType.DISCRETE
-        assert store.get("name").mtype == MeasurementType.NOMINAL
-        assert store.get("score").mtype == MeasurementType.CONTINUOUS
-        assert store.get("active").mtype == MeasurementType.BOOLEAN
-
-    def test_infer_preserves_existing(self):
-        """Infer doesn't overwrite existing by default."""
-        store = MetadataStore()
-        store.set_var_label("age", "What is your age?")
-
-        df = pl.DataFrame({"age": [25, 30], "name": ["A", "B"]})
-        store.infer_from_dataframe(df, overwrite=False)
-
-        # Existing label preserved
-        assert store.get("age").label == "What is your age?"
-        # New variable added
-        assert "name" in store
-
-    def test_infer_overwrite(self):
-        """Infer can overwrite existing."""
-        store = MetadataStore()
-        store.set_var_label("age", "What is your age?")
-
-        df = pl.DataFrame({"age": [25, 30]})
-        store.infer_from_dataframe(df, overwrite=True)
-
-        # Label was overwritten (now None from inference)
-        assert store.get("age").label is None
-
-    def test_align_to_dataframe(self):
-        """Align removes dropped columns, adds new ones."""
-        store = MetadataStore()
-        store.set_var_label("a", "Column A")
-        store.set_var_label("b", "Column B")
-        store.set_var_label("c", "Column C")
-
-        # DataFrame only has 'b' and 'd'
-        df = pl.DataFrame({"b": [1, 2], "d": [3, 4]})
-        store.align_to_dataframe(df)
-
-        assert "a" not in store  # removed
-        assert "b" in store  # kept
-        assert "c" not in store  # removed
-        assert "d" in store  # added
-
-        # Label preserved for 'b'
-        assert store.get("b").label == "Column B"
-
-    def test_method_chaining(self):
-        """Convenience methods support chaining."""
-        store = MetadataStore()
-        result = (
-            store.set_var_label("q1", "Question 1")
-            .set_var_label("q2", "Question 2")
-            .set_value_labels("q1", {1: "Yes", 0: "No"})
-            .set_type("q2", MeasurementType.ORDINAL)
-        )
-
-        assert result is store
+        assert store.set_var_labels({"q1": "Question 1", "q2": "Question 2"}) is None
+        assert store.set_value_labels({"q1": {1: "Yes", 0: "No"}}) is None
+        assert store.set_type("q2", MeasurementType.ORDINAL) is None
         assert len(store) == 2
+        assert store.get("q2").mtype == MeasurementType.ORDINAL
 
     def test_variables_property(self):
         """Variables property returns list of names."""
         store = MetadataStore()
-        store.set_var_label("a", "A")
-        store.set_var_label("b", "B")
-        store.set_var_label("c", "C")
+        store.set_var_labels({"a": "A"})
+        store.set_var_labels({"b": "B"})
+        store.set_var_labels({"c": "C"})
 
         vars = store.variables
         assert set(vars) == {"a", "b", "c"}
@@ -556,8 +491,8 @@ class TestMetadataStore:
     def test_iteration(self):
         """Can iterate over variable names."""
         store = MetadataStore()
-        store.set_var_label("a", "A")
-        store.set_var_label("b", "B")
+        store.set_var_labels({"a": "A"})
+        store.set_var_labels({"b": "B"})
 
         names = list(store)
         assert set(names) == {"a", "b"}
@@ -582,18 +517,24 @@ class TestMetadataStore:
         assert len(summary) == 1
 
         row = summary.row(0, named=True)
-        assert row["name"] == "q1"
-        assert row["label"] == "Test question"
-        assert row["mtype"] == "Categorical Nominal"
-        assert row["has_value_labels"] is True
-        assert row["n_categories"] == 2
+        assert row == {
+            "name": "q1",
+            "label": "Test question",
+            "mtype": "Categorical Nominal",
+            "value_labels": "1=Yes; 0=No",
+            "scheme": None,
+            "categories": "0, 1",
+            "unit": None,
+            "notes": None,
+            "source": "user",
+        }
 
     def test_summary_specific_vars(self):
         """Summary can filter to specific variables."""
         store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
-        store.set_var_label("q2", "Question 2")
-        store.set_var_label("q3", "Question 3")
+        store.set_var_labels({"q1": "Question 1"})
+        store.set_var_labels({"q2": "Question 2"})
+        store.set_var_labels({"q3": "Question 3"})
 
         summary = store.summary(["q1", "q3"])
         assert len(summary) == 2
@@ -603,19 +544,13 @@ class TestMetadataStore:
         assert "q2" not in names
 
     def test_summary_unknown_var(self):
-        """Summary handles unknown variables gracefully."""
         store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
+        store.set_var_labels({"q1": "Question 1"})
+        with pytest.raises(LabelError) as e:
+            store.summary(["q1", "unknown"])
+        assert e.value.code == Code.MISSING_COLUMNS and e.value.got == ["unknown"]
 
-        summary = store.summary(["q1", "unknown"])
-        assert len(summary) == 2
-
-        # Check unknown row has None values
-        unknown_row = summary.filter(pl.col("name") == "unknown").row(0, named=True)
-        assert unknown_row["label"] is None
-        assert unknown_row["mtype"] is None
-
-    def test_inspect_single(self):
+    def test_summary_shows_every_field(self):
         """Inspect returns detailed metadata for a single variable."""
         store = MetadataStore()
         store.set(
@@ -632,7 +567,7 @@ class TestMetadataStore:
             ),
         )
 
-        result = store.inspect("q1")
+        result = store.summary("q1")
         assert isinstance(result, pl.DataFrame)
         assert len(result) == 1
 
@@ -646,91 +581,23 @@ class TestMetadataStore:
         assert row["notes"] == "5-point Likert scale"
         assert row["source"] == "questionnaire"
 
-    def test_inspect_multiple(self):
+    def test_summary_keeps_the_order_asked(self):
         """Inspect returns detailed metadata for multiple variables."""
         store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
-        store.set_var_label("q2", "Question 2")
-        store.set_var_label("q3", "Question 3")
+        store.set_var_labels({"q1": "Question 1"})
+        store.set_var_labels({"q2": "Question 2"})
+        store.set_var_labels({"q3": "Question 3"})
 
-        result = store.inspect(["q1", "q2"])
+        result = store.summary(["q1", "q2"])
         assert len(result) == 2
         names = result["name"].to_list()
         assert names == ["q1", "q2"]
 
-    def test_inspect_unknown_var(self):
-        """Inspect handles unknown variables gracefully."""
-        store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
-
-        result = store.inspect(["q1", "unknown"])
-        assert len(result) == 2
-
-        unknown_row = result.filter(pl.col("name") == "unknown").row(0, named=True)
-        assert unknown_row["label"] is None
-        assert unknown_row["value_labels"] is None
-
-    def test_coverage(self):
-        """Coverage shows metadata vs data overlap."""
-        store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
-        store.set_var_label("q2", "Question 2")
-        store.set_var_label("orphan", "Orphaned variable")  # not in data
-
-        df = pl.DataFrame({"q1": [1, 2], "q2": [3, 4], "unlabeled": [5, 6]})
-
-        result = store.coverage(df)
-        assert isinstance(result, pl.DataFrame)
-
-        # Check all variables present
-        names = set(result["name"].to_list())
-        assert names == {"q1", "q2", "orphan", "unlabeled"}
-
-        # Check q1 - in both
-        q1_row = result.filter(pl.col("name") == "q1").row(0, named=True)
-        assert q1_row["in_data"] is True
-        assert q1_row["in_metadata"] is True
-        assert q1_row["has_label"] is True
-
-        # Check orphan - in metadata only
-        orphan_row = result.filter(pl.col("name") == "orphan").row(0, named=True)
-        assert orphan_row["in_data"] is False
-        assert orphan_row["in_metadata"] is True
-        assert orphan_row["has_label"] is True
-
-        # Check unlabeled - in data only
-        unlabeled_row = result.filter(pl.col("name") == "unlabeled").row(0, named=True)
-        assert unlabeled_row["in_data"] is True
-        assert unlabeled_row["in_metadata"] is False
-        assert unlabeled_row["has_label"] is False
-
-    def test_unlabeled(self):
-        """Unlabeled returns variables in data without labels."""
-        store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
-        store.set("q2", VariableMeta(name="q2"))  # no label
-
-        df = pl.DataFrame({"q1": [1], "q2": [2], "q3": [3]})
-
-        result = store.unlabeled(df)
-        assert "q2" in result  # has metadata but no label
-        assert "q3" in result  # no metadata at all
-        assert "q1" not in result  # has label
-
-    def test_orphaned(self):
-        """Orphaned returns variables in metadata but not in data."""
-        store = MetadataStore()
-        store.set_var_label("q1", "Question 1")
-        store.set_var_label("old_var", "Old variable")
-        store.set_var_label("deleted", "Deleted variable")
-
-        df = pl.DataFrame({"q1": [1], "new_var": [2]})
-
-        result = store.orphaned(df)
-        assert "old_var" in result
-        assert "deleted" in result
-        assert "q1" not in result  # in data
-        assert "new_var" not in result  # not in metadata
+    def test_unlabelled_columns_are_a_summary_filter(self):
+        s = Sample(pl.DataFrame({"q1": [1], "q2": [2], "q3": [3]}))
+        s.meta.set_var_labels({"q1": "Question 1"})
+        unlabelled = s.meta.summary().filter(pl.col("label").is_null())["name"].to_list()
+        assert unlabelled == ["q2", "q3"]
 
 
 class TestUpdate:
@@ -746,17 +613,17 @@ class TestUpdate:
     def _analyst() -> MetadataStore:
         """Data-side knowledge: labels already chosen."""
         store = MetadataStore()
-        store.set_value_labels("age", {98: "Don't know"})
-        store.set_var_label("sex", "Sex (recoded 2024)")
+        store.set_value_labels({"age": {98: "Don't know"}})
+        store.set_var_labels({"sex": "Sex (recoded 2024)"})
         return store
 
     @staticmethod
     def _spec() -> MetadataStore:
         """Instrument-side knowledge: question wording and value labels."""
         store = MetadataStore()
-        store.set_var_label("age", "How old are you?")
-        store.set_var_label("sex", "Sex?")
-        store.set_value_labels("sex", {1: "Male", 2: "Female"})
+        store.set_var_labels({"age": "How old are you?"})
+        store.set_var_labels({"sex": "Sex?"})
+        store.set_value_labels({"sex": {1: "Male", 2: "Female"}})
         return store
 
     def test_fills_a_field_this_store_lacks(self):
@@ -803,7 +670,7 @@ class TestUpdate:
 
     def test_variables_only_in_this_store_are_untouched(self):
         store = self._analyst()
-        store.set_var_label("weight", "Sampling weight")
+        store.set_var_labels({"weight": "Sampling weight"})
         store.update(self._spec())
         assert store.get("weight").label == "Sampling weight"
 
@@ -830,10 +697,6 @@ class TestIntegration:
 
     def test_full_workflow(self):
         """Test a complete metadata workflow."""
-        # Create store
-        store = MetadataStore()
-
-        # Infer from data
         df = pl.DataFrame(
             {
                 "gender": [1, 2, 1, 2, 1],
@@ -841,26 +704,29 @@ class TestIntegration:
                 "satisfaction": [3, 4, 5, 2, 4],
             }
         )
-        store.infer_from_dataframe(df)
+        store = Sample(df).meta
 
         # Add labels
         store.set_var_labels(
-            gender="What is your gender?",
-            age="What is your age?",
-            satisfaction="How satisfied are you?",
+            {
+                "gender": "What is your gender?",
+                "age": "What is your age?",
+                "satisfaction": "How satisfied are you?",
+            }
         )
 
         # Add value labels
-        store.set_value_labels("gender", {1: "Male", 2: "Female"})
+        store.set_value_labels({"gender": {1: "Male", 2: "Female"}})
         store.set_value_labels(
-            "satisfaction",
             {
-                1: "Very dissatisfied",
-                2: "Dissatisfied",
-                3: "Neutral",
-                4: "Satisfied",
-                5: "Very satisfied",
-            },
+                "satisfaction": {
+                    1: "Very dissatisfied",
+                    2: "Dissatisfied",
+                    3: "Neutral",
+                    4: "Satisfied",
+                    5: "Very satisfied",
+                }
+            }
         )
 
         # Set measurement types
@@ -879,42 +745,17 @@ class TestIntegration:
         labeled_gender = gender_labels.display_series(df["gender"])
         assert labeled_gender.to_list() == ["Male", "Female", "Male", "Female", "Male"]
 
-    def test_inspect_and_coverage_workflow(self):
-        """Test using inspect and coverage for metadata review."""
-        store = MetadataStore()
+    def test_review_workflow(self):
+        """Labels set on a sample, reviewed through one summary."""
+        s = Sample(pl.DataFrame({"q1": [1, 2, 3], "q2": [4, 5, 1], "new_col": [1, 2, 3]}))
+        s.meta.set_var_labels({"q1": "How satisfied are you?", "q2": "Would you recommend us?"})
+        s.meta.set_value_labels({"q1": {1: "Very dissatisfied", 5: "Very satisfied", -99: "DK"}})
+        with pytest.raises(LabelError):
+            s.meta.set_var_labels({"old_q": "Old question (removed from survey)"})
 
-        # Set up some metadata
-        store.set_var_labels(
-            q1="How satisfied are you?",
-            q2="Would you recommend us?",
-            old_q="Old question (removed from survey)",
-        )
-        store.set_value_labels("q1", {1: "Very dissatisfied", 5: "Very satisfied", -99: "DK"})
-
-        # Simulate data that doesn't have all variables
-        df = pl.DataFrame(
-            {
-                "q1": [1, 2, 3],
-                "q2": [4, 5, 1],
-                "new_col": [1, 2, 3],  # not in metadata
-            }
-        )
-
-        # Check coverage
-        coverage = store.coverage(df)
-        assert len(coverage) == 4  # q1, q2, old_q, new_col
-
-        # Find unlabeled columns
-        unlabeled = store.unlabeled(df)
-        assert "new_col" in unlabeled
-
-        # Find orphaned metadata
-        orphaned = store.orphaned(df)
-        assert "old_q" in orphaned
-
-        # Inspect specific variables
-        details = store.inspect(["q1", "q2"])
-        assert len(details) == 2
+        summary = s.meta.summary()
+        assert summary.filter(pl.col("label").is_null())["name"].to_list() == ["new_col"]
+        details = s.meta.summary(["q1", "q2"])
         assert details.filter(pl.col("name") == "q1")["label"][0] == "How satisfied are you?"
 
 

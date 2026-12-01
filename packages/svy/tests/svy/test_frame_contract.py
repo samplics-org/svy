@@ -34,7 +34,7 @@ def _data() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def sample() -> svy.Sample:
     s = svy.Sample(_data(), svy.Design(stratum="st", psu="psu", wgt="w"))
-    s.set_value_labels("g", {1: "Men", 2: "Women"})
+    s.meta.set_value_labels({"g": {1: "Men", 2: "Women"}})
     return s.weighting.create_jk_wgts()
 
 

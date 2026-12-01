@@ -109,6 +109,6 @@ def lag(
         base = src.label or c
         meta.set(
             nm,
-            src.clone(name=nm, label=f"{base} ({step} {k})", source=MetadataSource.USER),
+            src._clone(name=nm, label=f"{base} ({step} {k})", source=MetadataSource.USER),
         )
     return target

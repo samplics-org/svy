@@ -19,7 +19,6 @@ from svy.core.constants import BOOKKEEPING_COLUMNS, SVY_OWN_PREFIX, SVY_ROW_INDE
 from svy.core.describe import DescribeResult
 from svy.core.describe_runtime import run_describe
 from svy.core.design import Design, PopSize, RepWeights
-from svy.core.enumerations import MeasurementType
 from svy.core.expr import to_polars_expr
 from svy.core.panel import (
     case_id_cols,
@@ -103,6 +102,12 @@ def _next_data_version() -> int:
 
 
 _REMOVED_LABEL_API = {
+    "set_var_label": "sample.meta.set_var_labels({var: label})",
+    "set_var_labels": "sample.meta.set_var_labels({var: label, ...})",
+    "set_value_labels": "sample.meta.set_value_labels({var: {code: label}})",
+    "use_scheme": "sample.meta.set_scheme({var: concept})",
+    "set_type": "sample.meta.set_type(var, mtype)",
+    "set_categories": "sample.meta.set_categories(var, categories)",
     "labels": "sample.meta.value_labels",
     "resolve_labels": "sample.meta.var_labels[var] and sample.meta.value_labels[var]",
 }
@@ -227,7 +232,7 @@ class Sample:
         self._metadata = MetadataStore(catalog=catalog)
         # The caller's columns: bookkeeping was refused above, and NaN filling
         # touches only floats, which carry no categories.
-        self._metadata.infer_from_dataframe(data)
+        self._metadata._infer_from_dataframe(data)
 
         self._print_width = None
         self._singletons = None
@@ -1380,10 +1385,10 @@ class Sample:
         try:
             self._data = data
             if align:
-                self._metadata.align_to_dataframe(self._without_bookkeeping(data))
+                self._metadata._align_to_dataframe(self._without_bookkeeping(data))
             else:
                 # Infer metadata for new columns (don't overwrite existing)
-                self._metadata.infer_from_dataframe(
+                self._metadata._infer_from_dataframe(
                     self._without_bookkeeping(data), overwrite=False
                 )
             # New data can change the design's validity and singleton
@@ -1882,121 +1887,11 @@ class Sample:
 
     @property
     def meta(self) -> MetadataStore:
-        """Access variable metadata registry."""
-        return self._metadata
-
-    # ════════════════════════════════════════════════════════════════════════
-    # METADATA CONVENIENCE METHODS
-    # ════════════════════════════════════════════════════════════════════════
-
-    def set_var_label(self, var: str, label: str) -> Self:
-        """
-        Set the variable label (question text) for a variable.
-
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        label : str
-            The label text.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-
-        Examples
-        --------
-        >>> svy.set_var_label("q1", "How satisfied are you with our service?")
-        """
-        self._metadata.set_var_label(var, label)
-        return self
-
-    def set_var_labels(self, **labels: str) -> Self:
-        """
-        Set variable labels for multiple variables.
-
-        Parameters
-        ----------
-        **labels : str
-            Mapping of variable name to label text.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-
-        Examples
-        --------
-        >>> svy.set_var_labels(
-        ...     q1="How satisfied are you?",
-        ...     q2="Would you recommend us?",
-        ...     age="What is your age?",
-        ... )
-        """
-        self._metadata.set_var_labels(**labels)
-        return self
-
-    def set_value_labels(self, var: str, labels: dict[Category, str]) -> Self:
-        """
-        Set value labels (code → display text) for a variable.
-
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        labels : dict[Category, str]
-            Mapping of codes to display labels.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-
-        Examples
-        --------
-        >>> svy.set_value_labels("gender", {1: "Male", 2: "Female", 3: "Other"})
-        """
-        self._metadata.set_value_labels(var, labels)
-        return self
-
-    def use_scheme(self, var: str, concept: str) -> Self:
-        """
-        Link a variable to a label scheme in the catalog.
-
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        concept : str
-            The concept identifier in the catalog (e.g., "agreement", "yes_no").
-
-        Returns
-        -------
-        Self
-            For method chaining.
-
-        Examples
-        --------
-        >>> svy.use_scheme("q1", "satisfaction")
-        """
-        self._metadata.set_scheme(var, concept)
-        return self
-
-    # ════════════════════════════════════════════════════════════════════════
-    # MUTATOR / ACCESSOR METHODS (schema, data, design)
-    # ════════════════════════════════════════════════════════════════════════
-    def set_type(self, col: str, mtype: MeasurementType) -> "Sample":
-        """Set the measurement type for a column."""
-        self._metadata.set_type(col, mtype)
-        return self
-
-    def set_categories(
-        self, col: str, categories: Sequence, *, ordered: bool | None = None
-    ) -> "Sample":
-        """Set valid categories for a column."""
-        self._metadata.set_categories(col, categories, ordered=ordered)
-        return self
+        """The variables' labels, schemes, categories and types; the store changes in place."""
+        # Steps that rebind the data do not all tell the store; it catches up when read.
+        return self._metadata._align_to_dataframe(
+            self._without_bookkeeping(cast(pl.DataFrame, self._data))
+        )
 
     def _refresh_internal_state(self) -> None:
         """Rebuild the internal concat columns, singleton detection and
@@ -2695,7 +2590,7 @@ class Sample:
 
         # Keep schema aligned just in case data changed
         _desc_data = self._data
-        self._metadata.infer_from_dataframe(_desc_data, overwrite=False)
+        self._metadata._infer_from_dataframe(_desc_data, overwrite=False)
 
         return run_describe(
             df=_desc_data,
