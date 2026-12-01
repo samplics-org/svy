@@ -71,6 +71,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - `style()` errors name `print_width` (they said `width`), `Table.style(decimals={...})` refuses unknown keys as `Estimate.style` does, and `Estimate.style(decimals=0)` is honoured; it fell back to the default.
 - **Breaking: a result's domain is `where`, not `where_clause`,** on `Estimate`, `GLMFit` and the t-test and rank-test `by=` results, and on their saved records (`EstimateData.where`, ...). **`Estimate.method` and `Contrast.method` are `variance`,** as the other results and every frame already name it; `Contrast(variance=)`. The old names raise naming the new. The JSON fields stay `where_clause` and `method` until `svy-result/1.0`.
 - A contrast of a GLM fit carries the fit's variance method (`"Taylor"`, `"Bootstrap"`, ...) in `variance`; it said `"GLM"`.
+- **Breaking: `glm.fit(drop_nulls=)` defaults to `False`,** as on every other analysis: a missing response or covariate raises `MISSING_VALUES` naming the columns instead of leaving the row out of the fit unannounced. Pass `drop_nulls=True` to fit the complete rows, as before; they keep their place in the variance.
 
 ### Removed
 
