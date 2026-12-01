@@ -89,8 +89,6 @@ class SampleSize:
     _PRINT_PANEL: bool = True
     _PANEL_TITLE: str = "Sample Size"
     _PANEL_BORDER: str = "cyan"
-    PRINT_WIDTH: int | None = None
-
     __slots__ = (
         "_param",
         "_target",

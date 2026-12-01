@@ -108,7 +108,7 @@ def test_table_levels_have_the_dtype_an_estimate_gives(sample, var):
 
 
 def _labels_off(t: Table) -> Table:
-    t.use_labels = False
+    t.style(use_labels=False)
     return t
 
 
@@ -126,9 +126,12 @@ def test_labels_off_keeps_typed_codes_only(sample, switch_off):
     assert (df.schema["r"], df.schema["vi"]) == (pl.Int64, pl.Int64)
 
 
-def test_class_default_switches_labels_off(sample, monkeypatch):
-    monkeypatch.setattr(Table, "USE_LABELS", False)
-    assert "vi_label" not in sample.categorical.tabulate("vi").to_polars().columns
+def test_global_default_switches_labels_off(sample):
+    try:
+        svy.set_print_options(use_labels=False)
+        assert "vi_label" not in sample.categorical.tabulate("vi").to_polars().columns
+    finally:
+        svy.set_print_options(use_labels=None)
 
 
 def test_to_polars_labels_override_the_instance(sample):

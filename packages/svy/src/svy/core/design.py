@@ -762,8 +762,6 @@ class Design:
     _parts: dict[str, Any]
     _frozen: bool
 
-    PRINT_WIDTH: int | None = None
-
     # _FIELDS holds the column-name design parameters. Everything else a design
     # carries (replicate weights, the weight-adjustment record, singleton
     # handling) is a design part, one value per registered part in `_parts`;
@@ -1469,30 +1467,6 @@ class Design:
     def __str__(self) -> str:
         result = render_rich_to_str(self, width=resolve_width(self))
         return self._pad_and_surround(result, indent=2, surround=False)
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        try:
-            w = int(width)
-        except Exception as ex:
-            raise DesignError.invalid_type(
-                where="Design.set_default_print_width",
-                param="width",
-                got=width,
-                expected="int or None",
-            ) from ex
-        if w <= 20:
-            raise DesignError.invalid_range(
-                where="Design.set_default_print_width",
-                param="width",
-                got=width,
-                min_=20,
-                hint="Use more than 20 characters.",
-            )
-        cls.PRINT_WIDTH = w
 
     def __repr__(self) -> str:
         parts: list[str] = []

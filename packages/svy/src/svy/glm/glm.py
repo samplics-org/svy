@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import math
 
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 
 import msgspec
 import numpy as np
@@ -22,6 +22,7 @@ from svy.errors._api import guided_getattr
 from svy.errors._findings import SvyWarning, merge_findings
 from svy.estimation.estimate import with_settings
 from svy.glm.links import FAMILY_LABELS
+from svy.ui.options import print_option
 from svy.ui.printing import (
     finding_notes,
     make_panel,
@@ -126,11 +127,15 @@ def _print_width(width: Any, *, where: str) -> int:
         w = int(width)
     except Exception as ex:
         raise ModelError.invalid_type(
-            where=where, param="width", got=width, expected="int or None"
+            where=where, param="print_width", got=width, expected="int or None"
         ) from ex
     if w <= 20:
         raise ModelError.invalid_range(
-            where=where, param="width", got=width, min_=20, hint="Use more than 20 characters."
+            where=where,
+            param="print_width",
+            got=width,
+            min_=20,
+            hint="Use more than 20 characters.",
         )
     return w
 
@@ -180,8 +185,6 @@ class FitRows:
 class GLMFit(msgspec.Struct, frozen=True):
     """A fitted GLM: coefficients, model statistics, and what predict() and margins() need."""
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     __getattr__ = guided_getattr("GLMFit", "GLMFit")
 
     y: str
@@ -200,13 +203,43 @@ class GLMFit(msgspec.Struct, frozen=True):
     findings: tuple[SvyWarning, ...] = ()
     _term_info: dict | None = None
     _rows: FitRows | None = None
+    _exponentiate: bool = False
+    _decimals: int | None = None
+    _print_width: int | None = None
 
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = _print_width(width, where="GLMFit.set_default_print_width")
+    def style(
+        self,
+        *,
+        exponentiate: bool | None = None,
+        decimals: int | None = None,
+        print_width: int | None = None,
+    ) -> GLMFit:
+        """A copy that prints with these settings; the fit itself is unchanged.
+
+        ``exponentiate=True`` shows exp(beta) and exp(CI) -- odds ratios for
+        ``logit``, rate ratios for ``log``, hazard ratios for ``cloglog`` -- and
+        raises for links where that is not a ratio.
+        """
+        changes: dict[str, Any] = {}
+        if exponentiate is not None:
+            if exponentiate:
+                _ratio_labels(self.link)
+            changes["_exponentiate"] = bool(exponentiate)
+        if decimals is not None:
+            if isinstance(decimals, bool) or not isinstance(decimals, int) or decimals < 0:
+                raise ModelError.invalid_type(
+                    where="GLMFit.style", param="decimals", got=decimals, expected="an int >= 0"
+                )
+            changes["_decimals"] = decimals
+        if print_width is not None:
+            changes["_print_width"] = _print_width(print_width, where="GLMFit.style")
+        return msgspec.structs.replace(self, **changes) if changes else self
+
+    def _dec(self) -> int:
+        if self._decimals is not None:
+            return self._decimals
+        every = print_option("decimals")
+        return 5 if every is None else every
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> GLMFit:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
@@ -365,9 +398,10 @@ class GLMFit(msgspec.Struct, frozen=True):
         return glm_frame(self, component=component, exponentiate=exponentiate)
 
     def __rich_console__(self, console, options):
-        yield from self._render_panel(exponentiate=False)
+        yield from self._render_panel()
 
-    def _render_panel(self, *, exponentiate: bool) -> Any:
+    def _render_panel(self) -> Any:
+        exponentiate, dec = self._exponentiate, self._dec()
         from rich import box
         from rich.console import Group
         from rich.table import Table as RTable
@@ -394,9 +428,9 @@ class GLMFit(msgspec.Struct, frozen=True):
             stats_rows.append(
                 (
                     "R-squared",
-                    _fmt_fixed(st.r_squared),
+                    _fmt_fixed(st.r_squared, dec=dec),
                     "R-sq (adj)",
-                    _fmt_fixed(st.r_squared_adj),
+                    _fmt_fixed(st.r_squared_adj, dec=dec),
                 )
             )
         if st.iterations:
@@ -405,7 +439,7 @@ class GLMFit(msgspec.Struct, frozen=True):
             stats_rows.append(
                 (
                     "F-stat (adj)",
-                    _fmt_fixed(st.wald_adj.value),
+                    _fmt_fixed(st.wald_adj.value, dec=dec),
                     "Prob (F-adj)",
                     _fmt_p(st.wald_adj.p_value),
                 )
@@ -454,12 +488,12 @@ class GLMFit(msgspec.Struct, frozen=True):
                 est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
             coef_tbl.add_row(
                 row.label or row.term,
-                _fmt_fixed(est),
-                _fmt_fixed(row.se),
-                _fmt_fixed(t_val),
+                _fmt_fixed(est, dec=dec),
+                _fmt_fixed(row.se, dec=dec),
+                _fmt_fixed(t_val, dec=dec),
                 Text(_fmt_p(p_val), style=p_style),
-                _fmt_fixed(lci),
-                _fmt_fixed(uci),
+                _fmt_fixed(lci, dec=dec),
+                _fmt_fixed(uci, dec=dec),
             )
 
         parts = [Text(f"Modeling: {self.y}", style="dim")]
@@ -491,7 +525,8 @@ class GLMFit(msgspec.Struct, frozen=True):
             kind="estimate",
         )
 
-    def __plain_str__(self, *, exponentiate: bool = False) -> str:
+    def __plain_str__(self) -> str:
+        exponentiate, dec = self._exponentiate, self._dec()
         st = self.stats
         df_resid = str(st.wald.df_den if st.wald else "-")
 
@@ -520,16 +555,16 @@ class GLMFit(msgspec.Struct, frozen=True):
             lines.append(
                 _row(
                     "R-squared",
-                    _fmt_fixed(st.r_squared),
+                    _fmt_fixed(st.r_squared, dec=dec),
                     "R-sq (adj)",
-                    _fmt_fixed(st.r_squared_adj),
+                    _fmt_fixed(st.r_squared_adj, dec=dec),
                 )
             )
         if st.wald_adj:
             lines.append(
                 _row(
                     "F-stat (adj)",
-                    _fmt_fixed(st.wald_adj.value),
+                    _fmt_fixed(st.wald_adj.value, dec=dec),
                     "Prob (F-adj)",
                     _fmt_p(st.wald_adj.p_value),
                 )
@@ -549,12 +584,12 @@ class GLMFit(msgspec.Struct, frozen=True):
             rows.append(
                 [
                     c.label or c.term,
-                    _fmt_fixed(est),
-                    _fmt_fixed(c.se),
-                    _fmt_fixed(t_val),
+                    _fmt_fixed(est, dec=dec),
+                    _fmt_fixed(c.se, dec=dec),
+                    _fmt_fixed(t_val, dec=dec),
                     _fmt_p(p_val),
-                    _fmt_fixed(lci),
-                    _fmt_fixed(uci),
+                    _fmt_fixed(lci, dec=dec),
+                    _fmt_fixed(uci, dec=dec),
                 ]
             )
         lines.append(render_plain_table(headers, rows))
@@ -574,38 +609,6 @@ class GLMFit(msgspec.Struct, frozen=True):
 
     def __repr__(self) -> str:
         return f"GLMFit(y={self.y!r}, family={self.family!r}, n={self.stats.n}, coefs={len(self.coefs)})"
-
-    def show(self, *, use_rich: bool = True, exponentiate: bool = False) -> None:
-        """
-        Print the fit. ``exponentiate=True`` shows exp(beta) and exp(CI) — odds
-        ratios for ``logit``, rate ratios for ``log``, hazard ratios for
-        ``cloglog`` — and raises for links where that is not a ratio.
-        """
-        from svy.ui.printing import rich_available
-
-        if exponentiate:
-            _ratio_labels(self.link)  # fail before printing anything
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            fit = self
-
-            class _View:
-                def __rich_console__(self, console: Any, options: Any) -> Any:
-                    yield from fit._render_panel(exponentiate=exponentiate)
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(_View() if exponentiate else self)
-            return
-        print(self.__plain_str__(exponentiate=exponentiate))
 
 
 def glm_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -> pl.DataFrame:

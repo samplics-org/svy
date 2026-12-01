@@ -35,6 +35,7 @@ model = sample.glm.fit(
     family="binomial",
 )
 print(model)
+print(model.style(exponentiate=True))  # odds ratios
 model.to_polars()  # term, estimate, std_err, conf_low, conf_high, statistic, p_value, df
 
 linear = sample.glm.fit(y="income", x=["age", svy.Cat("region")], family="gaussian")

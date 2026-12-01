@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Mapping, Self, Sequence
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Self, Sequence
 
 import msgspec
 
@@ -40,7 +40,7 @@ from svy.core.containers import FDist, TDist
 from svy.core.types import Category
 from svy.errors import EstimationError
 from svy.errors._findings import SvyWarning, merge_findings
-from svy.estimation.estimate import VarLabels, checked_print_width, with_settings
+from svy.estimation.estimate import VarLabels, with_settings
 from svy.ui.printing import (
     finding_notes,
     make_panel,
@@ -108,8 +108,6 @@ class RankTestTwoSample(
     Uses a t-distribution reference with design degrees of freedom.
     """
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     y: str
     groups: GroupLevels
     method_name: str
@@ -123,14 +121,6 @@ class RankTestTwoSample(
     findings: tuple[SvyWarning, ...] = ()
 
     # ---------------- Width Configuration ----------------
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="RankTestTwoSample.set_default_print_width")
-        cls.PRINT_WIDTH = w
 
     # ---------------- Data Export ----------------
 
@@ -262,25 +252,6 @@ class RankTestTwoSample(
         _validate_two_sample(self)
         return render_rich_to_str(self, width=resolve_width(self))
 
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        _validate_two_sample(self)
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
 
@@ -291,8 +262,6 @@ class RankTestKSample(msgspec.Struct, tag="rank_k", tag_field="kind", kw_only=Tr
     Returned when the grouping variable has three or more levels.
     Uses an F-distribution reference with (k-1, ddf) degrees of freedom.
     """
-
-    PRINT_WIDTH: ClassVar[int | None] = None
 
     y: str
     group_var: str
@@ -306,14 +275,6 @@ class RankTestKSample(msgspec.Struct, tag="rank_k", tag_field="kind", kw_only=Tr
     findings: tuple[SvyWarning, ...] = ()
 
     # ---------------- Width Configuration ----------------
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="RankTestKSample.set_default_print_width")
-        cls.PRINT_WIDTH = w
 
     # ---------------- Data Export ----------------
 
@@ -452,25 +413,6 @@ class RankTestKSample(msgspec.Struct, tag="rank_k", tag_field="kind", kw_only=Tr
         _validate_k_sample(self)
         return render_rich_to_str(self, width=resolve_width(self))
 
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        _validate_k_sample(self)
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
 
@@ -490,8 +432,6 @@ class RankTestByResult:
     Supports iteration, indexing, and len() so existing code that
     does ``for r in results:`` or ``results[0]`` keeps working.
     """
-
-    PRINT_WIDTH: ClassVar[int | None] = None
 
     def __init__(
         self,
@@ -533,14 +473,6 @@ class RankTestByResult:
         return self.results[i]
 
     # ── Width configuration ──────────────────────────────────────────────
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="RankTestByResult.set_default_print_width")
-        cls.PRINT_WIDTH = w
 
     # ── Helpers ──────────────────────────────────────────────────────────
 
@@ -697,24 +629,6 @@ class RankTestByResult:
             f"RankTestByResult(y={self.y!r}, by={', '.join(self._by_list)!r}, "
             f"n_levels={len(self.results)})"
         )
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         self.results = [r._add_findings(found) for r in self.results]

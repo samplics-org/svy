@@ -6,6 +6,8 @@ import re
 import polars as pl
 import pytest
 
+import svy
+
 from svy.categorical.table import CellEst, Table, _headers_for_display, _rows_for_display
 from svy.metadata import MetadataStore
 
@@ -165,40 +167,28 @@ class TestUseLabelsSetting:
 
     def test_use_labels_can_be_set_false(self, one_way_table):
         """use_labels can be set to False."""
-        one_way_table.use_labels = False
+        one_way_table.style(use_labels=False)
         assert one_way_table.use_labels is False
 
     def test_use_labels_can_be_set_true(self, one_way_table):
         """use_labels can be set to True."""
-        one_way_table.use_labels = False
-        one_way_table.use_labels = True
+        one_way_table.style(use_labels=False)
+        one_way_table.style(use_labels=True)
         assert one_way_table.use_labels is True
 
-    def test_use_labels_none_uses_class_default(self, one_way_table):
-        """use_labels=None falls back to class default."""
-        one_way_table.use_labels = None
-        assert one_way_table.use_labels is True  # class default
+    def test_style_none_leaves_use_labels(self, one_way_table):
+        """style(use_labels=None) leaves the setting as it was."""
+        one_way_table.style(use_labels=False)
+        assert one_way_table.style(use_labels=None).use_labels is False
 
-    def test_class_level_use_labels_default(self):
-        """Class-level USE_LABELS can be changed."""
-        original = Table.USE_LABELS
+    def test_global_use_labels_default(self):
+        """svy.set_print_options(use_labels=) is the default of every unstyled result."""
         try:
-            Table.USE_LABELS = False
-            tbl = Table(rowvar="test")
-            assert tbl.use_labels is False
+            svy.set_print_options(use_labels=False)
+            assert Table(rowvar="test").use_labels is False
         finally:
-            Table.USE_LABELS = original
-
-    def test_set_default_use_labels_class_method(self):
-        """set_default_use_labels() changes class default."""
-        original = Table.USE_LABELS
-        try:
-            Table.set_default_use_labels(False)
-            assert Table.USE_LABELS is False
-            Table.set_default_use_labels(True)
-            assert Table.USE_LABELS is True
-        finally:
-            Table.USE_LABELS = original
+            svy.set_print_options(use_labels=None)
+        assert Table(rowvar="test").use_labels is True
 
     def test_style_method_sets_use_labels(self, one_way_table):
         """style() method can set use_labels."""
@@ -239,7 +229,7 @@ class TestHeadersWithLabels:
 
     def test_headers_with_use_labels_false(self, one_way_table_with_meta):
         """With use_labels=False, headers use the variable names even with metadata."""
-        one_way_table_with_meta.use_labels = False
+        one_way_table_with_meta.style(use_labels=False)
         headers = _headers_for_display(one_way_table_with_meta)
         assert headers[0] == "gender"
 
@@ -253,7 +243,7 @@ class TestHeadersWithLabels:
     )
     def test_unlabelled_variable_header_is_its_name(self, fixture, use_labels, expected, request):
         tbl = request.getfixturevalue(fixture)
-        tbl.use_labels = use_labels
+        tbl.style(use_labels=use_labels)
         assert _headers_for_display(tbl)[:2] == expected
 
     def test_unlabelled_col_header_printed(self, two_way_table_unlabelled_col):
@@ -309,7 +299,7 @@ class TestRowDisplayWithLabels:
 
     def test_rows_with_use_labels_false(self, one_way_table_with_meta):
         """With use_labels=False, rows show raw values."""
-        one_way_table_with_meta.use_labels = False
+        one_way_table_with_meta.style(use_labels=False)
         rows = list(_rows_for_display(one_way_table_with_meta))
         row_values = [r[0] for r in rows]
         # Should show raw values, not labels
@@ -343,10 +333,8 @@ class TestStringRepresentationWithLabels:
         # Should contain the variable label or value labels
         assert "Sex of respondent" in result or "Male" in result or "Female" in result
 
-    def test_show_method_exists(self, one_way_table):
-        """show() method exists and is callable."""
-        # Should not raise
-        one_way_table.show(use_rich=False)
+    def test_print_renders(self, one_way_table):
+        print(one_way_table)
 
 
 # =============================================================================

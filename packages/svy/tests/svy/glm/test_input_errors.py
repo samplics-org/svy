@@ -10,7 +10,7 @@ import pytest
 import svy
 
 from svy.errors import Code, DataError, ModelError, SvyError
-from svy.glm import GLM, GLMFit, GLMPred
+from svy.glm import GLM
 
 
 N = 80
@@ -214,13 +214,11 @@ def test_term_test_needs_a_name(fitted):
     )
 
 
-@pytest.mark.parametrize("cls", [GLMFit, GLMPred], ids=lambda c: c.__name__)
 @pytest.mark.parametrize(
     "width, kind, code",
     [(20, ValueError, Code.INVALID_RANGE), ("wide", TypeError, Code.INVALID_TYPE)],
     ids=["too narrow", "text"],
 )
-def test_default_print_width(cls, width, kind, code):
-    before = cls.PRINT_WIDTH
-    _raises(ModelError, kind, code, lambda: cls.set_default_print_width(width), param="width")
-    assert cls.PRINT_WIDTH == before
+def test_style_print_width(fitted, width, kind, code):
+    _raises(ModelError, kind, code, lambda: fitted.style(print_width=width), param="print_width")
+    assert fitted._print_width is None

@@ -201,7 +201,6 @@ def add_stage(
     )
     combined._internal_design = _Sample._key_names()
     combined._warnings = next_stage._warnings if isinstance(next_stage, _Sample) else s1._warnings
-    combined._print_width = None
     combined._singleton_result = None
     combined._stage_out_prob = result.out_prob_col
     combined._stage_out_wgt = result.out_wgt_col

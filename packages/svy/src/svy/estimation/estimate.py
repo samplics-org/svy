@@ -16,6 +16,7 @@ from svy.errors._api import guided_getattr
 from svy.errors._findings import merge_findings
 
 # Import central UI helpers
+from svy.ui.options import print_option
 from svy.ui.printing import (
     finding_notes,
     make_panel,
@@ -43,11 +44,11 @@ def checked_print_width(width: Any, *, where: str) -> int:
         w = int(width)
     except Exception as ex:
         raise EstimationError.invalid_type(
-            where=where, param="width", got=width, expected="int or None"
+            where=where, param="print_width", got=width, expected="int or None"
         ) from ex
     if w <= 20:
         raise EstimationError.invalid_range(
-            where=where, param="width", got=width, hint="Use more than 20 characters."
+            where=where, param="print_width", got=width, hint="Use more than 20 characters."
         )
     return w
 
@@ -466,10 +467,6 @@ class Estimate:
 
     __getattr__ = guided_getattr("Estimate", "Estimate")
 
-    DECIMALS: int | dict[str, int] | None = None
-    PRINT_WIDTH: int | None = None
-    USE_LABELS: bool = True
-
     __slots__ = (
         "param",
         "quantile_rule",
@@ -553,10 +550,10 @@ class Estimate:
     # =========================================================================
 
     def _resolve_use_labels(self) -> bool:
-        """Resolve whether to use labels: instance -> class -> True."""
+        """Resolve whether to use labels: style() -> svy.set_print_options."""
         if self._use_labels is not None:
             return self._use_labels
-        return getattr(type(self), "USE_LABELS", True)
+        return print_option("use_labels")
 
     def _get_var_label(self, var: str, use_labels: bool | None = None) -> str:
         """Get variable label or fall back to variable name."""
@@ -592,11 +589,6 @@ class Estimate:
         """Whether to display labels (True) or raw codes (False)."""
         return self._resolve_use_labels()
 
-    @use_labels.setter
-    def use_labels(self, value: bool | None) -> None:
-        """Set per-instance label usage preference."""
-        self._use_labels = value
-
     def _context(self) -> str:
         """Variance method, plus the quantile rule and design-effect reference when they apply.
 
@@ -611,11 +603,6 @@ class Estimate:
             parts.append(f"deff={self.deff_ref}")
         return ", ".join(parts)
 
-    @classmethod
-    def set_default_use_labels(cls, use: bool) -> None:
-        """Set the default label usage for all Estimate instances."""
-        cls.USE_LABELS = bool(use)
-
     @property
     def metadata(self) -> "MetadataStore | None":
         """Get the metadata store."""
@@ -626,37 +613,20 @@ class Estimate:
         """Set the metadata store."""
         self._metadata = value
 
-    # --- Configuration ---
-
-    def set_print_width(self, width: int | None) -> "Estimate":
-        if width is None:
-            self._print_width = None
-            return self
-        self._print_width = checked_print_width(width, where="Estimate.set_print_width")
-        return self
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = checked_print_width(width, where="Estimate.set_default_print_width")
-
     # --- Properties ---
 
     @property
     def decimals(self) -> int | dict[str, int] | None:
         return self._decimals
 
-    @decimals.setter
-    def decimals(self, value: int | dict[str, int] | None) -> None:
+    def _set_decimals(self, value: int | dict[str, int] | None) -> None:
         if value is None or isinstance(value, int):
             self._decimals = value
         elif isinstance(value, dict):
             unknown = [k for k in value if k not in _DECIMAL_KEYS]
             if unknown:
                 raise EstimationError.invalid_choice(
-                    where="Estimate.decimals",
+                    where="Estimate.style",
                     param="decimals",
                     got=unknown,
                     allowed=_DECIMAL_KEYS,
@@ -664,7 +634,7 @@ class Estimate:
             self._decimals = dict(value)
         else:
             raise EstimationError.invalid_type(
-                where="Estimate.decimals",
+                where="Estimate.style",
                 param="decimals",
                 got=value,
                 expected="int | dict[str, int] | None",
@@ -674,19 +644,14 @@ class Estimate:
     def print_width(self) -> int | None:
         return self._print_width
 
-    @print_width.setter
-    def print_width(self, value: int | None) -> None:
-        self.set_print_width(value)
-
     @property
     def layout(self) -> Literal["auto", "horizontal", "vertical"]:
         return self._layout
 
-    @layout.setter
-    def layout(self, value: Literal["auto", "horizontal", "vertical"]) -> None:
+    def _set_layout(self, value: Literal["auto", "horizontal", "vertical"]) -> None:
         if value not in ("auto", "horizontal", "vertical"):
             raise EstimationError.invalid_choice(
-                where="Estimate.layout",
+                where="Estimate.style",
                 param="layout",
                 got=value,
                 allowed=("auto", "horizontal", "vertical"),
@@ -1038,7 +1003,7 @@ class Estimate:
     # --- Formatting ---
 
     def _get_precision(self, col: str) -> int:
-        conf = self._decimals or self.DECIMALS
+        conf = self._decimals if self._decimals is not None else print_option("decimals")
         defaults = {"cv": 2, "est": 4, "se": 4, "lci": 4, "uci": 4, "deff": 4}
         if conf is None:
             return defaults.get(col, 4)
@@ -1169,13 +1134,13 @@ class Estimate:
             Self for method chaining.
         """
         if decimals is not None:
-            self.decimals = decimals
+            self._set_decimals(decimals)
         if print_width is not None:
-            self.print_width = print_width
+            self._print_width = checked_print_width(print_width, where="Estimate.style")
         if use_labels is not None:
-            self.use_labels = use_labels
+            self._use_labels = use_labels
         if layout is not None:
-            self.layout = layout
+            self._set_layout(layout)
         return self
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:

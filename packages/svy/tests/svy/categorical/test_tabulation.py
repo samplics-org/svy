@@ -79,14 +79,9 @@ def test_plain_fallback_when_rich_missing(monkeypatch, capsys):
         estimates=[CellEst("A", "X", 0.1, 0.01, 0.08, 0.05, 0.15)],
     )
 
-    # If you have a .show() helper, use it; otherwise print(str(tbl))
-    if hasattr(tbl, "show"):
-        tbl.show(use_rich=True)
-        out = capsys.readouterr().out
-    else:
-        out = str(tbl)
+    out = str(tbl)
 
-    assert out.split()[:3] == ["r", "c", "Estimate"]
+    assert out.splitlines()[2].split()[:3] == ["r", "c", "Estimate"]
 
 
 def test_crosstab_prop(df_basic, mock_design):

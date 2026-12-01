@@ -52,6 +52,7 @@ from svy.core.terms import RE, Cat, Cross
 from svy.errors import SvyError, SvyWarning
 from svy.estimation import estd
 from svy.size import Power, SampleSize
+from svy.ui.options import set_print_options
 from svy.weighting import Threshold, TrimConfig
 
 
@@ -107,6 +108,8 @@ __all__ = [
     # --- Errors ---
     "SvyError",
     "SvyWarning",
+    # --- Printing ---
+    "set_print_options",
 ]
 
 # Names that left the top level in 0.36.0: the error says where each one went.

@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools
 import logging
 
-from typing import TYPE_CHECKING, Any, ClassVar, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import msgspec
 import numpy as np
@@ -18,7 +18,7 @@ from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
 from svy.glm._terms import prediction_matrix, term_matrix
-from svy.glm.glm import _print_width, delta_var, offset_values
+from svy.glm.glm import delta_var, offset_values
 from svy.glm.links import link_inverse, link_mu_eta, link_mu_eta2
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_conf_pct
@@ -66,8 +66,6 @@ class GLMMargins(msgspec.Struct, frozen=True):
         Type of margin: "ame" (average marginal effect) or "predictive" (predictive margin).
     """
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     __getattr__ = guided_getattr("GLMMargins", "GLMMargins")
 
     y: str
@@ -82,13 +80,6 @@ class GLMMargins(msgspec.Struct, frozen=True):
     alpha: float
     margin_type: str
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = _print_width(width, where="GLMMargins.set_default_print_width")
 
     def to_polars(self) -> pl.DataFrame:
         """Convert margins to DataFrame."""
@@ -167,24 +158,6 @@ class GLMMargins(msgspec.Struct, frozen=True):
         title = f"GLM Margins: [bold]{self.term}[/bold] ({self.margin_type}, {conf_pct}% CI)"
         yield make_panel([table], title=title, obj=self, kind="estimate")
 
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
 
 class GLMMarginsList(list):
     """
@@ -235,10 +208,6 @@ class GLMMarginsList(list):
 
     def __rich_console__(self, console, options):
         yield from self._members()
-
-    def show(self, *, use_rich: bool = True) -> None:
-        for m in self._members():
-            m.show(use_rich=use_rich)
 
 
 def _fmt_value(v: object) -> str:

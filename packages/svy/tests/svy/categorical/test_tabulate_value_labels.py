@@ -95,7 +95,7 @@ def test_levels_keep_the_column_s_values(sample, var, levels):
 @pytest.mark.parametrize("method", METHODS)
 def test_without_labels_levels_print_as_their_cells_spell_them(sample, method):
     t = sample.categorical.tabulate("flag", method=method)
-    t.use_labels = False
+    t.style(use_labels=False)
     assert {t._get_row_display(c.rowvar) for c in t.estimates} == {"false", "true"}
     assert t.crosstab(use_labels=False)["flag"].to_list() == ["false", "true"]
 

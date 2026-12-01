@@ -30,6 +30,7 @@ from svy.estimation.estimate import (
 )
 
 # Import central UI helpers (consistent with estimate.py and ttest.py)
+from svy.ui.options import print_option
 from svy.ui.printing import (
     finding_notes,
     level_index_key,
@@ -137,13 +138,6 @@ class Table:
     __getattr__ = guided_getattr("Table", "Table")
     __slots__ = _TBL_SLOTS
 
-    # class-level width override (honored by resolve_width)
-    PRINT_WIDTH: int | None = None
-    # class-level decimals: None → module defaults; int → apply to all; dict → per column
-    DECIMALS: int | dict[str, int] | None = None
-    # class-level default for using labels
-    USE_LABELS: bool = True
-
     rowvar: str
     colvar: str | None
     estimates: Sequence[CellEst] | None
@@ -212,10 +206,10 @@ class Table:
     # =========================================================================
 
     def _resolve_use_labels(self) -> bool:
-        """Resolve whether to use labels: instance -> class -> True."""
+        """Resolve whether to use labels: style() -> svy.set_print_options."""
         if self._use_labels is not None:
             return self._use_labels
-        return getattr(type(self), "USE_LABELS", True)
+        return print_option("use_labels")
 
     def _get_var_label(self, var: str) -> str:
         """Get variable label or fall back to variable name."""
@@ -293,26 +287,6 @@ class Table:
         """Whether to display labels (True) or raw codes (False)."""
         return self._resolve_use_labels()
 
-    @use_labels.setter
-    def use_labels(self, value: bool | None) -> None:
-        """Set per-instance label usage preference."""
-        object.__setattr__(self, "_use_labels", value)
-
-    @classmethod
-    def set_default_use_labels(cls, use: bool) -> None:
-        """Set the default label usage for all Table instances."""
-        cls.USE_LABELS = bool(use)
-
-    # ----- Width Configuration (consistent with estimate.py and ttest.py) ----
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="Table.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
     # ----- presentation properties & helpers ---------------------------------
 
     @staticmethod
@@ -327,52 +301,18 @@ class Table:
         inst = self._normalize_decimals(self._decimals)
         if inst is not None:
             return {k: inst.get(k, fallback_each) for k in _DECIMAL_KEYS}
-        cls = self._normalize_decimals(getattr(type(self), "DECIMALS", None))
-        if cls is not None:
-            return {k: cls.get(k, fallback_each) for k in _DECIMAL_KEYS}
+        every = print_option("decimals")
+        if every is not None:
+            return dict.fromkeys(_DECIMAL_KEYS, every)
         return {k: fallback_each for k in _DECIMAL_KEYS}
 
     @property
     def decimals(self) -> int | dict[str, int] | None:
         return self._decimals
 
-    @decimals.setter
-    def decimals(self, value: int | dict[str, int] | None) -> None:
-        if value is None or isinstance(value, int) or isinstance(value, dict):
-            object.__setattr__(self, "_decimals", value)
-        else:
-            raise EstimationError.invalid_type(
-                where="Table.decimals",
-                param="decimals",
-                got=value,
-                expected="int | dict[str, int] | None",
-            )
-
-    def set_decimals(self, every: int | None = None, /, **overrides: int) -> Self:
-        if every is None and not overrides:
-            object.__setattr__(self, "_decimals", None)
-            return self
-        base = {k: int(every) for k in _DECIMAL_KEYS} if every is not None else {}
-        for k, v in overrides.items():
-            if k not in _DECIMAL_KEYS:
-                raise EstimationError.invalid_choice(
-                    where="Table.set_decimals", param="decimals", got=k, allowed=_DECIMAL_KEYS
-                )
-            base[k] = int(v)
-        object.__setattr__(self, "_decimals", base)
-        return self
-
     @property
     def print_width(self) -> int | None:
         return self._print_width
-
-    @print_width.setter
-    def print_width(self, value: int | None) -> None:
-        if value is None:
-            object.__setattr__(self, "_print_width", None)
-            return
-        iv = checked_print_width(value, where="Table.print_width")
-        object.__setattr__(self, "_print_width", iv)
 
     def style(
         self,
@@ -382,11 +322,28 @@ class Table:
         use_labels: bool | None = None,
     ) -> Self:
         if decimals is not None:
-            self.decimals = decimals
+            if not isinstance(decimals, (int, dict)) or isinstance(decimals, bool):
+                raise EstimationError.invalid_type(
+                    where="Table.style",
+                    param="decimals",
+                    got=decimals,
+                    expected="int | dict[str, int] | None",
+                )
+            unknown = (
+                [k for k in decimals if k not in _DECIMAL_KEYS]
+                if isinstance(decimals, dict)
+                else []
+            )
+            if unknown:
+                raise EstimationError.invalid_choice(
+                    where="Table.style", param="decimals", got=unknown, allowed=_DECIMAL_KEYS
+                )
+            object.__setattr__(self, "_decimals", decimals)
         if print_width is not None:
-            self.print_width = print_width
+            iv = checked_print_width(print_width, where="Table.style")
+            object.__setattr__(self, "_print_width", iv)
         if use_labels is not None:
-            self.use_labels = use_labels
+            object.__setattr__(self, "_use_labels", use_labels)
         return self
 
     # -------------------------------------------------------------------------
@@ -559,9 +516,6 @@ class Table:
     # ------------------------------------------------------------------ #
     # Show and Crosstab view
     # ------------------------------------------------------------------ #
-
-    def show(self, *, decimals: int = 5, use_rich: bool = True) -> None:
-        show_table(self, dec=decimals, use_rich=use_rich)
 
     def crosstab(
         self,
@@ -817,26 +771,6 @@ def _rows_for_display(
         rows.sort(key=lambda r: level_index_key(r[0], row_levels))
 
     yield from rows
-
-
-def show_table(tbl: Table, *, dec: int = 5, use_rich: bool = True) -> None:
-    from svy.ui.printing import rich_available
-
-    if use_rich and rich_available():
-        from rich.console import Console
-
-        Console(
-            force_terminal=True,
-            color_system="auto",
-            emoji=False,
-            width=resolve_width(tbl),
-        ).print(tbl)
-        return
-
-    base_map = tbl._decimals_map(fallback_each=dec)
-    headers = _headers_for_display(tbl)
-    rows = list(_rows_for_display(tbl, dec_map=base_map, default_dec=dec))
-    print(render_plain_table(headers, rows))
 
 
 # =============================================================================

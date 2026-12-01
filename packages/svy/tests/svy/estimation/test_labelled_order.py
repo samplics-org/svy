@@ -78,6 +78,6 @@ def test_unlabelled_domain_sorts_on_its_text(sample):
 
 def test_codes_shown_without_labels_keep_code_order(sample):
     r = sample.estimation.prop("a4", by="area")
-    r.use_labels = False
+    r.style(use_labels=False)
     assert _shown(r, "area") == ["1.0", "2.0"]
     assert _shown(r, "a4") == ["0", "1", "97", "98"]

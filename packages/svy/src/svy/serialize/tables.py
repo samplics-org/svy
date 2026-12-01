@@ -10,14 +10,13 @@ from typing import Any, Callable, Literal
 
 import polars as pl
 
-from svy.categorical.table import Table, table_frame
+from svy.categorical.table import table_frame
 from svy.categorical.ttest import ttest_one_group_frame, ttest_two_groups_frame, with_by_labels
 from svy.core.containers import _chisq_frame
 from svy.core.describe import _describe_frame, _flatten_by
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import contrast_frame
 from svy.estimation.estimate import (
-    Estimate,
     VarLabels,
     estimate_frame,
     stack_estimate_frames,
@@ -39,6 +38,7 @@ from svy.serialize.structs import (
     TTestTwoGroupsByData,
     TTestTwoGroupsData,
 )
+from svy.ui.options import print_option
 
 
 def _indexed(df: pl.DataFrame, row_index: str | None) -> pl.DataFrame:
@@ -61,7 +61,7 @@ def _estimate(
     tidy: bool = True,
     use_labels: bool | None = None,
 ) -> pl.DataFrame:
-    resolve = use_labels if use_labels is not None else Estimate.USE_LABELS
+    resolve = use_labels if use_labels is not None else print_option("use_labels")
     return estimate_frame(
         d.estimates,
         param=d.param,
@@ -146,7 +146,7 @@ def _table(
     tidy: bool = True,
     use_labels: bool | None = None,
 ) -> pl.DataFrame:
-    resolve = use_labels if use_labels is not None else Table.USE_LABELS
+    resolve = use_labels if use_labels is not None else print_option("use_labels")
     return _indexed(table_frame(d, tidy=tidy, labels=_labels(d) if resolve else None), row_index)
 
 

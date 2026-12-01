@@ -75,7 +75,6 @@ _ADOPTED_STATE = (
     "_internal_design",
     "_warnings",
     "_fpc",
-    "_print_width",
     "_design_history",
     "_design",
     "_data",
@@ -124,20 +123,6 @@ def _missing_column(*missing: str, param: str, detail: str) -> DataError:
     )
 
 
-def _print_width(width: Any, *, where: str) -> int:
-    try:
-        w = int(width)
-    except Exception as ex:
-        raise DesignError.invalid_type(
-            where=where, param="width", got=width, expected="int or None"
-        ) from ex
-    if w <= 20:
-        raise DesignError.invalid_range(
-            where=where, param="width", got=width, min_=20, hint="Use more than 20 characters."
-        )
-    return w
-
-
 class Sample:
     """A sample class for survey data."""
 
@@ -147,9 +132,6 @@ class Sample:
     _PRINT_PANEL: bool = True
     _PANEL_TITLE: str = "Sample"
     _PANEL_BORDER: str = "cyan"
-
-    # Optional class-level width override.
-    PRINT_WIDTH: int | None = None
 
     # ════════════════════════════════════════════════════════════════════════
     # Slots (private state)
@@ -165,7 +147,6 @@ class Sample:
         "_singletons",
         "_internal_design",
         "_warnings",
-        "_print_width",
         "_singleton_result",
         "__dict__",
     )
@@ -232,7 +213,6 @@ class Sample:
         # touches only floats, which carry no categories.
         self._metadata._infer_from_dataframe(data)
 
-        self._print_width = None
         self._singletons = None
 
         self._validate_design()
@@ -860,20 +840,6 @@ class Sample:
     # ───────────────────────────────
     # Print-width configuration
     # ───────────────────────────────
-    def set_print_width(self, width: int | None) -> "Sample":
-        if width is None:
-            self._print_width = None
-            return self
-        self._print_width = _print_width(width, where="Sample.set_print_width")
-        return self
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = _print_width(width, where="Sample.set_default_print_width")
-
     # ════════════════════════════════════════════════════════════════════════
     # DESIGN DIAGNOSTICS
     # ════════════════════════════════════════════════════════════════════════
