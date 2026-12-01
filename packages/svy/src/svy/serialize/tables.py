@@ -22,8 +22,8 @@ from svy.estimation.estimate import (
     estimate_frame,
     stack_estimate_frames,
 )
-from svy.regression.glm import glm_frame
-from svy.regression.prediction import glm_pred_frame
+from svy.glm.glm import glm_frame
+from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
     ChiSquareData,
     ContrastData,

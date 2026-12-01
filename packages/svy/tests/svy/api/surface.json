@@ -59,14 +59,14 @@
    "Table": "svy.categorical.Table",
    "TableStats": "svy.categorical.TableStats"
   },
-  "svy.regression": {
-   "GLM": "svy.regression.GLM",
-   "GLMCoef": "svy.regression.GLMCoef",
-   "GLMFit": "svy.regression.GLMFit",
-   "GLMMargins": "svy.regression.GLMMargins",
-   "GLMMarginsList": "svy.regression.GLMMarginsList",
-   "GLMPred": "svy.regression.GLMPred",
-   "GLMStats": "svy.regression.GLMStats"
+  "svy.glm": {
+   "GLM": "svy.glm.GLM",
+   "GLMCoef": "svy.glm.GLMCoef",
+   "GLMFit": "svy.glm.GLMFit",
+   "GLMMargins": "svy.glm.GLMMargins",
+   "GLMMarginsList": "svy.glm.GLMMarginsList",
+   "GLMPred": "svy.glm.GLMPred",
+   "GLMStats": "svy.glm.GLMStats"
   },
   "svy.weighting": {
    "Threshold": "svy.Threshold",
@@ -22729,6 +22729,881 @@
     }
    ]
   },
+  "svy.glm.GLM": {
+   "kind": "class",
+   "bases": [],
+   "init": {
+    "params": [
+     {
+      "name": "sample",
+      "kind": "positional_or_keyword",
+      "annotation": "Sample"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "fit": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str"
+      },
+      {
+       "name": "x",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[Feature] | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "family",
+       "kind": "keyword_only",
+       "default": "'gaussian'",
+       "annotation": "FamilyArg"
+      },
+      {
+       "name": "link",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "LinkArg | None"
+      },
+      {
+       "name": "theta",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      },
+      {
+       "name": "offset",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "WhereArg"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Literal['taylor', 'replication'] | None"
+      },
+      {
+       "name": "drop_nulls",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "tol",
+       "kind": "keyword_only",
+       "default": "1e-08",
+       "annotation": "float"
+      },
+      {
+       "name": "max_iter",
+       "kind": "keyword_only",
+       "default": "100",
+       "annotation": "int"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "0.05",
+       "annotation": "float"
+      }
+     ],
+     "returns": "GLMFit"
+    }
+   }
+  },
+  "svy.glm.GLMCoef": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "term",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "est",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "se",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "lci",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "uci",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "wald",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "svy.core.containers.TDist | None"
+     },
+     {
+      "name": "label",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     }
+    ]
+   },
+   "attributes": {
+    "est": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "label": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "term": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "wald": {
+     "kind": "field",
+     "annotation": "TDist | None"
+    }
+   }
+  },
+  "svy.glm.GLMFit": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "family",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "link",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "stats",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.glm.GLMStats"
+     },
+     {
+      "name": "coefs",
+      "kind": "positional_or_keyword",
+      "default": "<factory>",
+      "annotation": "list[svy.glm.GLMCoef]"
+     },
+     {
+      "name": "covariance",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "offset",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "default": "0.05",
+      "annotation": "float"
+     },
+     {
+      "name": "variance",
+      "kind": "positional_or_keyword",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where_clause",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "findings",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[svy.SvyWarning, ...]"
+     },
+     {
+      "name": "_term_info",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "dict | None"
+     },
+     {
+      "name": "_rows",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "svy.glm.glm.FitRows | None"
+     }
+    ]
+   },
+   "attributes": {
+    "PRINT_WIDTH": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "coefs": {
+     "kind": "field",
+     "annotation": "list[GLMCoef]"
+    },
+    "contrast": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "contrasts",
+       "kind": "positional_or_keyword",
+       "annotation": "'Mapping[Any, Any] | ContrastExpr'"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "'Contrast'"
+    },
+    "covariance": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
+    },
+    "family": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "findings": {
+     "kind": "field",
+     "annotation": "tuple[SvyWarning, ...]"
+    },
+    "keys": {
+     "kind": "method",
+     "params": [],
+     "returns": "list[str]"
+    },
+    "link": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "margins": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "at",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "dict[str | tuple[str, ...], list | None] | None"
+      },
+      {
+       "name": "variables",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "GLMMargins | GLMMarginsList"
+    },
+    "offset": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "predict": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "new_data",
+       "kind": "positional_or_keyword",
+       "annotation": "pl.DataFrame"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "GLMPred"
+    },
+    "set_default_print_width": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "width",
+       "kind": "positional_or_keyword",
+       "annotation": "int | None"
+      }
+     ],
+     "returns": "None"
+    },
+    "show": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "use_rich",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "None"
+    },
+    "stats": {
+     "kind": "field",
+     "annotation": "GLMStats"
+    },
+    "term_test": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "term",
+       "kind": "positional_or_keyword",
+       "annotation": "'str | Cat'"
+      }
+     ],
+     "returns": "FDist"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "component",
+       "kind": "keyword_only",
+       "default": "'coefs'",
+       "annotation": "Literal['coefs', 'stats']"
+      },
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "pl.DataFrame"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where_clause": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.glm.GLMMargins": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "term",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "at",
+      "kind": "positional_or_keyword",
+      "annotation": "dict[str, numpy.ndarray] | None"
+     },
+     {
+      "name": "contrast",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "est",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "se",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "lci",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "uci",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "df",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "margin_type",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "variance",
+      "kind": "positional_or_keyword",
+      "default": "'Taylor'",
+      "annotation": "str"
+     }
+    ]
+   },
+   "attributes": {
+    "PRINT_WIDTH": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "at": {
+     "kind": "field",
+     "annotation": "dict[str, np.ndarray] | None"
+    },
+    "contrast": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "est": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "margin_type": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "set_default_print_width": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "width",
+       "kind": "positional_or_keyword",
+       "annotation": "int | None"
+      }
+     ],
+     "returns": "None"
+    },
+    "show": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "use_rich",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "None"
+    },
+    "term": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [],
+     "returns": "pl.DataFrame"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.glm.GLMMarginsList": {
+   "kind": "class",
+   "bases": [
+    "list"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "iterable",
+      "kind": "positional_only",
+      "default": "()"
+     }
+    ]
+   },
+   "attributes": {
+    "show": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "use_rich",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "None"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [],
+     "returns": "pl.DataFrame"
+    }
+   }
+  },
+  "svy.glm.GLMPred": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "est",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "se",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "lci",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "uci",
+      "kind": "positional_or_keyword",
+      "annotation": "numpy.ndarray"
+     },
+     {
+      "name": "df",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "residuals",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "variance",
+      "kind": "positional_or_keyword",
+      "default": "'Taylor'",
+      "annotation": "str"
+     }
+    ]
+   },
+   "attributes": {
+    "PRINT_WIDTH": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "est": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "residuals": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "set_default_print_width": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "width",
+       "kind": "positional_or_keyword",
+       "annotation": "int | None"
+      }
+     ],
+     "returns": "None"
+    },
+    "show": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "use_rich",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "None"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [],
+     "returns": "pl.DataFrame"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "np.ndarray"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.glm.GLMStats": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "n",
+      "kind": "positional_or_keyword",
+      "annotation": "int"
+     },
+     {
+      "name": "wald",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.core.FDist"
+     },
+     {
+      "name": "wald_adj",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.core.FDist"
+     },
+     {
+      "name": "scale",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "deviance",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "aic",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "bic",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "r_squared",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "r_squared_adj",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "iterations",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | None"
+     },
+     {
+      "name": "theta",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "theta_se",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
+     }
+    ]
+   },
+   "attributes": {
+    "aic": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "bic": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "deviance": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "iterations": {
+     "kind": "field",
+     "annotation": "int | None"
+    },
+    "n": {
+     "kind": "field",
+     "annotation": "int"
+    },
+    "r_squared": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "r_squared_adj": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "scale": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "theta": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "theta_se": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "wald": {
+     "kind": "field",
+     "annotation": "FDist"
+    },
+    "wald_adj": {
+     "kind": "field",
+     "annotation": "FDist"
+    }
+   }
+  },
   "svy.io": {
    "kind": "module",
    "name": "svy.io"
@@ -24048,881 +24923,6 @@
     }
    ],
    "returns": "Expr"
-  },
-  "svy.regression.GLM": {
-   "kind": "class",
-   "bases": [],
-   "init": {
-    "params": [
-     {
-      "name": "sample",
-      "kind": "positional_or_keyword",
-      "annotation": "Sample"
-     }
-    ],
-    "returns": "None"
-   },
-   "attributes": {
-    "fit": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "y",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
-      },
-      {
-       "name": "x",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Sequence[Feature] | None"
-      },
-      {
-       "name": "intercept",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "family",
-       "kind": "keyword_only",
-       "default": "'gaussian'",
-       "annotation": "FamilyArg"
-      },
-      {
-       "name": "link",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "LinkArg | None"
-      },
-      {
-       "name": "theta",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | None"
-      },
-      {
-       "name": "offset",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "WhereArg"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
-      },
-      {
-       "name": "drop_nulls",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "tol",
-       "kind": "keyword_only",
-       "default": "1e-08",
-       "annotation": "float"
-      },
-      {
-       "name": "max_iter",
-       "kind": "keyword_only",
-       "default": "100",
-       "annotation": "int"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "0.05",
-       "annotation": "float"
-      }
-     ],
-     "returns": "GLMFit"
-    }
-   }
-  },
-  "svy.regression.GLMCoef": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "term",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "est",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "se",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "lci",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "uci",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "wald",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "svy.core.containers.TDist | None"
-     },
-     {
-      "name": "label",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "str | None"
-     }
-    ]
-   },
-   "attributes": {
-    "est": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "label": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "lci": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "se": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "term": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "uci": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "wald": {
-     "kind": "field",
-     "annotation": "TDist | None"
-    }
-   }
-  },
-  "svy.regression.GLMFit": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "y",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "family",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "link",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "stats",
-      "kind": "positional_or_keyword",
-      "annotation": "svy.regression.GLMStats"
-     },
-     {
-      "name": "coefs",
-      "kind": "positional_or_keyword",
-      "default": "<factory>",
-      "annotation": "list[svy.regression.GLMCoef]"
-     },
-     {
-      "name": "covariance",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "numpy.ndarray | None"
-     },
-     {
-      "name": "offset",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "str | None"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "default": "0.05",
-      "annotation": "float"
-     },
-     {
-      "name": "variance",
-      "kind": "positional_or_keyword",
-      "default": "'Taylor'",
-      "annotation": "str"
-     },
-     {
-      "name": "where_clause",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "str | None"
-     },
-     {
-      "name": "findings",
-      "kind": "positional_or_keyword",
-      "default": "()",
-      "annotation": "tuple[svy.SvyWarning, ...]"
-     },
-     {
-      "name": "_term_info",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "dict | None"
-     },
-     {
-      "name": "_rows",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "svy.regression.glm.FitRows | None"
-     }
-    ]
-   },
-   "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "coefs": {
-     "kind": "field",
-     "annotation": "list[GLMCoef]"
-    },
-    "contrast": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "contrasts",
-       "kind": "positional_or_keyword",
-       "annotation": "'Mapping[Any, Any] | ContrastExpr'"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | None"
-      }
-     ],
-     "returns": "'Contrast'"
-    },
-    "covariance": {
-     "kind": "field",
-     "annotation": "np.ndarray | None"
-    },
-    "family": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "findings": {
-     "kind": "field",
-     "annotation": "tuple[SvyWarning, ...]"
-    },
-    "keys": {
-     "kind": "method",
-     "params": [],
-     "returns": "list[str]"
-    },
-    "link": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "margins": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "at",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "dict[str | tuple[str, ...], list | None] | None"
-      },
-      {
-       "name": "variables",
-       "kind": "positional_or_keyword",
-       "default": "None",
-       "annotation": "str | Sequence[str] | None"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | None"
-      }
-     ],
-     "returns": "GLMMargins | GLMMarginsList"
-    },
-    "offset": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "predict": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "new_data",
-       "kind": "positional_or_keyword",
-       "annotation": "pl.DataFrame"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | None"
-      }
-     ],
-     "returns": "GLMPred"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      },
-      {
-       "name": "exponentiate",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
-    "stats": {
-     "kind": "field",
-     "annotation": "GLMStats"
-    },
-    "term_test": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "term",
-       "kind": "positional_or_keyword",
-       "annotation": "'str | Cat'"
-      }
-     ],
-     "returns": "FDist"
-    },
-    "to_polars": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "component",
-       "kind": "keyword_only",
-       "default": "'coefs'",
-       "annotation": "Literal['coefs', 'stats']"
-      },
-      {
-       "name": "exponentiate",
-       "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "pl.DataFrame"
-    },
-    "variance": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "where_clause": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.regression.GLMMargins": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "y",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "term",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "at",
-      "kind": "positional_or_keyword",
-      "annotation": "dict[str, numpy.ndarray] | None"
-     },
-     {
-      "name": "contrast",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray | None"
-     },
-     {
-      "name": "est",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "se",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "lci",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "uci",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "df",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "margin_type",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "variance",
-      "kind": "positional_or_keyword",
-      "default": "'Taylor'",
-      "annotation": "str"
-     }
-    ]
-   },
-   "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "at": {
-     "kind": "field",
-     "annotation": "dict[str, np.ndarray] | None"
-    },
-    "contrast": {
-     "kind": "field",
-     "annotation": "np.ndarray | None"
-    },
-    "df": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "est": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "lci": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "margin_type": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "se": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
-    "term": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "to_polars": {
-     "kind": "method",
-     "params": [],
-     "returns": "pl.DataFrame"
-    },
-    "uci": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "variance": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.regression.GLMMarginsList": {
-   "kind": "class",
-   "bases": [
-    "list"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "iterable",
-      "kind": "positional_only",
-      "default": "()"
-     }
-    ]
-   },
-   "attributes": {
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
-    "to_polars": {
-     "kind": "method",
-     "params": [],
-     "returns": "pl.DataFrame"
-    }
-   }
-  },
-  "svy.regression.GLMPred": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "y",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "est",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "se",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "lci",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "uci",
-      "kind": "positional_or_keyword",
-      "annotation": "numpy.ndarray"
-     },
-     {
-      "name": "df",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "alpha",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "residuals",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "numpy.ndarray | None"
-     },
-     {
-      "name": "variance",
-      "kind": "positional_or_keyword",
-      "default": "'Taylor'",
-      "annotation": "str"
-     }
-    ]
-   },
-   "attributes": {
-    "PRINT_WIDTH": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "df": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "est": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "lci": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "residuals": {
-     "kind": "field",
-     "annotation": "np.ndarray | None"
-    },
-    "se": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "set_default_print_width": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "width",
-       "kind": "positional_or_keyword",
-       "annotation": "int | None"
-      }
-     ],
-     "returns": "None"
-    },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
-    "to_polars": {
-     "kind": "method",
-     "params": [],
-     "returns": "pl.DataFrame"
-    },
-    "uci": {
-     "kind": "field",
-     "annotation": "np.ndarray"
-    },
-    "variance": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.regression.GLMStats": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "n",
-      "kind": "positional_or_keyword",
-      "annotation": "int"
-     },
-     {
-      "name": "wald",
-      "kind": "positional_or_keyword",
-      "annotation": "svy.core.FDist"
-     },
-     {
-      "name": "wald_adj",
-      "kind": "positional_or_keyword",
-      "annotation": "svy.core.FDist"
-     },
-     {
-      "name": "scale",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "deviance",
-      "kind": "positional_or_keyword",
-      "annotation": "float"
-     },
-     {
-      "name": "aic",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     },
-     {
-      "name": "bic",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     },
-     {
-      "name": "r_squared",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     },
-     {
-      "name": "r_squared_adj",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     },
-     {
-      "name": "iterations",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "int | None"
-     },
-     {
-      "name": "theta",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     },
-     {
-      "name": "theta_se",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "float | None"
-     }
-    ]
-   },
-   "attributes": {
-    "aic": {
-     "kind": "field",
-     "annotation": "float | None"
-    },
-    "bic": {
-     "kind": "field",
-     "annotation": "float | None"
-    },
-    "deviance": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "iterations": {
-     "kind": "field",
-     "annotation": "int | None"
-    },
-    "n": {
-     "kind": "field",
-     "annotation": "int"
-    },
-    "r_squared": {
-     "kind": "field",
-     "annotation": "float | None"
-    },
-    "r_squared_adj": {
-     "kind": "field",
-     "annotation": "float | None"
-    },
-    "scale": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "theta": {
-     "kind": "field",
-     "annotation": "float | None"
-    },
-    "theta_se": {
-     "kind": "field",
-     "annotation": "float | None"
-    },
-    "wald": {
-     "kind": "field",
-     "annotation": "FDist"
-    },
-    "wald_adj": {
-     "kind": "field",
-     "annotation": "FDist"
-    }
-   }
   },
   "svy.sampling.Sampling": {
    "kind": "class",

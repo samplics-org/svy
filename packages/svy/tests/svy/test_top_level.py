@@ -81,7 +81,7 @@ MOVED = {
         ],
         "svy.estimation",
     ),
-    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
+    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.glm"),
     **dict.fromkeys(
         [
             "CaseStyle",
@@ -171,8 +171,18 @@ def test_svy_typing_does_not_shadow_the_standard_library():
 
 
 def test_subpackages_are_reachable():
-    for name in ("categorical", "estimation", "regression", "weighting", "sampling", "errors"):
+    for name in ("categorical", "estimation", "glm", "weighting", "sampling", "errors"):
         assert importlib.import_module(f"svy.{name}") is getattr(svy, name)
+
+
+def test_glm_module_is_named_after_its_accessor():
+    import polars as pl
+
+    sample = svy.Sample(pl.DataFrame({"y": [1.0, 2.0], "w": [1.0, 1.0]}), svy.Design(wgt="w"))
+    assert type(sample.glm) is svy.glm.GLM
+    with pytest.raises(UnknownNameError) as err:
+        svy.regression
+    assert "svy.glm" in err.value.detail
 
 
 def test_unknown_names_still_guide():

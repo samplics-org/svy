@@ -29,8 +29,8 @@ from svy.core.describe import DescribeContinuous
 from svy.core.enumerations import MeasurementType, QuantileMethod
 from svy.enums import PopParam
 from svy.estimation import Estimate, ParamEst
-from svy.regression import GLMFit, GLMPred
-from svy.regression.glm import GLMCoef, GLMStats
+from svy.glm import GLMFit, GLMPred
+from svy.glm.glm import GLMCoef, GLMStats
 from svy.serialize import from_json, serialize, to_dict, to_json
 from svy.serialize.serializers import _SERIALIZERS
 from svy.serialize.structs import SCHEMA_VERSION

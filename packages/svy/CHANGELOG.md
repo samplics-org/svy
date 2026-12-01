@@ -30,6 +30,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `remove_columns(columns=)` and `keep_columns(columns=)` are `cols=`,** as on every other wrangling method.
 - **Breaking: `srs`, the `pps_*` methods and `multistage` return a new `Sample` and leave the frame as it was.** They replaced the calling sample's data and design with the drawn ones and returned that same object; code that ignored the return value now keeps the whole frame, so assign it (`sample = frame.sampling.srs(...)`). `inplace=True` draws into the frame as before, and is refused with `n_draws` (`METHOD_NOT_APPLICABLE`). A failed draw leaves the frame untouched either way.
 - **Breaking: `svy.selection` is `svy.sampling` and its class `Selection` is `Sampling`,** as the accessor `sample.sampling` already said. `svy.selection` and `svy.Selection` raise naming the new spelling; `import svy.selection` is Python's `ModuleNotFoundError`.
+- **Breaking: `svy.regression` is `svy.glm`,** as the accessor `sample.glm` already said; the classes keep their names (`from svy.glm import GLMFit`). `svy.regression` raises naming `svy.glm`; `import svy.regression` is Python's `ModuleNotFoundError`.
 - The draws are annotated as returning a `Sample`, or a `list[Sample]` with `n_draws`; `n` as an `int` or a mapping to `int`, which is what they accept; `add_stage(next_stage=)` as a DataFrame, LazyFrame or `Sample`.
 
 ### Removed
