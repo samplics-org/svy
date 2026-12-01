@@ -261,12 +261,11 @@ class TestBootstrapMethodResolution:
 class TestBootstrapVarianceCenter:
     def test_rep_mean_vs_estimate_differ(self, boot_sample):
         """Different centering should produce different SEs."""
-        r_mean = boot_sample.estimation.mean(
-            y="income", method="replication", variance_center="rep_mean"
+        r_mean = boot_sample.estimation.mean(y="income", method="replication")
+        mse = boot_sample.set_design(
+            boot_sample.design.update_rep_weights(variance_center="estimate")
         )
-        r_est = boot_sample.estimation.mean(
-            y="income", method="replication", variance_center="estimate"
-        )
+        r_est = mse.estimation.mean(y="income", method="replication")
         # SEs should differ (slightly) due to different centering
         # but point estimates should be identical
         assert r_mean.estimates[0].est == pytest.approx(r_est.estimates[0].est, rel=1e-10)

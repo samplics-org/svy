@@ -948,7 +948,7 @@ class GLM:
             if getattr(_rw, "n_reps", B.shape[0]) != B.shape[0]:
                 _rw = msgspec.structs.replace(_rw, n_reps=B.shape[0])
             coefs_r = np.asarray(_rw.coefficients(), dtype=float)
-            Bc = B - B.mean(axis=0)
+            Bc = B - (params_arr if _rw.variance_center == "estimate" else B.mean(axis=0))
             cov_mat = (Bc * coefs_r[:, None]).T @ Bc
             # Replication df is the recorded df, else n_reps - 1 (as in
             # estimation), never the Taylor PSU/strata count.

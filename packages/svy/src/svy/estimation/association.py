@@ -284,14 +284,12 @@ def replicate_assoc(
     param: PopParam,
     method: RepWgts,
     *,
-    fay_coef: float = 0.0,
-    variance_center: str = "rep_mean",
     alpha: float = 0.05,
     ci_method: str = "fisher",
     deff_ref: str | None = None,
 ) -> Estimate:
     """Replicate-weight correlation or covariance over ``pairs``."""
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, fay_coef)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
     data = est._ensure_float64(prep.df, [*rep_weight_cols, *sorted({c for p in pairs for c in p})])
     result_df = rs.replicate_assoc(
         data,
@@ -301,7 +299,7 @@ def replicate_assoc(
         weight_col=prep.weight_col,
         rep_weight_cols=rep_weight_cols,
         rep_coefs=rep_coefs,
-        center=variance_center,
+        center=method.variance_center,
         degrees_of_freedom=df_val,
         by_col=prep.by_col,
         domain_mask_col=prep.domain_mask_col,
