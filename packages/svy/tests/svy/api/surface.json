@@ -167,7 +167,6 @@
   "svy.datasets": {
    "Dataset": "svy.datasets.Dataset",
    "DatasetCatalog": "svy.datasets.DatasetCatalog",
-   "DatasetError": "svy.datasets.DatasetError",
    "clear_cache": "svy.datasets.clear_cache",
    "info": "svy.datasets.info",
    "load": "svy.datasets.load"
@@ -176,7 +175,7 @@
    "Code": "svy.errors.Code",
    "DataError": "svy.errors.DataError",
    "DataWarning": "svy.errors.DataWarning",
-   "DatasetError": "svy.datasets.DatasetError",
+   "DatasetError": "svy.errors.DatasetError",
    "DatasetWarning": "svy.errors.DatasetWarning",
    "DesignError": "svy.errors.DesignError",
    "DesignWarning": "svy.errors.DesignWarning",
@@ -6896,7 +6895,7 @@
    "init": {
     "params": [
      {
-      "name": "slug",
+      "name": "name",
       "kind": "keyword_only",
       "annotation": "str"
      },
@@ -6956,13 +6955,13 @@
       "annotation": "str"
      },
      {
-      "name": "design",
+      "name": "_design",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "collections.abc.Mapping[str, Any] | None"
      },
      {
-      "name": "variables",
+      "name": "_variables",
       "kind": "keyword_only",
       "default": "<factory>",
       "annotation": "collections.abc.Mapping[str, collections.abc.Mapping[str, Any]]"
@@ -6996,8 +6995,8 @@
      "annotation": "str"
     },
     "design": {
-     "kind": "field",
-     "annotation": "Mapping[str, Any] | None"
+     "kind": "property",
+     "returns": "Design | None"
     },
     "download_url": {
      "kind": "field",
@@ -7015,6 +7014,10 @@
      "kind": "field",
      "annotation": "int"
     },
+    "name": {
+     "kind": "field",
+     "annotation": "str"
+    },
     "notes": {
      "kind": "field",
      "annotation": "str"
@@ -7027,18 +7030,9 @@
      "kind": "field",
      "annotation": "int"
     },
-    "slug": {
-     "kind": "field",
-     "annotation": "str"
-    },
     "source": {
      "kind": "field",
      "annotation": "str"
-    },
-    "summary": {
-     "kind": "method",
-     "params": [],
-     "returns": "str"
     },
     "tags": {
      "kind": "field",
@@ -7049,8 +7043,8 @@
      "annotation": "str"
     },
     "variables": {
-     "kind": "field",
-     "annotation": "Mapping[str, Mapping[str, Any]]"
+     "kind": "property",
+     "returns": "Mapping[str, VariableMeta]"
     },
     "version": {
      "kind": "field",
@@ -7082,1009 +7076,21 @@
      "kind": "method",
      "params": [
       {
-       "name": "slug",
+       "name": "name",
        "kind": "positional_or_keyword",
        "annotation": "str"
       }
      ],
      "returns": "Dataset"
     },
-    "slugs": {
+    "names": {
      "kind": "property",
      "returns": "tuple[str, ...]"
     },
     "to_polars": {
      "kind": "method",
-     "params": []
-    }
-   }
-  },
-  "svy.datasets.DatasetError": {
-   "kind": "class",
-   "bases": [
-    "svy.SvyError"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "title",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "detail",
-      "kind": "positional_or_keyword",
-      "annotation": "str"
-     },
-     {
-      "name": "code",
-      "kind": "positional_or_keyword",
-      "default": "<Code.SVY_ERROR: 'SVY_ERROR'>",
-      "annotation": "str"
-     },
-     {
-      "name": "where",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Optional[str]"
-     },
-     {
-      "name": "param",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Optional[str]"
-     },
-     {
-      "name": "got",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Any"
-     },
-     {
-      "name": "expected",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Any"
-     },
-     {
-      "name": "hint",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Optional[str]"
-     },
-     {
-      "name": "docs_url",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Optional[str]"
-     },
-     {
-      "name": "extra",
-      "kind": "positional_or_keyword",
-      "default": "None",
-      "annotation": "Optional[Mapping[str, Any]]"
-     },
-     {
-      "name": "http_status",
-      "kind": "positional_or_keyword",
-      "default": "400",
-      "annotation": "int"
-     }
-    ],
-    "returns": "None"
-   },
-   "attributes": {
-    "AttributeError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.AttributeError"
-    },
-    "FileNotFoundError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.FileNotFoundError"
-    },
-    "ImportError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.ImportError"
-    },
-    "KeyError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.KeyError"
-    },
-    "NotImplementedError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.NotImplementedError"
-    },
-    "OSError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.OSError"
-    },
-    "PermissionError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.PermissionError"
-    },
-    "RuntimeError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.RuntimeError"
-    },
-    "TypeError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.TypeError"
-    },
-    "ValueError": {
-     "kind": "class",
-     "ref": "svy.errors.DatasetError.ValueError"
-    },
-    "ansi": {
-     "kind": "method",
      "params": [],
-     "returns": "str"
-    },
-    "bundled_unavailable": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "reason",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'The packaged dataset file is missing or unreadable; reinstalling svy should restore it.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "catalog_bad_status": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "url",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "status",
-       "kind": "keyword_only",
-       "annotation": "int"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'The catalog service may be temporarily unavailable.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "catalog_unreachable": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "url",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "reason",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Check your network connection or SVYLAB_API_URL.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "code": {
-     "kind": "value",
-     "type": "Code",
-     "repr": "<Code.SVY_ERROR: 'SVY_ERROR'>"
-    },
-    "data_rows_changed": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "n_old",
-       "kind": "keyword_only",
-       "annotation": "int"
-      },
-      {
-       "name": "n_new",
-       "kind": "keyword_only",
-       "annotation": "int"
-      }
-     ],
-     "returns": "Self"
-    },
-    "docs_url": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "download_failed": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "url",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "reason",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "\"Check your network connection, or use source='bundled' for the offline subset.\"",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "empty_estimates": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "str | None"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "default": "'estimates'",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Run an analysis first or pass non-empty estimates.'",
-       "annotation": "str | None"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ],
-     "returns": "Self"
-    },
-    "expected": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "extra": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "got": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "group_levels_mismatch": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "str | None"
-      },
-      {
-       "name": "var",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "expected_levels",
-       "kind": "keyword_only",
-       "annotation": "Iterable[Any]"
-      },
-      {
-       "name": "got_levels",
-       "kind": "keyword_only",
-       "annotation": "Iterable[Any]"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Ensure estimates only include the two requested levels.'",
-       "annotation": "str | None"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ],
-     "returns": "Self"
-    },
-    "hint": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "html": {
-     "kind": "method",
-     "params": [],
-     "returns": "str"
-    },
-    "http_status": {
-     "kind": "value",
-     "type": "int",
-     "repr": "400"
-    },
-    "insecure_url": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "url",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Dataset downloads require https (plain http is allowed only for localhost).'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "invalid_choice": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "Any"
-      },
-      {
-       "name": "allowed",
-       "kind": "keyword_only",
-       "annotation": "Iterable[Any]"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "invalid_range": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "str | None"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "Any"
-      },
-      {
-       "name": "min_",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | int | None"
-      },
-      {
-       "name": "max_",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | int | None"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "detail",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ],
-     "returns": "Self"
-    },
-    "invalid_rep_prefix": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "Any"
-      }
-     ],
-     "returns": "Self"
-    },
-    "invalid_slug": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "\"Slugs may only contain letters, digits, '.', '_' and '-', and must start with a letter or digit.\"",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "invalid_type": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "str | None"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "Any"
-      },
-      {
-       "name": "expected",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      },
-      {
-       "name": "detail",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ],
-     "returns": "Self"
-    },
-    "invalid_value": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "str | None"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "Any"
-      },
-      {
-       "name": "detail",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
-      }
-     ],
-     "returns": "Self"
-    },
-    "markdown": {
-     "kind": "method",
-     "params": [],
-     "returns": "str"
-    },
-    "missing_columns": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "missing",
-       "kind": "keyword_only",
-       "annotation": "Iterable[str]"
-      },
-      {
-       "name": "available",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Iterable[str] | None"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Check spelling or inspect df.columns.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "no_rep_wgts": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "not_applicable": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "reason",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "param",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "not_bundled": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "bundled",
-       "kind": "keyword_only",
-       "annotation": "'list[str]'"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "not_found": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Call svy.datasets.info() to see available slugs.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "param": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
-    },
-    "param_renamed": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "method",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "old",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "new",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "note",
-       "kind": "keyword_only",
-       "default": "''",
-       "annotation": "str"
-      }
-     ],
-     "returns": "Self"
-    },
-    "remote_unavailable": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Install it with pip install \"svy[remote]\", or use source=\"bundled\" for the datasets packaged with svy.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "rep_rename_collision": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "prefix",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "existing",
-       "kind": "keyword_only",
-       "annotation": "list[str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "reserved_columns": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "columns",
-       "kind": "keyword_only",
-       "annotation": "list[str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "sha_mismatch": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "slug",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "expected",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "str"
-      },
-      {
-       "name": "hint",
-       "kind": "keyword_only",
-       "default": "'Re-run with force_download=True, or check SVYLAB_API_URL.'",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "docs_url",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Optional[str]"
-      }
-     ],
-     "returns": "'DatasetError'"
-    },
-    "summary": {
-     "kind": "method",
-     "params": [],
-     "returns": "str"
-    },
-    "text": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "indent",
-       "kind": "keyword_only",
-       "default": "2",
-       "annotation": "int"
-      },
-      {
-       "name": "surround",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "str"
-    },
-    "to_dict": {
-     "kind": "method",
-     "params": [],
-     "returns": "dict[str, Any]"
-    },
-    "unknown_rep_prefix": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "got",
-       "kind": "keyword_only",
-       "annotation": "Any"
-      },
-      {
-       "name": "known",
-       "kind": "keyword_only",
-       "annotation": "dict[str, tuple[Any, int]]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "weight_overwrite": {
-     "kind": "classmethod",
-     "params": [
-      {
-       "name": "where",
-       "kind": "keyword_only",
-       "annotation": "Optional[str]"
-      },
-      {
-       "name": "columns",
-       "kind": "keyword_only",
-       "annotation": "dict[str, str]"
-      }
-     ],
-     "returns": "Self"
-    },
-    "where": {
-     "kind": "value",
-     "type": "NoneType",
-     "repr": "None"
+     "returns": "pl.DataFrame"
     }
    }
   },
@@ -8092,7 +7098,7 @@
    "kind": "function",
    "params": [
     {
-     "name": "slug",
+     "name": "name",
      "kind": "positional_or_keyword",
      "default": "None",
      "annotation": "str | None"
@@ -8110,9 +7116,9 @@
      "annotation": "str | None"
     },
     {
-     "name": "use_cache",
+     "name": "refresh",
      "kind": "keyword_only",
-     "default": "True",
+     "default": "False",
      "annotation": "bool"
     },
     {
@@ -8139,7 +7145,7 @@
      "annotation": "Source"
     },
     {
-     "name": "force_download",
+     "name": "refresh",
      "kind": "keyword_only",
      "default": "False",
      "annotation": "bool"
@@ -8639,7 +7645,7 @@
     "DATASET_CATALOG_OFFLINE": "'DATASET_CATALOG_OFFLINE'",
     "DATASET_DOWNLOAD_FAILED": "'DATASET_DOWNLOAD_FAILED'",
     "DATASET_INSECURE_URL": "'DATASET_INSECURE_URL'",
-    "DATASET_INVALID_SLUG": "'DATASET_INVALID_SLUG'",
+    "DATASET_INVALID_NAME": "'DATASET_INVALID_NAME'",
     "DATASET_NOT_BUNDLED": "'DATASET_NOT_BUNDLED'",
     "DATASET_NOT_FOUND": "'DATASET_NOT_FOUND'",
     "DATASET_SHA_MISMATCH": "'DATASET_SHA_MISMATCH'",
@@ -9540,6 +8546,995 @@
      "kind": "value",
      "type": "NoneType",
      "repr": "None"
+    },
+    "where": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    }
+   }
+  },
+  "svy.errors.DatasetError": {
+   "kind": "class",
+   "bases": [
+    "svy.SvyError"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "title",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "detail",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "code",
+      "kind": "positional_or_keyword",
+      "default": "<Code.SVY_ERROR: 'SVY_ERROR'>",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "param",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "got",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Any"
+     },
+     {
+      "name": "expected",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Any"
+     },
+     {
+      "name": "hint",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "docs_url",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "extra",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[Mapping[str, Any]]"
+     },
+     {
+      "name": "http_status",
+      "kind": "positional_or_keyword",
+      "default": "400",
+      "annotation": "int"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "AttributeError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.AttributeError"
+    },
+    "FileNotFoundError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.FileNotFoundError"
+    },
+    "ImportError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.ImportError"
+    },
+    "KeyError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.KeyError"
+    },
+    "NotImplementedError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.NotImplementedError"
+    },
+    "OSError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.OSError"
+    },
+    "PermissionError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.PermissionError"
+    },
+    "RuntimeError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.RuntimeError"
+    },
+    "TypeError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.TypeError"
+    },
+    "ValueError": {
+     "kind": "class",
+     "ref": "svy.errors.DatasetError.ValueError"
+    },
+    "ansi": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "bundled_unavailable": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "reason",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'The packaged dataset file is missing or unreadable; reinstalling svy should restore it.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "catalog_bad_status": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "url",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "status",
+       "kind": "keyword_only",
+       "annotation": "int"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'The catalog service may be temporarily unavailable.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "catalog_unreachable": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "url",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "reason",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Check your network connection or SVYLAB_API_URL.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "code": {
+     "kind": "value",
+     "type": "Code",
+     "repr": "<Code.SVY_ERROR: 'SVY_ERROR'>"
+    },
+    "data_rows_changed": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "n_old",
+       "kind": "keyword_only",
+       "annotation": "int"
+      },
+      {
+       "name": "n_new",
+       "kind": "keyword_only",
+       "annotation": "int"
+      }
+     ],
+     "returns": "Self"
+    },
+    "docs_url": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "download_failed": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "url",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "reason",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "\"Check your network connection, or use source='bundled' for the offline subset.\"",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "empty_estimates": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "default": "'estimates'",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Run an analysis first or pass non-empty estimates.'",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "expected": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "extra": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "got": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "group_levels_mismatch": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "var",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "expected_levels",
+       "kind": "keyword_only",
+       "annotation": "Iterable[Any]"
+      },
+      {
+       "name": "got_levels",
+       "kind": "keyword_only",
+       "annotation": "Iterable[Any]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Ensure estimates only include the two requested levels.'",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "hint": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "html": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "http_status": {
+     "kind": "value",
+     "type": "int",
+     "repr": "400"
+    },
+    "insecure_url": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "url",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Dataset downloads require https (plain http is allowed only for localhost).'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "invalid_choice": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "allowed",
+       "kind": "keyword_only",
+       "annotation": "Iterable[Any]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_name": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "\"Names may only contain letters, digits, '.', '_' and '-', and must start with a letter or digit.\"",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "invalid_range": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "min_",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | int | None"
+      },
+      {
+       "name": "max_",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | int | None"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_rep_prefix": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_type": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "expected",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_value": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "markdown": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "missing_columns": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "missing",
+       "kind": "keyword_only",
+       "annotation": "Iterable[str]"
+      },
+      {
+       "name": "available",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Iterable[str] | None"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Check spelling or inspect df.columns.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "no_rep_wgts": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "not_applicable": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "reason",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "not_bundled": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "bundled",
+       "kind": "keyword_only",
+       "annotation": "'list[str]'"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "not_found": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Call svy.datasets.info() to see the dataset names.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "param": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "param_renamed": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "old",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "new",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "note",
+       "kind": "keyword_only",
+       "default": "''",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
+    "remote_unavailable": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Install it with pip install \"svy[remote]\", or use source=\"bundled\" for the datasets packaged with svy.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "rep_rename_collision": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "prefix",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "existing",
+       "kind": "keyword_only",
+       "annotation": "list[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "reserved_columns": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "columns",
+       "kind": "keyword_only",
+       "annotation": "list[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "sha_mismatch": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "name",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "expected",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Re-run with refresh=True, or check SVYLAB_API_URL.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'DatasetError'"
+    },
+    "summary": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "text": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "indent",
+       "kind": "keyword_only",
+       "default": "2",
+       "annotation": "int"
+      },
+      {
+       "name": "surround",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "str"
+    },
+    "to_dict": {
+     "kind": "method",
+     "params": [],
+     "returns": "dict[str, Any]"
+    },
+    "unknown_rep_prefix": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "known",
+       "kind": "keyword_only",
+       "annotation": "dict[str, tuple[Any, int]]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "weight_overwrite": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "columns",
+       "kind": "keyword_only",
+       "annotation": "dict[str, str]"
+      }
+     ],
+     "returns": "Self"
     },
     "where": {
      "kind": "value",
@@ -23795,7 +23790,7 @@
       "name": "mtype",
       "kind": "positional_or_keyword",
       "default": "<MeasurementType.STRING: 'String'>",
-      "annotation": "svy.enums.MeasurementType"
+      "annotation": "svy.enums.MeasurementType | None"
      },
      {
       "name": "categories",
@@ -23854,7 +23849,7 @@
     },
     "mtype": {
      "kind": "field",
-     "annotation": "MeasurementType"
+     "annotation": "MeasurementType | None"
     },
     "name": {
      "kind": "field",

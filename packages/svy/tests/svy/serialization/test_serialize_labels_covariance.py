@@ -28,8 +28,8 @@ def _expected(registry, var, codes):
     entry = registry[var]
     return {
         "var": var,
-        "var_label": entry["label"],
-        "values": [{"code": c, "label": entry["values"][str(c)]} for c in codes],
+        "var_label": entry.label,
+        "values": [{"code": c, "label": entry.labels[c]} for c in codes],
     }
 
 

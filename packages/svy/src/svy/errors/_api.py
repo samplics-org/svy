@@ -54,6 +54,9 @@ _ALIASES: dict[str, dict[str, str]] = {
         "MetadataSource": "svy.enums.MetadataSource, the same enum",
         "Label": "sample.meta.set_var_labels(...) and sample.meta.set_value_labels(...)",
     },
+    "svy.datasets": {
+        "DatasetError": "svy.errors.DatasetError, the same class",
+    },
     "svy.io": {
         "read_sav": "svy.io.read_spss",
         "write_sav": "svy.io.write_spss",

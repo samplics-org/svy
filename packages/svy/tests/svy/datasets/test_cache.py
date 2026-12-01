@@ -360,7 +360,7 @@ class TestSlugValidation:
                 url="https://svylab.test/data/x.parquet",
                 sha256="",
             )
-        assert exc_info.value.code == "DATASET_INVALID_SLUG"
+        assert exc_info.value.code == "DATASET_INVALID_NAME"
 
     def test_traversal_slug_writes_nothing_outside_cache(self, tmp_path):
         with pytest.raises(DatasetError):

@@ -253,14 +253,14 @@ OWN = [
     (lambda: IoError.permission_denied(where="w", path="x.csv"), IoError, PermissionError),
     (lambda: IoError.read_failed(where="w", path="x.csv", reason="r"), IoError, OSError),
     (lambda: DatasetError.remote_unavailable(where="w"), DatasetError, ImportError),
-    (lambda: DatasetError.not_found(where="w", slug="s"), DatasetError, KeyError),
+    (lambda: DatasetError.not_found(where="w", name="s"), DatasetError, KeyError),
     (
-        lambda: DatasetError.download_failed(where="w", slug="s", url="https://x", reason="r"),
+        lambda: DatasetError.download_failed(where="w", name="s", url="https://x", reason="r"),
         DatasetError,
         OSError,
     ),
     (
-        lambda: DatasetError.bundled_unavailable(where="w", slug="s", reason="r"),
+        lambda: DatasetError.bundled_unavailable(where="w", name="s", reason="r"),
         DatasetError,
         FileNotFoundError,
     ),
