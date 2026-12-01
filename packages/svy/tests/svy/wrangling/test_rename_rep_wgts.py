@@ -223,17 +223,17 @@ def _api_se(s):
 def test_two_sets_renamed_together(two_sets):
     s = two_sets()
     se_ps = _api_se(s)
-    s.update_design(wgt="pw")
+    s = s.update_design(wgt="pw")
     se_pw = _api_se(s)
-    s.update_design(wgt="ps")
+    s = s.update_design(wgt="ps")
     with no_warnings():
         s = s.wrangling.rename_rep_wgts({"pw": "base_r", "ps": "ps_r"})
         assert s.design.rep_wgts.prefix == "ps_r"
         assert_allclose(_api_se(s), se_ps)
-        s.update_design(wgt="pw")
+        s = s.update_design(wgt="pw")
         assert s.design.rep_wgts.prefix == "base_r"
         assert_allclose(_api_se(s), se_pw)
-        s.update_design(wgt="ps")
+        s = s.update_design(wgt="ps")
         assert s.design.rep_wgts.prefix == "ps_r"
     assert not any(c.startswith("pw") and c[2:].isdigit() for c in s.data.columns)
 
@@ -244,10 +244,10 @@ def test_renaming_only_a_history_set(two_sets):
     s2 = s.wrangling.rename_rep_wgts({"pw": "base_r"})
     assert s2.design == current
     assert s2.design_history[-2].rep_wgts.prefix == "base_r"
-    s.update_design(wgt="pw")
+    s = s.update_design(wgt="pw")
     se_pw = _api_se(s)
     with no_warnings():
-        s2.update_design(wgt="pw")
+        s2 = s2.update_design(wgt="pw")
         assert s2.design.rep_wgts.prefix == "base_r"
         assert_allclose(_api_se(s2), se_pw)
 

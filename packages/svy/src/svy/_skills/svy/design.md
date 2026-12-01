@@ -80,7 +80,7 @@ centered = svy.Sample(
 )
 ```
 
-On an existing sample: `sample.update_design(singleton="center")`.
+On an existing sample: `sample = sample.update_design(singleton="center")`.
 `sample.singletons` lists them; `sample.domain_singletons(...)` finds strata
 that become singletons inside a domain.
 
@@ -94,5 +94,5 @@ read better.
 sample = sample.wrangling.mutate({"income_k": svy.col("income") / 1000})
 ```
 
-Change the design with `sample.update_design(...)`, never by assigning to
-private attributes.
+Change the design with `sample = sample.update_design(...)` (or `set_design`,
+`update_data`), never by assigning to private attributes.

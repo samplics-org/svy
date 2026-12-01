@@ -15,7 +15,6 @@ from svy.errors import (
     DesignError,
     SingletonError,
     SvyError,
-    UsageError,
     WeightingError,
 )
 
@@ -300,8 +299,8 @@ def test_describe_with_no_visible_column(df):
         DataError,
         ValueError,
         Code.INVALID_VALUE,
-        lambda: s.describe(columns=["nope"]),
-        param="columns",
+        lambda: s.describe(cols=["nope"]),
+        param="cols",
         says="No visible columns",
     )
 
@@ -311,14 +310,8 @@ def test_describe_with_no_visible_column(df):
 
 def test_combine_samples_unknown_argument(df):
     s = svy.Sample(df, svy.Design(wgt="w"))
-    e = _raises(
-        UsageError,
-        TypeError,
-        Code.UNKNOWN_ARGUMENT,
-        lambda: svy.combine_samples([s, s], averge_wgts=True),
-        says="did you mean average_wgts=?",
-    )
-    assert e.got == ["averge_wgts"] and "_legacy" not in e.expected
+    with pytest.raises(TypeError, match="averge_wgts"):
+        svy.combine_samples([s, s], averge_wgts=True)
 
 
 # ---- singleton collapse ----------------------------------------------------------------

@@ -36,7 +36,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -105,7 +105,7 @@ def assert_shown(s: svy.Sample) -> None:
     assert own <= {c for d in s.design_history for c in d.columns(data_columns=shown)}, own
     assert SVY_ROW_INDEX in kept
     assert s._data[SVY_ROW_INDEX].n_unique() == s._data.height
-    assert s.n_columns == len(shown)
+    assert s.data.width == len(shown)
 
 
 def ests(s: svy.Sample) -> list:
@@ -199,9 +199,9 @@ def test_data_is_a_copy():
     assert s.data["y"].sum() != 0.0
 
 
-def test_describe_dtypes_meta_and_print_hide_bookkeeping():
+def test_describe_schema_meta_and_print_hide_bookkeeping():
     s = sample()
-    assert set(s.dtypes) == set(USER)
+    assert set(s.data.schema) == set(USER)
     assert set(s.meta) == set(USER)
     assert f"Columns  : {len(USER)}" in s.__plain_str__()
     described = str(s.describe())
@@ -376,10 +376,9 @@ def test_keys_follow_a_rename():
     assert_same_estimates(s, sample("tuple"))
 
 
-@pytest.mark.parametrize("method", ["set_data", "update_data"])
-def test_set_data_from_sample_data(method):
+def test_update_data_from_sample_data():
     s = sample("tuple").wrangling.filter_records(col("id") > 4)
-    getattr(s, method)(s.data.with_columns(z=pl.col("y") + 1))
+    s = s.update_data(s.data.with_columns(z=pl.col("y") + 1))
     assert "z" in s.data.columns
     assert_shown(s)
     assert_same_estimates(s, svy.Sample(s.data, s.design))
@@ -389,22 +388,22 @@ def test_update_design_and_history_restore():
     s = sample("tuple").weighting.poststratify(G_TOTALS, cells="g", wgt_name="nw")
     s = s.weighting.rake(controls={"urb": {"u": 70.0, "r": 80.0}}, wgt_name="rk")
     assert_shown(s)
-    s.update_design(stratum="reg")
+    s = s.update_design(stratum="reg")
     assert_shown(s)
     assert STRATUM_KEY in s._data.columns
-    s.update_design(wgt="nw")
+    s = s.update_design(wgt="nw")
     assert s.design.wgt_adjustment is not None
     assert_shown(s)
-    s.update_design(stratum=None, psu=None)
+    s = s.update_design(stratum=None, psu=None)
     assert not {STRATUM_KEY, PSU_KEY} & set(s._data.columns)
     assert_shown(s)
 
 
-def test_clone_without_data_carries_no_stale_bookkeeping():
+def test_clone_copies_the_bookkeeping():
     s = sample("tuple").wrangling.filter_records(col("id") > 10)
     c = s.clone()
     assert c.data.equals(s.data)
-    assert c._data[SVY_ROW_INDEX].to_list() == list(range(c.n_records))
+    assert c._data.equals(s._data)
     assert_same_estimates(s, c)
 
 
@@ -544,17 +543,16 @@ def test_a_frame_saved_by_an_earlier_version_is_refused():
     assert "svy_row_index" in s.data.columns, "the old name is an ordinary column now"
 
 
-@pytest.mark.parametrize("method", ["set_data", "update_data"])
-def test_set_data_refuses_reserved_names(method):
+def test_update_data_refuses_reserved_names():
     s = sample("tuple")
     before = s.data
-    _reserved(lambda: getattr(s, method)(s.data.with_columns(pl.lit(0).alias(SVY_ROW_INDEX))))
+    _reserved(lambda: s.update_data(s.data.with_columns(pl.lit(0).alias(SVY_ROW_INDEX))))
     assert s.data.equals(before)
 
 
-def test_clone_refuses_reserved_names():
+def test_update_data_refuses_the_internal_frame():
     s = sample("tuple")
-    _reserved(lambda: s.clone(data=s._data))
+    _reserved(lambda: s.update_data(s._data))
 
 
 @pytest.mark.parametrize("name", [SVY_ROW_INDEX, SVY_VAR_STRATUM, STRATUM_KEY])

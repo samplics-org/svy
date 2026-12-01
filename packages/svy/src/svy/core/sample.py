@@ -7,7 +7,7 @@ import logging
 import os
 import warnings
 
-from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Self, Sequence, cast
+from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Sequence, cast
 
 import msgspec
 import numpy as np
@@ -26,9 +26,8 @@ from svy.core.panel import (
     duplicate_case_ids,
     wave_overlap,
 )
-from svy.core.repwgts import JackknifeWgts, RepWgts, unit_columns
+from svy.core.repwgts import JackknifeWgts, unit_columns
 from svy.core.types import (
-    _MISSING,
     DF,
     Category,
     ColumnsArg,
@@ -36,7 +35,6 @@ from svy.core.types import (
     Number,
     OrderByArg,
     WhereArg,
-    _MissingType,
 )
 from svy.errors import Code, DataError, DesignError, DesignWarning, SvyError
 from svy.errors._findings import (
@@ -246,7 +244,7 @@ class Sample:
         """Rebuild the state this sample derives from its design parts.
 
         Once per data/design version: every rebind of ``_data`` or ``_design``
-        (wrangling, weighting, set_data, a fork) bumps ``_data_version``, and
+        (wrangling, weighting, update_data, a fork) bumps ``_data_version``, and
         whatever reads derived state (estimation, ``sample.singletons``,
         ``sample.design``) calls this first. A part's ``derive`` may rebind the
         data or design itself; the stamp is taken after it.
@@ -751,7 +749,9 @@ class Sample:
 
         try:
             n_rows = int(self._data.height)
-            n_cols = self.n_columns
+            n_cols = sum(
+                c not in BOOKKEEPING_COLUMNS for c in cast(pl.DataFrame, self._data).columns
+            )
         except Exception:
             n_rows, n_cols = 0, 0
 
@@ -804,7 +804,9 @@ class Sample:
         """Plain-text fallback when rich is not installed."""
         try:
             n_rows = int(self._data.height)
-            n_cols = self.n_columns
+            n_cols = sum(
+                c not in BOOKKEEPING_COLUMNS for c in cast(pl.DataFrame, self._data).columns
+            )
         except Exception:
             n_rows, n_cols = 0, 0
 
@@ -1586,34 +1588,12 @@ class Sample:
         return copy.deepcopy(self._design)
 
     @property
-    def rep_wgts(self) -> RepWgts | None:
-        """The replicate-weight specification, or None for a Taylor design.
-
-        The same object as ``sample.design.rep_wgts`` -- prefix, n_reps, kind,
-        units, coefficients -- not the weights themselves, which are columns in
-        the frame (``sample.data[sample.rep_columns]``).
-
-        Returned directly rather than deep-copied. The copy predated the
-        variants being frozen structs and was defending against a mutation the
-        type now refuses outright, at ~100us per access on a 1000-replicate
-        design -- while ``sample.design.rep_wgts`` handed out the original
-        uncopied anyway, so it guarded one of two routes to the same object and
-        made ``sample.rep_wgts is sample.design.rep_wgts`` surprisingly False.
-        """
-        return cast("Design", self._design).rep_wgts
-
-    @property
     def fpc(self) -> dict[Category, Number] | Number:
         return self._fpc
 
     @property
     def n_records(self) -> int:
         return cast(pl.DataFrame, self._data).shape[0]
-
-    @property
-    def n_columns(self) -> int:
-        names = cast(pl.DataFrame, self._data).columns
-        return sum(c not in BOOKKEEPING_COLUMNS for c in names)
 
     @property
     def n_strata(self) -> int | None:
@@ -1781,47 +1761,6 @@ class Sample:
             return self._data.select(strata_psus_ssus).unique().sort(by=strata_psus_ssus)
 
     @property
-    def dtypes(self) -> dict[str, str]:
-        """
-        Column data types as simplified strings.
-
-        Returns a dict mapping column names to type strings:
-        - "int" for integers
-        - "float" for floats
-        - "str" for strings
-        - "bool" for booleans
-        - "datetime" for temporal types
-        - "categorical" for categorical/enum types
-
-        Examples
-        --------
-        >>> sample.dtypes
-        {'age': 'int', 'income': 'float', 'name': 'str', 'employed': 'bool'}
-        """
-        import polars as pl
-
-        type_map = {}
-        for col, dtype in self._data.schema.items():
-            if col in BOOKKEEPING_COLUMNS:
-                continue
-            base = dtype.base_type()
-            if base.is_integer():
-                type_map[col] = "int"
-            elif base.is_float():
-                type_map[col] = "float"
-            elif base == pl.Boolean:
-                type_map[col] = "bool"
-            elif base == pl.String:
-                type_map[col] = "str"
-            elif base == pl.Categorical or base == pl.Enum:
-                type_map[col] = "categorical"
-            elif base.is_temporal():
-                type_map[col] = "datetime"
-            else:
-                type_map[col] = str(dtype)
-        return type_map
-
-    @property
     def warnings(self) -> WarningStore:
         # Findings of derived state (the singleton rule applied to the data)
         # are recorded when it is derived.
@@ -1831,15 +1770,6 @@ class Sample:
     # ════════════════════════════════════════════════════════════════════════
     # METADATA ACCESS (MetadataStore)
     # ════════════════════════════════════════════════════════════════════════
-
-    @property
-    def n_reps(self) -> int | None:
-        """Replicate count, or None for a Taylor design.
-
-        Sits alongside ``n_strata`` and ``n_psus``, which lift the same kind of
-        design fact onto the sample.
-        """
-        return cast("Design", self._design).n_reps
 
     @property
     def rep_columns(self) -> list[str]:
@@ -1924,20 +1854,16 @@ class Sample:
         self._validate_design()
         self._sync_parts(force=True)
 
-    def set_data(self, data: pl.DataFrame) -> Self:
-        """Replace the data, keeping existing metadata and inferring new columns'.
+    def update_data(self, data: pl.DataFrame, *, inplace: bool = False) -> Sample:
+        """A sample with ``data`` in place of its data, metadata aligned to it.
 
         The weights, replicate weights and record columns of the design and
         its history must keep their values (``WEIGHT_OVERWRITE``), and the rows
         must stay the same when the sample has lineage (``DATA_ROWS_CHANGED``).
         """
-        self._install_data(data, where="set_data", align=False)
-        return self
-
-    def update_data(self, data: pl.DataFrame) -> Self:
-        """Replace the data and align metadata to it; checked as ``set_data``."""
-        self._install_data(data, where="update_data", align=True)
-        return self
+        target = self if inplace else self._fork()
+        target._install_data(data, where="update_data", align=True)
+        return target
 
     # ════════════════════════════════════════════════════════════════════════
     # DESIGN HISTORY
@@ -1946,8 +1872,8 @@ class Sample:
         """Record the design being replaced.
 
         Called once per user-visible replacement -- a weighting method that
-        updates the design weights, ``set_design``, ``update_design``,
-        ``use_weight`` -- and deliberately NOT from ``__setattr__``, which sees
+        updates the design weights, ``set_design``, ``update_design``
+        -- and deliberately NOT from ``__setattr__``, which sees
         every internal rebind: a single ``poststratify()`` writes ``_design``
         twice (weight, then replicate weights) on top of the internal-state
         refreshes, so hooking there would record bookkeeping as lineage.
@@ -1974,10 +1900,11 @@ class Sample:
         self._sync_parts()
         return (*getattr(self, "_design_history", ()), self._design)
 
-    def set_design(self, design: Design) -> Self:
-        """Replace the entire Design."""
-        self._replace_design(design)
-        return self
+    def set_design(self, design: Design, *, inplace: bool = False) -> Sample:
+        """A sample with ``design`` in place of its whole design."""
+        target = self if inplace else self._fork()
+        target._replace_design(design)
+        return target
 
     def _replace_design(self, design: Design) -> None:
         """Install ``design`` and rebuild internal state, or leave the sample
@@ -2005,8 +1932,8 @@ class Sample:
             ) = saved
             raise
 
-    def update_design(self, **kwargs) -> Self:
-        """Update selected Design fields in place.
+    def update_design(self, *, inplace: bool = False, **kwargs: Any) -> Sample:
+        """A sample whose design has the given fields changed.
 
         ``wgt=X`` points the design at X and keeps what depends on the weight
         consistent with it, for whatever is not passed explicitly: on the
@@ -2020,14 +1947,30 @@ class Sample:
         # A weight the data does not have fails before anything, the
         # replicate-reset warning included, is acted on.
         wgt = kwargs.get("wgt")
-        if isinstance(wgt, str) and wgt not in cast(pl.DataFrame, self._data).columns:
+        if isinstance(wgt, str):
+            self._check_weight_column(wgt)
+        target = self if inplace else self._fork()
+        with findings_to(target):
+            new = target._design.update(**target._with_restored_record(kwargs))
+        target._replace_design(new)
+        return target
+
+    def _check_weight_column(self, wgt: str) -> None:
+        data = cast(pl.DataFrame, self._data)
+        if wgt not in data.columns:
             raise _missing_column(
                 wgt, param="wgt", detail=f"Design references columns not found in data: [{wgt!r}]"
             )
-        with findings_to(self):
-            new = self._design.update(**self._with_restored_record(kwargs))
-        self._replace_design(new)
-        return self
+        dtype = data.schema[wgt]
+        if dtype not in INTEGER_DTYPES and dtype not in FLOAT_DTYPES:
+            raise DataError.TypeError(
+                title="Column is not numeric",
+                detail=f"Weight column {wgt!r} must be numeric; got {dtype}.",
+                code=Code.WEIGHT_NOT_NUMERIC,
+                where="Sample.update_design",
+                param="wgt",
+                got=str(dtype),
+            )
 
     def _with_restored_record(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         """Fill the parts that go with a weight from an earlier design on ``kwargs["wgt"]``.
@@ -2051,69 +1994,6 @@ class Sample:
             if all(c in present for c in prior.columns(data_columns=data_columns)):
                 return {**{name: prior._parts.get(name) for name in follows}, **kwargs}
         return kwargs
-
-    # ════════════════════════════════════════════════════════════════════════
-    # USE (public) to facilitate experimentation
-    # ════════════════════════════════════════════════════════════════════════
-
-    def use_weight(self, wgt: str) -> "Sample":
-        """
-        Return a new Sample instance using the specified weight column.
-
-        This method creates a lightweight copy (view) of the Sample. The underlying
-        data is shared, but the active design is updated to use the new weight.
-        This is useful for sensitivity analysis or comparing different weights
-        without mutating the original sample.
-
-        Args:
-            weight_column: The name of the column to use as the new weight.
-
-        Returns:
-            A new Sample instance with the updated weight.
-
-        Raises:
-            ValueError: If the weight column is not found in the data.
-            TypeError: If the weight column is not numeric.
-        """
-        # 1. Validate the new weight column
-        if wgt not in self._data.columns:
-            raise _missing_column(
-                wgt, param="wgt", detail=f"Weight column {wgt!r} not found in data."
-            )
-
-        # Check if it is numeric (using the schema or dtypes)
-        dtype = self._data.schema[wgt]
-        if dtype not in INTEGER_DTYPES and dtype not in FLOAT_DTYPES:
-            raise DataError.TypeError(
-                title="Column is not numeric",
-                detail=f"Weight column {wgt!r} must be numeric; got {dtype}.",
-                code=Code.WEIGHT_NOT_NUMERIC,
-                where="Sample",
-                param="wgt",
-                got=str(dtype),
-            )
-
-        # 2. Create a lightweight copy of the current sample
-        # _replace_data duplicates the Sample shell without duplicating the
-        # heavy _data DataFrame, while isolating mutable state (metadata,
-        # warnings, internal design map) so edits on the derived sample do
-        # not mutate the original.
-        new_sample = self._replace_data(self._data)
-
-        # 3. Update the design in the new sample
-        # We must deepcopy the design so we don't mutate the original sample's design
-        if new_sample._design is not None:
-            new_sample._push_design()
-            with findings_to(new_sample):
-                new_sample._design = new_sample._design.update(
-                    **new_sample._with_restored_record({"wgt": wgt})
-                )
-        else:
-            # If no design existed, create a minimal one with the weight
-            new_sample._design = Design(wgt=wgt)
-
-        # 4. Return the new instance
-        return new_sample
 
     # ════════════════════════════════════════════════════════════════════════
     # CLONE (public)
@@ -2166,65 +2046,16 @@ class Sample:
             lines += ["    ),", ")"]
         return "\n".join(lines) + "\n"
 
-    def clone(
-        self: Self,
-        *,
-        data: pl.DataFrame | None | _MissingType = _MISSING,
-        design: Design | None | _MissingType = _MISSING,
-        rep_wgts: RepWeights | None | _MissingType = _MISSING,
-        catalog: LabellingCatalog | None | _MissingType = _MISSING,
-    ) -> Sample:
-        if data is _MISSING:
-            src_data: pl.DataFrame | None = self._data
-        else:
-            src_data = cast(pl.DataFrame | None, data)
-
-        if design is _MISSING:
-            src_design: Design | None = self._design
-        else:
-            src_design = cast(Design | None, design)
-
-        if catalog is _MISSING:
-            src_catalog = self._metadata.catalog
-        else:
-            src_catalog = cast("LabellingCatalog | None", catalog)
-
-        _fallback = self._data
-        if src_data is None:
-            src_data = self._without_bookkeeping(_fallback)
-        elif data is _MISSING:
-            src_data = self._without_bookkeeping(src_data)
-        new_data: pl.DataFrame = src_data.clone()
-        new_design: Design | None = copy.deepcopy(src_design) if src_design is not None else None
-        if data is not _MISSING and data is not None:
-            # The clone carries this sample's history, so a new frame is held
-            # to the same weight lineage as set_data.
-            self._refuse_bookkeeping(new_data.columns, where="clone")
-            self._check_data_lineage(new_data, where="clone")
-
-        s = Sample(new_data, new_design, catalog=src_catalog)
-
-        if rep_wgts is not _MISSING:
-            s._design = s._design.update(rep_wgts=rep_wgts)  # type: ignore[arg-type]
-
-        # Copy metadata from original
-        for var in self._metadata:
-            meta = self._metadata.get(var)
-            if meta is not None and var in s._data.columns:
-                s._metadata.set(var, meta)
-
-        s._check_rep_wgts_against_df(s._design.rep_wgts)
-        s._fpc = copy.deepcopy(self._fpc)
-        # A clone is the same sample with a new frame, so its lineage carries.
-        s._design_history = self._design_history
-        return s
+    def clone(self) -> Sample:
+        """An independent copy: changing it leaves this sample as it is."""
+        return self._fork()
 
     # ════════════════════════════════════════════════════════════════════════
     # DISPLAY UTILITIES (data/records)
     # ════════════════════════════════════════════════════════════════════════
     def show_data(
         self,
-        columns: ColumnsArg = None,
+        cols: ColumnsArg = None,
         *,
         where: WhereArg = None,
         n: int | None = 5,
@@ -2239,7 +2070,7 @@ class Sample:
 
         Parameters
         ----------
-        columns : str | Sequence[str] | None
+        cols : str | Sequence[str] | None
             Columns to include. None returns all columns.
         where : filter expression, optional
             Row filter: dict, list of expressions, Polars Expr, or None.
@@ -2270,7 +2101,7 @@ class Sample:
 
         Examples
         --------
-        >>> sample.show_data(columns=["hid", "tot_exp"], n=10)
+        >>> sample.show_data(cols=["hid", "tot_exp"], n=10)
         >>> sample.show_data(where=svy.col("urbrur") == "Urban", n=5)
         >>> sample.show_data(order_by="tot_exp", order_type="descending", n=10)
         >>> sample.show_data(order_type="random", n=7, rstate=42)
@@ -2283,7 +2114,7 @@ class Sample:
             order_by=order_by,
             order_type=order_type,
             nulls_last=nulls_last,
-            columns=columns if isinstance(columns, str) else (len(columns) if columns else None),
+            columns=cols if isinstance(cols, str) else (len(cols) if cols else None),
         ):
             local_data = self.data
 
@@ -2398,15 +2229,15 @@ class Sample:
 
             # ── Select columns ─────────────────────────────────────────────
             try:
-                want_cols = list(_normalize_columns_arg(data=out, columns=columns))
+                want_cols = list(_normalize_columns_arg(data=out, columns=cols))
             except ValueError as ex:
                 raise DesignError.KeyError(
                     title="Column(s) not found",
                     detail=str(ex),
                     code=Code.MISSING_COLUMNS,
                     where="sample.show_data",
-                    param="columns",
-                    got=columns,
+                    param="cols",
+                    got=cols,
                 ) from ex
 
             missing = [c for c in want_cols if c not in out.columns]
@@ -2490,7 +2321,7 @@ class Sample:
     # UI HELPERS (printing/describe hygiene)
     # ════════════════════════════════════════════════════════════════════════
     @property
-    def internal_columns(self) -> list[str]:
+    def _internal_columns(self) -> list[str]:
         """The columns of ``sample.data`` that svy made, not the user.
 
         Today these are the weight-adjustment record's snapshots (the cells of
@@ -2510,18 +2341,17 @@ class Sample:
         """Columns that should never appear in user-facing prints (describe, etc.)."""
         return {
             c for c in cast(pl.DataFrame, self._data).columns if c in BOOKKEEPING_COLUMNS
-        } | set(self.internal_columns)
+        } | set(self._internal_columns)
 
     # ════════════════════════════════════════════════════════════════════════
     # DESCRIPTIVE STATISTICS (schema-aware)
     # ════════════════════════════════════════════════════════════════════════
     def describe(
         self,
-        columns: Sequence[str] | None = None,
+        cols: str | Sequence[str] | None = None,
         *,
         by: str | Sequence[str] | None = None,
         weighted: bool = False,
-        weight_col: str | None = None,
         drop_nulls: bool = True,
         top_k: int | None = 10,
         percentiles: Sequence[float] = (0.05, 0.25, 0.50, 0.75, 0.95),
@@ -2534,6 +2364,8 @@ class Sample:
 
         Parameters
         ----------
+        weighted : bool
+            Weight the numeric summaries and level shares by the design's weight.
         by : str | Sequence[str] | None
             Describe each group of these columns (crossed when several): every
             item carries ``by`` and ``by_level``, and ``to_polars()`` has a
@@ -2544,10 +2376,8 @@ class Sample:
             How many levels a categorical or text column lists; None lists
             them all.
         """
-        # Resolve default weight column from the active design if requested
-        if weighted and weight_col is None:
-            w = getattr(self._design, "wgt", None)
-            weight_col = w if isinstance(w, str) else None
+        w = getattr(self._design, "wgt", None) if weighted else None
+        weight_col = w if isinstance(w, str) else None
 
         # Build the hidden/internal columns set using the UI helper
         hidden = self._hidden_columns_for_ui()
@@ -2572,20 +2402,20 @@ class Sample:
             )
 
         # Resolve the final column list, excluding hidden/internal ones and by=
-        if columns is None:
-            cols = [c for c in self._data.columns if c not in hidden and c not in by_cols]
+        if cols is None:
+            names = [c for c in self._data.columns if c not in hidden and c not in by_cols]
         else:
-            cols = [
-                c for c in _colspec_to_list(columns) if c in self._data.columns and c not in hidden
+            names = [
+                c for c in _colspec_to_list(cols) if c in self._data.columns and c not in hidden
             ]
 
-        if not cols:
+        if not names:
             raise DataError.invalid_value(
                 where="Sample.describe",
-                param="columns",
-                got=columns,
+                param="cols",
+                got=cols,
                 detail="No visible columns to describe after excluding internal design columns.",
-                hint="columns= names data columns; design and svy's own columns are left out.",
+                hint="cols= names data columns; design and svy's own columns are left out.",
             )
 
         # Keep schema aligned just in case data changed
@@ -2595,7 +2425,7 @@ class Sample:
         return run_describe(
             df=_desc_data,
             metadata=self._metadata,
-            columns=cols,
+            columns=names,
             weighted=weighted,
             weight_col=weight_col,
             drop_nulls=drop_nulls,

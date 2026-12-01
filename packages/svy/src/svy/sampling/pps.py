@@ -504,7 +504,7 @@ def _pps_prepare(
         where="Sample.sampling.pps",
     )
 
-    cols = [SVY_ROW_INDEX, *design.specified_fields()]
+    cols = [SVY_ROW_INDEX, *design._specified_fields()]
     cols += _colspec_to_list(by)
     cols += _colspec_to_list(
         [

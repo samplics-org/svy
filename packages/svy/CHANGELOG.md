@@ -58,6 +58,12 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `refresh=False` replaces `info(use_cache=True)` and `load(force_download=False)`.**
 - **Breaking: `DatasetCatalog.to_polars()` uses the field names** (`name, title, version, n_rows, n_cols, size_bytes, license, source, tags`; it gave `slug, title, rows, cols, size_mb`), and `Dataset.summary()` goes. `DatasetError` is no longer re-exported from `svy.datasets`; import it from `svy.errors`.
 - The draws are annotated as returning a `Sample`, or a `list[Sample]` with `n_draws`; `n` as an `int` or a mapping to `int`, which is what they accept; `add_stage(next_stage=)` as a DataFrame, LazyFrame or `Sample`.
+- **Breaking: `update_data`, `set_design` and `update_design` return a new `Sample` and leave the caller's as it was,** as every other method does; `inplace=True` changes it in place. Code that ignored the return value keeps the old data or design, so assign it (`sample = sample.update_design(wgt="w2")`). `update_design(wgt=)` refuses a non-numeric weight (`WEIGHT_NOT_NUMERIC`), as `use_weight` did.
+- **Breaking: `clone()` takes no arguments** and is an exact, independent copy. `clone(data=)` is `update_data()`, `clone(design=)` is `set_design()`, `clone(rep_wgts=)` is `update_design(rep_wgts=)`.
+- **Breaking: `describe(columns=)` and `show_data(columns=)` are `cols=`,** as in wrangling; `describe(weight_col=)` goes, and `weighted=True` uses the design's weight.
+- **Breaking: `Design.method` is `Design.variance`.**
+- **Breaking: `svy.core` exports only the types with no other home** (`ChiSquare`, `FDist`, `DescribeResult`, `WgtAdjustment`, `Expr`, `SingletonInfo`, `StratumInfo`); `svy.core.Sample` and the other re-exports raise naming `svy.Sample`, `svy.enums.X` or `svy.typing.X`.
+- **Breaking: `combine_samples` takes only its own keywords;** `adjust=` and `wave_labels=` are Python's `TypeError` instead of `PARAM_RENAMED`.
 
 ### Removed
 
@@ -75,6 +81,8 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `rake(display_iter=)`,** which printed to stdout. Non-convergence reports through `on_nonconvergence`.
 - **Breaking: `svy.Cap`,** a second name for `svy.Threshold`, **and `svy.weighting.TrimResult`,** which nothing public returned.
 - **Breaking: `wrangling.drop` and `wrangling.select`,** aliases of `remove_columns` and `keep_columns`; they raise a guiding error naming those.
+- **Breaking: `Sample.set_data`** (`update_data`), **`use_weight`** (`update_design(wgt=)`), **`rep_wgts` and `n_reps`** (on `sample.design`), **`dtypes` and `n_columns`** (`sample.data.schema`, `sample.data.width`) **and `internal_columns`.** Each raises naming its replacement.
+- **Breaking: `Design.specified_fields`** (`columns()`), **`fill_missing`** (`update()`) **and `show()`** (`print(design)`).
 
 ### Fixed
 

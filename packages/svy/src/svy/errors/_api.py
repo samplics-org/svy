@@ -110,6 +110,12 @@ _ALIASES: dict[str, dict[str, str]] = {
         "conf_level": "1 - alpha",
         "to_dict": "to_polars(), or svy.serialize.to_dict(pred)",
     },
+    "Design": {
+        "specified_fields": "design.columns()",
+        "fill_missing": "design.update(...)",
+        "method": "design.variance",
+        "show": "print(design)",
+    },
     "Sample": {
         "regression": "sample.glm",
         "model": "sample.glm",
@@ -120,6 +126,13 @@ _ALIASES: dict[str, dict[str, str]] = {
         "head": "sample.show_data() or sample.data.head()",
         "filter": f"sample.{_FILTER}",
         "subset": f"sample.{_FILTER}",
+        "set_data": "sample.update_data(data)",
+        "use_weight": "sample.update_design(wgt=...)",
+        "rep_wgts": "sample.design.rep_wgts",
+        "n_reps": "sample.design.n_reps",
+        "dtypes": "sample.data.schema",
+        "n_columns": "sample.data.width",
+        "internal_columns": "the columns svy wrote are named in sample.design.wgt_adjustment",
     },
     "Estimation": {
         "proportion": "prop",

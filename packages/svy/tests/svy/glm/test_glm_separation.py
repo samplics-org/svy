@@ -336,7 +336,7 @@ def test_replicate_refit_separated_only():
     (w,) = _findings(s)
     assert w.got["boundary_rows"] == 0
     assert w.got["replicate_refits"] == {"g_c": 1}
-    assert f"'g_c' in 1 of {s.n_reps}" in w.detail
+    assert f"'g_c' in 1 of {s.design.n_reps}" in w.detail
     assert "predicted perfectly on" not in w.detail
 
     # The Taylor fit of the same model is identified and raises nothing.
@@ -389,7 +389,7 @@ def test_replicate_refit_term_named_by_label():
     s = _labelled(df).weighting.create_jk_wgts()
     _fit(s, y="y1", x=["x", svy.Cat("gc")], family="binomial", method="replication")
     (w,) = _findings(s)
-    assert f"'gc_Low' in 1 of {s.n_reps}" in w.detail
+    assert f"'gc_Low' in 1 of {s.design.n_reps}" in w.detail
     assert w.got["replicate_refits"] == {"gc_3.0": 1}
 
 

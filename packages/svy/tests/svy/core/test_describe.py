@@ -47,7 +47,7 @@ def sample():
 
 def test_describe_unweighted_basic(sample: Sample):
     res = sample.describe(
-        columns=["income", "age", "sex", "is_urban", "status", "ts"],
+        cols=["income", "age", "sex", "is_urban", "status", "ts"],
         weighted=False,
         top_k=5,
         drop_nulls=True,
@@ -108,7 +108,7 @@ def test_describe_unweighted_basic(sample: Sample):
 
 
 def test_describe_weighted_mean_and_boolean(sample: Sample):
-    res = sample.describe(columns=["income", "is_urban"], weighted=True, top_k=5, drop_nulls=True)
+    res = sample.describe(cols=["income", "is_urban"], weighted=True, top_k=5, drop_nulls=True)
 
     assert res.weighted is True
     assert res.weight_col == "wgt"
@@ -138,7 +138,7 @@ def test_describe_weighted_mean_and_boolean(sample: Sample):
 
 def test_describe_drop_nulls_false_includes_missing(sample: Sample):
     # When drop_nulls=False:
-    res = sample.describe(columns=["income", "age", "status"], weighted=False, drop_nulls=False)
+    res = sample.describe(cols=["income", "age", "status"], weighted=False, drop_nulls=False)
 
     by_name = {it.name: it for it in res.items}
     assert by_name["income"].n_missing == 1
@@ -148,7 +148,7 @@ def test_describe_drop_nulls_false_includes_missing(sample: Sample):
 
 def test_describe_string_lengths_and_unique(sample: Sample):
     # Focus on strings; top_k isn't displayed in printing now, but n_unique should be filled
-    res = sample.describe(columns=["status"], weighted=False, top_k=3)
+    res = sample.describe(cols=["status"], weighted=False, top_k=3)
     it = res.items[0]
     assert it.name == "status"
     # unique over non-missing: {"a","bbb","aaaa","cc"} → 4
@@ -158,7 +158,7 @@ def test_describe_string_lengths_and_unique(sample: Sample):
 
 
 def test_describe_str_and_repr_dont_crash(sample: Sample):
-    res = sample.describe(columns=["income", "sex", "is_urban"], weighted=False, top_k=5)
+    res = sample.describe(cols=["income", "sex", "is_urban"], weighted=False, top_k=5)
     s = str(res)
     r = repr(res)
     # sanity checks
@@ -171,7 +171,7 @@ def test_describe_str_lists_each_column_type(sample: Sample):
     """Without Rich, __str__ falls back to the header block and stops there."""
     pytest.importorskip("rich", reason="the per-type sections need Rich")
 
-    res = sample.describe(columns=["income", "sex", "is_urban"], weighted=False, top_k=5)
+    res = sample.describe(cols=["income", "sex", "is_urban"], weighted=False, top_k=5)
 
     s = str(res)
 
@@ -183,5 +183,5 @@ def test_describe_str_lists_each_column_type(sample: Sample):
 def test_describe_top_k_breaks_count_ties_by_level():
     df = pl.DataFrame({"g": ["d", "b", "e", "a", "c"] * 4 + ["z"] * 9})
     for _ in range(5):
-        item = Sample(df).describe(columns=["g"], weighted=False, top_k=3).items[0]
+        item = Sample(df).describe(cols=["g"], weighted=False, top_k=3).items[0]
         assert [f.level for f in item.levels] == ["z", "a", "b"]

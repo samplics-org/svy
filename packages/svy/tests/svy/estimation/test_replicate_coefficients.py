@@ -628,7 +628,7 @@ def test_rep_coefs_is_keyed_by_replicate_column():
     got = built.rep_coefs
     assert list(got) == [f"jk{i}" for i in range(1, 8)]
     assert list(got.values()) == pytest.approx([2 / 3] * 3 + [1 / 2] * 4)
-    assert list(got.values()) == pytest.approx(built.rep_wgts.coefficients())
+    assert list(got.values()) == pytest.approx(built.design.rep_wgts.coefficients())
 
 
 def test_rep_coefs_uses_the_real_column_names():
@@ -646,7 +646,7 @@ def test_rep_coefs_uses_the_real_column_names():
         ),
     )
     assert list(s.rep_coefs) == [f"REP{i:03d}" for i in range(1, 9)]
-    assert s.rep_wgts.columns[0] == "REP1"  # what the struct alone would guess
+    assert s.design.rep_wgts.columns[0] == "REP1"  # what the struct alone would guess
 
 
 def test_rep_coefs_is_empty_without_replicate_weights():
@@ -657,7 +657,7 @@ def test_rep_coefs_is_empty_without_replicate_weights():
 
 def test_coef_source_says_where_they_came_from():
     built = _unbalanced_built(np.random.default_rng(84))
-    assert built.rep_wgts.coef_source == "derived"
+    assert built.design.rep_wgts.coef_source == "derived"
     assert BootstrapWgts(prefix="w", n_reps=10).coef_source == "default"
     assert BootstrapWgts(prefix="w", n_reps=10, scale=0.5).coef_source == "scale"
 
@@ -667,19 +667,16 @@ def test_coef_source_says_where_they_came_from():
 # ==========================================================================
 
 
-def test_n_reps_is_lifted_onto_sample_and_design():
-    """Saves the `if design.rep_wgts is not None` every caller otherwise needs,
-    and sits alongside n_strata/n_psus."""
+def test_n_reps_is_lifted_onto_design():
+    """Saves the `if design.rep_wgts is not None` every caller otherwise needs."""
     built = _unbalanced_built(np.random.default_rng(91))
-    assert built.n_reps == 7
     assert built.design.n_reps == 7
-    assert built.n_reps == built.rep_wgts.n_reps
+    assert built.design.n_reps == built.design.rep_wgts.n_reps
 
 
 def test_n_reps_is_none_for_a_taylor_design():
     df, _ = _jkn_frame([2, 2], np.random.default_rng(92))
     s = svy.Sample(data=df, design=svy.Design(wgt="wgt"))
-    assert s.n_reps is None
     assert s.design.n_reps is None
 
 
@@ -698,20 +695,10 @@ def test_rep_columns_resolves_padding_the_struct_cannot_see():
         ),
     )
     assert s.rep_columns == [f"REP{i:03d}" for i in range(1, 9)]
-    assert s.rep_wgts.columns[0] == "REP1"  # what the struct alone guesses
+    assert s.design.rep_wgts.columns[0] == "REP1"  # what the struct alone guesses
     assert all(c in s.data.columns for c in s.rep_columns)
 
 
 def test_rep_columns_is_empty_without_replicate_weights():
     df, _ = _jkn_frame([2, 2], np.random.default_rng(94))
     assert svy.Sample(data=df, design=svy.Design(wgt="wgt")).rep_columns == []
-
-
-def test_rep_wgts_is_the_design_object_not_a_copy():
-    """It used to be deep-copied to prevent mutation the frozen struct already
-    refuses -- which cost ~100us per read on a 1000-replicate design and made
-    the two routes to one spec compare unequal."""
-    built = _unbalanced_built(np.random.default_rng(95))
-    assert built.rep_wgts is built._design.rep_wgts
-    with pytest.raises(AttributeError):
-        built.rep_wgts.n_reps = 5  # still immutable
