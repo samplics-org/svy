@@ -35,7 +35,7 @@ TOL = 1e-11
 
 @pytest.fixture(scope="module")
 def by_stype():
-    api = svy.io.read_csv(DATA_DIR / "apiclus1.csv")
+    api = svy.io.read_csv(DATA_DIR / "apiclus1.csv").data
     return Sample(api, Design(psu="dnum", wgt="pw")).estimation.mean("api00", by="stype")
 
 
@@ -141,7 +141,7 @@ def test_type_errors():
 
 
 def test_glm_coefficient_ratio():
-    api = svy.io.read_csv(DATA_DIR / "apiclus1.csv")
+    api = svy.io.read_csv(DATA_DIR / "apiclus1.csv").data
     fit = Sample(api, Design(psu="dnum", wgt="pw")).glm.fit("api00", x=["api99", "ell"])
     c = fit.contrast(estd("api99") / estd("ell"))
     coefs = {k: v for k, v in zip(fit.keys(), [x.est for x in fit.coefs])}

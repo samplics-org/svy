@@ -49,9 +49,9 @@ def test_zip_without_member_names_the_members(reader, where, exts, zip_without_d
     assert isinstance(err.__cause__, FileNotFoundError)
 
 
-def test_create_from_sas_zip_without_member(zip_without_data):
+def test_read_sas_zip_without_member(zip_without_data):
     with pytest.raises(IoError) as exc:
-        svy.io.create_from_sas(zip_without_data)
+        svy.io.read_sas(zip_without_data)
 
     assert exc.value.code == "ARCHIVE_MEMBER_NOT_FOUND"
 
@@ -64,7 +64,7 @@ def test_read_sas_zip_with_xpt_member_reads(tmp_path):
         z.write(xpt, "h188b.xpt")
         z.writestr("readme.txt", "notes")
 
-    df = svy.io.read_sas(path)
+    df = svy.io.read_sas(path).data
 
     assert df["perwt"].to_list() == [100.5, 200.0]
 
@@ -88,8 +88,8 @@ def test_read_spss_zip_with_sav_member_reads(tmp_path, frame, caplog):
     path = _zip_with(tmp_path, sav)
 
     with caplog.at_level(logging.WARNING, logger="svy.io.base"):
-        df = svy.io.read_spss(path, columns=["wgt"])
-    sample = svy.io.create_from_spss(path)
+        df = svy.io.read_spss(path, cols=["wgt"]).data
+    sample = svy.io.read_spss(path)
 
     assert df.columns == ["wgt"]
     assert df["wgt"].to_list() == [0.5, 1.5, 1.0]
@@ -104,8 +104,8 @@ def test_read_stata_zip_with_dta_member_reads(tmp_path, frame, caplog):
     path = _zip_with(tmp_path, dta)
 
     with caplog.at_level(logging.WARNING, logger="svy.io.base"):
-        df = svy.io.read_stata(path)
-    sample = svy.io.create_from_stata(path)
+        sample = svy.io.read_stata(path)
+    df = sample.data
 
     assert df["wgt"].to_list() == [0.5, 1.5, 1.0]
     assert sample.meta.get("wgt").label == "Final weight"

@@ -131,7 +131,7 @@ def assert_same_estimates(a: svy.Sample, b: svy.Sample) -> None:
 def roundtrip(s: svy.Sample, tmp_path) -> svy.Sample:
     p = tmp_path / "s.parquet"
     svy.io.write_parquet(s, p)
-    back = svy.io.read_parquet(p)
+    back = svy.io.read_parquet(p).data
     assert back.columns == s.data.columns
     assert back.equals(s.data)
     return svy.Sample(back, s.design)

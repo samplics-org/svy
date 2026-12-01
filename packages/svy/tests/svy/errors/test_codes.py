@@ -7,7 +7,6 @@ import ast
 import importlib.util
 import re
 import sys
-import warnings
 
 from pathlib import Path
 
@@ -280,11 +279,7 @@ def test_allocation_beyond_the_frame_is_a_coded_selection_warning():
     assert Code.ALLOCATION_EXCEEDS_FRAME in codes
 
 
-def test_ignored_export_option_is_a_coded_io_warning(tmp_path):
+def test_write_sas_takes_no_format(tmp_path):
     s = svy.Sample(pl.DataFrame({"y": [1.0, 2.0], "w": [1.0, 1.0]}), svy.Design(wgt="w"))
-    with warnings.catch_warnings(record=True) as rec:
-        warnings.simplefilter("always")
+    with pytest.raises(TypeError, match="format"):
         svy.io.write_sas(s, tmp_path / "t.xpt", format="sas7bdat")
-    (w,) = [r.message for r in rec if getattr(r.message, "code", None) == Code.IO_OPTION_IGNORED]
-    assert type(w) is svy.errors.IoWarning
-    assert "ReadStat writes SAS Transport (XPT) only" in w.detail

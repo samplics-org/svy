@@ -51,7 +51,7 @@ TOL = 1e-10
 
 @pytest.fixture(scope="module")
 def apiclus1():
-    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
 
 
 @pytest.fixture(scope="module")
@@ -61,7 +61,7 @@ def dclus1(apiclus1):
 
 @pytest.fixture(scope="module")
 def dstrat():
-    data = svy.io.read_csv(BASE_DIR / "test_data/apistrat.csv").with_columns(
+    data = svy.io.read_csv(BASE_DIR / "test_data/apistrat.csv").data.with_columns(
         tier=pl.when(pl.col("api00") < 600)
         .then(1)
         .when(pl.col("api00") < 750)
