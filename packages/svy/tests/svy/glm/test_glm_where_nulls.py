@@ -76,7 +76,7 @@ def samples(data) -> dict[str, Sample]:
     ids=["gauss", "logit"],
 )
 def test_matches_r(samples, design, k, y, family, ref):
-    method = "replication" if design == "jkn" else None
+    method = "replication" if design == "jkn" else "taylor"
     fit = samples[design].glm.fit(
         y=y, x=["z"], family=family, where=W, drop_nulls=False, method=method
     )
@@ -87,7 +87,7 @@ def test_matches_r(samples, design, k, y, family, ref):
 
 @pytest.mark.parametrize("design", ["taylor", "jkn"])
 def test_equals_drop_nulls_path(samples, design):
-    method = "replication" if design == "jkn" else None
+    method = "replication" if design == "jkn" else "taylor"
     a = samples[design].glm.fit(
         y="y", x=["z", Cat("cat")], where=W, drop_nulls=False, method=method
     )

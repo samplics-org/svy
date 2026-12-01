@@ -64,6 +64,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Breaking: `Design.method` is `Design.variance`.**
 - **Breaking: `svy.core` exports only the types with no other home** (`ChiSquare`, `FDist`, `DescribeResult`, `WgtAdjustment`, `Expr`, `SingletonInfo`, `StratumInfo`); `svy.core.Sample` and the other re-exports raise naming `svy.Sample`, `svy.enums.X` or `svy.typing.X`.
 - **Breaking: `combine_samples` takes only its own keywords;** `adjust=` and `wave_labels=` are Python's `TypeError` instead of `PARAM_RENAMED`.
+- **Breaking: `method=` defaults to `"taylor"` on every analysis** (estimation, `tabulate`, `ttest`, `ranktest`, `glm.fit`), which is what `None` meant; an explicit `method=None` raises `INVALID_TYPE`. The docstrings that said the method was auto-detected from the design are corrected.
 
 ### Removed
 

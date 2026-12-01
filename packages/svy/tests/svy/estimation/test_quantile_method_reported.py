@@ -98,7 +98,7 @@ class TestEveryCombination:
         return {"taylor": sample, "jk": jk_sample, "bs": bs_sample}[variance]
 
     def _method(self, variance):
-        return None if variance == "taylor" else "replication"
+        return "taylor" if variance == "taylor" else "replication"
 
     def test_median(self, q_method, shape, variance, sample, jk_sample, bs_sample):
         s = self._sample(variance, sample, jk_sample, bs_sample)
@@ -198,7 +198,7 @@ class TestEdgeCases:
 
     @pytest.mark.parametrize("q_method", sorted(Q_METHODS))
     def test_extreme_probabilities(self, sample, jk_sample, q_method):
-        for s, method in ((sample, None), (jk_sample, "replication")):
+        for s, method in ((sample, "taylor"), (jk_sample, "replication")):
             res = s.estimation.quantile(
                 "y", p=[0.001, 0.999], quantile_rule=q_method, method=method
             )

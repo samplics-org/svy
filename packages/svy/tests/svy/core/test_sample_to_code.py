@@ -45,7 +45,7 @@ def _run(script: str, data: pl.DataFrame | None = None) -> svy.Sample:
     return ns["sample"]
 
 
-def _estimates(s: svy.Sample, y: str, by: str | None, cat: str | None, method=None) -> list:
+def _estimates(s: svy.Sample, y: str, by: str | None, cat: str | None, method="taylor") -> list:
     e = s.estimation
     out = []
     results = [e.mean(y, method=method), e.total(y, method=method)]

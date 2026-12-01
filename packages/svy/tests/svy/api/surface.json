@@ -4049,8 +4049,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "alpha",
@@ -4114,8 +4114,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "alpha",
@@ -4173,8 +4173,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "alpha",
@@ -21204,8 +21204,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "ci_method",
@@ -21269,8 +21269,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "deff",
@@ -21328,8 +21328,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "deff",
@@ -21387,8 +21387,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "fay_coef",
@@ -21446,8 +21446,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "ci_method",
@@ -21517,8 +21517,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "fay_coef",
@@ -21581,8 +21581,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "deff",
@@ -21640,8 +21640,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "deff",
@@ -21921,8 +21921,8 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Literal['taylor', 'replication'] | None"
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
       },
       {
        "name": "drop_nulls",

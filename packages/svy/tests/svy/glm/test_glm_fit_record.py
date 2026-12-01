@@ -120,7 +120,7 @@ class TestWhereClause:
         expected = format_where_clause(where)
         assert expected
         assert fit.where_clause == expected
-        method = None if design == "taylor" else "replication"
+        method = "taylor" if design == "taylor" else "replication"
         assert s.estimation.mean("y_num", where=where, method=method).where_clause == expected
 
     @pytest.mark.parametrize("kind", sorted(WHERES))

@@ -314,7 +314,7 @@ class GLM:
         theta: float | None = None,
         offset: str | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         drop_nulls: bool = True,
         tol: float = 1e-8,
         max_iter: int = 100,
@@ -369,8 +369,8 @@ class GLM:
             structure for the variance computation, producing correct domain-
             estimation standard errors that match R's
             ``svyglm(..., design = subset(d, ...))``.
-        method : {"taylor", "replication"} | None
-            Variance method. None (the default) is Taylor linearization;
+        method : {"taylor", "replication"}, default "taylor"
+            Variance method: Taylor linearization;
             ``"replication"`` refits the model with each replicate weight and
             takes the spread of the coefficients (R's ``svyglm`` on a
             ``svrepdesign``), with df the replicate df less the extra
