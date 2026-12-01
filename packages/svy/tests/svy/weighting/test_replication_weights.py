@@ -1203,3 +1203,58 @@ class TestRegeneratedDesignIsRecorded:
 
         assert s._design.rep_wgts.method == "Jackknife"
         assert s._design.rep_wgts.prefix == "jk"
+
+
+class TestNestedPsuPairing:
+    """BRR and JK2 pairing when PSU identifiers repeat across strata."""
+
+    @staticmethod
+    def _nested_and_unique_frames() -> tuple[pl.DataFrame, pl.DataFrame]:
+        rows_nested, rows_unique = [], []
+        for h, s in enumerate(["A", "B"]):
+            for p in [1, 2, 3, 4]:
+                for i in range(3):
+                    y = float(p * 10 + h * 100 + i)
+                    rows_nested.append({"stratum": s, "psu": p, "w": 10.0, "y": y})
+                    rows_unique.append({"stratum": s, "psu": f"{s}_{p}", "w": 10.0, "y": y})
+        return pl.DataFrame(rows_nested), pl.DataFrame(rows_unique)
+
+    @pytest.mark.parametrize("method", ["brr", "jk2"])
+    def test_nested_psu_matches_globally_unique_psu(self, method):
+        df_nested, df_unique = self._nested_and_unique_frames()
+        s_nested = Sample(df_nested, Design(stratum="stratum", psu="psu", wgt="w"))
+        s_unique = Sample(df_unique, Design(stratum="stratum", psu="psu", wgt="w"))
+
+        if method == "brr":
+            out_nested = s_nested.weighting.create_brr_wgts(rstate=42)
+            out_unique = s_unique.weighting.create_brr_wgts(rstate=42)
+        else:
+            out_nested = s_nested.weighting.create_jk_wgts(paired=True, rstate=42)
+            out_unique = s_unique.weighting.create_jk_wgts(paired=True, rstate=42)
+
+        assert out_nested.data["svy_var_stratum"].n_unique() == 4
+        assert out_nested.design.rep_wgts.df == out_unique.design.rep_wgts.df == 4.0
+        assert out_nested.design.rep_wgts.n_reps == out_unique.design.rep_wgts.n_reps
+        np.testing.assert_array_equal(
+            out_nested.data.select(out_nested.design.rep_wgts.columns).to_numpy(),
+            out_unique.data.select(out_unique.design.rep_wgts.columns).to_numpy(),
+        )
+        est_nested = out_nested.estimation.mean("y", method="replication").estimates[0]
+        est_unique = out_unique.estimation.mean("y", method="replication").estimates[0]
+        assert est_nested.se == pytest.approx(est_unique.se, rel=1e-12)
+
+    def test_nested_psu_with_tuple_stratum(self):
+        rows = []
+        for reg in ["N", "S"]:
+            for urb in ["U", "R"]:
+                for p in [1, 2, 3, 4]:
+                    rows.append({"reg": reg, "urb": urb, "psu": p, "w": 5.0, "y": float(p)})
+        s = Sample(pl.DataFrame(rows), Design(stratum=("reg", "urb"), psu="psu", wgt="w"))
+
+        brr = s.weighting.create_brr_wgts(rstate=7)
+        assert brr.data["svy_var_stratum"].n_unique() == 8
+        assert brr.design.rep_wgts.df == 8.0
+
+        jk2 = s.weighting.create_jk_wgts(paired=True, rstate=7)
+        assert jk2.data["svy_var_stratum"].n_unique() == 8
+        assert jk2.design.rep_wgts.n_reps == 8

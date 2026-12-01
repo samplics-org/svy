@@ -196,13 +196,19 @@ def _pair_variance_strata(
         select_cols.append(stratum_col_for_grouping)
     select_cols.extend([c for c in order_cols if c not in select_cols])
 
-    # One row per PSU. `order_by` is a PSU-level attribute, but nothing stops a
-    # caller naming a row-level column; uniquing on the whole row then left the
-    # same PSU present several times, and it would be assigned to several
-    # variance strata, leaving some holding a single PSU. First occurrence in
-    # the frame wins, which is what "order by this column" means once the column
-    # varies within a PSU.
-    psu_df = df.select(select_cols).unique(subset=psu_keys, keep="first", maintain_order=True)
+    # One row per (stratum, PSU). `order_by` is a PSU-level attribute, but
+    # nothing stops a caller naming a row-level column; uniquing on the whole
+    # row then left the same PSU present several times, and it would be
+    # assigned to several variance strata, leaving some holding a single PSU.
+    # Keying on both stratum and PSU keeps PSU IDs that repeat across strata
+    # distinct. First occurrence in the frame wins, which is what "order by
+    # this column" means once the column varies within a PSU.
+    unit_keys = (
+        list(dict.fromkeys([stratum_col_for_grouping, *psu_keys]))
+        if stratum_col_for_grouping
+        else psu_keys
+    )
+    psu_df = df.select(select_cols).unique(subset=unit_keys, keep="first", maintain_order=True)
 
     sort_cols = []
     if stratum_col_for_grouping:
@@ -309,11 +315,11 @@ def _pair_variance_strata(
                     var_stratum_counter += 1
 
     # var_strata is PSU-level (one per psu_df row, in sort order); expand it to
-    # observation level via a left join on the PSU columns.
-    mapping_df = psu_df.select(psu_keys).with_columns(pl.Series("__vs__", var_strata))
+    # observation level via a left join on the (stratum, PSU) columns.
+    mapping_df = psu_df.select(unit_keys).with_columns(pl.Series("__vs__", var_strata))
     obs_var_strata = (
-        df.select(psu_keys)
-        .join(mapping_df, on=psu_keys, how="left", maintain_order="left")
+        df.select(unit_keys)
+        .join(mapping_df, on=unit_keys, how="left", maintain_order="left")
         .get_column("__vs__")
         .to_numpy()
         .astype(np.int64)
