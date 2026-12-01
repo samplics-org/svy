@@ -242,8 +242,8 @@ class TestBrrCovariance:
         import polars as pl
 
         data = (
-            svy.io.read_csv(BASE_DIR / "test_data/fake_survey_brr_24122025.csv").data
-            .fill_nan(None)
+            svy.io.read_csv(BASE_DIR / "test_data/fake_survey_brr_24122025.csv")
+            .data.fill_nan(None)
             .drop_nulls()
             .with_columns(pl.col("income").cast(pl.Float64))
         )
