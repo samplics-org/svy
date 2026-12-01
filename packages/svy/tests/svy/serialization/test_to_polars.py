@@ -387,7 +387,7 @@ def test_duration_level_round_trip():
     from svy.estimation import Estimate, ParamEst
 
     est = Estimate(PopParam.MEAN, alpha=0.05)
-    est.method, est.n_strata, est.n_psus = "Taylor", 1, 2
+    est.variance, est.n_strata, est.n_psus = "Taylor", 1, 2
     span = dt.timedelta(hours=36, microseconds=5)
     est.estimates = [
         ParamEst(y="y", est=1.0, se=0.1, cv=0.1, lci=0.8, uci=1.2, by=("d",), by_level=(span,))

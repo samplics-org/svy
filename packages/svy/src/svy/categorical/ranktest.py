@@ -443,7 +443,7 @@ class RankTestByResult:
         method_name: str,
         groups: GroupLevels | None = None,  # two-sample only
         alpha: float = 0.05,
-        where_clause: str | None = None,
+        where: str | None = None,
         findings: Sequence[SvyWarning] = (),
         by_levels: list | None = None,
         by_labels: Mapping[str, ResolvedLabels] | None = None,
@@ -456,7 +456,7 @@ class RankTestByResult:
         self.method_name = method_name
         self.groups = groups
         self.alpha = alpha
-        self.where_clause = where_clause
+        self.where = where
         self.findings = tuple(findings)
         self.by_levels: list = by_levels or []
         self._by_list: list[str] = list(by) if isinstance(by, (list, tuple)) else [by]
@@ -546,10 +546,10 @@ class RankTestByResult:
         else:
             header_lines.append(Text(f"Groups: {self.group_var}"))
         header_lines.append(Text(f"By: {', '.join(self._by_list)}"))
-        if self.where_clause:
+        if self.where:
             where_text = Text()
             where_text.append("where: ", style="dim")
-            where_text.append(self.where_clause)
+            where_text.append(self.where)
             header_lines.append(where_text)
         header_lines.append(Text(""))
 
@@ -600,8 +600,8 @@ class RankTestByResult:
                 f"  Groups: {self.group_var}",
                 f"  By: {by_display}",
             ]
-        if self.where_clause:
-            lines.append(f"  where: {self.where_clause}")
+        if self.where:
+            lines.append(f"  where: {self.where}")
         lines.append("")
         for i, r in enumerate(self.results):
             if self.by_levels and i < len(self.by_levels):

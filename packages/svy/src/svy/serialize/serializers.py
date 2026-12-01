@@ -359,12 +359,12 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
     """Serialize ``svy.estimation.estimate.Estimate``."""
     return EstimateData(
         param=_enum(result.param),
-        method=_enum(result.method),
+        variance=_enum(result.variance),
         alpha=_f(result.alpha),
         estimates=[_param_est_to_data(p) for p in result.estimates],
         n_strata=_i(result.n_strata),
         n_psus=_i(result.n_psus),
-        where_clause=result.where_clause,
+        where=result.where,
         quantile_rule=_enum(result.quantile_rule) if result.quantile_rule is not None else None,
         ci_method=result.ci_method,
         deff_ref=result.deff_ref,
@@ -425,7 +425,7 @@ def _serialize_ttest_by(result: TTestByResult) -> TTestOneGroupByData | TTestTwo
         pair=list(result.pair) if result.pair is not None else None,
         by=result.by,
         alpha=_f(result.alpha),
-        where_clause=result.where_clause,
+        where=result.where,
         findings=_findings_to_data(result.findings),
         labels=_labels_to_data(result._labels()),
     )
@@ -481,7 +481,7 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
         feature_names=result.keys(),
         alpha=_f(result.alpha),
         variance=result.variance,
-        where_clause=result.where_clause,
+        where=result.where,
         offset=result.offset,
         terms=_terms_to_data(term_info),
         findings=_findings_to_data(result.findings),
@@ -508,7 +508,7 @@ def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
 def _serialize_contrast(result: Contrast) -> ContrastData:
     """Serialize ``svy.estimation.contrast.Contrast``."""
     return ContrastData(
-        method=result.method,
+        variance=result.variance,
         alpha=_f(result.alpha),
         df=_f(result.df),
         param=result.param,

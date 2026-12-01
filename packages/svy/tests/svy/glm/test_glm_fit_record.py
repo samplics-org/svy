@@ -78,7 +78,7 @@ class TestToDict:
         assert [c["est"] for c in d["coefs"]] == [float(c.est) for c in fit.coefs]
         assert d["stats"]["n"] == int(fit.stats.n)
         assert d["alpha"] == fit.alpha
-        assert d["where_clause"] == fit.where_clause
+        assert d["where_clause"] == fit.where
 
     def test_categorical_and_negative_binomial(self, sample):
         fit = sample.glm.fit("y_cnt", x=[svy.Cat("g"), "x"], family="negative_binomial")
@@ -107,7 +107,7 @@ WHERES = {
 class TestWhereClause:
     def test_none_without_where(self, sample):
         fit = sample.glm.fit("y_num", x=["x"])
-        assert fit.where_clause is None
+        assert fit.where is None
         assert "where" not in fit.__plain_str__()
         assert "where:" not in str(fit)
 
@@ -119,14 +119,14 @@ class TestWhereClause:
         fit = s.glm.fit("y_num", x=["x"], where=where)
         expected = format_where_clause(where)
         assert expected
-        assert fit.where_clause == expected
+        assert fit.where == expected
         method = "taylor" if design == "taylor" else "replication"
-        assert s.estimation.mean("y_num", where=where, method=method).where_clause == expected
+        assert s.estimation.mean("y_num", where=where, method=method).where == expected
 
     @pytest.mark.parametrize("kind", sorted(WHERES))
     def test_printed(self, sample, kind, capsys):
         fit = sample.glm.fit("y_bin", x=["x"], family="binomial", where=WHERES[kind])
-        clause = fit.where_clause
+        clause = fit.where
         plain = fit.__plain_str__()
         assert f"where    : {clause}" in plain.splitlines()[2]
         assert "where: " in str(fit) and clause in str(fit)
@@ -137,25 +137,25 @@ class TestWhereClause:
 
     def test_glm_wrapper_prints_it(self, sample):
         glm = sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "a")
-        assert glm.where_clause in glm.__plain_str__()
-        assert glm.where_clause in str(glm)
+        assert glm.where in glm.__plain_str__()
+        assert glm.where in str(glm)
 
     @pytest.mark.parametrize("design", ["taylor", "jk"])
     def test_json_round_trip(self, sample, jk_sample, design):
         s = sample if design == "taylor" else jk_sample
         fit = s.glm.fit("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1)
         payload = json.loads(to_json(fit))
-        assert payload["where_clause"] == fit.where_clause
+        assert payload["where_clause"] == fit.where
         back = from_json(to_json(fit))
-        assert back.where_clause == fit.where_clause
+        assert back.where == fit.where
         assert back.alpha == 0.1
 
     def test_json_without_where(self, sample):
         fit = sample.glm.fit("y_num", x=["x"])
         assert json.loads(to_json(fit))["where_clause"] is None
-        assert from_json(to_json(fit)).where_clause is None
+        assert from_json(to_json(fit)).where is None
 
     def test_old_payload_without_field_decodes(self, sample):
         payload = json.loads(to_json(sample.glm.fit("y_num", x=["x"], where={"g": "a"})))
         del payload["where_clause"]
-        assert from_json(json.dumps(payload).encode()).where_clause is None
+        assert from_json(json.dumps(payload).encode()).where is None

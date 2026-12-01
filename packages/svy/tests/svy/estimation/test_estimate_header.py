@@ -89,7 +89,7 @@ class TestSingleVariable:
 
     def test_y_line_precedes_where(self, sample):
         res = sample.estimation.mean("api00", by="stype", where=WHERE)
-        assert heads(res) == ["y: api00", f"where: {res.where_clause}"]
+        assert heads(res) == ["y: api00", f"where: {res.where}"]
 
     def test_title_is_unchanged(self, sample):
         assert plain_head(sample.estimation.mean("api00"))[0] == "Estimate: MEAN (TAYLOR)"
@@ -104,7 +104,7 @@ class TestTableAlreadyNamesTheVariable:
     @pytest.mark.parametrize("by", [None, "stype"])
     def test_prop_has_no_y_line(self, sample, by):
         res = sample.estimation.prop("hi_api", by=by, where=WHERE)
-        assert heads(res) == [f"where: {res.where_clause}"]
+        assert heads(res) == [f"where: {res.where}"]
         assert "hi_api" in res._to_polars_printable().columns
 
 
@@ -144,7 +144,7 @@ class TestEstimateList:
 
     def test_plain_shows_where(self, sample):
         res = sample.estimation.mean(["api00", "api99"], where=WHERE)
-        assert heads(res) == [f"where: {res[0].where_clause}"]
+        assert heads(res) == [f"where: {res[0].where}"]
 
     def test_shared_ratio(self, sample):
         res = EstimateList(

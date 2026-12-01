@@ -43,11 +43,11 @@ from svy.serialize.structs import SCHEMA_VERSION
 
 def _make_estimate() -> Estimate:
     est = Estimate(PopParam.MEAN, alpha=0.05)
-    est.method = "Taylor"
+    est.variance = "Taylor"
     est.n_strata = 10
     est.n_psus = 20
     est.quantile_rule = QuantileMethod.LINEAR
-    est.where_clause = None
+    est.where = None
     est.estimates = [
         ParamEst(
             y="income",
@@ -362,12 +362,12 @@ def test_estimate_fields():
     result = _make_estimate()
     data = serialize(result)
     assert data.param == "Mean"
-    assert data.method == "Taylor"
+    assert data.variance == "Taylor"
     assert data.quantile_rule == "Linear"
     assert data.alpha == 0.05
     assert data.n_strata == 10
     assert data.n_psus == 20
-    assert data.where_clause is None
+    assert data.where is None
     assert len(data.estimates) == 1
     pe = data.estimates[0]
     assert pe.y == "income"
@@ -507,8 +507,8 @@ def test_strenum_to_string():
     data = serialize(result)
     assert isinstance(data.param, str)
     assert data.param == "Mean"
-    assert isinstance(data.method, str)
-    assert data.method == "Taylor"
+    assert isinstance(data.variance, str)
+    assert data.variance == "Taylor"
 
 
 def test_tuple_to_list():

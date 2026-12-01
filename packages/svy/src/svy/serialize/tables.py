@@ -70,7 +70,7 @@ def _estimate(
         labels=_labels(d) if resolve else None,
         row_index=row_index,
         orders=d.level_orders,
-        settings={"param": d.param, "variance": d.method, "alpha": d.alpha},
+        settings={"param": d.param, "variance": d.variance, "alpha": d.alpha},
     )
 
 

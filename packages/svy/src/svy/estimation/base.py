@@ -1312,7 +1312,7 @@ class Estimation:
         ``_polars_result_to_param_est``'s default; other rows ignore it."""
         metadata = getattr(self._sample, "_metadata", None)
         estimate = Estimate(param, alpha=alpha, metadata=metadata)
-        estimate.method = method.method if method is not None else "Taylor"
+        estimate.variance = method.method if method is not None else "Taylor"
         if quantile_rule is not None:
             estimate.quantile_rule = quantile_rule
         estimate.ci_method = self._interval_method(param, method, ci_method)
@@ -1508,7 +1508,7 @@ class Estimation:
         if where is not None:
             wc = format_where_clause(where)
             for r in results:
-                r.where_clause = wc
+                r.where = wc
         return EstimateList(results)
 
     @reports_findings
@@ -1630,7 +1630,7 @@ class Estimation:
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -1753,7 +1753,7 @@ class Estimation:
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -1877,7 +1877,7 @@ class Estimation:
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -2026,7 +2026,7 @@ class Estimation:
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     def _assoc(
@@ -2094,7 +2094,7 @@ class Estimation:
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -2352,7 +2352,7 @@ class Estimation:
         if where is not None:
             wc = format_where_clause(where)
             for r in results:
-                r.where_clause = wc
+                r.where = wc
 
         return results[0] if p_is_scalar else EstimateList(results)
 
@@ -2445,5 +2445,5 @@ class Estimation:
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result

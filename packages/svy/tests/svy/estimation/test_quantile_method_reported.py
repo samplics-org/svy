@@ -344,7 +344,7 @@ class TestNonQuantileHasNoRule:
     def test_median_with_where_keeps_rule(self, sample):
         res = sample.estimation.median("y", quantile_rule="lower", where=svy.col("z") > 8)
         _assert_reported(res, QuantileMethod.LOWER)
-        assert res.where_clause is not None
+        assert res.where is not None
 
     def test_list_mixing_median_and_mean(self, sample):
         mixed = EstimateList(

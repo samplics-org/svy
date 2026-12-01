@@ -270,7 +270,7 @@ class TestContrastKeys:
                 {("1", "2"): 1},
                 df=10.0,
                 alpha=0.05,
-                method="Taylor",
+                variance="Taylor",
             )
 
 
