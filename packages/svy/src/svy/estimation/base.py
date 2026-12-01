@@ -1439,7 +1439,7 @@ class Estimation:
             )
         return result
 
-    def _resolve_method(self, method: str | None) -> RepWgts | None:
+    def _resolve_method(self, method: str) -> RepWgts | None:
         """Resolve to the replicate-weight variant, or None for Taylor; see
         ``svy.core.variance_method.resolve_variance_method``."""
         return resolve_variance_method(self._sample, method, where="Sample.estimation")
@@ -1467,7 +1467,7 @@ class Estimation:
         prep_extra_cols: list[str],
         by: str | Sequence[str] | None,
         where: WhereArg,
-        method: str | None,
+        method: str,
         drop_nulls: bool,
         as_factor: bool = False,
         cast_y_float: bool = True,
@@ -1518,7 +1518,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
         fay_coef: float = 0.0,
         variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
@@ -1561,10 +1561,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design (Taylor when strata/PSU
-            are available, replication otherwise).
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -1647,7 +1646,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
         fay_coef: float = 0.0,
         as_factor: bool = False,
@@ -1689,9 +1688,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -1776,7 +1775,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         ci_method: Literal["logit", "korn-graubard", "wilson"] = "logit",
         deff: Literal["wor", "wr"] | None = None,
         fay_coef: float = 0.0,
@@ -1818,9 +1817,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -1907,7 +1906,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
         fay_coef: float = 0.0,
         variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
@@ -1949,9 +1948,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -2133,7 +2132,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         ci_method: Literal["fisher", "wald"] = "fisher",
         deff: Literal["wor", "wr"] | None = None,
         fay_coef: float = 0.0,
@@ -2155,9 +2154,9 @@ class Estimation:
             list of 2-tuples estimates exactly those pairs, which is how you
             ask for one column against several without also getting the pairs
             among the others.
-        method : {'taylor', 'replication'} | None
-            Variance estimator, auto-detected from the design when None. Note
-            this selects the *variance* method, not the coefficient as in pandas;
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimator; ``'replication'`` uses the design's replicate
+            weights. Note this selects the *variance* method, not the coefficient as in pandas;
             the coefficient is Pearson's.
         ci_method : {'fisher', 'wald'}, default 'fisher'
             ``'fisher'`` builds the interval on the arctanh scale and
@@ -2202,7 +2201,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
         fay_coef: float = 0.0,
         variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
@@ -2287,7 +2286,7 @@ class Estimation:
         p: float | Sequence[float] = (0.25, 0.50, 0.75),
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         fay_coef: float = 0.0,
         quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
         variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
@@ -2314,9 +2313,9 @@ class Estimation:
             one member per probability, in the order given.
         by : str or sequence of str, optional
             Domain columns. Each result then carries one row per domain.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         quantile_rule : str, default "higher"
             Tie-handling rule when a probability falls between observations,
             analogous to R's ``qrule``.
@@ -2406,7 +2405,7 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         fay_coef: float = 0.0,
         quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
         variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
@@ -2421,9 +2420,9 @@ class Estimation:
             A single column, or a list. A list returns a ``EstimateList``.
             Ungrouped Taylor medians run in parallel across variables (median
             amortises no design build; the sort dominates).
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.

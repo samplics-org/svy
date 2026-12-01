@@ -192,7 +192,7 @@ class TestBootstrapMethodResolution:
     # Taylor on this replicate-only design is the finding; the method is what is checked.
     @pytest.mark.filterwarnings(r"ignore:\[TAYLOR_WITHOUT_DESIGN\]:svy.SvyWarning")
     def test_default_is_taylor_on_replication_only_design(self, boot_sample):
-        """method=None means Taylor, never replication.
+        """The default is Taylor, never replication.
 
         boot_sample has weight + replicate weights but no strata/PSU. This used
         to auto-detect to replication, which made the estimator depend on
@@ -225,7 +225,7 @@ class TestBootstrapMethodResolution:
         assert not s.warnings.list(code="TAYLOR_WITHOUT_DESIGN")
 
     def test_default_is_taylor_when_design_has_structure(self, boot_sample):
-        """With strata/PSU present, method=None still defaults to Taylor."""
+        """With strata/PSU present, the default is still Taylor."""
         import polars as pl
 
         df = boot_sample.data.with_columns(

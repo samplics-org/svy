@@ -278,7 +278,7 @@ class Categorical:
         """``"Taylor"``, or the replicate method a replication variance uses."""
         return "Taylor" if rep_kw is None else str(self._sample.design.rep_wgts.method)
 
-    def _replication(self, method: str | None, *, where: str) -> dict | None:
+    def _replication(self, method: str, *, where: str) -> dict | None:
         """The kernel's replicate arguments, or None for a Taylor variance.
 
         Replicate weights carry the design, so a replication variance needs no
@@ -303,7 +303,7 @@ class Categorical:
         share_of: Literal["total", "row", "col"] = "total",
         count_total: float | int | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         drop_nulls: bool = False,
     ) -> Table:
@@ -333,8 +333,8 @@ class Categorical:
             with ``units="count"`` or ``count_total``.
         count_total : float | int | None
             Total for count scaling. Default None.
-        method : {"taylor", "replication"} | None
-            Variance method. None (the default) is Taylor linearization;
+        method : {"taylor", "replication"}, default "taylor"
+            Variance method: Taylor linearization;
             ``"replication"`` uses the design's replicate weights: cell
             proportions and totals are re-estimated with each replicate, and
             the Rao-Scott test uses their replicate covariance (R's
@@ -829,7 +829,7 @@ class Categorical:
         y_pair: str | None = None,
         by: str | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
@@ -847,7 +847,7 @@ class Categorical:
             where: Subpopulation filter. Restricts the analysis to observations
                 matching the condition. Accepts Polars expressions, dicts, or lists.
                 Default None.
-            method: Variance method. None (the default) is Taylor linearization;
+            method: Variance method. "taylor" (the default) is Taylor linearization;
                 "replication" re-estimates the means (and their difference) with
                 each replicate weight, as R's svyttest on a svrepdesign. The df
                 is then the replicate df minus 1.
@@ -1134,7 +1134,7 @@ class Categorical:
         score_fn: Callable[[np.ndarray, float], np.ndarray] | None = None,
         by: str | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
@@ -1149,8 +1149,8 @@ class Categorical:
         ``score`` names the rank score (``"kruskal-wallis"``,
         ``"vander-waerden"`` or ``"median"``); ``score_fn`` supplies one
         instead. With neither, the score is ``"kruskal-wallis"`` (Wilcoxon for
-        two groups), R's ``svyranktest`` default. ``method`` is the variance method: None (the default) is
-        Taylor linearization; ``"replication"`` re-totals the full-sample
+        two groups), R's ``svyranktest`` default. ``method`` is the variance method: ``"taylor"`` (the default)
+        is Taylor linearization; ``"replication"`` re-totals the full-sample
         influence values with each replicate weight, as R's ``svyranktest``
         on a ``svrepdesign`` does (the ranks are not recomputed per
         replicate). Its df is the replicate df minus the number of groups

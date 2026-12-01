@@ -239,7 +239,7 @@ def _adjusted(base: svy.Sample) -> dict[str, svy.Sample]:
     }
 
 
-def _estimates(s: svy.Sample, method: str | None = None) -> list[tuple]:
+def _estimates(s: svy.Sample, method: str = "taylor") -> list[tuple]:
     e = s.estimation
     out = []
     for r in (
