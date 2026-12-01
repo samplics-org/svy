@@ -386,7 +386,7 @@ class Categorical:
 
         # required columns
         key_cols = [rowvar] + ([colvar] if colvar else [])
-        cols = key_cols + design.specified_fields()
+        cols = key_cols + design._specified_fields()
         cols = self._sample._dedup_preserve_order(cols)
         # Carried through selection but deliberately out of `cols`, so the
         # null checks below never see them: a snapshotted cells column is null

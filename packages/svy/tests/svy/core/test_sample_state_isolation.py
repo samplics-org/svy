@@ -29,7 +29,7 @@ def base_sample():
 
 
 def test_use_weight_metadata_is_isolated(base_sample):
-    derived = base_sample.use_weight("w2")
+    derived = base_sample.update_design(wgt="w2")
     derived.meta.set_var_labels({"age": "Age in years"})
 
     assert "age" not in base_sample.meta.var_labels
@@ -42,7 +42,7 @@ def test_use_weight_metadata_is_isolated(base_sample):
 def test_use_weight_value_labels_are_isolated(base_sample):
     # Was written against set_missing; the guarantee under test is isolation of
     # metadata state, not the missing model, so it moves to a field that exists.
-    derived = base_sample.use_weight("w2")
+    derived = base_sample.update_design(wgt="w2")
     derived.meta.set_value_labels({"age": {-99: "Don't know"}})
 
     base_meta = base_sample.meta.get("age")
@@ -51,7 +51,7 @@ def test_use_weight_value_labels_are_isolated(base_sample):
 
 
 def test_use_weight_warnings_are_isolated(base_sample):
-    derived = base_sample.use_weight("w2")
+    derived = base_sample.update_design(wgt="w2")
     n_before = len(base_sample.warnings)
     with pytest.warns(svy.SvyWarning, match=r"\[TEST\]"):
         derived.warn(
@@ -67,7 +67,7 @@ def test_use_weight_warnings_are_isolated(base_sample):
 
 
 def test_use_weight_updates_design_without_mutating_original(base_sample):
-    derived = base_sample.use_weight("w2")
+    derived = base_sample.update_design(wgt="w2")
     assert derived.design.wgt == "w2"
     assert base_sample.design.wgt == "w"
 

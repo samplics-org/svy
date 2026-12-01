@@ -812,19 +812,10 @@ def test_averaging_without_weights_errors():
     assert svy.combine_samples([a, b], average_wgts=False).design.wgt is None
 
 
-@pytest.mark.parametrize(
-    "legacy, new",
-    [
-        ({"adjust": "average"}, "average_wgts"),
-        ({"adjust": "none"}, "average_wgts"),
-        ({"adjust": None}, "average_wgts"),
-        ({"wave_labels": ["a", "b"]}, "mapping"),
-    ],
-)
-def test_removed_parameters_name_their_replacement(two_cycles, legacy, new):
-    with pytest.raises(DesignError, match=new) as e:
+@pytest.mark.parametrize("legacy", [{"adjust": "average"}, {"wave_labels": ["a", "b"]}])
+def test_removed_parameters_are_type_errors(two_cycles, legacy):
+    with pytest.raises(TypeError, match=next(iter(legacy))):
         svy.combine_samples(list(two_cycles), **legacy)
-    assert e.value.code == "PARAM_RENAMED"
 
 
 def test_unknown_keyword_is_a_type_error(two_cycles):

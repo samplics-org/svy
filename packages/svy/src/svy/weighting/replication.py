@@ -592,8 +592,8 @@ def create_brr_wgts(
 
     _rec_stratum = _recorded(strat_col, units is not None and strat_col == units[0])
     _rec_psu = _recorded(psu_col, units is not None)
-    # `update`, not `fill_missing`: these columns were just written, so the
-    # design has to describe *them*. fill_missing is a no-op once rep_wgts is
+    # `update`, not `_fill_missing`: these columns were just written, so the
+    # design has to describe *them*. _fill_missing is a no-op once rep_wgts is
     # set, which left a second generator's columns in the frame under the first
     # one's metadata -- and estimation reads the metadata.
     sample._design = sample._design.update(
@@ -700,7 +700,7 @@ def create_jk_wgts(
 
     _rec_stratum = _recorded(strat_col, units is not None and strat_col == units[0])
     _rec_psu = _recorded(psu_col, units is not None)
-    # `update`, not `fill_missing` -- see the note in create_brr_wgts.
+    # `update`, not `_fill_missing` -- see the note in create_brr_wgts.
     sample._design = sample._design.update(
         rep_wgts=JackknifeWgts(
             prefix=rep_prefix,

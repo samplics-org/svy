@@ -534,7 +534,7 @@ class TestErrorCases:
         from svy.core.constants import SVY_PROB
 
         samp._data = samp._data.with_columns(pl.lit(0.5).alias(SVY_PROB))
-        samp._design = samp._design.fill_missing(prob=SVY_PROB)
+        samp._design = samp._design._fill_missing(prob=SVY_PROB)
         with pytest.raises(Exception, match="no PSU"):
             samp.sampling.add_stage(_hh_frame())
 

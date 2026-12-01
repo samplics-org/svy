@@ -421,7 +421,7 @@ def adjust(
             if rep_cols
             else None
         )
-        sample.update_design(**updates)
+        sample.update_design(**updates, inplace=True)
 
     if respondents_only:
         _filter_records(

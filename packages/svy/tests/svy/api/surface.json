@@ -243,57 +243,13 @@
    "register_sample_accessor": "svy.extensions.register_sample_accessor"
   },
   "svy.core": {
-   "BootstrapWgts": "svy.BootstrapWgts",
-   "BrrWgts": "svy.BrrWgts",
-   "CaseStyle": "svy.enums.CaseStyle",
-   "Cat": "svy.Cat",
-   "Category": "svy.typing.Category",
    "ChiSquare": "svy.core.ChiSquare",
-   "Cross": "svy.Cross",
-   "DF": "svy.typing.DF",
-   "DT": "svy.typing.DT",
    "DescribeResult": "svy.core.DescribeResult",
-   "Design": "svy.Design",
-   "DistFamily": "svy.enums.DistFamily",
    "Expr": "svy.core.Expr",
    "FDist": "svy.core.FDist",
-   "Feature": "svy.typing.Feature",
-   "JackknifeWgts": "svy.JackknifeWgts",
-   "LetterCase": "svy.enums.LetterCase",
-   "LinkFunction": "svy.enums.LinkFunction",
-   "MeasurementType": "svy.enums.MeasurementType",
-   "Number": "svy.typing.Number",
-   "OnePropSizeMethod": "svy.enums.OnePropSizeMethod",
-   "PPSMethod": "svy.enums.PPSMethod",
-   "PopParam": "svy.enums.PopParam",
-   "PopSize": "svy.PopSize",
-   "QuantileMethod": "svy.enums.QuantileMethod",
-   "RE": "svy.RE",
-   "RankScoreMethod": "svy.enums.RankScoreMethod",
-   "RepWeights": "svy.RepWeights",
-   "RepWgts": "svy.typing.RepWgts",
-   "Sample": "svy.Sample",
-   "SdrWgts": "svy.SdrWgts",
-   "Singleton": "svy.Singleton",
    "SingletonInfo": "svy.core.SingletonInfo",
-   "SingletonMethod": "svy.enums.SingletonMethod",
    "StratumInfo": "svy.core.StratumInfo",
-   "TableUnits": "svy.enums.TableUnits",
-   "Threshold": "svy.Threshold",
-   "WgtAdjustment": "svy.core.WgtAdjustment",
-   "all_horizontal": "svy.all_horizontal",
-   "any_horizontal": "svy.any_horizontal",
-   "coalesce": "svy.coalesce",
-   "col": "svy.col",
-   "cols": "svy.cols",
-   "combine_samples": "svy.combine_samples",
-   "concat_str": "svy.concat_str",
-   "date": "svy.date",
-   "lit": "svy.lit",
-   "max_horizontal": "svy.max_horizontal",
-   "min_horizontal": "svy.min_horizontal",
-   "sum_horizontal": "svy.sum_horizontal",
-   "when": "svy.when"
+   "WgtAdjustment": "svy.core.WgtAdjustment"
   }
  },
  "objects": {
@@ -757,89 +713,6 @@
      ],
      "returns": "list[str]"
     },
-    "fill_missing": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "case_id",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | Sequence[str] | None | _MissingType"
-      },
-      {
-       "name": "wave",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | None | _MissingType"
-      },
-      {
-       "name": "stratum",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | Sequence[str] | None | _MissingType"
-      },
-      {
-       "name": "wgt",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | None | _MissingType"
-      },
-      {
-       "name": "prob",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | None | _MissingType"
-      },
-      {
-       "name": "hit",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | None | _MissingType"
-      },
-      {
-       "name": "mos",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | None | _MissingType"
-      },
-      {
-       "name": "psu",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | Sequence[str] | None | _MissingType"
-      },
-      {
-       "name": "ssu",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | Sequence[str] | None | _MissingType"
-      },
-      {
-       "name": "pop_size",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "str | PopSize | None | _MissingType"
-      },
-      {
-       "name": "wr",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "bool | _MissingType"
-      },
-      {
-       "name": "rep_wgts",
-       "kind": "keyword_only",
-       "default": "<svy.core.design._MissingType object>",
-       "annotation": "RepWgts | Sequence[str] | _MissingType | None"
-      },
-      {
-       "name": "parts",
-       "kind": "var_keyword",
-       "annotation": "Any"
-      }
-     ],
-     "returns": "Self"
-    },
     "hit": {
      "kind": "field",
      "annotation": "str | None"
@@ -847,10 +720,6 @@
     "is_panel": {
      "kind": "property",
      "returns": "bool"
-    },
-    "method": {
-     "kind": "property",
-     "returns": "str"
     },
     "mos": {
      "kind": "field",
@@ -887,39 +756,9 @@
      ],
      "returns": "None"
     },
-    "show": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_rich",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "None"
-    },
     "singleton": {
      "kind": "property",
      "returns": "Singleton | None"
-    },
-    "specified_fields": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "ignore_cols",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Sequence[str] | None"
-      },
-      {
-       "name": "data_columns",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "Sequence[str] | None"
-      }
-     ],
-     "returns": "list[str]"
     },
     "ssu": {
      "kind": "field",
@@ -1088,6 +927,10 @@
       }
      ],
      "returns": "Self"
+    },
+    "variance": {
+     "kind": "property",
+     "returns": "str"
     },
     "variance_psu": {
      "kind": "property",
@@ -2053,32 +1896,7 @@
     },
     "clone": {
      "kind": "method",
-     "params": [
-      {
-       "name": "data",
-       "kind": "keyword_only",
-       "default": "<MISSING>",
-       "annotation": "pl.DataFrame | None | _MissingType"
-      },
-      {
-       "name": "design",
-       "kind": "keyword_only",
-       "default": "<MISSING>",
-       "annotation": "Design | None | _MissingType"
-      },
-      {
-       "name": "rep_wgts",
-       "kind": "keyword_only",
-       "default": "<MISSING>",
-       "annotation": "RepWeights | None | _MissingType"
-      },
-      {
-       "name": "catalog",
-       "kind": "keyword_only",
-       "default": "<MISSING>",
-       "annotation": "LabellingCatalog | None | _MissingType"
-      }
-     ],
+     "params": [],
      "returns": "Sample"
     },
     "data": {
@@ -2093,10 +1911,10 @@
      "kind": "method",
      "params": [
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "positional_or_keyword",
        "default": "None",
-       "annotation": "Sequence[str] | None"
+       "annotation": "str | Sequence[str] | None"
       },
       {
        "name": "by",
@@ -2109,12 +1927,6 @@
        "kind": "keyword_only",
        "default": "False",
        "annotation": "bool"
-      },
-      {
-       "name": "weight_col",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "str | None"
       },
       {
        "name": "drop_nulls",
@@ -2163,10 +1975,6 @@
      ],
      "returns": "pl.DataFrame"
     },
-    "dtypes": {
-     "kind": "property",
-     "returns": "dict[str, str]"
-    },
     "estimation": {
      "kind": "property",
      "returns": "Estimation"
@@ -2179,17 +1987,9 @@
      "kind": "property",
      "returns": "GLM"
     },
-    "internal_columns": {
-     "kind": "property",
-     "returns": "list[str]"
-    },
     "meta": {
      "kind": "property",
      "returns": "MetadataStore"
-    },
-    "n_columns": {
-     "kind": "property",
-     "returns": "int"
     },
     "n_psus": {
      "kind": "property",
@@ -2198,10 +1998,6 @@
     "n_records": {
      "kind": "property",
      "returns": "int"
-    },
-    "n_reps": {
-     "kind": "property",
-     "returns": "int | None"
     },
     "n_singletons": {
      "kind": "property",
@@ -2222,24 +2018,9 @@
      "kind": "property",
      "returns": "list[str]"
     },
-    "rep_wgts": {
-     "kind": "property",
-     "returns": "RepWgts | None"
-    },
     "sampling": {
      "kind": "property",
      "returns": "Sampling"
-    },
-    "set_data": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "data",
-       "kind": "positional_or_keyword",
-       "annotation": "pl.DataFrame"
-      }
-     ],
-     "returns": "Self"
     },
     "set_default_print_width": {
      "kind": "classmethod",
@@ -2259,9 +2040,15 @@
        "name": "design",
        "kind": "positional_or_keyword",
        "annotation": "Design"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
-     "returns": "Self"
+     "returns": "Sample"
     },
     "set_print_width": {
      "kind": "method",
@@ -2278,7 +2065,7 @@
      "kind": "method",
      "params": [
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "positional_or_keyword",
        "default": "None",
        "annotation": "ColumnsArg"
@@ -2357,30 +2144,32 @@
        "name": "data",
        "kind": "positional_or_keyword",
        "annotation": "pl.DataFrame"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
-     "returns": "Self"
+     "returns": "Sample"
     },
     "update_design": {
      "kind": "method",
      "params": [
       {
-       "name": "kwargs",
-       "kind": "var_keyword"
-      }
-     ],
-     "returns": "Self"
-    },
-    "use_weight": {
-     "kind": "method",
-     "params": [
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
       {
-       "name": "wgt",
-       "kind": "positional_or_keyword",
-       "annotation": "str"
+       "name": "kwargs",
+       "kind": "var_keyword",
+       "annotation": "Any"
       }
      ],
-     "returns": "'Sample'"
+     "returns": "Sample"
     },
     "warn": {
      "kind": "method",
@@ -5238,11 +5027,6 @@
      "kind": "keyword_only",
      "default": "'combined_wgt'",
      "annotation": "str"
-    },
-    {
-     "name": "_legacy",
-     "kind": "var_keyword",
-     "annotation": "Any"
     }
    ],
    "returns": "Sample"

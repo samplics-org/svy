@@ -408,7 +408,7 @@ def _srs_prepare(
     )
 
     # -- Column slicing on eligible subset --------------------------------
-    cols: list[str] = [SVY_ROW_INDEX, *design.specified_fields()]
+    cols: list[str] = [SVY_ROW_INDEX, *design._specified_fields()]
     cols += _colspec_to_list(by)
     cols += _colspec_to_list(
         [

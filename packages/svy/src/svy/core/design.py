@@ -144,7 +144,7 @@ def _user_stacklevel() -> int:
     """Stack level of the first frame outside svy, relative to the caller.
 
     The same warning is reached from ``design.update`` and through
-    ``sample.update_design``/``use_weight``, at different depths.
+    ``sample.update_design``, at different depths.
     """
     frame = sys._getframe(1)
     level = 1
@@ -474,7 +474,7 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
     Examples
     --------
     >>> svy.Design(stratum="VARSTR", psu="VARPSU", wgt="PERWT18F", singleton="center")
-    >>> sample.update_design(singleton=svy.Singleton("collapse", within="region", rstate=42))
+    >>> sample = sample.update_design(singleton=svy.Singleton("collapse", within="region", rstate=42))
     >>> svy.Singleton("center", domains="apply", on_domain_singletons="warn")
     """
 
@@ -940,12 +940,8 @@ class Design:
         return None if self.rep_wgts is None else self.rep_wgts.n_reps
 
     @property
-    def method(self) -> str:
-        """Convenience accessor for the estimation method, as a display label.
-
-        ``"Taylor"`` when the design carries no replicate weights, otherwise
-        the variant's own label. For display and reporting only.
-        """
+    def variance(self) -> str:
+        """The variance method's display name: ``"Taylor"``, or the replicate method's label."""
         if self.rep_wgts is None:
             return "Taylor"
         return self.rep_wgts.method
@@ -997,7 +993,7 @@ class Design:
             **parts,
         )
 
-    def fill_missing(
+    def _fill_missing(
         self,
         *,
         case_id: str | Sequence[str] | None | _MissingType = _MISSING,
@@ -1244,7 +1240,7 @@ class Design:
         """True when both ``case_id`` and ``wave`` are declared."""
         return self.case_id is not None and self.wave is not None
 
-    def specified_fields(
+    def _specified_fields(
         self,
         *,
         ignore_cols: Sequence[str] | None = None,
@@ -1336,7 +1332,7 @@ class Design:
             The data's column names, used to resolve auto-detected replicate
             padding. Without them replicate names use the explicit padding.
         """
-        out = self.specified_fields(data_columns=data_columns)
+        out = self._specified_fields(data_columns=data_columns)
         seen = set(out)
 
         def add(name: str | tuple[str, ...] | None) -> None:
@@ -1495,24 +1491,6 @@ class Design:
                 hint="Use more than 20 characters.",
             )
         cls.PRINT_WIDTH = w
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
 
     def __repr__(self) -> str:
         parts: list[str] = []

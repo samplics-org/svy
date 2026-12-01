@@ -30,25 +30,13 @@ from svy import (  # noqa: F401  (subpackages, reached as svy.categorical, ...)
     utils,
     weighting,
 )
-from svy.core import (
-    RE,
-    BootstrapWgts,
-    BrrWgts,
-    Cat,
-    Cross,
-    Design,
-    JackknifeWgts,
-    PopSize,
-    RepWeights,
-    Sample,
-    SdrWgts,
-    Singleton,
+from svy.core.design import Design, PopSize, RepWeights, Singleton
+from svy.core.expr import (
     all_horizontal,
     any_horizontal,
     coalesce,
     col,
     cols,
-    combine_samples,
     concat_str,
     date,
     lit,
@@ -57,6 +45,10 @@ from svy.core import (
     sum_horizontal,
     when,
 )
+from svy.core.functions import combine_samples
+from svy.core.repwgts import BootstrapWgts, BrrWgts, JackknifeWgts, SdrWgts
+from svy.core.sample import Sample
+from svy.core.terms import RE, Cat, Cross
 from svy.errors import SvyError, SvyWarning
 from svy.estimation import estd
 from svy.size import Power, SampleSize
