@@ -1,4 +1,4 @@
-# tests/svy/selection/test_add_stage_link_psu.py
+# tests/svy/sampling/test_add_stage_link_psu.py
 """The next stage's psu links rows to stage 1; it is not the combined ssu.
 
 Using it as the ssu made psu == ssu whenever the column kept the stage-1 name,

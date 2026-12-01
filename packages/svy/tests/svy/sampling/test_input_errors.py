@@ -1,4 +1,4 @@
-# tests/svy/selection/test_input_errors.py
+# tests/svy/sampling/test_input_errors.py
 """Bad input to selection raises an svy error that is also the builtin it replaces."""
 
 from __future__ import annotations

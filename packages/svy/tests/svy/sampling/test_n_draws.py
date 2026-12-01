@@ -10,8 +10,8 @@ import svy
 
 from svy.errors import SelectionError
 from svy.errors._base import SvyWarning
-from svy.selection import pps as pps_mod
-from svy.selection import srs as srs_mod
+from svy.sampling import pps as pps_mod
+from svy.sampling import srs as srs_mod
 
 
 N = 600

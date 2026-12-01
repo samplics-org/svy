@@ -1,4 +1,4 @@
-# src/svy/selection/_group_keys.py
+# src/svy/sampling/_group_keys.py
 """
 Group-key construction and n normalisation for stratified selection.
 

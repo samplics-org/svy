@@ -1,4 +1,4 @@
-# tests/svy/selection/test_extract_certainty_rs.py
+# tests/svy/sampling/test_extract_certainty_rs.py
 #
 # Tests for certainty extraction behaviour, exercised through the public
 # PPS selection API which calls the Rust engine under the hood.

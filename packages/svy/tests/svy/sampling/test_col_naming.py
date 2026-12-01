@@ -1,4 +1,4 @@
-# tests/svy/selection/test_col_naming.py
+# tests/svy/sampling/test_col_naming.py
 """
 Tests for user-controlled output column naming in selection methods,
 and guards against using names that already exist in the frame.

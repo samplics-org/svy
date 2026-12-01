@@ -1,4 +1,4 @@
-# tests/svy/selection/test_where.py
+# tests/svy/sampling/test_where.py
 """
 Tests for the ``where=`` parameter in selection methods.
 
@@ -59,7 +59,7 @@ import pytest
 from svy import Sample
 from svy.core.constants import SVY_CERTAINTY, SVY_HIT, SVY_PROB, SVY_WEIGHT
 from svy.core.design import Design
-from svy.selection.srs import _apply_where
+from svy.sampling.srs import _apply_where
 
 
 # ---------------------------------------------------------------------------

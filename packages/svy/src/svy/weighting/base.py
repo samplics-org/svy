@@ -44,23 +44,6 @@ if TYPE_CHECKING:
     from svy.core.sample import Sample
 
 
-# The Sample state a weighting call may change; `_data` and `_design` go last
-# so the adopted sample gets a fresh data version.
-_STATE = (
-    "_metadata",
-    "_schema",
-    "_singletons",
-    "_singleton_result",
-    "_internal_design",
-    "_warnings",
-    "_fpc",
-    "_print_width",
-    "_design_history",
-    "_design",
-    "_data",
-)
-
-
 class Weighting:
     """Weight adjustments.
 
@@ -126,11 +109,7 @@ class Weighting:
             raise
         if not inplace or not hasattr(out, "_data"):
             return out
-        target = self._sample
-        for name in _STATE:
-            if hasattr(out, name):
-                setattr(target, name, getattr(out, name))
-        return target
+        return self._sample._adopt(out)
 
     # ------------------------------------------------------------------ #
     # Variance strata / replicate weights

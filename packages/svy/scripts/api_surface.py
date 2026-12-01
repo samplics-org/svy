@@ -33,7 +33,7 @@ NAMESPACES = (
     "svy.regression",
     "svy.weighting",
     "svy.wrangling",
-    "svy.selection",
+    "svy.sampling",
     "svy.size",
     "svy.io",
     "svy.metadata",

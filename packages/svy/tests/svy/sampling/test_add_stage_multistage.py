@@ -1,4 +1,4 @@
-# tests/svy/selection/test_add_stage_multistage.py
+# tests/svy/sampling/test_add_stage_multistage.py
 """add_stage chains past two stages: districts, EAs, households, persons."""
 
 from __future__ import annotations

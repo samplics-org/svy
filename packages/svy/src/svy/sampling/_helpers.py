@@ -1,4 +1,4 @@
-# src/svy/selection/_helpers.py
+# src/svy/sampling/_helpers.py
 """
 Low-level helpers for the selection namespace.
 
