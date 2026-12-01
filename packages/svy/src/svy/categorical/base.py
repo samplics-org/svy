@@ -972,7 +972,7 @@ class Categorical:
                 mean_h0=_mean_h0,
                 groups=_groups,
                 alpha=alpha,
-                where_clause=format_where_clause(where),
+                where=format_where_clause(where),
                 findings=findings,
                 by_labels=self._by_value_labels(by),
             )
@@ -1332,7 +1332,7 @@ class Categorical:
                     method_name=_method,
                     groups=_groups,
                     alpha=alpha,
-                    where_clause=format_where_clause(where),
+                    where=format_where_clause(where),
                     by_levels=_by_levels,
                     findings=findings,
                 ),
@@ -1660,7 +1660,7 @@ class Categorical:
                 method_name=method_name,
                 groups=first.groups if first else None,
                 alpha=alpha,
-                where_clause=format_where_clause(where),
+                where=format_where_clause(where),
                 by_levels=_by_levels,
                 findings=findings,
             )

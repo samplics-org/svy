@@ -296,12 +296,12 @@ class EstimateData(msgspec.Struct, kw_only=True, frozen=True):
     kind: Literal["estimate"] = "estimate"
     schema_version: str = SCHEMA_VERSION
     param: str
-    method: str
+    variance: str = msgspec.field(name="method")  # wire name until 1.0
     alpha: float
     estimates: list[ParamEstData]
     n_strata: int
     n_psus: int
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     #: Quantile rule of a median or quantile; None for every other parameter.
     #: Payloads written before this carry "Linear" there, and still decode.
     quantile_rule: str | None = msgspec.field(default=None, name="q_method")  # wire name until 1.0
@@ -408,7 +408,7 @@ class TTestOneGroupByData(msgspec.Struct, kw_only=True, frozen=True):
     pair: list[str] | None = None
     by: str | list[str]
     alpha: float = 0.05
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     results: list[TTestOneGroupData] = []
     #: The warnings the call raised, at WARNING level; None when there were none,
     #: or decoded from an older payload.
@@ -433,7 +433,7 @@ class TTestTwoGroupsByData(msgspec.Struct, kw_only=True, frozen=True):
     pair: list[str] | None = None
     by: str | list[str]
     alpha: float = 0.05
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     results: list[TTestTwoGroupsData] = []
     #: The warnings the call raised, at WARNING level; None when there were none,
     #: or decoded from an older payload.
@@ -492,7 +492,7 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     alpha: float = 0.05
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     #: The fit's ``where=`` domain, formatted for display; None without one.
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     #: The offset column the model was fitted with; None without one.
     offset: str | None = None
     #: The predictors, in fit order; None when decoded from an older payload.
@@ -687,7 +687,7 @@ class ContrastData(msgspec.Struct, kw_only=True, frozen=True):
 
     kind: Literal["contrast"] = "contrast"
     schema_version: str = SCHEMA_VERSION
-    method: str
+    variance: str = msgspec.field(name="method")  # wire name until 1.0
     alpha: float
     df: float
     #: The parameter and variable of the estimate the contrasts were taken

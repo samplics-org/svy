@@ -55,7 +55,7 @@ def estimate_no_meta():
             by_level=("S",),
         ),
     ]
-    est.method = "Taylor"
+    est.variance = "Taylor"
     return est
 
 
@@ -85,7 +85,7 @@ def estimate_with_meta(metadata_store):
             by_level=("S",),
         ),
     ]
-    est.method = "Taylor"
+    est.variance = "Taylor"
     return est
 
 
@@ -118,7 +118,7 @@ def prop_estimate_with_meta(metadata_store):
             y_level=1,
         ),
     ]
-    est.method = "Taylor"
+    est.variance = "Taylor"
     return est
 
 

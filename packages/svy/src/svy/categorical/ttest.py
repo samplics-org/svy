@@ -752,7 +752,7 @@ class TTestByResult:
         mean_h0: Number | None = None,
         groups: GroupLevels | None = None,
         alpha: float = 0.05,
-        where_clause: str | None = None,
+        where: str | None = None,
         findings: Sequence[SvyWarning] = (),
         by_labels: Mapping[str, ResolvedLabels] | None = None,
     ) -> None:
@@ -764,7 +764,7 @@ class TTestByResult:
         self.mean_h0 = mean_h0
         self.groups = groups
         self.alpha = alpha
-        self.where_clause = where_clause
+        self.where = where
         self.findings = tuple(findings)
         # Normalised list of by variable names for multi-by display
         self._by_list: list[str] = list(by) if isinstance(by, (list, tuple)) else [by]
@@ -862,10 +862,10 @@ class TTestByResult:
             if self.groups:
                 header_lines.append(Text(_groups_header(self.groups)))
         header_lines.append(Text(f"By: {', '.join(self._by_list)}"))
-        if self.where_clause:
+        if self.where:
             where_text = Text()
             where_text.append("where: ", style="dim")
-            where_text.append(self.where_clause)
+            where_text.append(self.where)
             header_lines.append(where_text)
         header_lines.append(Text(""))
 
@@ -925,8 +925,8 @@ class TTestByResult:
                 ]
             else:
                 lines = [f"T-Test: y='{self.y}' · By: {by_display}"]
-        if self.where_clause:
-            lines.append(f"  where: {self.where_clause}")
+        if self.where:
+            lines.append(f"  where: {self.where}")
         lines.append("")
         for r in self.results:
             by_level = r.diff[0].by_level if r.diff else "?"

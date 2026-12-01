@@ -540,7 +540,7 @@ class TestOtherPaths:
         from svy import col
 
         result = sample.estimation.quantile("income", p=0.5, where=col("region") == "North")
-        assert result.where_clause is not None
+        assert result.where is not None
 
     def test_where_matches_manual_subset(self, sample):
         from svy import col

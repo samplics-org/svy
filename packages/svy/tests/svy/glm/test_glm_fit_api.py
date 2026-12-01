@@ -184,8 +184,8 @@ class TestStatsComponent:
 
     def test_where_is_a_setting(self, sample):
         f = sample.glm.fit("y", x=["x"], where=svy.col("g") == "a")
-        assert f.to_polars()["where"].unique().to_list() == [f.where_clause]
-        assert f.to_polars(component="stats")["where"].to_list() == [f.where_clause]
+        assert f.to_polars()["where"].unique().to_list() == [f.where]
+        assert f.to_polars(component="stats")["where"].to_list() == [f.where]
 
     def test_saved_fit_gives_the_same_stats(self, fit):
         data = svy.serialize.from_json(svy.serialize.to_json(fit))

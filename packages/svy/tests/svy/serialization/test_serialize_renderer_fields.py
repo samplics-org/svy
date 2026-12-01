@@ -125,7 +125,7 @@ class TestTTestByDomain:
 
     def test_where_clause_kept(self, sample):
         res = sample.categorical.ttest("y", mean_h0=50, by="region", where=pl.col("age") > 30)
-        assert serialize(res).where_clause == res.where_clause is not None
+        assert serialize(res).where == res.where is not None
 
 
 class TestPairedTTest:

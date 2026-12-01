@@ -200,7 +200,7 @@ class TestBootstrapMethodResolution:
         the standard error. Replication is now opt-in only.
         """
         result = boot_sample.estimation.mean(y="income")
-        assert result.method.upper() == "TAYLOR"
+        assert result.variance.upper() == "TAYLOR"
 
     # Raised once per sample state and boot_sample is shared, so the record is checked.
     @pytest.mark.filterwarnings(r"ignore:\[TAYLOR_WITHOUT_DESIGN\]:svy.SvyWarning")
@@ -233,12 +233,12 @@ class TestBootstrapMethodResolution:
         )
         s = Sample(data=df, design=boot_sample.design.update(psu="_psu_"))
         result = s.estimation.mean(y="income")
-        assert result.method.upper() == "TAYLOR"
+        assert result.variance.upper() == "TAYLOR"
 
     def test_explicit_replication(self, boot_sample):
         """method='replication' should use bootstrap."""
         result = boot_sample.estimation.mean(y="income", method="replication")
-        assert result.method.upper() == "BOOTSTRAP"
+        assert result.variance.upper() == "BOOTSTRAP"
 
     def test_method_string_case_insensitive(self, boot_sample):
         """Method string should be case-insensitive."""

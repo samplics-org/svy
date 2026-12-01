@@ -220,6 +220,10 @@ for _owner in (
 for _owner in ("Estimate", "Table", "GLMFit"):
     _ALIASES[_owner].update(_STYLED)
 _ALIASES["Table"]["set_decimals"] = "style(decimals=...)"
+for _owner in ("Estimate", "GLMFit", "TTestByResult"):
+    _ALIASES.setdefault(_owner, {})["where_clause"] = "where"
+for _owner in ("Estimate", "Contrast"):
+    _ALIASES.setdefault(_owner, {})["method"] = "variance"
 _ALIASES["GLMFit"]["show"] = "print(fit), or print(fit.style(exponentiate=True)) for ratios"
 
 # Owners that are results: their columns come from to_polars().

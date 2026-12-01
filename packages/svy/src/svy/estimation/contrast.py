@@ -351,7 +351,16 @@ class Contrast:
 
     __getattr__ = guided_getattr("Contrast", "Contrast")
 
-    __slots__ = ("estimates", "covariance", "alpha", "df", "method", "param", "y", "_print_width")
+    __slots__ = (
+        "estimates",
+        "covariance",
+        "alpha",
+        "df",
+        "variance",
+        "param",
+        "y",
+        "_print_width",
+    )
 
     def __init__(
         self,
@@ -360,7 +369,7 @@ class Contrast:
         *,
         alpha: float,
         df: float,
-        method: str,
+        variance: str,
         param: str | None = None,
         y: str | None = None,
     ):
@@ -368,7 +377,7 @@ class Contrast:
         self.covariance = covariance
         self.alpha = alpha
         self.df = df
-        self.method = method
+        self.variance = variance
         #: The parameter and variable of the estimate the contrast was taken
         #: over (``"Mean"``, ``"income"``); None when built from bare arrays.
         self.param = param
@@ -404,7 +413,7 @@ class Contrast:
         return headers, rows
 
     def _title(self) -> str:
-        return f"Contrast ({self.method.upper()}, df={self.df:g})"
+        return f"Contrast ({self.variance.upper()}, df={self.df:g})"
 
     def __plain_str__(self) -> str:
         if not self.estimates:
@@ -444,7 +453,7 @@ class Contrast:
         for r in rows:
             table.add_row(*r)
 
-        title = f"Contrast ([bold]{self.method.upper()}[/bold], df={self.df:g})"
+        title = f"Contrast ([bold]{self.variance.upper()}[/bold], df={self.df:g})"
         yield make_panel([table], title=title, obj=self, kind="estimate")
 
 
@@ -563,7 +572,7 @@ def linear_contrast(
     *,
     df: float,
     alpha: float,
-    method: str,
+    variance: str,
     aliases: Mapping[Any, int] | Iterable[tuple[Any, int]] | None = None,
 ) -> Contrast:
     """``f(θ̂)`` with variance ``gᵀ V g`` over named estimates.
@@ -669,7 +678,7 @@ def linear_contrast(
         )
         for i, name in enumerate(named)
     ]
-    return Contrast(rows, c_cov, alpha=alpha, df=float(df), method=method)
+    return Contrast(rows, c_cov, alpha=alpha, df=float(df), variance=variance)
 
 
 _CONTRAST_KEYS = ("est", "se", "lci", "uci", "cv", "t", "df", "p_value")
@@ -685,5 +694,5 @@ def contrast_frame(r: Any) -> pl.DataFrame:
         for c in r.estimates
     ]
     df = pl.DataFrame(rows, schema=_CONTRAST_SCHEMA)
-    settings = {"param": r.param, "variance": r.method, "alpha": float(r.alpha)}
+    settings = {"param": r.param, "variance": r.variance, "alpha": float(r.alpha)}
     return with_settings(df, settings, where="Contrast.to_polars")

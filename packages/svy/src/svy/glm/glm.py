@@ -198,7 +198,7 @@ class GLMFit(msgspec.Struct, frozen=True):
     alpha: float = 0.05
     variance: str = "Taylor"  # or the replicate method
     #: The fit's ``where=`` domain, formatted for display; None without one.
-    where_clause: str | None = None
+    where: str | None = None
     #: What the call found that bears on the result (e.g. DOMAIN_SINGLETON_PSU).
     findings: tuple[SvyWarning, ...] = ()
     _term_info: dict | None = None
@@ -294,7 +294,7 @@ class GLMFit(msgspec.Struct, frozen=True):
             contrasts,
             df=self._design_df(),
             alpha=alpha,
-            method="GLM",
+            variance=self.variance,
         )
 
     def term_test(self, term: "str | Cat") -> FDist:
@@ -497,10 +497,10 @@ class GLMFit(msgspec.Struct, frozen=True):
             )
 
         parts = [Text(f"Modeling: {self.y}", style="dim")]
-        if self.where_clause:
+        if self.where:
             where_text = Text()
             where_text.append("where: ", style="dim")
-            where_text.append(self.where_clause)
+            where_text.append(self.where)
             parts.append(where_text)
         parts += [
             Text(""),
@@ -542,8 +542,8 @@ class GLMFit(msgspec.Struct, frozen=True):
             return f"  {left}{right}".rstrip()
 
         lines = [f"GLM: {self._family_label()} ({self.link})", f"  Modeling : {self.y}"]
-        if self.where_clause:
-            lines.append(f"  where    : {self.where_clause}")
+        if self.where:
+            lines.append(f"  where    : {self.where}")
         lines += [
             _row("n", st.n, "DF Residuals", df_resid),
             _row("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
@@ -666,7 +666,7 @@ def _settings(r: Any) -> dict[str, Any]:
     return {
         "family": r.family,
         "link": r.link,
-        "where": getattr(r, "where_clause", None),
+        "where": getattr(r, "where", None),
         "variance": r.variance,
         "alpha": float(r.alpha),
     }

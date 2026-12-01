@@ -1078,7 +1078,7 @@ class GLM:
             covariance=cov_mat,
             alpha=alpha,
             variance="Taylor" if _rep is None else str(_rep.method),
-            where_clause=format_where_clause(where),
+            where=format_where_clause(where),
             findings=tuple(findings),
             _term_info=term_info,
             # The exact rows the fit used (post null-drop, post weight filter,

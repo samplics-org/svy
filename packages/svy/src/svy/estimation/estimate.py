@@ -477,13 +477,13 @@ class Estimate:
         "strata",
         "singletons",
         "domains",
-        "method",
+        "variance",
         "deff_ref",
         "n_strata",
         "n_psus",
         "as_factor",
         "level_orders",
-        "where_clause",
+        "where",
         "design_df",
         "findings",
         "_cov_filled",
@@ -508,7 +508,7 @@ class Estimate:
         self.strata: Sequence[Category] = []
         self.singletons: Sequence[Category] = []
         self.domains: Sequence[Category] = []
-        self.method: str = "Taylor"
+        self.variance: str = "Taylor"
         #: Which SRS reference the design effect was measured against, or None
         #: when no design effect was requested. Recorded because a deff is
         #: ambiguous without it: the two references differ by 1 - n/N.
@@ -525,7 +525,7 @@ class Estimate:
         #: "wilson" for proportions, "fisher" for correlations, "woodruff" for
         #: Taylor quantiles, "wald" (est ± t·se) otherwise.
         self.ci_method: str | None = None
-        self.where_clause: str | None = None
+        self.where: str | None = None
         #: Full design degrees of freedom (R's ``degf``), as opposed to the
         #: per-row domain-aware df. Cross-domain contrasts are referred to
         #: this value.
@@ -596,7 +596,7 @@ class Estimate:
         ambiguous without it, since the two references differ by 1 - n/N, but
         `to_polars` deliberately carries no provenance at all.
         """
-        parts = [self.method.upper()]
+        parts = [self.variance.upper()]
         if self.param in _QUANTILE_PARAMS and self.quantile_rule is not None:
             parts.append(f"quantile_rule={self.quantile_rule.value.lower()}")
         if self.deff_ref:
@@ -693,7 +693,7 @@ class Estimate:
             orders=self.level_orders,
             settings={
                 "param": str(self.param),
-                "variance": self.method,
+                "variance": self.variance,
                 "alpha": float(self.alpha),
             },
         )
@@ -786,8 +786,8 @@ class Estimate:
         estimand = self._estimand_line()
         if estimand is not None:
             lines.append(estimand)
-        if self.where_clause:
-            lines.append(("where", self.where_clause))
+        if self.where:
+            lines.append(("where", self.where))
         return lines
 
     # --- Contrasts & covariance ---
@@ -974,7 +974,7 @@ class Estimate:
             contrasts,
             df=float(df),
             alpha=alpha if alpha is not None else self.alpha,
-            method=self.method,
+            variance=self.variance,
             aliases=[
                 *self._string_level_aliases(),
                 *self._label_aliases().items(),
@@ -1267,7 +1267,7 @@ class EstimateList(list):
         if not members:
             return "Estimates"
         params = {m.param.name for m in members}
-        methods = {m.method.upper() for m in members}
+        methods = {m.variance.upper() for m in members}
         param = params.pop() if len(params) == 1 else "MIXED"
         method = methods.pop() if len(methods) == 1 else "MIXED"
         quantile_rules = {
@@ -1299,7 +1299,7 @@ class EstimateList(list):
             estimand = ("x", first._get_var_label(xs.pop()))
 
         lines = [estimand] if estimand is not None else []
-        wheres = {m.where_clause for m in members if m.where_clause}
+        wheres = {m.where for m in members if m.where}
         if len(wheres) == 1:
             lines.append(("where", wheres.pop()))
         return lines

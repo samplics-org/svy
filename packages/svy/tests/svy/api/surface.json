@@ -20547,7 +20547,7 @@
       "annotation": "float"
      },
      {
-      "name": "method",
+      "name": "variance",
       "kind": "keyword_only",
       "annotation": "str"
      },
@@ -20578,9 +20578,6 @@
     "estimates": {
      "kind": "field"
     },
-    "method": {
-     "kind": "field"
-    },
     "param": {
      "kind": "field"
     },
@@ -20593,6 +20590,9 @@
      "kind": "method",
      "params": [],
      "returns": "pl.DataFrame"
+    },
+    "variance": {
+     "kind": "field"
     },
     "y": {
      "kind": "field"
@@ -20832,9 +20832,6 @@
      "kind": "property",
      "returns": "'MetadataStore | None'"
     },
-    "method": {
-     "kind": "field"
-    },
     "n_psus": {
      "kind": "field"
     },
@@ -20914,7 +20911,10 @@
      "kind": "property",
      "returns": "bool"
     },
-    "where_clause": {
+    "variance": {
+     "kind": "field"
+    },
+    "where": {
      "kind": "field"
     }
    }
@@ -21790,7 +21790,7 @@
       "annotation": "str"
      },
      {
-      "name": "where_clause",
+      "name": "where",
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "str | None"
@@ -21986,7 +21986,7 @@
      "kind": "field",
      "annotation": "str"
     },
-    "where_clause": {
+    "where": {
      "kind": "field",
      "annotation": "str | None"
     },
@@ -24326,7 +24326,7 @@
       "annotation": "str"
      },
      {
-      "name": "method",
+      "name": "variance",
       "kind": "keyword_only",
       "annotation": "str"
      },
@@ -24377,15 +24377,15 @@
      "kind": "field",
      "annotation": "Literal['contrast']"
     },
-    "method": {
-     "kind": "field",
-     "annotation": "str"
-    },
     "param": {
      "kind": "field",
      "annotation": "str | None"
     },
     "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "variance": {
      "kind": "field",
      "annotation": "str"
     },
@@ -24884,7 +24884,7 @@
       "annotation": "str"
      },
      {
-      "name": "method",
+      "name": "variance",
       "kind": "keyword_only",
       "annotation": "str"
      },
@@ -24909,7 +24909,7 @@
       "annotation": "int"
      },
      {
-      "name": "where_clause",
+      "name": "where",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -25015,10 +25015,6 @@
      "kind": "field",
      "annotation": "dict[str, list[str]] | None"
     },
-    "method": {
-     "kind": "field",
-     "annotation": "str"
-    },
     "n_psus": {
      "kind": "field",
      "annotation": "int"
@@ -25039,7 +25035,11 @@
      "kind": "field",
      "annotation": "str"
     },
-    "where_clause": {
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
      "kind": "field",
      "annotation": "str | None"
     }
@@ -25373,7 +25373,7 @@
       "annotation": "str | None"
      },
      {
-      "name": "where_clause",
+      "name": "where",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -25447,7 +25447,7 @@
      "kind": "field",
      "annotation": "str | None"
     },
-    "where_clause": {
+    "where": {
      "kind": "field",
      "annotation": "str | None"
     },
@@ -26392,7 +26392,7 @@
       "annotation": "float"
      },
      {
-      "name": "where_clause",
+      "name": "where",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -26450,7 +26450,7 @@
      "kind": "field",
      "annotation": "str"
     },
-    "where_clause": {
+    "where": {
      "kind": "field",
      "annotation": "str | None"
     },
@@ -26672,7 +26672,7 @@
       "annotation": "float"
      },
      {
-      "name": "where_clause",
+      "name": "where",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -26730,7 +26730,7 @@
      "kind": "field",
      "annotation": "str"
     },
-    "where_clause": {
+    "where": {
      "kind": "field",
      "annotation": "str | None"
     },
