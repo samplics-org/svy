@@ -89,7 +89,7 @@ _LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
 def validate_slug(slug: str, *, where: str) -> str:
     """Return ``slug`` if it is safe to use in filesystem paths; raise otherwise."""
     if not _SLUG_RE.fullmatch(slug) or ".." in slug:
-        raise DatasetError.invalid_slug(where=where, slug=slug)
+        raise DatasetError.invalid_name(where=where, name=slug)
     return slug
 
 
@@ -100,7 +100,7 @@ def _require_https(url: str, *, slug: str, where: str) -> None:
         return
     if parts.scheme == "http" and (parts.hostname or "").lower() in _LOCAL_HOSTS:
         return
-    raise DatasetError.insecure_url(where=where, slug=slug, url=url)
+    raise DatasetError.insecure_url(where=where, name=slug, url=url)
 
 
 # --- Public API ----------------------------------------------------------- #
@@ -367,7 +367,7 @@ def _download(*, url: str, dest: Path, sha256: str, slug: str) -> str:
             tmp_path.unlink(missing_ok=True)
             raise DatasetError.sha_mismatch(
                 where=_WHERE,
-                slug=slug,
+                name=slug,
                 expected=expected,
                 got=actual,
             )
@@ -382,5 +382,5 @@ def _download(*, url: str, dest: Path, sha256: str, slug: str) -> str:
     except Exception as ex:
         tmp_path.unlink(missing_ok=True)
         raise DatasetError.download_failed(
-            where=_WHERE, slug=slug, url=url, reason=str(ex)
+            where=_WHERE, name=slug, url=url, reason=str(ex)
         ) from ex

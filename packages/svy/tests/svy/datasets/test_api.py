@@ -15,6 +15,8 @@ import time
 
 import pytest
 
+import svy
+
 from svy.datasets import api
 from svy.datasets.types import Dataset
 from svy.errors._dataset import DatasetError
@@ -40,7 +42,7 @@ class TestCatalog:
         assert isinstance(result, tuple)
         assert len(result) == 3
         assert all(isinstance(d, Dataset) for d in result)
-        assert [d.slug for d in result] == ["a", "b", "c"]
+        assert [d.name for d in result] == ["a", "b", "c"]
 
     def test_result_is_cached(self, routes, make_backend_entry):
         routes.add_json(REGISTRY_PATH, [make_backend_entry(slug="a")])
@@ -83,12 +85,12 @@ class TestCatalog:
         routes.add_json(REGISTRY_PATH, payload)
 
         (ds,) = api.catalog()
-        assert ds.slug == "toy"
+        assert ds.name == "toy"
         assert ds.title == "My Toy Dataset"
         assert ds.version == "v1.2.3"
         assert ds.download_url == "https://svylab.test/data/toy.parquet"
         assert ds.tags == ("health", "demo")
-        assert ds.design == {"stratum": "region", "psu": "ea", "wgt": "wt"}
+        assert ds.design == svy.Design(stratum="region", psu="ea", wgt="wt")
         # Fields the backend doesn't provide fill in with safe defaults.
         assert ds.sha256 == ""
         assert ds.size_bytes == 0
@@ -121,7 +123,7 @@ class TestDescribe:
         )
         ds = api.describe("toy")
         assert isinstance(ds, Dataset)
-        assert ds.slug == "toy"
+        assert ds.name == "toy"
 
     def test_not_found_raises_dataset_error(self, routes, make_backend_entry):
         routes.add_json(REGISTRY_PATH, [make_backend_entry(slug="something_else")])
@@ -154,7 +156,7 @@ class TestDescribe:
         api.catalog()
         hits_after_catalog = len(routes.hits)
         ds = api.describe("a")
-        assert ds.slug == "a"
+        assert ds.name == "a"
         assert len(routes.hits) == hits_after_catalog  # no extra request
 
 
@@ -222,7 +224,7 @@ class TestRegistrySlugValidation:
             ],
         )
         cat = api.catalog(use_cache=False)
-        assert cat.slugs == ("good",)
+        assert cat.names == ("good",)
 
     def test_describe_traversal_slug_not_found(self, routes, make_backend_entry):
         from svy.datasets import api

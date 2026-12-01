@@ -233,7 +233,7 @@ class VariableMeta(msgspec.Struct, frozen=True):
     #: Category-keyed dict does not survive JSON — see ``ValueLabel``.
     value_labels: tuple[ValueLabel, ...] | None = None
     scheme_ref: SchemeRef | None = None
-    mtype: MeasurementType = MeasurementType.STRING
+    mtype: MeasurementType | None = MeasurementType.STRING  # None: not known without the data
     categories: tuple[Category, ...] | None = None
     unit: str | None = None
     notes: str | None = None
@@ -1122,7 +1122,7 @@ class MetadataStore:
                 {
                     "name": name,
                     "label": meta.label,
-                    "mtype": meta.mtype.value,
+                    "mtype": meta.mtype.value if meta.mtype else None,
                     "value_labels": "; ".join(f"{k}={v}" for k, v in labels.items()) or None,
                     "scheme": meta.scheme_ref.concept if meta.scheme_ref else None,
                     "categories": ", ".join(map(str, meta.categories))

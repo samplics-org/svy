@@ -56,24 +56,24 @@ class TestCatalogBadStatus:
 
 class TestNotFound:
     def test_code_and_fields(self):
-        e = DatasetError.not_found(where="w", slug="missing")
+        e = DatasetError.not_found(where="w", name="missing")
         assert e.code == "DATASET_NOT_FOUND"
         assert "missing" in e.detail
         assert e.got == "missing"
         assert e.param == "name"
 
     def test_hint_names_info(self):
-        e = DatasetError.not_found(where="w", slug="x")
-        assert e.hint == "Call svy.datasets.info() to see available slugs."
+        e = DatasetError.not_found(where="w", name="x")
+        assert e.hint == "Call svy.datasets.info() to see the dataset names."
 
 
 class TestShaMismatch:
     def test_code_and_fields(self):
-        e = DatasetError.sha_mismatch(where="w", slug="bad", expected="aa", got="bb")
+        e = DatasetError.sha_mismatch(where="w", name="bad", expected="aa", got="bb")
         assert e.code == "DATASET_SHA_MISMATCH"
         assert e.expected == "aa"
         assert e.got == "bb"
-        assert e.extra == {"slug": "bad"}
+        assert e.extra == {"name": "bad"}
 
 
 class TestCatching:
@@ -86,15 +86,15 @@ class TestCatching:
     def test_catch_all_as_dataset_error(self):
         errors = [
             DatasetError.catalog_unreachable(where="x", url="http://u", reason="r"),
-            DatasetError.not_found(where="x", slug="s"),
-            DatasetError.sha_mismatch(where="x", slug="s", expected="a", got="b"),
+            DatasetError.not_found(where="x", name="s"),
+            DatasetError.sha_mismatch(where="x", name="s", expected="a", got="b"),
         ]
         for e in errors:
             with pytest.raises(DatasetError):
                 raise e
 
     def test_branch_on_code(self):
-        e = DatasetError.not_found(where="x", slug="s")
+        e = DatasetError.not_found(where="x", name="s")
         try:
             raise e
         except DatasetError as err:

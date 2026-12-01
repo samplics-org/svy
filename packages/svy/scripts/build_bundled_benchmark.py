@@ -57,9 +57,9 @@ def _numeric_sums(df: pl.DataFrame) -> dict[str, float]:
 def main() -> None:
     benchmark: dict[str, dict] = {}
     for ds in d.info(source="bundled"):
-        smp = d.load(ds.slug, source="bundled")
+        smp = d.load(ds.name, source="bundled")
         df = smp.data
-        sha, size = _sha(ds.slug, f"{ds.slug}.parquet")
+        sha, size = _sha(ds.name, f"{ds.name}.parquet")
         entry = {
             "sha256": sha,
             "size_bytes": size,
@@ -68,7 +68,7 @@ def main() -> None:
             "columns": df.columns,
             "numeric_sums": _numeric_sums(df),
         }
-        y = DESIGN_Y.get(ds.slug)
+        y = DESIGN_Y.get(ds.name)
         if ds.design and y:
             est = smp.estimation.mean(y)
             row = est.to_dicts()[0]
@@ -79,7 +79,7 @@ def main() -> None:
                 "n_strata": int(est.n_strata),
                 "n_psus": int(est.n_psus),
             }
-        benchmark[ds.slug] = entry
+        benchmark[ds.name] = entry
 
     OUT.write_text(json.dumps(benchmark, indent=2, sort_keys=True) + "\n")
     print(f"wrote {OUT} ({len(benchmark)} datasets)")
