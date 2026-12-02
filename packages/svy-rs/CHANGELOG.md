@@ -6,8 +6,8 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ### Fixed
 
-- The joint negative binomial variance applies the calibration adjustment to each score column before aggregating by sampling unit.
-- The Taylor covariance and correlation kernels now apply the design’s calibration adjustment to their linearized scores.
+- The joint negative binomial variance applies the calibration adjustment to each score column before aggregating by sampling unit. Thanks to @soodoku.
+- The Taylor covariance and correlation kernels now apply the design’s calibration adjustment to their linearized scores. Thanks to @soodoku.
 
 ## [0.21.0] — 2026-11-09
 
