@@ -266,35 +266,27 @@ def _rake_bounded(
     if rep_cols:
         before = df.select(rep_cols).to_numpy().astype(np.float64)
         scoped_before = _in_scope(before)
-        if pins_total or float(w0.sum()) <= 0:
-            out, achieved_r, steps_r = solve_bounded(
-                scoped_before, X, solve, scale=ones, totals=totals
+        # A common scale for weights and targets preserves the bounded adjustment w*/w.
+        # Normalize each shares replicate for one batched solve, then restore its total.
+        scales = np.ones(len(rep_cols))
+        if not pins_total and w0.sum() > 0:
+            scales = scoped_before.sum(axis=0) / w0.sum()
+        active = scales != 0
+        out = np.zeros_like(scoped_before)
+        if active.any():
+            adjusted, achieved_r, steps_r = solve_bounded(
+                scoped_before[:, active] / scales[active], X, solve, scale=ones, totals=totals
             )
-        else:
-            # `shares` preserves each replicate's own in-scope weight sum N^(r)
-            # so bounds on g = w*^(r) / w^(r) apply relative to each replicate.
-            full_sum = float(w0.sum())
-            out = np.empty_like(scoped_before)
-            achieved_list = []
-            steps_list = []
-            for j in range(scoped_before.shape[1]):
-                col = scoped_before[:, j : j + 1]
-                rep_totals = totals * (float(col.sum()) / full_sum)
-                out_j, ach_j, st_j = solve_bounded(col, X, solve, scale=ones, totals=rep_totals)
-                out[:, j] = out_j[:, 0]
-                achieved_list.append(ach_j[0])
-                steps_list.append(st_j[0])
-            achieved_r = np.asarray(achieved_list, dtype=np.float64)
-            steps_r = np.asarray(steps_list, dtype=np.int64)
-        rep_err = not_converged(
-            solve,
-            achieved_r,
-            steps_r,
-            where=ctx,
-            method="rake",
-            what="Bounded raking",
-            replicates=[f"{wgt_name}{j + 1}" for j in range(len(rep_cols))],
-        )
+            out[:, active] = adjusted * scales[active]
+            rep_err = not_converged(
+                solve,
+                achieved_r,
+                steps_r,
+                where=ctx,
+                method="rake",
+                what="Bounded raking",
+                replicates=[f"{wgt_name}{j + 1}" for j in np.flatnonzero(active)],
+            )
         if rep_err is not None and on_nonconvergence == "error":
             raise rep_err
         raked_reps = _full(out, before)
