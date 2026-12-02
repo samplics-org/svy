@@ -406,8 +406,13 @@ def test_poststratified_estimated_theta_matches_r():
 
 def test_poststratified_domain_se_includes_other_districts():
     df = pl.read_csv(DATA_DIR / "apiclus1.csv", null_values=["NA"])
+    df = df.with_columns(pl.lit(1).alias("stratum"))
     design = Design(
-        wgt="pw", psu="dnum", pop_size="fpc", singleton=svy.Singleton("scale", domains="apply")
+        wgt="pw",
+        stratum="stratum",
+        psu="dnum",
+        pop_size="fpc",
+        singleton=svy.Singleton("scale", domains="apply"),
     )
     ps = Sample(df, design).weighting.poststratify(
         {"E": 4421.0, "H": 755.0, "M": 1018.0}, cells="stype"
