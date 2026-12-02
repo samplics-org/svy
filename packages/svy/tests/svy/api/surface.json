@@ -43,9 +43,9 @@
    "ContrastEst": "svy.estimation.ContrastEst",
    "ContrastExpr": "svy.estimation.ContrastExpr",
    "Estimate": "svy.estimation.Estimate",
-   "EstimateList": "svy.estimation.EstimateList",
    "Estimation": "svy.estimation.Estimation",
    "ParamEst": "svy.estimation.ParamEst",
+   "ResultList": "svy.estimation.ResultList",
    "estd": "svy.estd"
   },
   "svy.categorical": {
@@ -61,9 +61,9 @@
    "GLMCoef": "svy.glm.GLMCoef",
    "GLMFit": "svy.glm.GLMFit",
    "GLMMargins": "svy.glm.GLMMargins",
-   "GLMMarginsList": "svy.glm.GLMMarginsList",
    "GLMPred": "svy.glm.GLMPred",
-   "GLMStats": "svy.glm.GLMStats"
+   "GLMStats": "svy.glm.GLMStats",
+   "ResultList": "svy.estimation.ResultList"
   },
   "svy.weighting": {
    "Threshold": "svy.Threshold",
@@ -7087,7 +7087,6 @@
     "CONTRAST_DIV_ZERO": "'CONTRAST_DIV_ZERO'",
     "CONTRAST_EMPTY": "'CONTRAST_EMPTY'",
     "CONTRAST_INVALID_SPEC": "'CONTRAST_INVALID_SPEC'",
-    "CONTRAST_LIST_AMBIGUOUS": "'CONTRAST_LIST_AMBIGUOUS'",
     "CONTRAST_LOG_DOMAIN": "'CONTRAST_LOG_DOMAIN'",
     "CONTRAST_MIXED_SPEC": "'CONTRAST_MIXED_SPEC'",
     "CONTRAST_NONLINEAR": "'CONTRAST_NONLINEAR'",
@@ -20916,52 +20915,6 @@
     }
    }
   },
-  "svy.estimation.EstimateList": {
-   "kind": "class",
-   "bases": [
-    "list"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "iterable",
-      "kind": "positional_only",
-      "default": "()"
-     }
-    ]
-   },
-   "attributes": {
-    "contrast": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "contrasts",
-       "kind": "positional_or_keyword",
-       "annotation": "'Mapping[Any, Any] | ContrastExpr'"
-      },
-      {
-       "name": "alpha",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "float | None"
-      }
-     ],
-     "returns": "'Contrast'"
-    },
-    "to_polars": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "use_labels",
-       "kind": "keyword_only",
-       "default": "None",
-       "annotation": "bool | None"
-      }
-     ],
-     "returns": "pl.DataFrame"
-    }
-   }
-  },
   "svy.estimation.Estimation": {
    "kind": "class",
    "bases": [],
@@ -21121,7 +21074,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | EstimateList"
+     "returns": "Estimate | ResultList[Estimate]"
     },
     "median": {
      "kind": "method",
@@ -21168,7 +21121,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | EstimateList"
+     "returns": "Estimate | ResultList[Estimate]"
     },
     "prop": {
      "kind": "method",
@@ -21221,7 +21174,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | EstimateList"
+     "returns": "Estimate | ResultList[Estimate]"
     },
     "quantile": {
      "kind": "method",
@@ -21274,7 +21227,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | EstimateList"
+     "returns": "Estimate | ResultList[Estimate]"
     },
     "ratio": {
      "kind": "method",
@@ -21326,7 +21279,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | EstimateList"
+     "returns": "Estimate | ResultList[Estimate]"
     },
     "total": {
      "kind": "method",
@@ -21379,7 +21332,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "Estimate | EstimateList"
+     "returns": "Estimate | ResultList[Estimate]"
     }
    }
   },
@@ -21541,6 +21494,34 @@
     "y_level": {
      "kind": "field",
      "annotation": "Category | None"
+    }
+   }
+  },
+  "svy.estimation.ResultList": {
+   "kind": "class",
+   "bases": [
+    "list"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "iterable",
+      "kind": "positional_only",
+      "default": "()"
+     }
+    ]
+   },
+   "attributes": {
+    "to_polars": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "options",
+       "kind": "var_keyword",
+       "annotation": "Any"
+      }
+     ],
+     "returns": "pl.DataFrame"
     }
    }
   },
@@ -21899,7 +21880,7 @@
        "annotation": "float | None"
       }
      ],
-     "returns": "GLMMargins | GLMMarginsList"
+     "returns": "GLMMargins | ResultList[GLMMargins]"
     },
     "offset": {
      "kind": "field",
@@ -22116,28 +22097,6 @@
     "y": {
      "kind": "field",
      "annotation": "str"
-    }
-   }
-  },
-  "svy.glm.GLMMarginsList": {
-   "kind": "class",
-   "bases": [
-    "list"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "iterable",
-      "kind": "positional_only",
-      "default": "()"
-     }
-    ]
-   },
-   "attributes": {
-    "to_polars": {
-     "kind": "method",
-     "params": [],
-     "returns": "pl.DataFrame"
     }
    }
   },

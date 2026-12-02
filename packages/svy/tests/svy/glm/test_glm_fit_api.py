@@ -10,7 +10,7 @@ import svy
 
 from svy.core.enumerations import DistFamily
 from svy.errors import Code
-from svy.glm import GLMFit, GLMMargins, GLMMarginsList
+from svy.glm import GLMFit, GLMMargins, ResultList
 
 
 N = 240
@@ -104,7 +104,7 @@ class TestMargins:
         assert m.y == "b"
 
     def test_a_list_of_variables_is_a_list(self, fit):
-        assert type(fit.margins(variables=["x"])) is GLMMarginsList
+        assert type(fit.margins(variables=["x"])) is ResultList
 
     def test_every_variable_is_a_list(self, fit):
         assert [m.term for m in fit.margins()] == ["x", "z", "g"]
@@ -123,7 +123,7 @@ class TestMargins:
 
     def test_effect_at_several_keys_is_a_list(self, fit):
         res = fit.margins(at={"g": None, "z": [0.0]}, variables="x")
-        assert type(res) is GLMMarginsList and len(res) == 2
+        assert type(res) is ResultList and len(res) == 2
 
     def test_frame_names_the_response(self, fit):
         assert fit.margins(variables="x").to_polars()["y_var"].to_list() == ["b"]

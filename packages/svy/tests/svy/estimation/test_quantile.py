@@ -88,7 +88,7 @@ import pytest
 
 from svy import Design, Sample, col
 from svy.core.enumerations import PopParam
-from svy.estimation import EstimateList
+from svy.estimation import ResultList
 
 
 def _declare(sample, method, **kw):
@@ -471,7 +471,7 @@ class TestReturnShape:
 
     def test_sequence_p_returns_estimate_list(self, sample):
         result = sample.estimation.quantile("income", p=(0.25, 0.5, 0.75))
-        assert isinstance(result, EstimateList)
+        assert isinstance(result, ResultList)
         assert isinstance(result, list)  # stays a plain list for consumers
         assert len(result) == 3
         assert [e.estimates[0].p for e in result] == [0.25, 0.5, 0.75]
@@ -489,7 +489,7 @@ class TestReturnShape:
         s = Sample(data, Design(stratum="stratum", psu="psu", wgt="wgt"))
 
         result = s.estimation.quantile(["income", "expend"], p=(0.25, 0.75))
-        assert isinstance(result, EstimateList)
+        assert isinstance(result, ResultList)
         assert [(e.estimates[0].y, e.estimates[0].p) for e in result] == [
             ("income", 0.25),
             ("income", 0.75),
@@ -504,7 +504,7 @@ class TestReturnShape:
             assert len(est.estimates) == 2  # North, South
 
     def test_estimate_list_prints_members(self, sample):
-        """A bare list would print object reprs; EstimateList must not."""
+        """A bare list would print object reprs; ResultList must not."""
         text = str(sample.estimation.quantile("income", p=(0.25, 0.75)))
         assert "object at 0x" not in text
         assert "QUANTILE" in text

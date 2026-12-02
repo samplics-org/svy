@@ -26,9 +26,10 @@ from svy.core import design_parts as _design_parts
 from svy.core.containers import ChiSquare
 from svy.core.describe import DescribeResult
 from svy.core.design import Design, PopSize
+from svy.core.result_list import ResultList
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
-from svy.estimation.estimate import Estimate, EstimateList, as_df
+from svy.estimation.estimate import Estimate, as_df
 from svy.glm.glm import GLMFit
 from svy.glm.prediction import GLMPred
 from svy.serialize.structs import (
@@ -376,9 +377,16 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
     )
 
 
-@_register(EstimateList)
-def _serialize_estimate_list(result: EstimateList) -> EstimateListData:
-    """Serialize ``svy.estimation.estimate.EstimateList``."""
+@_register(ResultList)
+def _serialize_result_list(result: ResultList) -> EstimateListData:
+    """Serialize a ``ResultList`` of estimates."""
+    kinds = {type(m) for m in result}
+    if kinds - {Estimate}:
+        raise SerializationError.unsupported_type(
+            got_type=f"ResultList[{', '.join(sorted(k.__name__ for k in kinds))}]",
+            registered=["ResultList[Estimate]"],
+            hint="Of the lists, only a list of estimates can be serialized.",
+        )
     return EstimateListData(estimates=[_serialize_estimate(e) for e in result])
 
 

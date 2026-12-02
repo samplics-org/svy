@@ -31,6 +31,7 @@ _ALIASES: dict[str, dict[str, str]] = {
         "WeightingError, DataError, ...), or the builtin it also is (ValueError, TypeError)",
         "DimensionError": "the error of the part of svy you called, in svy.errors (DataError, "
         "EstimationError, ...); a missing column is also a KeyError",
+        "EstimateList": "svy.estimation.ResultList",
         "Survey": _SAMPLE_AND_DESIGN,
         "SurveyDesign": _SAMPLE_AND_DESIGN,
         "survey_design": _SAMPLE_AND_DESIGN,
@@ -51,6 +52,16 @@ _ALIASES: dict[str, dict[str, str]] = {
     "svy.metadata": {
         "MetadataSource": "svy.enums.MetadataSource, the same enum",
         "Label": "sample.meta.set_var_labels(...) and sample.meta.set_value_labels(...)",
+    },
+    "svy.estimation": {
+        "EstimateList": "svy.estimation.ResultList",
+    },
+    "svy.glm": {
+        "GLMMarginsList": "svy.glm.ResultList",
+    },
+    "ResultList": {
+        "contrast": "result[i].contrast(...): a list's members are estimated apart, "
+        "with no covariance between them",
     },
     "svy.datasets": {
         "DatasetError": "svy.errors.DatasetError, the same class",
@@ -211,7 +222,7 @@ _STYLED = {
     "set_print_width": "style(print_width=...), or svy.set_print_options(width=...) for every object",
 }
 for _owner in (
-    "Sample", "Design", "Estimate", "Table", "GLMFit", "GLMPred", "GLMMargins", "GLMMarginsList",
+    "Sample", "Design", "Estimate", "Table", "GLMFit", "GLMPred", "GLMMargins", "ResultList",
     "TTestOneGroup", "TTestTwoGroups", "TTestByResult",
 ):  # fmt: skip
     _names = _ALIASES.setdefault(_owner, {})
@@ -238,7 +249,7 @@ _ALIASES["GLMFit"]["show"] = "print(fit), or print(fit.style(exponentiate=True))
 _RESULTS = frozenset(
     {
         "Estimate",
-        "EstimateList",
+        "ResultList",
         "Table",
         "TTestOneGroup",
         "TTestTwoGroups",

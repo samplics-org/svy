@@ -18,7 +18,7 @@ import polars as pl
 import pytest
 
 from svy.core.sample import Design, Sample
-from svy.estimation import Estimate, EstimateList
+from svy.estimation import Estimate, ResultList
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "test_data"
@@ -125,29 +125,29 @@ class TestLabels:
         assert heads(labelled.estimation.total("meals")) == ["y: meals"]
 
 
-class TestEstimateList:
+class TestResultList:
     def test_shared_variable_is_a_header_line_not_a_title_suffix(self, sample):
         res = sample.estimation.quantile("api00", p=(0.25, 0.75))
-        assert isinstance(res, EstimateList)
+        assert isinstance(res, ResultList)
         assert plain_head(res)[0] == "Estimate: QUANTILE (TAYLOR, quantile_rule=higher)"
         assert heads(res) == ["y: api00"]
 
     def test_varying_variables_stay_a_column(self, sample):
         res = sample.estimation.mean(["api00", "api99"])
         assert heads(res) == []
-        assert res._combined()["y"].to_list() == ["api00", "api99"]
+        assert res._view()._combined()["y"].to_list() == ["api00", "api99"]
 
     def test_y_column_follows_labels(self, labelled):
         res = labelled.estimation.mean(["api00", "api99"])
-        assert res._combined()["y"].to_list() == ["API 2000", "API 1999"]
-        assert res._combined(use_labels=False)["y"].to_list() == ["api00", "api99"]
+        assert res._view()._combined()["y"].to_list() == ["API 2000", "API 1999"]
+        assert res._view()._combined(use_labels=False)["y"].to_list() == ["api00", "api99"]
 
     def test_plain_shows_where(self, sample):
         res = sample.estimation.mean(["api00", "api99"], where=WHERE)
         assert heads(res) == [f"where: {res[0].where}"]
 
     def test_shared_ratio(self, sample):
-        res = EstimateList(
+        res = ResultList(
             [sample.estimation.ratio("api00", "api99"), sample.estimation.ratio("api00", "api99")]
         )
         assert heads(res) == ["y / x: api00 / api99"]
@@ -156,19 +156,19 @@ class TestEstimateList:
         """These rows printed with nothing telling them apart."""
         res = sample.estimation.ratio("api00", ["api99", "enroll"])
         assert heads(res) == ["y: api00"]
-        df = res._combined()
+        df = res._view()._combined()
         assert df.columns[0] == "x" and "y" not in df.columns
         assert df["x"].to_list() == ["api99", "enroll"]
 
     def test_ratio_varying_numerator_shares_x(self, labelled):
         res = labelled.estimation.ratio(["api00", "api99"], "enroll")
         assert heads(res) == ["x: Enrollment"]
-        assert res._combined()["y"].to_list() == ["API 2000", "API 1999"]
+        assert res._view()._combined()["y"].to_list() == ["API 2000", "API 1999"]
 
     def test_ratio_both_varying(self, sample):
         res = sample.estimation.ratio(["api00", "api99"], ["enroll", "meals"])
         assert heads(res) == []
-        df = res._combined()
+        df = res._view()._combined()
         assert df.columns[:2] == ["y", "x"]
         assert df.select("y", "x").rows() == [("api00", "enroll"), ("api99", "meals")]
 
@@ -177,7 +177,7 @@ class TestEstimateList:
         assert heads(res) == []
 
     def test_mixed_params_on_one_variable(self, sample):
-        res = EstimateList([sample.estimation.mean("api00"), sample.estimation.median("api00")])
+        res = ResultList([sample.estimation.mean("api00"), sample.estimation.median("api00")])
         assert heads(res) == ["y: api00"]
 
 

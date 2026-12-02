@@ -756,7 +756,7 @@ class Estimate:
 
         Proportions (and ``as_factor`` totals) put the level in a column named
         after the variable itself, which reads well alone but collides when
-        several are stacked -- see ``EstimateList._combined``.
+        several are stacked -- see ``_EstimateStack._combined``.
         """
         if not self.estimates:
             return None
@@ -1147,63 +1147,28 @@ class Estimate:
         self.findings = list(merge_findings(self.findings, found))
         return self
 
+    @staticmethod
+    def _stack_frame(
+        members: Sequence[Estimate], *, use_labels: bool | None = None
+    ) -> pl.DataFrame:
+        frames = [m.to_polars(use_labels=use_labels) for m in members if m.estimates]
+        return stack_estimate_frames(frames)
 
-class EstimateList(list):
-    """A list of :class:`Estimate` results that prints as one table.
+    @staticmethod
+    def _stack_view(members: Sequence[Estimate]) -> _EstimateStack:
+        return _EstimateStack(members)
 
-    Returned wherever a call estimates several things at once — a sequence of
-    variables (``mean(["a", "b"])``) or a sequence of probabilities
-    (``quantile("x", p=(0.25, 0.75))``).
 
-    This is a plain ``list`` subclass, so indexing, iteration, ``len()``, and
-    ``isinstance(result, list)`` all behave exactly as before; the only addition
-    is rendering. Printing stacks the members into a single table with a leading
-    column for whatever differs between them (``y``, ``p``, or both), because
-    a bare list would otherwise print object reprs.
-    """
+class _EstimateStack:
+    """Estimates printed as one table, with a column for whatever differs between them."""
 
-    __getattr__ = guided_getattr("EstimateList", "EstimateList")
+    __slots__ = ("_items",)
 
-    __slots__ = ()
+    def __init__(self, items: Sequence[Estimate]) -> None:
+        self._items = items
 
-    def _members(self) -> list["Estimate"]:
-        return [e for e in self if isinstance(e, Estimate) and e.estimates]
-
-    def contrast(
-        self,
-        contrasts: "Mapping[Any, Any] | ContrastExpr",
-        *,
-        alpha: float | None = None,
-    ) -> "Contrast":
-        """Contrast the single member of this list; raise otherwise.
-
-        Covariance exists only within one estimation (batched variables are
-        computed independently), so a multi-member list has no joint
-        covariance to contrast over — index the member instead.
-        """
-        from svy.utils.checks import validate_alpha
-
-        if alpha is not None:
-            alpha = validate_alpha(alpha, where="EstimateList.contrast")
-        members = self._members()
-        if len(members) == 1:
-            return members[0].contrast(contrasts, alpha=alpha)
-        from svy.errors import EstimationError
-
-        raise EstimationError.ValueError(
-            title="contrast() needs a single result",
-            detail=(
-                f"This list holds {len(members)} results, estimated "
-                "independently — there is no covariance between them. "
-                "Contrast one member, e.g. result[0].contrast(...)."
-            ),
-            code=Code.CONTRAST_LIST_AMBIGUOUS,
-            where="EstimateList.contrast",
-        )
-
-    def to_polars(self, *, use_labels: bool | None = None) -> pl.DataFrame:
-        """The members' frames stacked, one row per estimate; ``y_var`` names each row's variable."""
-        return stack_estimate_frames([m.to_polars(use_labels=use_labels) for m in self._members()])
+    def _members(self) -> list[Estimate]:
+        return [e for e in self._items if e.estimates]
 
     def _combined(self, *, use_labels: bool | None = None) -> pl.DataFrame:
         """The printable frame, with ``y`` and ``x`` columns added when they differ.
@@ -1325,18 +1290,6 @@ class EstimateList(list):
         lines.extend(finding_notes(f for m in members for f in m.findings))
         return "\n".join(lines)
 
-    def __str__(self) -> str:
-        if not self._members():
-            return super().__repr__()
-        try:
-            return render_rich_to_str(self, width=resolve_width(self))
-        except Exception:
-            return self.__plain_str__()
-
-    # A list's repr is what `print([...])` and the REPL both reach for, so the
-    # table has to be the repr, not only __str__.
-    __repr__ = __str__
-
     def __rich_console__(self, console, options):
         from rich import box
         from rich.table import Table
@@ -1373,8 +1326,3 @@ class EstimateList(list):
         content.extend(Text(n, style="dim") for n in notes)
 
         yield make_panel(content, title=self._title(), obj=self, kind="estimate")
-
-    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
-        for member in self._members():
-            member._add_findings(found)
-        return self

@@ -69,8 +69,8 @@ def _codes(result) -> list[str]:
 def _members(result) -> list:
     if hasattr(result, "results"):
         return list(result.results)
-    if hasattr(result, "_members"):
-        return list(result._members())
+    if isinstance(result, list):
+        return list(result)
     return []
 
 

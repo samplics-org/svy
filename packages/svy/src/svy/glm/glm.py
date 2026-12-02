@@ -34,9 +34,10 @@ from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 
 
 if TYPE_CHECKING:
+    from svy.core.result_list import ResultList
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
-    from svy.glm.margins import GLMMargins, GLMMarginsList
+    from svy.glm.margins import GLMMargins
     from svy.glm.prediction import GLMPred
 
 log = logging.getLogger(__name__)
@@ -368,7 +369,7 @@ class GLMFit(msgspec.Struct, frozen=True):
         variables: str | Sequence[str] | None = None,
         *,
         alpha: float | None = None,
-    ) -> GLMMargins | GLMMarginsList:
+    ) -> GLMMargins | ResultList[GLMMargins]:
         """Predictive margins or average marginal effects; see ``svy.glm.margins``."""
         from svy.glm.margins import margins
 
