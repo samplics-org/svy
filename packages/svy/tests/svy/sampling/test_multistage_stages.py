@@ -30,10 +30,8 @@ FRAME = _register()
 STAGES = [Stage("district", n=3), Stage("ea", n=2, mos="ea_hh"), Stage(None, n=10)]
 
 
-def _draw(stages=STAGES, frame=FRAME, rstate=1, stratum="region"):
-    return svy.Sample(frame, svy.Design(stratum=stratum)).sampling.multistage(
-        stages, rstate=rstate
-    )
+def _draw(stages=STAGES, frame=FRAME, rng=1, stratum="region"):
+    return svy.Sample(frame, svy.Design(stratum=stratum)).sampling.multistage(stages, rng=rng)
 
 
 class TestResult:
@@ -90,13 +88,13 @@ class TestResult:
     def test_no_findings_on_a_plain_draw(self):
         assert list(_draw().warnings) == []
 
-    def test_same_rstate_same_draw(self):
-        assert _draw(rstate=7).data.equals(_draw(rstate=7).data)
-        assert not _draw(rstate=7).data.equals(_draw(rstate=8).data)
+    def test_same_rng_same_draw(self):
+        assert _draw(rng=7).data.equals(_draw(rng=7).data)
+        assert not _draw(rng=7).data.equals(_draw(rng=8).data)
 
     def test_one_generator_drives_all_stages(self):
         g = np.random.default_rng(3)
-        a, b = _draw(rstate=g).data, _draw(rstate=g).data
+        a, b = _draw(rng=g).data, _draw(rng=g).data
         assert not a.equals(b)
 
 
@@ -132,7 +130,7 @@ class TestStageShapes:
 
     def test_unstratified(self):
         out = svy.Sample(FRAME, svy.Design()).sampling.multistage(
-            [Stage(("region", "district"), n=4), Stage(None, n=2)], rstate=1
+            [Stage(("region", "district"), n=4), Stage(None, n=2)], rng=1
         )
         assert out.data.height == 8
         assert set(out.data["svy_prob_selection_stage1"].unique()) == {4 / 12}
@@ -167,7 +165,7 @@ class TestMonteCarlo:
         g = np.random.default_rng(2026)
         reps, totals, hits = 400, [], {}
         for _ in range(reps):
-            out = svy.Sample(frame, svy.Design()).sampling.multistage(stages, rstate=g)
+            out = svy.Sample(frame, svy.Design()).sampling.multistage(stages, rng=g)
             df = out.data
             totals.append((df["y"] * df["svy_sample_weight"]).sum())
             for d in df["district"].unique().to_list():
@@ -229,7 +227,7 @@ class TestErrors:
     def test_frame_already_selected(self):
         s = svy.Sample(FRAME.with_columns(w=pl.lit(2.0)), svy.Design(stratum="region", wgt="w"))
         with pytest.raises(SelectionError) as exc:
-            s.sampling.multistage(STAGES, rstate=1)
+            s.sampling.multistage(STAGES, rng=1)
         assert exc.value.code == "MULTISTAGE_ALREADY_SELECTED"
 
     def test_mos_varies_within_unit(self):
@@ -329,6 +327,6 @@ class TestStageOneN:
     def test_mapping_without_stratum_raises(self):
         with pytest.raises(SelectionError) as exc:
             svy.Sample(FRAME, svy.Design()).sampling.multistage(
-                [Stage("district", n={"north": 1})], rstate=1
+                [Stage("district", n={"north": 1})], rng=1
             )
         assert exc.value.code == "MULTISTAGE_N_MISSING"

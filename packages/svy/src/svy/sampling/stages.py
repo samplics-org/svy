@@ -14,7 +14,7 @@ from svy.errors._findings import Severity
 from svy.sampling._group_keys import _SEP, _build_group_keys, _normalize_n_for_groups
 from svy.sampling._helpers import _finding
 from svy.sampling.combine_stages import _stage_col
-from svy.utils.random_state import RandomState, resolve_random_state
+from svy.utils.random_state import RNGLike, resolve_rng
 
 
 if TYPE_CHECKING:
@@ -105,14 +105,14 @@ def multistage(
     sample: "Sample",
     stages: Sequence[Stage],
     *,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
 ) -> "Sample":
     """Draw ``stages`` in order, each within the units the one before selected."""
     stages = list(stages)
     _check_stages(sample, stages)
     design = sample.design
     strata = _cols(design.stratum)
-    gen = resolve_random_state(rstate)
+    gen = resolve_rng(rng)
 
     rows = sample._data.with_row_index(_ROW)
     n1 = stages[0].n
@@ -302,10 +302,10 @@ def _draw_stage(
         )
         tmp = svy.Sample(frame, svy.Design(stratum=_PARENT, mos=stage.mos))
         if stage.method == "srs":
-            drawn = tmp.sampling.srs(draw, rstate=gen)
+            drawn = tmp.sampling.srs(draw, rng=gen)
         else:
             drawn = getattr(tmp.sampling, f"pps_{stage.method}")(
-                draw, rstate=gen, certainty_threshold=stage.certainty_threshold
+                draw, rng=gen, certainty_threshold=stage.certainty_threshold
             )
         parts.append(drawn._data.select(keys + [SVY_PROB]))
     return pl.concat(parts, how="vertical_relaxed")

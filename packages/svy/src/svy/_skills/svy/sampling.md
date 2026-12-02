@@ -14,7 +14,7 @@ import polars as pl
 import svy
 
 frame_sample = svy.Sample(frame, svy.Design(stratum="region", psu="cluster", mos="n_households"))
-clusters = frame_sample.sampling.pps_sys(n=3, rstate=42)  # 3 clusters per region
+clusters = frame_sample.sampling.pps_sys(n=3, rng=42)  # 3 clusters per region
 ```
 
 | Method | Selection |
@@ -28,7 +28,7 @@ clusters = frame_sample.sampling.pps_sys(n=3, rstate=42)  # 3 clusters per regio
 
 - `n` is per stratum: an int for every stratum, or `{stratum: n}`.
   `by=` selects within each level of another column.
-- Pass `rstate=` (a seed or `numpy` Generator) so the selection is
+- Pass `rng=` (a seed or `numpy` Generator) so the selection is
   reproducible.
 - The result is a new `Sample` of the selected units with
   `svy_prob_selection` and `svy_sample_weight` columns, which the design now
@@ -47,7 +47,7 @@ each cluster. The final weight is the product of the stage weights.
 selected = clusters.data["cluster"].implode()
 households = clusters.sampling.add_stage(
     next_stage=listing.filter(pl.col("cluster").is_in(selected))
-).sampling.srs(n=10, by="cluster", rstate=42)
+).sampling.srs(n=10, by="cluster", rng=42)
 households.data.select("cluster", "hh_id", "svy_sample_weight")
 ```
 

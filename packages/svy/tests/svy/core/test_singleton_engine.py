@@ -727,7 +727,7 @@ class TestCollapseTieBreaking:
 
     def test_collapse_deterministic_by_default(self, sample):
         """
-        Without rstate, collapse should be deterministic.
+        Without rng, collapse should be deterministic.
 
         With rebalancing and alphabetical processing:
         1. North__by__A processed first (alphabetically)
@@ -752,15 +752,15 @@ class TestCollapseTieBreaking:
         }
         assert mapping1 == expected
 
-    def test_collapse_with_rstate_reproducible(self, sample):
-        result1 = _declare(sample, "collapse", using="smallest", rstate=42)
-        result2 = _declare(sample, "collapse", using="smallest", rstate=42)
+    def test_collapse_with_rng_reproducible(self, sample):
+        result1 = _declare(sample, "collapse", using="smallest", rng=42)
+        result2 = _declare(sample, "collapse", using="smallest", rng=42)
 
         mapping1 = _result(result1).applied
         mapping2 = _result(result2).applied
         assert mapping1 == mapping2
 
-    def test_collapse_different_rstate_may_differ(self, names):
+    def test_collapse_different_rng_may_differ(self, names):
         # Create scenario with ties
         rows = [
             (0, "A", "101"),  # Singleton
@@ -779,11 +779,11 @@ class TestCollapseTieBreaking:
             df, design, stratum_internal=names["stratum"], psu_internal=names["psu"]
         )
 
-        # With rstate, ties broken randomly
+        # With rng, ties broken randomly
         # Run multiple times to see if we get variation (probabilistic test)
         results = set()
         for seed in range(10):
-            result = _declare(sample, "collapse", using="smallest", rstate=seed)
+            result = _declare(sample, "collapse", using="smallest", rng=seed)
             mapping = _result(result).applied
             results.add(mapping["A"])
 

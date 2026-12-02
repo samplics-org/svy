@@ -28,7 +28,7 @@ from svy.sampling.pps import pps_wr as _pps_wr
 from svy.sampling.srs import srs as _srs
 from svy.sampling.stages import Stage
 from svy.sampling.stages import multistage as _multistage
-from svy.utils.random_state import RandomState
+from svy.utils.random_state import RNGLike
 
 
 if TYPE_CHECKING:
@@ -86,7 +86,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: None = None,
         inplace: bool = False,
@@ -105,7 +105,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int,
         inplace: Literal[False] = False,
@@ -123,7 +123,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int | None = None,
         inplace: bool = False,
@@ -150,14 +150,14 @@ class Sampling:
         prob_name, wgt_name, hit_name : str, optional
             Names of the probability, weight and hit columns (default ``svy_prob_selection``,
             ``svy_sample_weight``, ``svy_number_of_hits``); a name already in the data raises.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; a Generator advances with each call.
         drop_nulls : bool, default False
             Drop rows missing a value the draw uses (design, ``by`` and ``order_by`` columns);
             otherwise such rows raise.
         n_draws : int, optional
             Draw this many samples and return them as a list, also for 1; draw r equals a single
-            call with child r of ``SeedSequence(rstate)``.
+            call with child r of ``SeedSequence(rng)``.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one; not with ``n_draws``.
 
@@ -180,7 +180,7 @@ class Sampling:
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
             n_draws=n_draws,
             inplace=inplace,
@@ -203,7 +203,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: None = None,
         inplace: bool = False,
@@ -222,7 +222,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int,
         inplace: Literal[False] = False,
@@ -240,7 +240,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int | None = None,
         inplace: bool = False,
@@ -271,14 +271,14 @@ class Sampling:
         prob_name, wgt_name, hit_name : str, optional
             Names of the probability, weight and hit columns (default ``svy_prob_selection``,
             ``svy_sample_weight``, ``svy_number_of_hits``); a name already in the data raises.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; a Generator advances with each call.
         drop_nulls : bool, default False
             Drop rows missing a value the draw uses (design, ``by`` and ``order_by`` columns);
             otherwise such rows raise.
         n_draws : int, optional
             Draw this many samples and return them as a list, also for 1; draw r equals a single
-            call with child r of ``SeedSequence(rstate)``.
+            call with child r of ``SeedSequence(rng)``.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one; not with ``n_draws``.
 
@@ -301,7 +301,7 @@ class Sampling:
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
             n_draws=n_draws,
             inplace=inplace,
@@ -318,7 +318,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: None = None,
         inplace: bool = False,
@@ -335,7 +335,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int,
         inplace: Literal[False] = False,
@@ -351,7 +351,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int | None = None,
         inplace: bool = False,
@@ -376,14 +376,14 @@ class Sampling:
         prob_name, wgt_name, hit_name : str, optional
             Names of the probability, weight and hit columns (default ``svy_prob_selection``,
             ``svy_sample_weight``, ``svy_number_of_hits``); a name already in the data raises.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; a Generator advances with each call.
         drop_nulls : bool, default False
             Drop rows missing a value the draw uses (design and ``by`` columns); otherwise such
             rows raise.
         n_draws : int, optional
             Draw this many samples and return them as a list, also for 1; draw r equals a single
-            call with child r of ``SeedSequence(rstate)``.
+            call with child r of ``SeedSequence(rng)``.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one; not with ``n_draws``.
 
@@ -404,7 +404,7 @@ class Sampling:
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
             n_draws=n_draws,
             inplace=inplace,
@@ -421,7 +421,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: None = None,
         inplace: bool = False,
@@ -438,7 +438,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int,
         inplace: Literal[False] = False,
@@ -454,7 +454,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int | None = None,
         inplace: bool = False,
@@ -481,14 +481,14 @@ class Sampling:
         prob_name, wgt_name, hit_name : str, optional
             Names of the probability, weight and hit columns (default ``svy_prob_selection``,
             ``svy_sample_weight``, ``svy_number_of_hits``); a name already in the data raises.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; a Generator advances with each call.
         drop_nulls : bool, default False
             Drop rows missing a value the draw uses (design and ``by`` columns); otherwise such
             rows raise.
         n_draws : int, optional
             Draw this many samples and return them as a list, also for 1; draw r equals a single
-            call with child r of ``SeedSequence(rstate)``.
+            call with child r of ``SeedSequence(rng)``.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one; not with ``n_draws``.
 
@@ -509,7 +509,7 @@ class Sampling:
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
             n_draws=n_draws,
             inplace=inplace,
@@ -526,7 +526,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: None = None,
         inplace: bool = False,
@@ -543,7 +543,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int,
         inplace: Literal[False] = False,
@@ -559,7 +559,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int | None = None,
         inplace: bool = False,
@@ -584,14 +584,14 @@ class Sampling:
         prob_name, wgt_name, hit_name : str, optional
             Names of the probability, weight and hit columns (default ``svy_prob_selection``,
             ``svy_sample_weight``, ``svy_number_of_hits``); a name already in the data raises.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; a Generator advances with each call.
         drop_nulls : bool, default False
             Drop rows missing a value the draw uses (design and ``by`` columns); otherwise such
             rows raise.
         n_draws : int, optional
             Draw this many samples and return them as a list, also for 1; draw r equals a single
-            call with child r of ``SeedSequence(rstate)``.
+            call with child r of ``SeedSequence(rng)``.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one; not with ``n_draws``.
 
@@ -612,7 +612,7 @@ class Sampling:
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
             n_draws=n_draws,
             inplace=inplace,
@@ -629,7 +629,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: None = None,
         inplace: bool = False,
@@ -646,7 +646,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int,
         inplace: Literal[False] = False,
@@ -662,7 +662,7 @@ class Sampling:
         prob_name: str | None = None,
         wgt_name: str | None = None,
         hit_name: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         n_draws: int | None = None,
         inplace: bool = False,
@@ -689,14 +689,14 @@ class Sampling:
         prob_name, wgt_name, hit_name : str, optional
             Names of the probability, weight and hit columns (default ``svy_prob_selection``,
             ``svy_sample_weight``, ``svy_number_of_hits``); a name already in the data raises.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; a Generator advances with each call.
         drop_nulls : bool, default False
             Drop rows missing a value the draw uses (design and ``by`` columns); otherwise such
             rows raise.
         n_draws : int, optional
             Draw this many samples and return them as a list, also for 1; draw r equals a single
-            call with child r of ``SeedSequence(rstate)``.
+            call with child r of ``SeedSequence(rng)``.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one; not with ``n_draws``.
 
@@ -717,7 +717,7 @@ class Sampling:
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
             n_draws=n_draws,
             inplace=inplace,
@@ -731,7 +731,7 @@ class Sampling:
         self,
         stages: Sequence[Stage],
         *,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         inplace: bool = False,
     ) -> "Sample":
         """
@@ -745,7 +745,7 @@ class Sampling:
         ----------
         stages : sequence of svy.sampling.Stage
             The stages, in order.
-        rstate : int, Generator or SeedSequence, optional
+        rng : int, Generator or SeedSequence, optional
             Seed; one stream drives every stage in order.
         inplace : bool, default False
             Put the drawn sample in this one instead of returning a new one.
@@ -764,10 +764,10 @@ class Sampling:
         >>> from svy.sampling import Stage
         >>> sample.sampling.multistage(
         ...     [Stage("district", n=3), Stage("ea", n=2, mos="hh"), Stage(None, n=12)],
-        ...     rstate=1,
+        ...     rng=1,
         ... )
         """
-        return self._run("multistage", _multistage, stages, rstate=rstate, inplace=inplace)
+        return self._run("multistage", _multistage, stages, rng=rng, inplace=inplace)
 
     def add_stage(
         self,

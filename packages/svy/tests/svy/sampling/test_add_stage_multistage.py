@@ -70,36 +70,36 @@ def _within(sample: Sample, frame: pl.DataFrame, key: str, **design) -> Sample:
     return Sample(frame.filter(pl.col(key).is_in(selected)), Design(psu=key, **design))
 
 
-def _stage1(rstate=1) -> Sample:
+def _stage1(rng=1) -> Sample:
     return Sample(
         _districts(), Design(stratum="region", psu="district", mos="mos")
-    ).sampling.pps_sys(n=2, by="region", rstate=rstate, certainty_threshold=1.0)
+    ).sampling.pps_sys(n=2, by="region", rng=rng, certainty_threshold=1.0)
 
 
-def _stage2(rstate=1, pps=False) -> Sample:
-    s = _stage1(rstate)
+def _stage2(rng=1, pps=False) -> Sample:
+    s = _stage1(rng)
     if pps:
         s = s.sampling.add_stage(_within(s, _eas(), "district"))
         return s.update_design(mos="ea_mos").sampling.pps_sys(
-            n=2, by="district", rstate=rstate + 1, certainty_threshold=1.0
+            n=2, by="district", rng=rng + 1, certainty_threshold=1.0
         )
     s = s.sampling.add_stage(_within(s, _eas(), "district"))
-    return s.sampling.srs(n=2, by="district", rstate=rstate + 1)
+    return s.sampling.srs(n=2, by="district", rng=rng + 1)
 
 
-def _add3(rstate=1, pps=False) -> Sample:
-    s = _stage2(rstate, pps)
+def _add3(rng=1, pps=False) -> Sample:
+    s = _stage2(rng, pps)
     return s.sampling.add_stage(_within(s, _hhs(), "ea"))
 
 
-def _stage3(rstate=1, pps=False) -> Sample:
-    return _add3(rstate, pps).sampling.srs(n=2, by="ea", rstate=rstate + 2)
+def _stage3(rng=1, pps=False) -> Sample:
+    return _add3(rng, pps).sampling.srs(n=2, by="ea", rng=rng + 2)
 
 
-def _stage4(rstate=1) -> Sample:
-    s = _stage3(rstate)
+def _stage4(rng=1) -> Sample:
+    s = _stage3(rng)
     s = s.sampling.add_stage(_within(s, _persons(), "hid"))
-    return s.sampling.srs(n=1, by="hid", rstate=rstate + 3)
+    return s.sampling.srs(n=1, by="hid", rng=rng + 3)
 
 
 def _expected_stage1(df: pl.DataFrame) -> np.ndarray:
@@ -205,7 +205,7 @@ class TestThreeStages:
     def test_custom_names_at_third_stage(self):
         s = _stage2()
         out = s.sampling.add_stage(_within(s, _hhs(), "ea"), prob_name="p", wgt_name="w")
-        out = out.sampling.srs(n=2, by="ea", rstate=3)
+        out = out.sampling.srs(n=2, by="ea", rng=3)
         df = out.data
         assert out.design.prob == "p"
         assert out.design.wgt == "w"
@@ -214,7 +214,7 @@ class TestThreeStages:
 
     def test_preselected_third_stage(self):
         s = _stage2()
-        hh = _within(s, _hhs(), "ea").sampling.srs(n=2, by="ea", rstate=3)
+        hh = _within(s, _hhs(), "ea").sampling.srs(n=2, by="ea", rng=3)
         out = s.sampling.add_stage(hh)
         df = out.data
         assert df.height == 16
@@ -228,7 +228,7 @@ class TestThreeStages:
     def test_colliding_columns_get_last_stage_suffix(self):
         s = _stage2()
         hh = _hhs().join(_eas().select("ea", "district", "label"), on="ea")
-        out = s.sampling.add_stage(_within(s, hh, "ea")).sampling.srs(n=2, by="ea", rstate=3)
+        out = s.sampling.add_stage(_within(s, hh, "ea")).sampling.srs(n=2, by="ea", rng=3)
         df = out.data
         assert "district_stage2" in df.columns
         assert "label_stage2" in df.columns
@@ -302,11 +302,11 @@ class TestInclusionFrequency:
             seed = int(rng.integers(1 << 31))
             s = Sample(
                 _districts(), Design(stratum="region", psu="district", mos="mos")
-            ).sampling.pps_sys(n=1, by="region", rstate=seed)
+            ).sampling.pps_sys(n=1, by="region", rng=seed)
             s = s.sampling.add_stage(_within(s, _eas(), "district"))
-            s = s.sampling.srs(n=2, by="district", rstate=seed + 1)
+            s = s.sampling.srs(n=2, by="district", rng=seed + 1)
             s = s.sampling.add_stage(_within(s, _hhs(), "ea"))
-            s = s.sampling.srs(n=1, by="ea", rstate=seed + 2)
+            s = s.sampling.srs(n=1, by="ea", rng=seed + 2)
             got = s.data.join(expected, on="hid")
             np.testing.assert_allclose(got[SVY_PROB].to_numpy(), got["p"].to_numpy(), rtol=1e-12)
             for hid in s.data["hid"].to_list():

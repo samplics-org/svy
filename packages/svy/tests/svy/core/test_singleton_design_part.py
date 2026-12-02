@@ -147,8 +147,8 @@ def rules(kind: str) -> dict:
         "collapse_dict": lambda s: _declare(s, "collapse", using={k("d"): k("a"), k("e"): k("c")}),
         "collapse_smallest": lambda s: _declare(s, "collapse"),
         "collapse_callable": lambda s: _declare(s, "collapse", using=_last),
-        "collapse_rstate": lambda s: _declare(s, "collapse", rstate=3),
-        "collapse_largest_rstate": lambda s: _declare(s, "collapse", using="largest", rstate=11),
+        "collapse_rng": lambda s: _declare(s, "collapse", rng=3),
+        "collapse_largest_rng": lambda s: _declare(s, "collapse", using="largest", rng=11),
     }
 
 
@@ -186,8 +186,8 @@ BASELINE_SES = {
     "single/collapse_dict": [0.9135734860304381, 60.543372882587235, 1.4531647810170631, 0.9056067676100659, 0.03209233833375578, 0.03209233833375578],
     "single/collapse_smallest": [0.9605878543305235, 62.791984626489814, 1.4890640399754769, 0.90300700437403, 0.03206931789905218, 0.03206931789905218],
     "single/collapse_callable": [0.9897367489718996, 67.54998149518622, 1.4964190469875422, 0.9274733886069583, 0.033850627369727396, 0.033850627369727396],
-    "single/collapse_rstate": [1.013526041618512, 68.88033100965761, 1.4938125793648291, 0.9364598997157967, 0.03351075977128117, 0.03351075977128117],
-    "single/collapse_largest_rstate": [1.0246477697678817, 67.19747019047666, 1.5351333985999913, 0.9703168332789266, 0.033785113373656035, 0.033785113373656035],
+    "single/collapse_rng": [1.013526041618512, 68.88033100965761, 1.4938125793648291, 0.9364598997157967, 0.03351075977128117, 0.03351075977128117],
+    "single/collapse_largest_rng": [1.0246477697678817, 67.19747019047666, 1.5351333985999913, 0.9703168332789266, 0.033785113373656035, 0.033785113373656035],
     "ssu/certainty": [0.9856814888905344, 82.56209784156408, 1.553020307019563, 0.8849808295510357, 0.04238790599069629, 0.04238790599069629],
     "wgt/collapse_dict/ps": [0.8584438249918355, 98.72103987406109, 1.4531647810170631, 0.9056067676100659, 0.03123418936266654, 0.03123418936266655],
     "wgt/collapse_dict/rake": [0.8557909311347657, 98.41595708049803, 1.4735997335465494, 0.8661299491821834, 0.030869038500611987, 0.030869038500612],
@@ -269,20 +269,20 @@ def test_the_rule_is_stored_and_what_it_did_derived():
     got = {rule: rules("single")[rule](sample()) for rule in RULES}
     assert got["certainty"].design.singleton == Singleton("self_representing")
     assert got["collapse_smallest"].design.singleton == Singleton("collapse")
-    assert got["collapse_rstate"].design.singleton == Singleton("collapse", rstate=3)
+    assert got["collapse_rng"].design.singleton == Singleton("collapse", rng=3)
     for rule in ("certainty", "skip", "scale", "center", "pool"):
         assert resolved(got[rule]) == ["d", "e"]
     assert resolved(got["collapse_dict"]) == {"d": "a", "e": "c"}
     assert resolved(got["collapse_smallest"]) == {"d": "a", "e": "b"}
     assert resolved(got["collapse_callable"]) == {"d": "c", "e": "c"}
-    assert resolved(got["collapse_rstate"]) == {"d": "c", "e": "b"}
-    assert resolved(got["collapse_largest_rstate"]) == {"d": "a", "e": "a"}
-    tup = rules("tuple")["collapse_rstate"](sample("tuple"))
+    assert resolved(got["collapse_rng"]) == {"d": "c", "e": "b"}
+    assert resolved(got["collapse_largest_rng"]) == {"d": "a", "e": "a"}
+    tup = rules("tuple")["collapse_rng"](sample("tuple"))
     assert resolved(tup) == {("N", 4): ("S", 3), ("S", 5): ("N", 2)}
 
 
-def test_an_int_rstate_resolves_the_same_on_every_refresh():
-    h = _declare(sample(), "collapse", rstate=3)
+def test_an_int_rng_resolves_the_same_on_every_refresh():
+    h = _declare(sample(), "collapse", rng=3)
     r = h.wrangling.filter_records(svy.col("id") != 1)
     assert resolved(r) == resolved(h) == {"d": "c", "e": "b"}
     assert resolved(svy.Sample(DATA, _saved(h))) == {"d": "c", "e": "b"}
@@ -773,7 +773,7 @@ def test_clean_names_carries_the_rule():
 
 
 def test_rename_rep_wgts_has_no_effect_on_the_rule():
-    h = handled().weighting.create_bs_wgts(n_reps=4, rstate=1)
+    h = handled().weighting.create_bs_wgts(n_reps=4, rng=1)
     prefix = h.design.rep_wgts.prefix
     r = h.wrangling.rename_rep_wgts({prefix: "boot"})
     assert r.design.rep_wgts.prefix == "boot"
@@ -993,7 +993,7 @@ def test_the_rule_survives_weighting(rule, wname):
 
 REPLICATES = {
     "jk": lambda s: s.weighting.create_jk_wgts(),
-    "bs": lambda s: s.weighting.create_bs_wgts(n_reps=20, rstate=7),
+    "bs": lambda s: s.weighting.create_bs_wgts(n_reps=20, rng=7),
 }
 
 
@@ -1035,7 +1035,7 @@ def test_replicates_without_an_analogue_raise(method, make):
 
 def test_replicates_on_explicit_units_ignore_the_rule():
     r = _declare(sample(), "center").weighting.create_bs_wgts(
-        n_reps=20, rstate=7, stratum="st", psu="psu"
+        n_reps=20, rng=7, stratum="st", psu="psu"
     )
     assert (r.design.rep_wgts.stratum, r.design.rep_wgts.psu) == ("st", "psu")
 

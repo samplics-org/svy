@@ -1,28 +1,27 @@
-# svy/utils/random_state.py
+# svy/utils/rng.py
 from __future__ import annotations
 
 import hashlib
 import logging
 
-from typing import Hashable, Sequence, TypeAlias
+from typing import Hashable, Sequence
 
 import numpy as np
 import numpy.typing as npt
 
+from svy.core.types import RNGLike
 from svy.errors import UsageError
 
 
 log = logging.getLogger(__name__)
 
-# Public type alias (scikit-learn style)
-RandomState: TypeAlias = int | np.integer | np.random.Generator | np.random.SeedSequence | None
 
 __all__ = [
-    "RandomState",
-    "resolve_random_state",
+    "RNGLike",
+    "resolve_rng",
     "resolve_seed_sequence",
     "spawn_child_rngs",
-    "seed_from_random_state",
+    "seed_from_rng",
 ]
 
 
@@ -64,59 +63,59 @@ def _hash_to_words(
 # ------------------------
 
 
-def _check_random_state(random_state: object) -> None:
-    if random_state is None or isinstance(
-        random_state, (np.random.Generator, np.random.SeedSequence, np.random.RandomState)
+def _check_random_state(rng: object) -> None:
+    if rng is None or isinstance(
+        rng, (np.random.Generator, np.random.SeedSequence, np.random.RandomState)
     ):
         return
-    if not isinstance(random_state, (int, np.integer)):
+    if not isinstance(rng, (int, np.integer)):
         raise UsageError.invalid_type(
             where=None,
-            param="rstate",
-            got=random_state,
+            param="rng",
+            got=rng,
             expected="an int seed, a numpy Generator or SeedSequence, or None",
         )
-    if random_state < 0:
+    if rng < 0:
         raise UsageError.invalid_range(
-            where=None, param="rstate", got=random_state, hint="Seeds are non-negative integers."
+            where=None, param="rng", got=rng, hint="Seeds are non-negative integers."
         )
 
 
-def resolve_random_state(random_state: RandomState) -> np.random.Generator:
+def resolve_rng(rng: RNGLike) -> np.random.Generator:
     """
-    Resolve a flexible 'random_state' into a np.random.Generator.
+    Resolve a flexible 'rng' into a np.random.Generator.
 
     - int / np.integer -> seeded Generator (default_rng)
     - SeedSequence     -> Generator from that seed sequence
     - Generator        -> returned as-is
     - None             -> fresh unseeded Generator
     """
-    _check_random_state(random_state)
-    if isinstance(random_state, np.random.Generator):
-        return random_state
+    _check_random_state(rng)
+    if isinstance(rng, np.random.Generator):
+        return rng
 
-    if isinstance(random_state, np.random.SeedSequence):
-        return np.random.Generator(np.random.PCG64(random_state))
+    if isinstance(rng, np.random.SeedSequence):
+        return np.random.Generator(np.random.PCG64(rng))
 
     # Integers or None are handled by default_rng directly
-    return np.random.default_rng(random_state)
+    return np.random.default_rng(rng)
 
 
-def resolve_seed_sequence(random_state: RandomState) -> np.random.SeedSequence:
+def resolve_seed_sequence(rng: RNGLike) -> np.random.SeedSequence:
     """
     Resolve to a SeedSequence for reproducible, order-invariant derivations.
     """
-    _check_random_state(random_state)
-    if isinstance(random_state, np.random.SeedSequence):
-        return random_state
+    _check_random_state(rng)
+    if isinstance(rng, np.random.SeedSequence):
+        return rng
 
-    if isinstance(random_state, (int, np.integer)):
-        return np.random.SeedSequence(random_state)
+    if isinstance(rng, (int, np.integer)):
+        return np.random.SeedSequence(rng)
 
-    if isinstance(random_state, np.random.Generator):
+    if isinstance(rng, np.random.Generator):
         # Extract the state from the generator to create a stable seed.
         # Note: This is a heavy operation but ensures we don't disturb the generator.
-        state = random_state.bit_generator.state
+        state = rng.bit_generator.state
         # We hash the repr of the state to get deterministic entropy
         words = _hash_to_words(repr(state), salt=b"svy_rng_state")
         return np.random.SeedSequence(words)
@@ -126,7 +125,7 @@ def resolve_seed_sequence(random_state: RandomState) -> np.random.SeedSequence:
 
 
 def spawn_child_rngs(
-    rng_or_state: RandomState,
+    rng_or_state: RNGLike,
     keys: Sequence[Hashable] | npt.NDArray,
     *,
     salt: bytes = b"svy_child",
@@ -161,28 +160,28 @@ def spawn_child_rngs(
     return {k: np.random.Generator(np.random.PCG64(ss)) for k, ss in zip(keys, children_ss)}
 
 
-def advance_generator(random_state: RandomState) -> RandomState:
+def advance_generator(rng: RNGLike) -> RNGLike:
     """A caller's Generator as a SeedSequence drawn from it, which advances it; else unchanged."""
     # Entry points hash state into a seed; without this a reused generator gave the same draw.
-    if isinstance(random_state, np.random.Generator):
-        return np.random.SeedSequence(random_state.integers(0, 2**32, size=4, dtype=np.uint32))
-    return random_state
+    if isinstance(rng, np.random.Generator):
+        return np.random.SeedSequence(rng.integers(0, 2**32, size=4, dtype=np.uint32))
+    return rng
 
 
-def seed_from_random_state(random_state: RandomState) -> int | None:
+def seed_from_rng(rng: RNGLike) -> int | None:
     """
-    Convert RandomState to a single 32-bit integer seed.
+    Convert RNGLike to a single 32-bit integer seed.
     Useful for interoperability with libraries requiring a simple int seed (e.g. Polars).
     """
-    _check_random_state(random_state)
-    if random_state is None:
+    _check_random_state(rng)
+    if rng is None:
         return None
 
-    if isinstance(random_state, (int, np.integer)):
-        return int(random_state)
+    if isinstance(rng, (int, np.integer)):
+        return int(rng)
 
     # Derive a deterministic integer from the complex state
-    ss = resolve_seed_sequence(random_state)
+    ss = resolve_seed_sequence(rng)
 
     # generate_state(1) returns a uint array, we take the first element
     return int(ss.generate_state(1, dtype=np.uint32)[0])

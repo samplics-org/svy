@@ -85,29 +85,29 @@ def _make_sample(n_rows: int = 20, *, mos: bool = False, seed: int = 0) -> Sampl
 class TestProbName:
     def test_custom_prob_name_in_output(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, prob_name="stage1_prob", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="stage1_prob", rng=RNG)
         assert "stage1_prob" in result._data.columns
 
     def test_custom_prob_name_updates_design(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, prob_name="stage1_prob", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="stage1_prob", rng=RNG)
         assert result._design.prob == "stage1_prob"
 
     def test_default_prob_name_is_svy_constant(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, rstate=RNG)
+        result = samp.sampling.srs(n=5, rng=RNG)
         assert SVY_PROB in result._data.columns
 
     def test_custom_prob_name_not_default(self):
         """Custom name means the default SVY_PROB column is not created."""
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, prob_name="my_prob", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="my_prob", rng=RNG)
         assert "my_prob" in result._data.columns
         assert SVY_PROB not in result._data.columns
 
     def test_prob_values_correct_with_custom_name(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, prob_name="p1", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="p1", rng=RNG)
         probs = result._data["p1"].to_numpy()
         np.testing.assert_allclose(probs, 5 / 20, rtol=1e-9)
 
@@ -120,22 +120,22 @@ class TestProbName:
 class TestWgtName:
     def test_custom_wgt_name_in_output(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, wgt_name="base_wgt", rstate=RNG)
+        result = samp.sampling.srs(n=5, wgt_name="base_wgt", rng=RNG)
         assert "base_wgt" in result._data.columns
 
     def test_custom_wgt_name_updates_design(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, wgt_name="base_wgt", rstate=RNG)
+        result = samp.sampling.srs(n=5, wgt_name="base_wgt", rng=RNG)
         assert result._design.wgt == "base_wgt"
 
     def test_default_wgt_name_is_svy_constant(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, rstate=RNG)
+        result = samp.sampling.srs(n=5, rng=RNG)
         assert SVY_WEIGHT in result._data.columns
 
     def test_custom_wgt_name_not_default(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, wgt_name="w1", rstate=RNG)
+        result = samp.sampling.srs(n=5, wgt_name="w1", rng=RNG)
         assert "w1" in result._data.columns
         assert SVY_WEIGHT not in result._data.columns
 
@@ -148,28 +148,28 @@ class TestWgtName:
 class TestHitName:
     def test_custom_hit_name_in_output(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, hit_name="stage1_hits", rstate=RNG)
+        result = samp.sampling.srs(n=5, hit_name="stage1_hits", rng=RNG)
         assert "stage1_hits" in result._data.columns
 
     def test_custom_hit_name_updates_design(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, hit_name="stage1_hits", rstate=RNG)
+        result = samp.sampling.srs(n=5, hit_name="stage1_hits", rng=RNG)
         assert result._design.hit == "stage1_hits"
 
     def test_default_hit_name_is_svy_constant(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, rstate=RNG)
+        result = samp.sampling.srs(n=5, rng=RNG)
         assert SVY_HIT in result._data.columns
 
     def test_custom_hit_name_not_default(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, hit_name="h1", rstate=RNG)
+        result = samp.sampling.srs(n=5, hit_name="h1", rng=RNG)
         assert "h1" in result._data.columns
         assert SVY_HIT not in result._data.columns
 
     def test_hit_values_correct_with_custom_name(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, hit_name="hits", rstate=RNG)
+        result = samp.sampling.srs(n=5, hit_name="hits", rng=RNG)
         assert result._data["hits"].sum() == 5
 
 
@@ -181,14 +181,14 @@ class TestHitName:
 class TestAllThreeNames:
     def test_all_custom_columns_present(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="p", wgt_name="w", hit_name="h", rng=RNG)
         assert "p" in result._data.columns
         assert "w" in result._data.columns
         assert "h" in result._data.columns
 
     def test_all_three_update_design(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="p", wgt_name="w", hit_name="h", rng=RNG)
         assert result._design.prob == "p"
         assert result._design.wgt == "w"
         assert result._design.hit == "h"
@@ -196,7 +196,7 @@ class TestAllThreeNames:
     def test_weight_is_inverse_prob_with_custom_names(self):
         samp = _make_sample()
         result = samp.sampling.srs(
-            n=5, prob_name="myprob", wgt_name="mywgt", hit_name="myhit", rstate=RNG
+            n=5, prob_name="myprob", wgt_name="mywgt", hit_name="myhit", rng=RNG
         )
         df = result._data
         probs = df["myprob"].to_numpy()
@@ -205,7 +205,7 @@ class TestAllThreeNames:
 
     def test_no_default_columns_created(self):
         samp = _make_sample()
-        result = samp.sampling.srs(n=5, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG)
+        result = samp.sampling.srs(n=5, prob_name="p", wgt_name="w", hit_name="h", rng=RNG)
         cols = result._data.columns
         assert SVY_PROB not in cols
         assert SVY_WEIGHT not in cols
@@ -222,26 +222,24 @@ class TestPpsCustomNames:
         return _make_sample(20, mos=True)
 
     def test_pps_sys_custom_prob_name(self):
-        result = self._samp().sampling.pps_sys(n=3, prob_name="ea_prob", rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, prob_name="ea_prob", rng=RNG)
         assert "ea_prob" in result._data.columns
         assert result._design.prob == "ea_prob"
 
     def test_pps_sys_custom_hit_name(self):
-        result = self._samp().sampling.pps_sys(n=3, hit_name="ea_hits", rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, hit_name="ea_hits", rng=RNG)
         assert "ea_hits" in result._data.columns
         assert result._design.hit == "ea_hits"
 
     def test_pps_sys_certainty_always_present(self):
         """svy_certainty is not user-nameable — always uses the constant."""
         result = self._samp().sampling.pps_sys(
-            n=3, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG
+            n=3, prob_name="p", wgt_name="w", hit_name="h", rng=RNG
         )
         assert SVY_CERTAINTY in result._data.columns
 
     def test_pps_sys_weight_is_inverse_prob(self):
-        result = self._samp().sampling.pps_sys(
-            n=3, prob_name="myprob", wgt_name="mywgt", rstate=RNG
-        )
+        result = self._samp().sampling.pps_sys(n=3, prob_name="myprob", wgt_name="mywgt", rng=RNG)
         df = result._data
         probs = df["myprob"].to_numpy()
         wgts = df["mywgt"].to_numpy()
@@ -249,26 +247,26 @@ class TestPpsCustomNames:
 
     def test_pps_wr_custom_names(self):
         result = self._samp().sampling.pps_wr(
-            n=3, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG
+            n=3, prob_name="p", wgt_name="w", hit_name="h", rng=RNG
         )
         assert result._design.prob == "p"
         assert result._design.wgt == "w"
 
     def test_pps_brewer_custom_names(self):
         result = self._samp().sampling.pps_brewer(
-            n=2, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG
+            n=2, prob_name="p", wgt_name="w", hit_name="h", rng=RNG
         )
         assert result._design.prob == "p"
 
     def test_pps_murphy_custom_names(self):
         result = self._samp().sampling.pps_murphy(
-            n=2, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG
+            n=2, prob_name="p", wgt_name="w", hit_name="h", rng=RNG
         )
         assert result._design.prob == "p"
 
     def test_pps_rs_custom_names(self):
         result = self._samp().sampling.pps_rs(
-            n=2, prob_name="p", wgt_name="w", hit_name="h", rstate=RNG
+            n=2, prob_name="p", wgt_name="w", hit_name="h", rng=RNG
         )
         assert result._design.prob == "p"
 
@@ -300,7 +298,7 @@ class TestChainingWithCustomNames:
             prob_name="ea_prob",
             wgt_name="ea_wgt",
             hit_name="ea_hits",
-            rstate=rng,
+            rng=rng,
         )
 
     def test_stage1_custom_col_names(self):
@@ -326,7 +324,7 @@ class TestChainingWithCustomNames:
             prob_name="hh_prob",
             wgt_name="final_wgt",
             hit_name="hh_hits",
-            rstate=42,
+            rng=42,
         )
         # _combine_stages always renames stage-1 prob to SVY_PROB_STAGE1
         # (svy_prob_selection_stage1) regardless of the user-supplied name --
@@ -356,7 +354,7 @@ class TestColNameGuard:
         )
         samp = Sample(data=data, design=Design())
         with pytest.raises(SelectionError):
-            samp.sampling.srs(n=3, prob_name="existing_prob", rstate=RNG)
+            samp.sampling.srs(n=3, prob_name="existing_prob", rng=RNG)
 
     def test_wgt_name_collision_raises(self):
         data = pl.DataFrame(
@@ -367,7 +365,7 @@ class TestColNameGuard:
         )
         samp = Sample(data=data, design=Design())
         with pytest.raises(SelectionError):
-            samp.sampling.srs(n=3, wgt_name="existing_wgt", rstate=RNG)
+            samp.sampling.srs(n=3, wgt_name="existing_wgt", rng=RNG)
 
     def test_hit_name_collision_raises(self):
         data = pl.DataFrame(
@@ -378,20 +376,20 @@ class TestColNameGuard:
         )
         samp = Sample(data=data, design=Design())
         with pytest.raises(SelectionError):
-            samp.sampling.srs(n=3, hit_name="existing_hits", rstate=RNG)
+            samp.sampling.srs(n=3, hit_name="existing_hits", rng=RNG)
 
     def test_error_mentions_column_name(self):
         data = pl.DataFrame({"unit_id": list(range(10)), "my_prob": [0.5] * 10})
         samp = Sample(data=data, design=Design())
         with pytest.raises(SelectionError) as exc:
-            samp.sampling.srs(n=3, prob_name="my_prob", rstate=RNG)
+            samp.sampling.srs(n=3, prob_name="my_prob", rng=RNG)
         assert "my_prob" in str(exc.value)
 
     def test_error_mentions_param_name(self):
         data = pl.DataFrame({"unit_id": list(range(10)), "my_prob": [0.5] * 10})
         samp = Sample(data=data, design=Design())
         with pytest.raises(SelectionError) as exc:
-            samp.sampling.srs(n=3, prob_name="my_prob", rstate=RNG)
+            samp.sampling.srs(n=3, prob_name="my_prob", rng=RNG)
         assert "prob_name" in str(exc.value)
 
     def test_pps_guard_fires(self):
@@ -400,7 +398,7 @@ class TestColNameGuard:
         data_with_col = samp.data.with_columns(pl.lit(0.5).alias("taken"))
         samp2 = Sample(data=data_with_col, design=samp._design)
         with pytest.raises(SelectionError):
-            samp2.sampling.pps_sys(n=3, prob_name="taken", rstate=RNG)
+            samp2.sampling.pps_sys(n=3, prob_name="taken", rng=RNG)
 
     def test_guard_fires_before_draw(self):
         """
@@ -411,7 +409,7 @@ class TestColNameGuard:
         samp = Sample(data=data, design=Design())
         original_rows = samp._data.height
         try:
-            samp.sampling.srs(n=3, prob_name="existing", rstate=RNG)
+            samp.sampling.srs(n=3, prob_name="existing", rng=RNG)
         except SelectionError:
             pass
         # Sample should be unchanged

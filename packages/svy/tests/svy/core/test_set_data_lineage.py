@@ -44,7 +44,7 @@ def chain(apiclus1):
 
     def build():
         s = Sample(apiclus1, Design(wgt="pw", stratum="stype", psu="dnum", pop_size="fpc"))
-        s = s.weighting.create_bs_wgts(n_reps=6, rstate=np.random.default_rng(3))
+        s = s.weighting.create_bs_wgts(n_reps=6, rng=np.random.default_rng(3))
         s = s.weighting.rake(
             controls={"stype": STYPE_POP}, wgt_name="rk", where=col("api00") > 500
         )
@@ -164,7 +164,7 @@ def test_rows_changed_with_lineage_are_refused(chain):
     "build",
     [
         lambda df: Sample(df, Design(wgt="pw", psu="dnum")).weighting.create_bs_wgts(
-            n_reps=4, rstate=np.random.default_rng(1)
+            n_reps=4, rng=np.random.default_rng(1)
         ),
         lambda df: Sample(df, Design(wgt="pw", psu="dnum")).weighting.normalize(),
         lambda df: Sample(df, Design(wgt="pw", psu="dnum")).update_design(psu=None),

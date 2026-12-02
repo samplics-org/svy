@@ -177,7 +177,7 @@ def strat():
 @pytest.mark.parametrize(
     "create",
     [
-        lambda s: s.weighting.create_bs_wgts(n_reps=6, rstate=np.random.default_rng(1)),
+        lambda s: s.weighting.create_bs_wgts(n_reps=6, rng=np.random.default_rng(1)),
         lambda s: s.weighting.create_jk_wgts(),
         lambda s: s.weighting.create_brr_wgts(),
         lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_by="id"),
@@ -210,7 +210,7 @@ def two_sets():
 
     def build():
         s = Sample(df, Design(wgt="pw", psu="dnum", pop_size="fpc"))
-        s = s.weighting.create_bs_wgts(n_reps=10, rstate=np.random.default_rng(4))
+        s = s.weighting.create_bs_wgts(n_reps=10, rng=np.random.default_rng(4))
         return s.weighting.poststratify(STYPE_POP, cells="stype", wgt_name="ps")
 
     return build

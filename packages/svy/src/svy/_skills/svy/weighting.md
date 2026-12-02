@@ -43,7 +43,7 @@ population figures, then trimming. Create replicate weights before the
 adjustments so every replicate goes through the same steps.
 
 ```python
-sample = sample.weighting.create_bs_wgts(n_reps=200, rstate=42)
+sample = sample.weighting.create_bs_wgts(n_reps=200, rng=42)
 ```
 
 ## Nonresponse
@@ -125,11 +125,11 @@ Normalising changes totals. Use it only when the user asks for it, and use
 | Method | Use |
 | ------ | --- |
 | `create_jk_wgts()` | delete-one-PSU jackknife |
-| `create_bs_wgts(n_reps=..., rstate=...)` | Rao-Wu bootstrap |
+| `create_bs_wgts(n_reps=..., rng=...)` | Rao-Wu bootstrap |
 | `create_brr_wgts()` | BRR; strata with more than two PSUs are paired into variance strata |
 | `create_sdr_wgts(n_reps=...)` | successive difference, for systematic samples |
 
-Pass `rstate=` to any random method so the replicates are reproducible.
+Pass `rng=` to any random method so the replicates are reproducible.
 
 ## After weighting
 

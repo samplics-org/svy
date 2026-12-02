@@ -32,6 +32,8 @@ _ALIASES: dict[str, dict[str, str]] = {
         "DimensionError": "the error of the part of svy you called, in svy.errors (DataError, "
         "EstimationError, ...); a missing column is also a KeyError",
         "EstimateList": "svy.estimation.ResultList",
+        "RandomState": "svy.typing.RNGLike",
+        "seed_from_random_state": "svy.utils.seed_from_rng",
         "TTestOneGroup": "svy.categorical.TTest",
         "TTestTwoGroups": "svy.categorical.TTest",
         "Survey": _SAMPLE_AND_DESIGN,
@@ -60,6 +62,13 @@ _ALIASES: dict[str, dict[str, str]] = {
     },
     "svy.glm": {
         "GLMMarginsList": "svy.glm.ResultList",
+    },
+    "svy.typing": {
+        "RandomState": "svy.typing.RNGLike, which takes what numpy.random.default_rng takes",
+    },
+    "svy.utils": {
+        "RandomState": "svy.typing.RNGLike",
+        "seed_from_random_state": "svy.utils.seed_from_rng",
     },
     "svy.categorical": {
         "TTestOneGroup": "svy.categorical.TTest",

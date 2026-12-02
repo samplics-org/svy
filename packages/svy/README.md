@@ -73,6 +73,10 @@ print(tot_exp_mean)
 
 ---
 
+## Standards
+
+svy follows the Scientific Python ecosystem's [SPEC 7](https://scientific-python.org/specs/spec-0007/): every random step (sample selection, replicate weights, singleton collapsing) takes `rng=`, which accepts anything `numpy.random.default_rng` does, such as a seed or a `Generator`.
+
 ## Related Packages
 
 | Package                                     | Purpose                         | Install               |

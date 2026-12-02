@@ -50,8 +50,8 @@ class TestShowDataBasic:
         assert out.height == 3
 
     def test_random_deterministic(self, sample_small):
-        out1 = sample_small.show_data(order_type="random", n=2, rstate=123)
-        out2 = sample_small.show_data(order_type="random", n=2, rstate=123)
+        out1 = sample_small.show_data(order_type="random", n=2, rng=123)
+        out2 = sample_small.show_data(order_type="random", n=2, rng=123)
         assert out1.equals(out2)
 
 
@@ -89,25 +89,23 @@ class TestShowDataOrderBy:
     def test_order_type_random_shuffles(self, sample_small):
         natural = sample_small.show_data(cols=["id"], n=6)["id"].to_list()
         results = [
-            sample_small.show_data(cols=["id"], order_type="random", n=6, rstate=seed)[
-                "id"
-            ].to_list()
+            sample_small.show_data(cols=["id"], order_type="random", n=6, rng=seed)["id"].to_list()
             for seed in range(20)
         ]
         assert any(r != natural for r in results)
 
     def test_order_type_random_deterministic(self, sample_small):
-        out1 = sample_small.show_data(cols=["id"], order_type="random", n=6, rstate=42)
-        out2 = sample_small.show_data(cols=["id"], order_type="random", n=6, rstate=42)
+        out1 = sample_small.show_data(cols=["id"], order_type="random", n=6, rng=42)
+        out2 = sample_small.show_data(cols=["id"], order_type="random", n=6, rng=42)
         assert out1.equals(out2)
 
     def test_order_type_random_returns_all_rows(self, sample_small):
-        out = sample_small.show_data(order_type="random", n=None, rstate=7)
+        out = sample_small.show_data(order_type="random", n=None, rng=7)
         assert out.height == sample_small.data.height
         assert set(out["id"].to_list()) == set(sample_small.data["id"].to_list())
 
     def test_order_type_random_then_head(self, sample_small):
-        out = sample_small.show_data(order_type="random", n=3, rstate=1)
+        out = sample_small.show_data(order_type="random", n=3, rng=1)
         assert out.height == 3
 
     def test_order_by_multi_column(self, sample_small):
@@ -147,7 +145,7 @@ class TestShowDataOrderBy:
                 order_by="geo1",
                 order_type="random",
                 n=6,
-                rstate=seed,
+                rng=seed,
             )
             for seed in range(30)
         ]
@@ -163,7 +161,7 @@ class TestShowDataOrderBy:
         )
 
     def test_order_by_with_random_keeps_all_rows(self, sample_small):
-        out = sample_small.show_data(order_by="geo1", order_type="random", n=None, rstate=5)
+        out = sample_small.show_data(order_by="geo1", order_type="random", n=None, rng=5)
         assert out.height == sample_small.data.height
         assert set(out["id"].to_list()) == set(sample_small.data["id"].to_list())
 

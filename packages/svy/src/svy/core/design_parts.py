@@ -702,15 +702,15 @@ class SingletonPart(DesignPart):
     def to_data(self, value: Any) -> Any:
         from svy.serialize.structs import SingletonData
 
-        if value.rstate is not None and not isinstance(value.rstate, int):
+        if value.rng is not None and not isinstance(value.rng, int):
             from svy.errors import SerializationError
 
             raise SerializationError.ValueError(
                 title="Cannot save the singleton rule",
-                detail="a collapse rule with a Generator rstate cannot be saved.",
+                detail="a collapse rule with a Generator rng cannot be saved.",
                 code=Code.SINGLETON_RULE_NOT_SAVABLE,
-                param="rstate",
-                hint="Use an int seed, e.g. svy.Singleton('collapse', rstate=42).",
+                param="rng",
+                hint="Use an int seed, e.g. svy.Singleton('collapse', rng=42).",
             )
         using: Any = msgspec.UNSET
         if isinstance(value.using, tuple):
@@ -740,7 +740,7 @@ class SingletonPart(DesignPart):
             within=msgspec.UNSET if value.within is None else list(value.within),
             order_by=msgspec.UNSET if value.order_by is None else list(value.order_by),
             descending=unset(value.descending, False),
-            rstate=msgspec.UNSET if value.rstate is None else value.rstate,
+            rng=msgspec.UNSET if value.rng is None else value.rng,
             name=msgspec.UNSET if value.name in (None, "__pooled__") else value.name,
         )
 
@@ -754,7 +754,7 @@ class SingletonPart(DesignPart):
             "within",
             "order_by",
             "descending",
-            "rstate",
+            "rng",
             "name",
         ):
             v = getattr(data, f)

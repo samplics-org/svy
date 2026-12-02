@@ -63,7 +63,7 @@ def _sample(kind: str) -> svy.Sample:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if kind == "bootstrap":
-            return s.weighting.create_bs_wgts(n_reps=20, rstate=1)
+            return s.weighting.create_bs_wgts(n_reps=20, rng=1)
         if kind == "jackknife":
             return s.weighting.create_jk_wgts()
     return s

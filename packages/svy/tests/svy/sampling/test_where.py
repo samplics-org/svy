@@ -188,48 +188,48 @@ class TestSrsWhere:
 
     def test_output_row_count_equals_input(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         assert result._data.height == 20
 
     def test_no_where_same_as_where_none(self):
         """srs(where=None) must be identical to srs() with no where argument."""
-        r1 = _make_sample(20).sampling.srs(n=5, rstate=RNG)
-        r2 = _make_sample(20).sampling.srs(n=5, where=None, rstate=RNG)
+        r1 = _make_sample(20).sampling.srs(n=5, rng=RNG)
+        r2 = _make_sample(20).sampling.srs(n=5, where=None, rng=RNG)
         assert r1._data.equals(r2._data)
 
     # -- Null / non-null selection columns -----------------------------------
 
     def test_non_eligible_rows_have_null_prob(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         df = result._data
         non_eligible = df.filter(~pl.col("eligible_flag"))
         assert non_eligible[SVY_PROB].null_count() == len(non_eligible)
 
     def test_non_eligible_rows_have_null_weight(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         df = result._data
         non_eligible = df.filter(~pl.col("eligible_flag"))
         assert non_eligible[SVY_WEIGHT].null_count() == len(non_eligible)
 
     def test_non_eligible_rows_have_null_hit(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         df = result._data
         non_eligible = df.filter(~pl.col("eligible_flag"))
         assert non_eligible[SVY_HIT].null_count() == len(non_eligible)
 
     def test_selected_rows_have_non_null_prob(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         df = result._data
         selected = df.filter(pl.col(SVY_HIT) == 1)
         assert selected[SVY_PROB].null_count() == 0
 
     def test_weight_is_inverse_prob_for_selected(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         df = result._data.filter(pl.col(SVY_PROB).is_not_null())
         probs = df[SVY_PROB].to_numpy()
         wgts = df[SVY_WEIGHT].to_numpy()
@@ -240,7 +240,7 @@ class TestSrsWhere:
     def test_n_drawn_from_eligible_subset(self):
         """Exactly n units selected, all from eligible rows."""
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         df = result._data
         selected = df.filter(pl.col(SVY_HIT) == 1)
         assert len(selected) == 5
@@ -251,7 +251,7 @@ class TestSrsWhere:
         samp = _make_sample(20)
         n_eligible = int(samp._data.filter(pl.col("eligible_flag")).height)
         n = 5
-        result = samp.sampling.srs(n=n, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=n, where={"eligible_flag": True}, rng=RNG)
         df = result._data.filter(pl.col(SVY_PROB).is_not_null())
         expected_prob = n / n_eligible
         np.testing.assert_allclose(df[SVY_PROB].to_numpy(), expected_prob, rtol=1e-9)
@@ -264,7 +264,7 @@ class TestSrsWhere:
         result = samp.sampling.srs(
             n=3,
             where={"eligible_flag": True},
-            rstate=RNG,
+            rng=RNG,
         )
         df = result._data
         selected = df.filter(pl.col(SVY_HIT) == 1)
@@ -276,7 +276,7 @@ class TestSrsWhere:
             n=2,
             by="region",
             where={"eligible_flag": True},
-            rstate=RNG,
+            rng=RNG,
         )
         df = result._data
         selected = df.filter(pl.col(SVY_HIT) == 1)
@@ -287,7 +287,7 @@ class TestSrsWhere:
     def test_non_eligible_rows_preserve_unit_id(self):
         samp = _make_sample(20)
         original_ids = set(samp._data["unit_id"].to_list())
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         result_ids = set(result._data["unit_id"].to_list())
         assert result_ids == original_ids
 
@@ -295,7 +295,7 @@ class TestSrsWhere:
         """Non-eligible rows should have their original data columns unchanged."""
         samp = _make_sample(20)
         orig_non_elig = samp._data.filter(~pl.col("eligible_flag")).sort("unit_id")
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         result_non_elig = result._data.filter(~pl.col("eligible_flag")).sort("unit_id")
         assert orig_non_elig["value"].to_list() == result_non_elig["value"].to_list()
 
@@ -303,7 +303,7 @@ class TestSrsWhere:
 
     def test_where_pl_expr_form(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=3, where=pl.col("eligible_flag"), rstate=RNG)
+        result = samp.sampling.srs(n=3, where=pl.col("eligible_flag"), rng=RNG)
         assert result._data.height == 20
         selected = result._data.filter(pl.col(SVY_HIT) == 1)
         assert all(selected["eligible_flag"].to_list())
@@ -313,7 +313,7 @@ class TestSrsWhere:
         result = samp.sampling.srs(
             n=3,
             where=[pl.col("eligible_flag"), pl.col("region") == "North"],
-            rstate=RNG,
+            rng=RNG,
         )
         assert result._data.height == 20
         selected = result._data.filter(pl.col(SVY_HIT) == 1)
@@ -325,7 +325,7 @@ class TestSrsWhere:
         result = samp.sampling.srs(
             n=2,
             where={"eligible_flag": True, "region": "North"},
-            rstate=RNG,
+            rng=RNG,
         )
         selected = result._data.filter(pl.col(SVY_HIT) == 1)
         assert all(selected["eligible_flag"].to_list())
@@ -335,13 +335,13 @@ class TestSrsWhere:
 
     def test_same_seed_same_result(self):
         """Two independent selections with the same seed must produce identical output."""
-        r1 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rstate=42)
-        r2 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rstate=42)
+        r1 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rng=42)
+        r2 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rng=42)
         assert r1._data.equals(r2._data)
 
     def test_different_seed_may_give_different_result(self):
-        r1 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rstate=42)
-        r2 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rstate=99)
+        r1 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rng=42)
+        r2 = _make_sample(20).sampling.srs(n=5, where={"eligible_flag": True}, rng=99)
         selected1 = set(r1._data.filter(pl.col(SVY_HIT) == 1)["unit_id"].to_list())
         selected2 = set(r2._data.filter(pl.col(SVY_HIT) == 1)["unit_id"].to_list())
         assert selected1 != selected2
@@ -359,7 +359,7 @@ class TestSrsWhere:
         result = samp.sampling.srs(
             n=3,
             where={"region": "North"},
-            rstate=RNG,
+            rng=RNG,
         )
         selected = result._data.filter(pl.col(SVY_HIT) == 1)
         assert all(r == "North" for r in selected["region"].to_list())
@@ -381,7 +381,7 @@ class TestSrsWhere:
             n=3,
             by="region",
             where={"region": "North"},
-            rstate=RNG,
+            rng=RNG,
         )
         # Only North rows get selected; South rows are non-eligible (null selection cols)
         selected = result._data.filter(pl.col(SVY_HIT) == 1)
@@ -396,7 +396,7 @@ class TestSrsWhere:
         """
         samp = _make_sample(20)
         with pytest.warns(UserWarning):
-            result = samp.sampling.srs(n=3, where={"unit_id": 9999}, rstate=RNG)
+            result = samp.sampling.srs(n=3, where={"unit_id": 9999}, rng=RNG)
         df = result._data
         assert df.height == 20
         assert df[SVY_PROB].null_count() == 20
@@ -412,17 +412,17 @@ class TestSrsWhere:
             }
         )
         samp = Sample(data=data, design=Design())
-        result = samp.sampling.srs(n=3, where={"eligible_flag": True}, drop_nulls=True, rstate=RNG)
+        result = samp.sampling.srs(n=3, where={"eligible_flag": True}, drop_nulls=True, rng=RNG)
         assert result._data.height == 20
 
     def test_design_wgt_column_updated_in_design(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         assert result._design.wgt is not None
 
     def test_design_prob_column_updated_in_design(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.srs(n=5, where={"eligible_flag": True}, rng=RNG)
         assert result._design.prob is not None
 
 
@@ -440,53 +440,53 @@ class TestPpsWhere:
     # -- Row count -----------------------------------------------------------
 
     def test_output_row_count_equals_input(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         assert result._data.height == 20
 
     def test_no_where_same_as_where_none(self):
-        r1 = self._samp().sampling.pps_sys(n=3, rstate=RNG)
-        r2 = self._samp().sampling.pps_sys(n=3, where=None, rstate=RNG)
+        r1 = self._samp().sampling.pps_sys(n=3, rng=RNG)
+        r2 = self._samp().sampling.pps_sys(n=3, where=None, rng=RNG)
         assert r1._data.equals(r2._data)
 
     # -- Null / non-null selection columns -----------------------------------
 
     def test_non_eligible_rows_have_null_prob(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         non_eligible = result._data.filter(~pl.col("eligible_flag"))
         assert non_eligible[SVY_PROB].null_count() == len(non_eligible)
 
     def test_non_eligible_rows_have_null_weight(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         non_eligible = result._data.filter(~pl.col("eligible_flag"))
         assert non_eligible[SVY_WEIGHT].null_count() == len(non_eligible)
 
     def test_non_eligible_rows_have_null_certainty(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         non_eligible = result._data.filter(~pl.col("eligible_flag"))
         assert non_eligible[SVY_CERTAINTY].null_count() == len(non_eligible)
 
     def test_selected_rows_have_non_null_prob(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         selected = result._data.filter(pl.col(SVY_HIT).is_not_null())
         assert selected[SVY_PROB].null_count() == 0
 
     def test_weight_is_inverse_prob_for_selected(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         df = result._data.filter(pl.col(SVY_PROB).is_not_null())
         probs = df[SVY_PROB].to_numpy()
         wgts = df[SVY_WEIGHT].to_numpy()
         np.testing.assert_allclose(wgts, 1.0 / probs, rtol=1e-9)
 
     def test_all_selected_are_eligible(self):
-        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         selected = result._data.filter(pl.col(SVY_HIT).is_not_null())
         assert all(selected["eligible_flag"].to_list())
 
     # -- Reproducibility ----------------------------------------------------
 
     def test_same_seed_same_result(self):
-        r1 = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=42)
-        r2 = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=42)
+        r1 = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=42)
+        r2 = self._samp().sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=42)
         assert r1._data.equals(r2._data)
 
     # -- Row identity -------------------------------------------------------
@@ -494,7 +494,7 @@ class TestPpsWhere:
     def test_all_original_rows_present(self):
         samp = self._samp()
         original_ids = set(samp._data["unit_id"].to_list())
-        result = samp.sampling.pps_sys(n=3, where={"eligible_flag": True}, rstate=RNG)
+        result = samp.sampling.pps_sys(n=3, where={"eligible_flag": True}, rng=RNG)
         result_ids = set(result._data["unit_id"].to_list())
         assert result_ids == original_ids
 
@@ -516,20 +516,16 @@ class TestPpsVariantsWhere:
         assert non_elig[SVY_PROB].null_count() == len(non_elig)
 
     def test_pps_wr(self):
-        self._check(self._samp().sampling.pps_wr(n=3, where={"eligible_flag": True}, rstate=RNG))
+        self._check(self._samp().sampling.pps_wr(n=3, where={"eligible_flag": True}, rng=RNG))
 
     def test_pps_brewer(self):
-        self._check(
-            self._samp().sampling.pps_brewer(n=2, where={"eligible_flag": True}, rstate=RNG)
-        )
+        self._check(self._samp().sampling.pps_brewer(n=2, where={"eligible_flag": True}, rng=RNG))
 
     def test_pps_murphy(self):
-        self._check(
-            self._samp().sampling.pps_murphy(n=2, where={"eligible_flag": True}, rstate=RNG)
-        )
+        self._check(self._samp().sampling.pps_murphy(n=2, where={"eligible_flag": True}, rng=RNG))
 
     def test_pps_rs(self):
-        self._check(self._samp().sampling.pps_rs(n=2, where={"eligible_flag": True}, rstate=RNG))
+        self._check(self._samp().sampling.pps_rs(n=2, where={"eligible_flag": True}, rng=RNG))
 
 
 # ---------------------------------------------------------------------------
@@ -545,19 +541,19 @@ class TestWhereRegressionGuard:
     def test_srs_wor_row_count_without_where(self):
         """Without where, inner join: output has exactly n rows."""
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, rstate=RNG)
+        result = samp.sampling.srs(n=5, rng=RNG)
         assert result._data.height == 5
 
     def test_srs_wor_prob_is_n_over_N_without_where(self):
         samp = _make_sample(20)
-        result = samp.sampling.srs(n=5, rstate=RNG)
+        result = samp.sampling.srs(n=5, rng=RNG)
         probs = result._data[SVY_PROB].to_numpy()
         np.testing.assert_allclose(probs, 5 / 20, rtol=1e-9)
 
     def test_pps_sys_without_where_inner_join(self):
         """Without where, PPS output contains only selected rows."""
         samp = _make_sample(20, mos=True)
-        result = samp.sampling.pps_sys(n=3, rstate=RNG)
+        result = samp.sampling.pps_sys(n=3, rng=RNG)
         assert result._data.height == 3
         assert result._data[SVY_PROB].null_count() == 0
 
@@ -582,8 +578,8 @@ class TestPpsMethodBoundaries:
         from svy.errors import SelectionError
 
         with pytest.raises(SelectionError, match="exactly 2"):
-            self._samp().sampling.pps_murphy(n=3, rstate=RNG)
+            self._samp().sampling.pps_murphy(n=3, rng=RNG)
 
     def test_murphy_n_2_works(self):
-        result = self._samp().sampling.pps_murphy(n=2, rstate=RNG)
+        result = self._samp().sampling.pps_murphy(n=2, rng=RNG)
         assert result.data.height == 2

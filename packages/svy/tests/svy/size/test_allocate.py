@@ -298,6 +298,6 @@ def test_allocation_feeds_selection():
         .allocate(30, pop_size={("N", "u"): 50, ("N", "r"): 50, ("S", "u"): 100, ("S", "r"): 100})
         .n
     )
-    drawn = frame.sampling.srs(n, rstate=1)
+    drawn = frame.sampling.srs(n, rng=1)
     counts = drawn.data.group_by(["reg", "urb"]).len().sort(["reg", "urb"])["len"].to_list()
     assert counts == [5, 5, 10, 10]

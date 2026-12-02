@@ -233,7 +233,7 @@ def _adjusted(base: svy.Sample) -> dict[str, svy.Sample]:
             controls={"stype": STYPE_POP, "sch.wide": SCHWIDE_POP}, tol=1e-12
         ).weighting.trim(upper=40.0),
         "jackknife_poststratify": jk.weighting.poststratify(STYPE_POP, cells="stype"),
-        "bootstrap_rake": w.create_bs_wgts(n_reps=20, rstate=1).weighting.rake(
+        "bootstrap_rake": w.create_bs_wgts(n_reps=20, rng=1).weighting.rake(
             controls={"stype": STYPE_POP, "sch.wide": SCHWIDE_POP}, tol=1e-12
         ),
     }

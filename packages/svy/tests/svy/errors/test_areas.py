@@ -462,7 +462,7 @@ def _stage_takes_all(s: svy.Sample) -> svy.Sample:
         }
     )
     return svy.Sample(frame, svy.Design(stratum="region")).sampling.multistage(
-        [Stage("district", n=1), Stage("ea", n=5)], rstate=1
+        [Stage("district", n=1), Stage("ea", n=5)], rng=1
     )
 
 
