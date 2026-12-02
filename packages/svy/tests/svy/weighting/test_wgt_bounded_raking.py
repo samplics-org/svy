@@ -206,9 +206,12 @@ def test_controls_pin_the_total_and_shares_do_not(clus):
         base.estimation.total("one").to_polars()["se"][0],
         rtol=1e-10,
     )
+    # CLUS sums to 6194 but the weights to 6194.0003, and a bound binds: compare at shares' own levels.
+    same_level = {v: {k: s * total for k, s in levels.items()} for v, levels in shares.items()}
+    by_same_level = base.weighting.rake(controls=same_level, bounds=(0.5, 1.6), **TIGHT)
     assert_allclose(
         by_shares.estimation.mean("api00").to_polars()["se"][0],
-        by_controls.estimation.mean("api00").to_polars()["se"][0],
+        by_same_level.estimation.mean("api00").to_polars()["se"][0],
         rtol=1e-10,
     )
 
