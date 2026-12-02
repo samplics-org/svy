@@ -214,7 +214,7 @@ def _guard_weight_writes(
         )
     ]
     if reserved:
-        raise DataError.reserved_columns(where=where, columns=reserved)
+        raise DataError.reserved_columns(where=where, cols=reserved)
     roles = _weight_lineage_columns(sample)
     if not roles:
         return
@@ -228,7 +228,7 @@ def _guard_weight_writes(
 
     bad = {c: why for c, why in roles.items() if not allowed(c)}
     if bad:
-        raise DataError.weight_overwrite(where=where, columns=bad)
+        raise DataError.weight_overwrite(where=where, cols=bad)
 
 
 # -------------------------------------------------------------------
