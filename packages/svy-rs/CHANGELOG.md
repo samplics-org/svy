@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Taylor covariance and correlation kernels now apply the design’s calibration adjustment to their linearized scores.
+
 ## [0.21.0] — 2026-11-09
 
 ### Added

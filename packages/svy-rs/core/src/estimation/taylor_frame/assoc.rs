@@ -190,7 +190,7 @@ mod tests {
             None,
             None,
             None,
-            SrsRef::Wor,
+            SrsRef::WithReplacement,
             Some(calib),
         )
         .unwrap();

@@ -300,7 +300,7 @@ def test_mixed_cols_are_rejected(sample):
         sample.estimation.corr(["y", ("x", "z")])
 
 
-def test_poststratified_cov_se_matches_r():
+def test_poststratified_cov_and_corr_match_r():
     """cov() Taylor SE sweeps calibration scores, matching R survey::svyvar."""
     from pathlib import Path
 
@@ -313,3 +313,8 @@ def test_poststratified_cov_se_matches_r():
     # R: svyvar(~api00 + api99, postStratify(d, ~stype, ...))
     assert row["est"] == pytest.approx(11417.607609712773, rel=1e-12)
     assert row["se"] == pytest.approx(1494.210373208552, rel=1e-9)
+
+    # R: svycontrast(v, quote(`api00:api99` / sqrt(`api00:api00` * `api99:api99`)))
+    corr = _row(ps.estimation.corr([("api00", "api99")]))
+    assert corr["est"] == pytest.approx(0.96547197340617, rel=1e-12)
+    assert corr["se"] == pytest.approx(0.0074952714101912494, rel=1e-9)
