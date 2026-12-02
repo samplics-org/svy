@@ -604,7 +604,7 @@ def test_use_weight_back_to_the_base_restores_its_design(design):
     design that weight had: no record, its own SE, nothing to warn about."""
     base = design()
     ps = base.weighting.poststratify(STYPE_POP, cells="stype")
-    back = ps.use_weight("pw")
+    back = ps.update_design(wgt="pw")
     assert back.design == base.design
     with warnings.catch_warnings():
         warnings.simplefilter("error")

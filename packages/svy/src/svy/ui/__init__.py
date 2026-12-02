@@ -15,7 +15,7 @@ from svy.ui.theme import THEME
 
 
 def resolve_width(obj: object | None = None, default: int = 88) -> int:
-    """Consistent width resolution (instance → class → module var → __main__ → builtins → env → terminal)."""
+    """Consistent width resolution (instance → global option → module var → __main__ → builtins → env → terminal)."""
 
     def _as_int(x):
         try:
@@ -27,11 +27,12 @@ def resolve_width(obj: object | None = None, default: int = 88) -> int:
     w = getattr(obj, "_print_width", None)
     if isinstance(w, int) and w > 20:
         return w
-    # 2) class-level override
-    if obj is not None:
-        cw = getattr(type(obj), "PRINT_WIDTH", None)
-        if isinstance(cw, int) and cw > 20:
-            return cw
+    # 2) svy.set_print_options(width=)
+    from svy.ui.options import print_option
+
+    gw = print_option("width")
+    if gw is not None:
+        return gw
     # 3) module-level SVY_PRINT_WIDTH
     try:
         if obj is not None:

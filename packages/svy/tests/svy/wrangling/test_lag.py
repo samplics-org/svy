@@ -21,8 +21,8 @@ def _panel(waves=(1, 2, 3)):
     codes = {1: waves[0], 2: waves[1], 3: waves[2]}
     df = df.with_columns(pl.col("wave").replace_strict(codes))
     s = svy.Sample(df, svy.Design(case_id="id", wave="wave", wgt="w"))
-    s.meta.set_value_labels("y", {1: "one", 2: "two"})
-    s.meta.set_var_label("y", "Outcome")
+    s.meta.set_value_labels({"y": {1: "one", 2: "two"}})
+    s.meta.set_var_labels({"y": "Outcome"})
     return s
 
 
@@ -66,10 +66,10 @@ def test_labels_and_type_carry_over():
 
 def test_custom_names_and_several_columns():
     s = _panel().wrangling.mutate({"z": svy.col("y") * 10})
-    out = s.wrangling.lag(["y", "z"], name=["py", "pz"])
+    out = s.wrangling.lag(["y", "z"], into={"y": "py", "z": "pz"})
     assert out.data["pz"].to_list() == [None, 10, 20, None, None, None, 60]
     with pytest.raises(DataError):
-        s.wrangling.lag(["y", "z"], name="only_one")
+        s.wrangling.lag(["y", "z"], into="only_one")
 
 
 def test_copy_on_write_and_inplace():
@@ -91,7 +91,7 @@ def test_guards():
     with pytest.raises(DataError, match="n"):
         s.wrangling.lag("y", 0)
     with pytest.raises(DataError, match="already exist"):
-        s.wrangling.lag("y", name="y")
+        s.wrangling.lag("y", into="y")
     with pytest.raises(DataError):
         s.wrangling.lag("nope")
     with pytest.raises(DataError, match="gaps"):

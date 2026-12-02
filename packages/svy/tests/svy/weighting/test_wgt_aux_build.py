@@ -28,7 +28,7 @@ def test_controls_template_accepts_cat_term():
     """Verify that terms=[Cat('var')] works correctly."""
     s = _make_sample()
     # Using new terms API
-    a = s.weighting.control_aux_template(x=[Cat("cat1")], na_label="__NA__")
+    a = s.weighting.calibrate_template(x=[Cat("cat1")], na_label="__NA__")
 
     # Check structure
     labels = list(a.keys())
@@ -40,13 +40,13 @@ def test_controls_template_by_normalization_equivalence():
     """Verify different ways of passing 'by' (single term vs explicit Term object)."""
     s = _make_sample()
     # Case A: by="g" (string)
-    a = s.weighting.control_aux_template(x=[Cat("cat1")], by="g")
+    a = s.weighting.calibrate_template(x=[Cat("cat1")], by="g")
 
     # Case B: by="g" semantic equivalent
-    b = s.weighting.control_aux_template(x=[Cat("cat1")], by="g")
+    b = s.weighting.calibrate_template(x=[Cat("cat1")], by="g")
 
     # Case C: by=("g", "h") - Multi-column check
-    c = s.weighting.control_aux_template(x=[Cat("cat1")], by=("g", "h"))
+    c = s.weighting.calibrate_template(x=[Cat("cat1")], by=("g", "h"))
 
     assert set(a.keys()) == {"u", "v"}
     assert set(b.keys()) == {"u", "v"}

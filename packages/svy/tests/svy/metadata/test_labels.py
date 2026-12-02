@@ -3,7 +3,9 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from svy.metadata import Label, LabellingCatalog
+import svy
+
+from svy.metadata import LabellingCatalog
 
 
 @pytest.fixture
@@ -76,22 +78,41 @@ def test_create_labels_from_scratch(synthetic_sample_df: pl.DataFrame):
         )
     )
 
-    # 2) Build per-variable labels (mix of reusable schemes + auto from data)
-    labels: dict[str, Label] = {
-        "resp2_new": catalog.to_label("Consent (derived)", "yes_no01"),
-        "resp2": catalog.to_label("Consent (Q2)", "yes_no02"),
-        "resp3": catalog.to_label("Satisfaction (Q3)", "likert5"),
-        "resp5": catalog.to_label("Trust (Q5)", "likert5"),
-        "sex": catalog.to_label("Respondent sex", "sex"),
-        # Auto-build from the dataset when you don’t have a predefined scheme
-        "educ": Label(label="Education", categories=categories_from_polars(df, "educ")),
-        "region": Label(label="Region", categories=categories_from_polars(df, "region")),
-    }
+    # 2) Label the sample's variables: reusable schemes, and value labels built from the data
+    sample = svy.Sample(df, catalog=catalog)
+    sample.meta.set_var_labels(
+        {
+            "resp2_new": "Consent (derived)",
+            "resp2": "Consent (Q2)",
+            "resp3": "Satisfaction (Q3)",
+            "resp5": "Trust (Q5)",
+            "sex": "Respondent sex",
+            "educ": "Education",
+            "region": "Region",
+        }
+    )
+    sample.meta.set_scheme(
+        {
+            "resp2_new": "yes_no01",
+            "resp2": "yes_no02",
+            "resp3": "likert5",
+            "resp5": "likert5",
+            "sex": "sex",
+        }
+    )
+    sample.meta.set_value_labels(
+        {
+            "educ": categories_from_polars(df, "educ"),
+            "region": categories_from_polars(df, "region"),
+        }
+    )
 
     # 3) Quick sanity checks
-    assert labels["resp2"].label_map[1] == "Yes"
-    assert labels["resp2_new"].label_map[0] == "No"
-    assert "High School" in labels["educ"].label_map.values()
+    labels = sample.meta.value_labels
+    assert labels["resp2"][1] == "Yes"
+    assert labels["resp2_new"][0] == "No"
+    assert "High School" in labels["educ"].values()
+    assert sample.meta.var_labels["resp5"] == "Trust (Q5)"
 
 
 # ---------------------------------------------------------------------------
@@ -191,24 +212,27 @@ def test_a_scheme_round_trips_through_the_catalog():
 
     catalog = LabellingCatalog().register(_scheme())
     back = LabellingCatalog.from_bytes(catalog.to_bytes())
-    assert back.pick("gm_district").labels == _scheme().labels
+    assert back.get("gm_district").labels == _scheme().labels
 
 
-def test_pick_and_get_are_the_same_lookup():
+def test_get_is_the_one_lookup():
     # One concept, one scheme. There is no id to disambiguate locales, because
     # there are no locales.
     from svy.metadata.labels import LabellingCatalog
 
     catalog = LabellingCatalog().register(_scheme())
-    assert catalog.pick("gm_district") is catalog.get("gm_district")
+    assert catalog.get("gm_district").concept == "gm_district"
+    assert [s.concept for s in catalog.list()] == ["gm_district"]
+    for gone in ("pick", "register_many", "add_schemes", "to_label"):
+        assert not hasattr(catalog, gone)
 
 
 def test_a_concept_is_normalised_on_the_way_in_and_out():
     from svy.metadata.labels import LabellingCatalog, make_scheme
 
     catalog = LabellingCatalog().register(make_scheme(concept="Yes No", mapping={1: "Yes"}))
-    assert catalog.pick("yes_no").labels == {1: "Yes"}
-    assert catalog.pick("Yes No").labels == {1: "Yes"}
+    assert catalog.get("yes_no").labels == {1: "Yes"}
+    assert catalog.get("Yes No").labels == {1: "Yes"}
 
 
 def test_registering_one_concept_twice_needs_overwrite():
@@ -221,7 +245,7 @@ def test_registering_one_concept_twice_needs_overwrite():
     with pytest.raises(LabelError):
         catalog.register(make_scheme(concept="sex", mapping={1: "Male"}))
     catalog.register(make_scheme(concept="sex", mapping={1: "Male"}), overwrite=True)
-    assert catalog.pick("sex").labels == {1: "Male"}
+    assert catalog.get("sex").labels == {1: "Male"}
 
 
 def test_two_languages_are_two_concepts():
@@ -234,8 +258,8 @@ def test_two_languages_are_two_concepts():
         .register(make_scheme(concept="sex_en", mapping={1: "Male", 2: "Female"}))
         .register(make_scheme(concept="sex_fr", mapping={1: "Homme", 2: "Femme"}))
     )
-    assert catalog.pick("sex_fr").labels[2] == "Femme"
-    assert catalog.pick("sex_en").labels[2] == "Female"
+    assert catalog.get("sex_fr").labels[2] == "Femme"
+    assert catalog.get("sex_en").labels[2] == "Female"
 
 
 def test_a_catalog_labelled_variable_prints_every_code():

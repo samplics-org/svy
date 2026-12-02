@@ -252,23 +252,23 @@ def test_probabilities_of_wrong_type(sample, p):
     )
 
 
-def test_q_method_of_wrong_type(sample):
+def test_quantile_rule_of_wrong_type(sample):
     _raises(
         EstimationError,
         TypeError,
         Code.INVALID_TYPE,
-        lambda: sample.estimation.quantile("y", p=0.5, q_method=3),
-        param="q_method",
+        lambda: sample.estimation.quantile("y", p=0.5, quantile_rule=3),
+        param="quantile_rule",
     )
 
 
-def test_unknown_q_method(sample):
+def test_unknown_quantile_rule(sample):
     e = _raises(
         EstimationError,
         ValueError,
         Code.INVALID_CHOICE,
-        lambda: sample.estimation.quantile("y", p=0.5, q_method="nope"),
-        param="q_method",
+        lambda: sample.estimation.quantile("y", p=0.5, quantile_rule="nope"),
+        param="quantile_rule",
     )
     assert e.expected == ["higher", "lower", "nearest", "linear", "middle"]
 
@@ -327,24 +327,18 @@ def estimate(sample):
 @pytest.mark.parametrize(
     "call, kind, code, param",
     [
-        (lambda e: e.set_print_width("wide"), TypeError, Code.INVALID_TYPE, "width"),
-        (lambda e: e.set_print_width(20), ValueError, Code.INVALID_RANGE, "width"),
-        (lambda e: type(e).set_default_print_width(5), ValueError, Code.INVALID_RANGE, "width"),
-        (
-            lambda e: setattr(e, "decimals", {"bad": 1}),
-            ValueError,
-            Code.INVALID_CHOICE,
-            "decimals",
-        ),
-        (lambda e: setattr(e, "decimals", 1.5), TypeError, Code.INVALID_TYPE, "decimals"),
-        (lambda e: setattr(e, "layout", "wide"), ValueError, Code.INVALID_CHOICE, "layout"),
+        (lambda e: e.style(print_width="wide"), TypeError, Code.INVALID_TYPE, "print_width"),
+        (lambda e: e.style(print_width=20), ValueError, Code.INVALID_RANGE, "print_width"),
+        (lambda e: e.style(decimals={"bad": 1}), ValueError, Code.INVALID_CHOICE, "decimals"),
+        (lambda e: e.style(decimals=1.5), TypeError, Code.INVALID_TYPE, "decimals"),
+        (lambda e: e.style(layout="wide"), ValueError, Code.INVALID_CHOICE, "layout"),
     ],
-    ids=["width text", "width 20", "class width", "decimals key", "decimals float", "layout"],
+    ids=["width text", "width 20", "decimals key", "decimals float", "layout"],
 )
 def test_print_options(estimate, call, kind, code, param):
     _raises(EstimationError, kind, code, lambda: call(estimate), param=param)
 
 
 def test_print_width_boundary(estimate):
-    assert estimate.set_print_width(21).print_width == 21
-    assert estimate.set_print_width(None).print_width is None
+    assert estimate.style(print_width=21).print_width == 21
+    assert estimate.style(print_width=None).print_width == 21

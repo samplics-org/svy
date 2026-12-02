@@ -1,13 +1,9 @@
 # src/svy/serialize/structs.py
 """
-Stable, versioned, JSON-safe structs for serializing svy result objects.
+Versioned, JSON-safe structs: the saved form of svy results and designs.
 
-These structs are the cross-package contract consumed by svy-agents and
-svyLab.  They are intentionally decoupled from svy's internal result classes:
-if an internal class changes, only the serializer function (in
-``serializers.py``) updates — this contract stays stable.
-
-See ``DESIGN.md`` in this directory for the full design rationale.
+- The contract consumers read; svy's result classes can change behind it, the serializers adapt.
+- ``SCHEMA_VERSION`` minors only add fields; a new major is refused on read.
 """
 
 from __future__ import annotations
@@ -75,8 +71,7 @@ class TDistData(msgspec.Struct, kw_only=True, frozen=True):
 
 # ---------------------------------------------------------------------------
 # ChiSquareData — top-level (kind-tagged) but also reused as a sub-struct
-# inside TableStatsData.  The kind/schema_version fields are harmless when
-# nested; see DESIGN.md §6.
+# inside TableStatsData, where its kind/schema_version fields are harmless.
 # ---------------------------------------------------------------------------
 
 
@@ -112,7 +107,7 @@ class ParamEstData(msgspec.Struct, kw_only=True, frozen=True):
     x_level: CatValue | None = None
     deff: float | None = None
     df: int | float | None = None
-    prob: float | None = None
+    p: float | None = msgspec.field(default=None, name="prob")  # wire name until 1.0
     n: int | None = None
 
 
@@ -238,7 +233,7 @@ class TermData(msgspec.Struct, kw_only=True, frozen=True):
 
 
 class GLMCoefData(msgspec.Struct, kw_only=True, frozen=True):
-    """A single coefficient in a regression table (mirrors ``svy.regression.glm.GLMCoef``)."""
+    """A single coefficient in a regression table (mirrors ``svy.glm.glm.GLMCoef``)."""
 
     term: str
     est: float
@@ -255,7 +250,7 @@ class GLMCoefData(msgspec.Struct, kw_only=True, frozen=True):
 
 
 class GLMStatsData(msgspec.Struct, kw_only=True, frozen=True):
-    """Model-level goodness-of-fit statistics (mirrors ``svy.regression.glm.GLMStats``)."""
+    """Model-level goodness-of-fit statistics (mirrors ``svy.glm.glm.GLMStats``)."""
 
     n: int
     wald: FDistData
@@ -301,16 +296,16 @@ class EstimateData(msgspec.Struct, kw_only=True, frozen=True):
     kind: Literal["estimate"] = "estimate"
     schema_version: str = SCHEMA_VERSION
     param: str
-    method: str
+    variance: str = msgspec.field(name="method")  # wire name until 1.0
     alpha: float
     estimates: list[ParamEstData]
     n_strata: int
     n_psus: int
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     #: Quantile rule of a median or quantile; None for every other parameter.
     #: Payloads written before this carry "Linear" there, and still decode.
-    q_method: str | None = None
-    #: How the intervals were built ("logit", "beta", "korn-graubard",
+    quantile_rule: str | None = msgspec.field(default=None, name="q_method")  # wire name until 1.0
+    #: How the intervals were built ("logit", "korn-graubard",
     #: "wilson", "fisher", "woodruff" or "wald"); None when decoded from an
     #: older payload.
     ci_method: str | None = None
@@ -413,7 +408,7 @@ class TTestOneGroupByData(msgspec.Struct, kw_only=True, frozen=True):
     pair: list[str] | None = None
     by: str | list[str]
     alpha: float = 0.05
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     results: list[TTestOneGroupData] = []
     #: The warnings the call raised, at WARNING level; None when there were none,
     #: or decoded from an older payload.
@@ -438,7 +433,7 @@ class TTestTwoGroupsByData(msgspec.Struct, kw_only=True, frozen=True):
     pair: list[str] | None = None
     by: str | list[str]
     alpha: float = 0.05
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     results: list[TTestTwoGroupsData] = []
     #: The warnings the call raised, at WARNING level; None when there were none,
     #: or decoded from an older payload.
@@ -479,9 +474,9 @@ class TableData(msgspec.Struct, kw_only=True, frozen=True):
 @_kinded("glm_fit")
 class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     """
-    Serialization struct for ``svy.regression.glm.GLMFit``.
+    Serialization struct for ``svy.glm.glm.GLMFit``.
 
-    Excludes: cov_matrix. ``term_info`` travels as ``terms``.
+    Excludes: covariance. ``term_info`` travels as ``terms``.
     """
 
     kind: Literal["glm_fit"] = "glm_fit"
@@ -497,7 +492,7 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     alpha: float = 0.05
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     #: The fit's ``where=`` domain, formatted for display; None without one.
-    where_clause: str | None = None
+    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
     #: The offset column the model was fitted with; None without one.
     offset: str | None = None
     #: The predictors, in fit order; None when decoded from an older payload.
@@ -509,14 +504,16 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
 
 @_kinded("glm_pred")
 class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
-    """Serialization struct for ``svy.regression.prediction.GLMPred``."""
+    """Serialization struct for ``svy.glm.prediction.GLMPred``."""
 
     kind: Literal["glm_pred"] = "glm_pred"
     schema_version: str = SCHEMA_VERSION
     df: float
     alpha: float
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
-    yhat: list[float]
+    #: The fit's response; None from older payloads.
+    y: str | None = None
+    est: list[float] = msgspec.field(name="yhat")  # wire name until 1.0
     se: list[float]
     lci: list[float]
     uci: list[float]
@@ -579,6 +576,7 @@ class _RepWgtsDataBase(msgspec.Struct, kw_only=True, frozen=True):
     stratum: str | list[str] | None = None
     psu: str | list[str] | None = None
     wgt: str | None = None
+    variance_center: str = "rep_mean"
 
 
 class BootstrapWgtsData(
@@ -689,7 +687,7 @@ class ContrastData(msgspec.Struct, kw_only=True, frozen=True):
 
     kind: Literal["contrast"] = "contrast"
     schema_version: str = SCHEMA_VERSION
-    method: str
+    variance: str = msgspec.field(name="method")  # wire name until 1.0
     alpha: float
     df: float
     #: The parameter and variable of the estimate the contrasts were taken

@@ -16,7 +16,7 @@ from svy.errors import Code, DatasetError, UnknownNameError
 
 
 TEST_DATA = Path(__file__).parents[2] / "test_data"
-SLUGS = sorted(d.info(source="bundled").slugs)
+SLUGS = sorted(d.info(source="bundled").names)
 WB = [s for s in SLUGS if s.endswith("_wb_2023")]
 # The same rows with the labels applied, written from the label-text masters.
 TEXT_ORACLES = ["ea_frame_wb_2023", "hld_sample_wb_2023", "ind_sample_wb_2023"]
@@ -24,11 +24,6 @@ TEXT_ORACLES = ["ea_frame_wb_2023", "hld_sample_wb_2023", "ind_sample_wb_2023"]
 
 def _entry(slug: str) -> Dataset:
     return d.info(slug, source="bundled")
-
-
-def _codes(spec: dict, dtype: pl.DataType) -> dict:
-    cast = int if dtype.is_integer() else float if dtype.is_float() else str
-    return {cast(code): label for code, label in spec.get("values", {}).items()}
 
 
 @pytest.fixture(scope="module")
@@ -53,24 +48,24 @@ def test_every_wb_column_has_a_label(slug):
     df = d.load(slug, source="bundled").data
     variables = _entry(slug).variables
     assert set(variables) == set(df.columns)
-    assert all(spec["label"] for spec in variables.values())
+    assert all(meta.label for meta in variables.values())
 
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_every_observed_code_is_labelled(slug):
     df = d.load(slug, source="bundled").data
-    for var, spec in _entry(slug).variables.items():
-        if "values" not in spec:
+    for var, meta in _entry(slug).variables.items():
+        if meta.value_labels is None:
             continue
         observed = set(df[var].drop_nulls().unique().to_list())
-        assert observed <= set(_codes(spec, df.schema[var])), var
+        assert observed <= set(meta.labels), var
 
 
 @pytest.mark.parametrize("slug", WB)
 def test_wb_data_holds_codes_not_text(slug):
     df = d.load(slug, source="bundled").data
-    for var, spec in _entry(slug).variables.items():
-        if "values" in spec:
+    for var, meta in _entry(slug).variables.items():
+        if meta.value_labels is not None:
             assert df.schema[var] == pl.Int64, var
 
 
@@ -79,9 +74,9 @@ def test_codes_decode_to_the_label_text_of_the_same_rows(slug):
     coded = d.load(slug, source="bundled").data
     variables = _entry(slug).variables
     decoded = coded.with_columns(
-        pl.col(var).replace_strict(_codes(spec, pl.Int64), return_dtype=pl.String)
-        for var, spec in variables.items()
-        if "values" in spec
+        pl.col(var).replace_strict(meta.labels, return_dtype=pl.String)
+        for var, meta in variables.items()
+        if meta.value_labels is not None
     )
     text = pl.read_parquet(TEST_DATA / f"wb_text_{slug}_28102026.parquet")
     assert decoded.equals(text)
@@ -95,17 +90,17 @@ def test_wb_versions_bumped_so_text_caches_are_not_reused(slug):
 def test_label_sets_are_full_instrument_lists():
     # 96 means a different thing in each list: the codes, not the text, carry it.
     variables = _entry("hld_sample_wb_2023").variables
-    assert variables["water"]["values"]["96"] == "Other"
-    assert variables["geo2"]["values"]["96"] == "geo_09_06"  # a district outside the bundle
-    assert "96" not in variables["electricity"]["values"]
-    assert variables["electricity"]["values"] == {"0": "No", "1": "Yes"}
+    assert variables["water"].labels[96] == "Other"
+    assert variables["geo2"].labels[96] == "geo_09_06"  # a district outside the bundle
+    assert 96 not in variables["electricity"].labels
+    assert variables["electricity"].labels == {0: "No", 1: "Yes"}
 
 
 def test_panel_labels():
     variables = _entry("panel_syn_2026").variables
     assert set(variables) == {"sex", "urban", "age_grp", "emp", "resp"}
-    assert variables["urban"]["values"] == {"0": "Rural", "1": "Urban"}
-    assert variables["resp"]["values"] == {"rr": "Respondent", "nr": "Nonrespondent"}
+    assert variables["urban"].labels == {0: "Rural", 1: "Urban"}
+    assert variables["resp"].labels == {"rr": "Respondent", "nr": "Nonrespondent"}
 
 
 # --------------------------------------------------------------------------- #
@@ -115,8 +110,7 @@ def test_panel_labels():
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_load_applies_the_entry_design(slug):
-    design = _entry(slug).design
-    expected = svy.Design(**design) if design else svy.Design()
+    expected = _entry(slug).design or svy.Design()
     assert d.load(slug, source="bundled").design == expected
 
 
@@ -130,10 +124,9 @@ def test_frame_comes_back_ready_for_pps():
 def test_load_puts_the_entry_labels_in_meta(slug):
     sample = d.load(slug, source="bundled")
     variables = _entry(slug).variables
-    schema = sample.data.schema
-    assert dict(sample.meta.var_labels) == {v: spec["label"] for v, spec in variables.items()}
+    assert dict(sample.meta.var_labels) == {v: meta.label for v, meta in variables.items()}
     assert {v: dict(m) for v, m in sample.meta.value_labels.items()} == {
-        v: _codes(spec, schema[v]) for v, spec in variables.items() if "values" in spec
+        v: meta.labels for v, meta in variables.items() if meta.value_labels is not None
     }
 
 
@@ -177,7 +170,7 @@ def test_where_takes_codes(hld):
 def test_info_lists_every_bundled_entry():
     cat = d.info(source="bundled")
     assert isinstance(cat, DatasetCatalog)
-    assert set(cat.slugs) == {
+    assert set(cat.names) == {
         "ea_frame_wb_2023",
         "hld_pop_wb_2023",
         "hld_sample_wb_2023",

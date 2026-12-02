@@ -45,7 +45,7 @@ class TestShowDataBasic:
         assert out.height == sample_small.data.height
 
     def test_select_columns(self, sample_small):
-        out = sample_small.show_data(columns=["id", "age"], n=3)
+        out = sample_small.show_data(cols=["id", "age"], n=3)
         assert out.columns == ["id", "age"]
         assert out.height == 3
 
@@ -63,7 +63,7 @@ class TestShowDataBasic:
 class TestShowDataOrderBy:
     def test_order_by_ascending(self, sample_small):
         out = sample_small.show_data(
-            columns=["id", "age"],
+            cols=["id", "age"],
             order_by="age",
             order_type="ascending",
             n=6,
@@ -73,7 +73,7 @@ class TestShowDataOrderBy:
 
     def test_order_by_descending(self, sample_small):
         out = sample_small.show_data(
-            columns=["id", "age"],
+            cols=["id", "age"],
             order_by="age",
             order_type="descending",
             n=6,
@@ -82,14 +82,14 @@ class TestShowDataOrderBy:
         assert ages == sorted(ages, reverse=True)
 
     def test_order_by_default_is_ascending(self, sample_small):
-        out = sample_small.show_data(columns=["id", "age"], order_by="age", n=6)
+        out = sample_small.show_data(cols=["id", "age"], order_by="age", n=6)
         ages = out["age"].to_list()
         assert ages == sorted(ages)
 
     def test_order_type_random_shuffles(self, sample_small):
-        natural = sample_small.show_data(columns=["id"], n=6)["id"].to_list()
+        natural = sample_small.show_data(cols=["id"], n=6)["id"].to_list()
         results = [
-            sample_small.show_data(columns=["id"], order_type="random", n=6, rstate=seed)[
+            sample_small.show_data(cols=["id"], order_type="random", n=6, rstate=seed)[
                 "id"
             ].to_list()
             for seed in range(20)
@@ -97,8 +97,8 @@ class TestShowDataOrderBy:
         assert any(r != natural for r in results)
 
     def test_order_type_random_deterministic(self, sample_small):
-        out1 = sample_small.show_data(columns=["id"], order_type="random", n=6, rstate=42)
-        out2 = sample_small.show_data(columns=["id"], order_type="random", n=6, rstate=42)
+        out1 = sample_small.show_data(cols=["id"], order_type="random", n=6, rstate=42)
+        out2 = sample_small.show_data(cols=["id"], order_type="random", n=6, rstate=42)
         assert out1.equals(out2)
 
     def test_order_type_random_returns_all_rows(self, sample_small):
@@ -112,7 +112,7 @@ class TestShowDataOrderBy:
 
     def test_order_by_multi_column(self, sample_small):
         out = sample_small.show_data(
-            columns=["id", "geo1", "age"],
+            cols=["id", "geo1", "age"],
             order_by=["geo1", "age"],
             order_type="ascending",
             n=6,
@@ -122,12 +122,12 @@ class TestShowDataOrderBy:
         assert geos == sorted(geos)
 
     def test_order_by_none_order_type_ascending_is_natural_order(self, sample_small):
-        out = sample_small.show_data(columns=["id"], order_by=None, order_type="ascending", n=6)
+        out = sample_small.show_data(cols=["id"], order_by=None, order_type="ascending", n=6)
         assert out["id"].to_list() == [1, 2, 3, 4, 5, 6]
 
     def test_nulls_last(self, sample_small):
         out = sample_small.show_data(
-            columns=["id", "age"],
+            cols=["id", "age"],
             order_by="age",
             order_type="ascending",
             nulls_last=True,
@@ -143,7 +143,7 @@ class TestShowDataOrderBy:
         """
         results = [
             sample_small.show_data(
-                columns=["id", "geo1"],
+                cols=["id", "geo1"],
                 order_by="geo1",
                 order_type="random",
                 n=6,
@@ -177,7 +177,7 @@ class TestShowDataWhere:
     def test_where_dict_eq_and_in(self, sample_small):
         out = sample_small.show_data(
             where={"geo1": ("NORTH", "SOUTH"), "year": 2024},
-            columns=["id", "geo1", "year"],
+            cols=["id", "geo1", "year"],
             order_by="id",
         )
         assert set(out.columns) == {"id", "geo1", "year"}
@@ -188,7 +188,7 @@ class TestShowDataWhere:
         conds = [col("age") >= 30, col("geo1") == lit("NORTH")]
         out = sample_small.show_data(
             where=conds,
-            columns=["id", "age", "geo1"],
+            cols=["id", "age", "geo1"],
             order_by="age",
         )
         assert out.height >= 1
@@ -198,33 +198,33 @@ class TestShowDataWhere:
     def test_where_single_expr(self, sample_small):
         out = sample_small.show_data(
             where=when(col("age") >= 18).then(True).otherwise(False),
-            columns=["id", "age"],
+            cols=["id", "age"],
             order_by="id",
         )
         assert out.height == (sample_small.data["age"] >= 18).sum()
 
     def test_where_single_svy_expr(self, sample_small):
-        out = sample_small.show_data(where=col("age") >= 18, columns=["id", "age"])
+        out = sample_small.show_data(where=col("age") >= 18, cols=["id", "age"])
         assert out.height == (sample_small.data["age"] >= 18).sum()
 
     def test_where_none_no_filter(self, sample_small):
-        out = sample_small.show_data(where=None, columns=None, n=None)
+        out = sample_small.show_data(where=None, cols=None, n=None)
         assert out.shape == sample_small.data.shape
 
     def test_where_empty_dict_no_filter(self, sample_small):
-        out = sample_small.show_data(where={}, columns=["id"], order_by="id")
+        out = sample_small.show_data(where={}, cols=["id"], order_by="id")
         assert out["id"].to_list() == [1, 2, 3, 4, 5]
 
     def test_where_mix_svy_pl_expr(self, sample_small):
         conds = [col("age") > 20, pl.col("geo1") == "NORTH"]
-        out = sample_small.show_data(where=conds, columns=["id", "age", "geo1"])
+        out = sample_small.show_data(where=conds, cols=["id", "age", "geo1"])
         assert all(a > 20 for a in out["age"].to_list())
         assert all(g == "NORTH" for g in out["geo1"].to_list())
 
     def test_where_with_order_by_descending(self, sample_small):
         out = sample_small.show_data(
             where={"year": 2024},
-            columns=["id", "year", "age"],
+            cols=["id", "year", "age"],
             order_by="age",
             order_type="descending",
             n=None,
@@ -236,7 +236,7 @@ class TestShowDataWhere:
         results = [
             sample_small.show_data(
                 where=None,
-                columns=["id"],
+                cols=["id"],
                 order_type="random",
                 n=4,
             )
@@ -246,7 +246,7 @@ class TestShowDataWhere:
         assert any(a != b for a, b in zip(id_orders, id_orders[1:]))
 
     def test_where_with_order_type_random_correct_count(self, sample_small):
-        out = sample_small.show_data(where=None, columns=["id"], order_type="random", n=4)
+        out = sample_small.show_data(where=None, cols=["id"], order_type="random", n=4)
         assert out.height == 4
 
 
@@ -257,19 +257,19 @@ class TestShowDataWhere:
 
 class TestShowDataOffset:
     def test_paging(self, sample_small):
-        out1 = sample_small.show_data(columns=["id"], order_by="id", n=2, offset=0)
-        out2 = sample_small.show_data(columns=["id"], order_by="id", n=2, offset=2)
+        out1 = sample_small.show_data(cols=["id"], order_by="id", n=2, offset=0)
+        out2 = sample_small.show_data(cols=["id"], order_by="id", n=2, offset=2)
         assert out1["id"].to_list() == [1, 2]
         assert out2["id"].to_list() == [3, 4]
 
     def test_n_none_with_offset(self, sample_small):
-        out = sample_small.show_data(columns=["id"], order_by="id", n=None, offset=3)
+        out = sample_small.show_data(cols=["id"], order_by="id", n=None, offset=3)
         assert out["id"].to_list() == [4, 5, 6]
 
     def test_offset_with_where(self, sample_small):
         out = sample_small.show_data(
             where={"geo1": "NORTH"},
-            columns=["id"],
+            cols=["id"],
             order_by="id",
             n=1,
             offset=1,
@@ -286,7 +286,7 @@ class TestShowDataOffset:
 
 class TestShowDataColumnsStar:
     def test_columns_star(self, sample_small):
-        out = sample_small.show_data(columns="*", n=None)
+        out = sample_small.show_data(cols="*", n=None)
         assert out.columns == sample_small.data.columns
 
 
@@ -308,12 +308,12 @@ class TestShowDataErrors:
 
     def test_missing_column(self, sample_small):
         with pytest.raises(DesignError) as ei:
-            sample_small.show_data(columns=["id", "does_not_exist"], n=2)
+            sample_small.show_data(cols=["id", "does_not_exist"], n=2)
         assert ei.value.code == "MISSING_COLUMNS"
 
     def test_sort_missing_column(self, sample_small):
         with pytest.raises(DesignError) as ei:
-            sample_small.show_data(columns=["id"], order_by="age_not_here", n=2)
+            sample_small.show_data(cols=["id"], order_by="age_not_here", n=2)
         assert ei.value.code == "MISSING_SORT_COLUMNS"
 
     def test_invalid_order_type(self, sample_small):

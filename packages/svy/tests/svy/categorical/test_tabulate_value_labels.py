@@ -44,7 +44,7 @@ def sample() -> svy.Sample:
         svy.Design(stratum="s", psu="p", wgt="w", rep_wgts=svy.BrrWgts(prefix="r", n_reps=2)),
     )
     for name, (_, labels) in LEVELS.items():
-        s.meta.set_value_labels(name, labels)
+        s.meta.set_value_labels({name: labels})
     return s
 
 
@@ -95,7 +95,7 @@ def test_levels_keep_the_column_s_values(sample, var, levels):
 @pytest.mark.parametrize("method", METHODS)
 def test_without_labels_levels_print_as_their_cells_spell_them(sample, method):
     t = sample.categorical.tabulate("flag", method=method)
-    t.use_labels = False
+    t.style(use_labels=False)
     assert {t._get_row_display(c.rowvar) for c in t.estimates} == {"false", "true"}
     assert t.crosstab(use_labels=False)["flag"].to_list() == ["false", "true"]
 
@@ -110,7 +110,7 @@ def test_a_level_without_a_label_prints_as_its_text():
         }
     )
     s = svy.Sample(df, svy.Design(stratum="s", psu="p", wgt="w"))
-    s.meta.set_value_labels("flag", {True: "Yes"})
+    s.meta.set_value_labels({"flag": {True: "Yes"}})
     t = s.categorical.tabulate("flag")
     assert {t._get_row_display(c.rowvar) for c in t.estimates} == {"false", "Yes"}
 

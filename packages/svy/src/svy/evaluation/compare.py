@@ -9,8 +9,8 @@ import polars as pl
 from rich.table import Table as RTable
 from rich.text import Text
 
-from svy.regression.glm import GLM
-from svy.regression.glm_pred import GLMPred  # type: ignore[unresolved-import]
+from svy.glm.glm import GLM
+from svy.glm.glm_pred import GLMPred  # type: ignore[unresolved-import]
 from svy.utils.formats import _fmt_fixed
 
 

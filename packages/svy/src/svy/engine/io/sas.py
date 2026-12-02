@@ -94,53 +94,15 @@ def _write_sas(
     store: MetadataStore,
     path: str | Path,
     *,
-    format: str | None = None,
-    encoding: str | None = None,
-    **kwargs,
+    version: int = 8,
+    label: str | None = None,
 ) -> None:
     """
-    Write a SAS file.
-
-    Parameters
-    ----------
-    df : pl.DataFrame
-        The data to write.
-    store : MetadataStore
-        The metadata store with labels.
-    path : str | Path
-        Output file path.
-    format : str | None
-        Deprecated and ignored; kept so existing callers do not break.
-
-    Notes
-    -----
-    Writes **SAS Transport (XPT)**, which is the only SAS format ReadStat can
-    write — there is no sas7bdat writer, and ``svy_io.write_sas`` never existed
-    (the ``# type: ignore[attr-defined]`` that used to sit on the call was the
-    type checker saying exactly that).
+    Write SAS Transport (XPT), the only SAS format ReadStat can write.
 
     XPT carries variable labels but no value labels; a warning names the
     variables whose value labels are not written.
     """
-    if format is not None:
-        emit_finding(
-            IoWarning(
-                code=Code.IO_OPTION_IGNORED,
-                title="Option ignored",
-                detail=f"format={format!r} is ignored: ReadStat writes SAS Transport (XPT) only.",
-                where="io.write_sas",
-            )
-        )
-    if encoding is not None:
-        emit_finding(
-            IoWarning(
-                code=Code.IO_OPTION_IGNORED,
-                title="Option ignored",
-                detail="encoding is ignored by the XPT writer.",
-                where="io.write_sas",
-            )
-        )
-
     meta = build_metadata_for_export(df, store)
     if meta["value_labels"]:
         emit_finding(
@@ -167,4 +129,6 @@ def _write_sas(
         )
 
     table = to_writer_table(df)
-    sio.write_xpt(table, str(path), var_labels=meta["var_labels"] or None, **kwargs)
+    sio.write_xpt(
+        table, str(path), version=version, label=label, var_labels=meta["var_labels"] or None
+    )

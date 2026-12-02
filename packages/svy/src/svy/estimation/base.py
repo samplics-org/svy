@@ -94,7 +94,6 @@ from svy.utils.helpers import _collect, _colspec_to_list
 from svy.wrangling.rows import _compile_where_to_pl_expr
 
 from .association import guard_pandas_method as _guard_pandas_method
-from .association import normalize_kind as _normalize_assoc_kind
 from .association import parse_cols as _parse_assoc_cols
 from .association import replicate_assoc as _replicate_assoc
 from .association import taylor_assoc as _taylor_assoc
@@ -102,7 +101,7 @@ from .association import taylor_assoc as _taylor_assoc
 
 log = logging.getLogger(__name__)
 
-_PROP_CI_METHODS = ("logit", "beta", "korn-graubard", "wilson")
+_PROP_CI_METHODS = ("logit", "korn-graubard", "wilson")
 
 # Absolute tolerance for an estimated proportion at 0 or 1 and for a zero SE.
 # Weighted sums land a few ulps off (an SE of 1e-17, a p-hat of 1 - 1e-16), and
@@ -592,11 +591,9 @@ class Estimation:
             )
         return m
 
-    def _interval_method(
-        self, param: PopParam, as_factor: bool, method: RepWgts | None, ci_method: str
-    ) -> str:
+    def _interval_method(self, param: PopParam, method: RepWgts | None, ci_method: str) -> str:
         """The interval method an estimate's rows were given, for the record."""
-        if param == PopParam.PROP or (as_factor and param == PopParam.MEAN):
+        if param == PopParam.PROP:
             return self._normalize_ci_method(ci_method)
         if param in (PopParam.CORR, PopParam.COV):
             return ci_method
@@ -608,7 +605,7 @@ class Estimation:
     def _normalize_ci_method(method: str) -> str:
         """Normalize CI method name to canonical form.
 
-        Canonical names: ``"logit"``, ``"beta"``, ``"korn-graubard"``, ``"wilson"``.
+        Canonical names: ``"logit"``, ``"korn-graubard"``, ``"wilson"``.
 
         Accepted aliases (case-insensitive):
             ``"clopper-pearson"`` / ``"kg"`` → ``"korn-graubard"``
@@ -669,17 +666,11 @@ class Estimation:
         n : int
             Domain respondent count: rows in the domain with a nonzero weight.
         method : str
-            One of ``"logit"``, ``"beta"``, ``"korn-graubard"``, ``"wilson"``.
+            One of ``"logit"``, ``"korn-graubard"``, ``"wilson"``.
 
             ``"logit"``
                 Wald-type interval on the logit scale, back-transformed.
                 Default in svy and matches Stata's ``svy: prop``.
-
-            ``"beta"``
-                Korn-Graubard CI matching R's
-                ``survey::svyciprop(method="beta")``.  Uses df-adjusted
-                effective sample size (no truncation) and the incomplete
-                Beta function (Clopper-Pearson formulation).
 
             ``"korn-graubard"``
                 Korn-Graubard CI matching the NCHS SAS reference macro.
@@ -697,7 +688,7 @@ class Estimation:
         - ``df <= 0``: no residual degrees of freedom, so ``t(df)`` is
           undefined and every method returns NaN bounds (as R does).
         - ``p`` at 0 or 1: the zero SE is forced by the estimate, not measured
-          by the design. ``logit``, ``beta`` and ``wilson`` return NaN bounds;
+          by the design. ``logit`` and ``wilson`` return NaN bounds;
           ``korn-graubard`` returns its one-sided interval with the effective
           sample size set to ``n`` (design effect 1).
         - ``se`` at 0 with ``0 < p < 1``: the design-based variance is zero and
@@ -749,27 +740,6 @@ class Estimation:
             uci = 1.0 / (1.0 + math.exp(-(logit_p + t_crit * scale)))
             return (lci, uci)
 
-        elif method == "beta":
-            # ── R-compatible Korn-Graubard CI ──
-            # Matches R survey::svyciprop(method="beta") exactly.
-            # Reference: Korn & Graubard (1998), eqs 2.1, 2.2, 1.2.
-            from scipy.stats import beta as beta_dist
-
-            # Eq 2.1: effective sample size
-            n_eff = (p * (1 - p)) / (se**2)
-
-            # Eq 2.2: df-adjustment (no truncation, matching R)
-            if n > 1:
-                t_n = stats.t.ppf(alpha / 2, n - 1)
-                t_df = stats.t.ppf(alpha / 2, df)
-                n_eff = n_eff * (t_n / t_df) ** 2
-
-            # Clopper-Pearson via Beta distribution (asymmetric +1)
-            x = n_eff * p
-            lci = beta_dist.ppf(alpha / 2, x, n_eff - x + 1)
-            uci = beta_dist.ppf(1 - alpha / 2, x + 1, n_eff - x)
-            return (lci, uci)
-
         elif method == "korn-graubard":
             # ── NCHS SAS macro-compatible Korn-Graubard CI ──
             # Matches KG_macro.sas from CDC/NCHS: truncation of n_eff at n.
@@ -818,7 +788,7 @@ class Estimation:
             # Effective sample size
             n_eff = (p * (1 - p)) / (se**2)
 
-            # df-adjustment (same as beta method)
+            # df-adjustment (Korn & Graubard eq 2.2, without truncation)
             if n > 1:
                 t_n = stats.t.ppf(1 - alpha / 2, n - 1)
                 t_df = stats.t.ppf(1 - alpha / 2, df)
@@ -942,7 +912,7 @@ class Estimation:
             y_levels = result_df["level"].to_list()
 
         # Factor totals are counts, not shares: they take the Wald interval.
-        is_prop = param == PopParam.PROP or (as_factor and param == PopParam.MEAN)
+        is_prop = param == PopParam.PROP
 
         if not is_prop:
             lci_arr = est_arr - t_crits * se_arr
@@ -986,7 +956,7 @@ class Estimation:
                 lci_arr[valid] = 1.0 / (1.0 + np.exp(-(logit_p - tv * scale)))
                 uci_arr[valid] = 1.0 / (1.0 + np.exp(-(logit_p + tv * scale)))
         else:
-            # beta / korn-graubard / wilson — per-row scalar
+            # korn-graubard / wilson — per-row scalar
             lci_arr = np.empty(n_rows)
             uci_arr = np.empty(n_rows)
             for i in range(n_rows):
@@ -1019,7 +989,7 @@ class Estimation:
         ]
 
     def _prop_ci_boundary_findings(
-        self, rows: Sequence[ParamEst], param: PopParam, ci_method: str
+        self, rows: Sequence[ParamEst], ci_method: str
     ) -> list[SvyWarning]:
         """The finding on the rows whose interval is NaN because p is 0 or 1.
 
@@ -1051,12 +1021,6 @@ class Estimation:
         listed = "; ".join(listed_cells)
         if len(cells) > max_listed:
             listed += f"; and {len(cells) - max_listed} more"
-        # mean() has no ci_method.
-        use = (
-            "ci_method='korn-graubard'"
-            if param == PopParam.PROP
-            else "prop(..., ci_method='korn-graubard')"
-        )
         kept = self._sample.warn(
             EstimationWarning(
                 code=Code.PROP_CI_BOUNDARY,
@@ -1066,12 +1030,12 @@ class Estimation:
                     "is 0 or 1: the zero standard error comes from the estimate itself, "
                     f"not from the design. lci and uci are NaN for: {listed}."
                 ),
-                where="estimation.prop" if param == PopParam.PROP else "estimation.mean",
+                where="estimation.prop",
                 level=Severity.INFO,
                 param="ci_method",
                 got=method,
                 hint=(
-                    f"Use {use}, which gives a one-sided "
+                    "Use ci_method='korn-graubard', which gives a one-sided "
                     "interval at 0 and 1 (Korn & Graubard 1998; NCHS data presentation standards)."
                 ),
                 extra={
@@ -1097,7 +1061,7 @@ class Estimation:
         alpha,
         by_col,
         cdfs,
-        q_method: _QuantileMethod = _QuantileMethod.HIGHER,
+        quantile_rule: _QuantileMethod = _QuantileMethod.HIGHER,
         set_prob: bool = True,
     ) -> list[ParamEst]:
         """Turn a Woodruff result frame into ``ParamEst`` rows.
@@ -1110,14 +1074,16 @@ class Estimation:
         ``cdfs`` maps each domain (``None`` when ungrouped) to the sorted values
         and CDF the kernel estimated from, or ``None`` when it had no weight.
 
-        ``set_prob=False`` leaves ``ParamEst.prob`` unset, which is what the
+        ``set_prob=False`` leaves ``ParamEst.p`` unset, which is what the
         median path wants — it reports as MEDIAN, not as a quantile at 0.5.
         """
         n_rows = result_df.height
         if n_rows == 0:
             return []
 
-        q_method_str = q_method.value if hasattr(q_method, "value") else str(q_method).lower()
+        quantile_rule_str = (
+            quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
+        )
 
         # The median entry points drop the column; default those rows to 0.5.
         probs = result_df["prob"].to_list() if "prob" in result_df.columns else [0.5] * n_rows
@@ -1163,7 +1129,7 @@ class Estimation:
                     y_sorted,
                     cdf,
                     [min(max(p_lower, 0.0), 1.0), min(max(p_upper, 0.0), 1.0)],
-                    quantile_method=q_method_str,
+                    quantile_method=quantile_rule_str,
                 )
                 # A limit whose probability leaves [0, 1] is undefined, as in R.
                 if not p_lower >= 0.0:
@@ -1187,7 +1153,7 @@ class Estimation:
                     by_level=(dv,) if dv is not None else None,
                     y_level=None,
                     x=None,
-                    prob=p if set_prob else None,
+                    p=p if set_prob else None,
                     n=n_list[i],
                 )
             )
@@ -1200,11 +1166,11 @@ class Estimation:
         alpha,
         by_col,
         cdfs,
-        q_method: _QuantileMethod = _QuantileMethod.HIGHER,
+        quantile_rule: _QuantileMethod = _QuantileMethod.HIGHER,
     ) -> list[ParamEst]:
         """The p = 0.5 case, reported as a median rather than as a quantile."""
         return self._quantile_result_to_param_est(
-            result_df, y_name, alpha, by_col, cdfs, q_method, set_prob=False
+            result_df, y_name, alpha, by_col, cdfs, quantile_rule, set_prob=False
         )
 
     def _replicate_quantile_result_to_param_est(
@@ -1252,7 +1218,7 @@ class Estimation:
                 by_level=by_levels[i],
                 y_level=None,
                 x=None,
-                prob=float(probs[i]) if set_prob else None,
+                p=float(probs[i]) if set_prob else None,
                 n=n_list[i],
             )
             for i in range(n_rows)
@@ -1319,12 +1285,12 @@ class Estimation:
 
     def _enum_orders(self, cols: Sequence[str]) -> dict[str, list[str]]:
         """The categories of each Enum column among ``cols``, in the Enum's order."""
-        schema = self._sample._data.collect_schema()
-        return {
-            c: list(dtype.categories)
-            for c in dict.fromkeys(cols)
-            if isinstance(dtype := schema.get(c), pl.Enum)
-        }
+        orders = {}
+        for name in dict.fromkeys(cols):
+            column = self._sample._data.get_column(name, default=None)
+            if column is not None and isinstance(column.dtype, pl.Enum):
+                orders[name] = list(column.dtype.categories)
+        return orders
 
     def _build_estimate_result_light(
         self,
@@ -1338,7 +1304,7 @@ class Estimation:
         deff_ref: str | None = None,
         design_df: Number | None = None,
         cov_filled: bool = False,
-        q_method: _QuantileMethod | None = None,
+        quantile_rule: _QuantileMethod | None = None,
         findings: Sequence[SvyWarning] = (),
         ci_method: str = "logit",
     ) -> Estimate:
@@ -1346,10 +1312,10 @@ class Estimation:
         ``_polars_result_to_param_est``'s default; other rows ignore it."""
         metadata = getattr(self._sample, "_metadata", None)
         estimate = Estimate(param, alpha=alpha, metadata=metadata)
-        estimate.method = method.method if method is not None else "Taylor"
-        if q_method is not None:
-            estimate.q_method = q_method
-        estimate.ci_method = self._interval_method(param, as_factor, method, ci_method)
+        estimate.variance = method.method if method is not None else "Taylor"
+        if quantile_rule is not None:
+            estimate.quantile_rule = quantile_rule
+        estimate.ci_method = self._interval_method(param, method, ci_method)
         estimate.deff_ref = deff_ref
         estimate.design_df = design_df
         estimate._cov_filled = cov_filled or len(est_list) <= 1
@@ -1387,8 +1353,8 @@ class Estimation:
         if n_psus is not None:
             estimate.n_psus = n_psus
         estimate.findings = list(findings)
-        if param == PopParam.PROP or (as_factor and param == PopParam.MEAN):
-            estimate.findings += self._prop_ci_boundary_findings(rows, param, ci_method)
+        if param == PopParam.PROP:
+            estimate.findings += self._prop_ci_boundary_findings(rows, ci_method)
         return estimate
 
     # The two helpers below exist only to populate reporting metadata, but they
@@ -1431,11 +1397,11 @@ class Estimation:
     _normalize_method = staticmethod(normalize_variance_method)
 
     @staticmethod
-    def _normalize_q_method(
-        q_method: Literal["higher", "lower", "nearest", "linear", "middle"] | None,
+    def _normalize_quantile_rule(
+        quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] | None,
     ) -> _QuantileMethod:
         """
-        Normalize user-facing q_method string to internal QuantileMethod enum.
+        Normalize user-facing quantile_rule string to internal QuantileMethod enum.
 
         Accepts (case-insensitive):
           - "higher"  → QuantileMethod.HIGHER  (default)
@@ -1451,29 +1417,29 @@ class Estimation:
             "linear": _QuantileMethod.LINEAR,
             "middle": _QuantileMethod.MIDDLE,
         }
-        if q_method is None:
+        if quantile_rule is None:
             return _QuantileMethod.HIGHER
-        if not isinstance(q_method, str):
+        if not isinstance(quantile_rule, str):
             raise EstimationError.invalid_type(
                 where="Sample.estimation.quantile",
-                param="q_method",
-                got=q_method,
+                param="quantile_rule",
+                got=quantile_rule,
                 expected=f"a string or None, one of {tuple(_MAP)}",
             )
-        result = _MAP.get(q_method.strip().lower())
+        result = _MAP.get(quantile_rule.strip().lower())
         if result is None:
             raise EstimationError.ValueError(
                 title="Unknown quantile method",
-                detail=f"Unknown quantile method {q_method!r}.",
+                detail=f"Unknown quantile method {quantile_rule!r}.",
                 code=Code.INVALID_CHOICE,
                 where="Sample.estimation.quantile",
-                param="q_method",
+                param="quantile_rule",
                 expected=list(_MAP),
-                got=q_method,
+                got=quantile_rule,
             )
         return result
 
-    def _resolve_method(self, method: str | None) -> RepWgts | None:
+    def _resolve_method(self, method: str) -> RepWgts | None:
         """Resolve to the replicate-weight variant, or None for Taylor; see
         ``svy.core.variance_method.resolve_variance_method``."""
         return resolve_variance_method(self._sample, method, where="Sample.estimation")
@@ -1501,7 +1467,7 @@ class Estimation:
         prep_extra_cols: list[str],
         by: str | Sequence[str] | None,
         where: WhereArg,
-        method: str | None,
+        method: str,
         drop_nulls: bool,
         as_factor: bool = False,
         cast_y_float: bool = True,
@@ -1542,7 +1508,7 @@ class Estimation:
         if where is not None:
             wc = format_where_clause(where)
             for r in results:
-                r.where_clause = wc
+                r.where = wc
         return EstimateList(results)
 
     @reports_findings
@@ -1552,21 +1518,18 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
-        fay_coef: float = 0.0,
-        as_factor: bool = False,
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | list[Estimate]:
+    ) -> Estimate | EstimateList:
         """Estimate population mean with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
             A single response column, or a list of columns. With a list, each
-            variable is estimated independently and a ``list[Estimate]`` is
+            variable is estimated independently and an ``EstimateList`` is
             returned (one per variable, in order); a single string returns a
             single ``Estimate``. For ungrouped Taylor means the list form shares
             one design build across variables (faster than a manual loop).
@@ -1596,10 +1559,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design (Taylor when strata/PSU
-            are available, replication otherwise).
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -1619,9 +1581,6 @@ class Estimation:
                     where=where,
                     method=method,
                     deff=deff,
-                    fay_coef=fay_coef,
-                    as_factor=as_factor,
-                    variance_center=variance_center,
                     alpha=alpha,
                     drop_nulls=drop_nulls,
                 ),
@@ -1633,7 +1592,6 @@ class Estimation:
                 by=by,
                 where=where,
                 method=method,
-                as_factor=as_factor,
                 drop_nulls=drop_nulls,
             )
 
@@ -1644,8 +1602,7 @@ class Estimation:
             by=by,
             where=where,
             drop_nulls=drop_nulls,
-            cast_y_float=not as_factor,
-            factor_y=as_factor,
+            cast_y_float=True,
             select_columns=True,
             # Ungrouped replication only: the mask path covers the ungrouped
             # kernels. Grouped (by=) replication keeps the zeroing path.
@@ -1659,7 +1616,6 @@ class Estimation:
                 y=y,
                 deff_ref=deff_ref,
                 alpha=alpha,
-                as_factor=as_factor,
                 param=PopParam.MEAN,
             )
         else:
@@ -1669,15 +1625,12 @@ class Estimation:
                 method=target_method,
                 param=PopParam.MEAN,
                 y=y,
-                fay_coef=fay_coef,
-                as_factor=as_factor,
-                variance_center=variance_center,
                 alpha=alpha,
                 deff_ref=deff_ref,
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -1687,21 +1640,19 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
-        fay_coef: float = 0.0,
         as_factor: bool = False,
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | list[Estimate]:
+    ) -> Estimate | EstimateList:
         """Estimate population total with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
             A single response column, or a list of columns. A list returns a
-            ``list[Estimate]`` (one per variable, in order); ungrouped Taylor
+            ``EstimateList`` (one per variable, in order); ungrouped Taylor
             totals share one design build across variables.
         deff : {'wor', 'wr'} | None, default None
             Report the design effect against a simple-random-sample reference.
@@ -1729,9 +1680,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -1749,9 +1700,7 @@ class Estimation:
                     where=where,
                     method=method,
                     deff=deff,
-                    fay_coef=fay_coef,
                     as_factor=as_factor,
-                    variance_center=variance_center,
                     alpha=alpha,
                     drop_nulls=drop_nulls,
                 ),
@@ -1798,15 +1747,13 @@ class Estimation:
                 method=target_method,
                 param=PopParam.TOTAL,
                 y=y,
-                fay_coef=fay_coef,
                 as_factor=as_factor,
-                variance_center=variance_center,
                 alpha=alpha,
                 deff_ref=deff_ref,
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -1816,21 +1763,19 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
-        ci_method: Literal["logit", "beta", "korn-graubard", "wilson"] = "logit",
+        method: Literal["taylor", "replication"] = "taylor",
+        ci_method: Literal["logit", "korn-graubard", "wilson"] = "logit",
         deff: Literal["wor", "wr"] | None = None,
-        fay_coef: float = 0.0,
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | list[Estimate]:
+    ) -> Estimate | EstimateList:
         """Estimate population proportion with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
             A single category column, or a list. A list returns a
-            ``list[Estimate]`` (one multi-row, per-level estimate per variable);
+            ``EstimateList`` (one multi-row, per-level estimate per variable);
             ungrouped Taylor proportions share one design build across variables.
         deff : {'wor', 'wr'} | None, default None
             Report the design effect against a simple-random-sample reference.
@@ -1858,9 +1803,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -1879,8 +1824,6 @@ class Estimation:
                     method=method,
                     ci_method=ci_method,
                     deff=deff,
-                    fay_coef=fay_coef,
-                    variance_center=variance_center,
                     alpha=alpha,
                     drop_nulls=drop_nulls,
                 ),
@@ -1927,16 +1870,14 @@ class Estimation:
                 method=target_method,
                 param=PopParam.PROP,
                 y=y,
-                fay_coef=fay_coef,
                 as_factor=True,
-                variance_center=variance_center,
                 alpha=alpha,
                 ci_method=ci_method,
                 deff_ref=deff_ref,
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -1947,20 +1888,18 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
-        fay_coef: float = 0.0,
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | list[Estimate]:
+    ) -> Estimate | EstimateList:
         """Estimate population ratio (y/x) with standard errors.
 
         Parameters
         ----------
         y, x : str or sequence of str
             Numerator and denominator columns. If either is a list, the call is
-            batched and returns a ``list[Estimate]``: numerator/denominator are
+            batched and returns a ``EstimateList``: numerator/denominator are
             paired element-wise (a scalar side is broadcast to the other's
             length). Ungrouped Taylor ratios share one design build.
         deff : {'wor', 'wr'} | None, default None
@@ -1989,9 +1928,9 @@ class Estimation:
             The one detectable case raises: if the weights sum to no more than
             the sample size, the correction is non-positive and no design effect
             exists to report.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -2031,8 +1970,6 @@ class Estimation:
                     where=where,
                     method=method,
                     deff=deff,
-                    fay_coef=fay_coef,
-                    variance_center=variance_center,
                     alpha=alpha,
                     drop_nulls=drop_nulls,
                 ),
@@ -2084,14 +2021,12 @@ class Estimation:
                 param=PopParam.RATIO,
                 y=y,
                 x=x,
-                fay_coef=fay_coef,
-                variance_center=variance_center,
                 alpha=alpha,
                 deff_ref=deff_ref,
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     def _assoc(
@@ -2104,8 +2039,6 @@ class Estimation:
         method,
         ci_method: str,
         deff_ref: str | None,
-        fay_coef: float,
-        variance_center: str,
         alpha: float,
         drop_nulls: bool,
     ) -> Estimate:
@@ -2155,15 +2088,13 @@ class Estimation:
                 pairs=pairs,
                 param=param,
                 method=target_method,
-                fay_coef=fay_coef,
-                variance_center=variance_center,
                 alpha=alpha,
                 ci_method=ci_method,
                 deff_ref=deff_ref,
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result
 
     @reports_findings
@@ -2171,14 +2102,11 @@ class Estimation:
         self,
         cols: tuple[str, str] | Sequence[str] | Sequence[tuple[str, str]],
         *,
-        kind: Literal["pearson"] = "pearson",
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         ci_method: Literal["fisher", "wald"] = "fisher",
         deff: Literal["wor", "wr"] | None = None,
-        fay_coef: float = 0.0,
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
         alpha: float = 0.05,
         drop_nulls: bool = False,
     ) -> Estimate:
@@ -2196,14 +2124,10 @@ class Estimation:
             list of 2-tuples estimates exactly those pairs, which is how you
             ask for one column against several without also getting the pairs
             among the others.
-        kind : {'pearson'}, default 'pearson'
-            Which coefficient. Rank-based kinds are planned; asking for one
-            today reports that it is not implemented rather than silently
-            falling back.
-        method : {'taylor', 'replication'} | None
-            Variance estimator, auto-detected from the design when None. Note
-            this selects the *variance* method — pandas spells the coefficient
-            ``method=``, which here is ``kind=``.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimator; ``'replication'`` uses the design's replicate
+            weights. Note this selects the *variance* method, not the coefficient as in pandas;
+            the coefficient is Pearson's.
         ci_method : {'fisher', 'wald'}, default 'fisher'
             ``'fisher'`` builds the interval on the arctanh scale and
             transforms back, keeping it inside [-1, 1]. ``'wald'`` gives the
@@ -2225,7 +2149,6 @@ class Estimation:
         """
         alpha = validate_alpha(alpha, where="Sample.estimation.corr")
         _guard_pandas_method(method)
-        _normalize_assoc_kind(kind)
         deff_ref = self._normalize_deff(deff)
         return self._assoc(
             PopParam.CORR,
@@ -2235,8 +2158,6 @@ class Estimation:
             method=method,
             ci_method=ci_method,
             deff_ref=deff_ref,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             drop_nulls=drop_nulls,
         )
@@ -2248,10 +2169,8 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         deff: Literal["wor", "wr"] | None = None,
-        fay_coef: float = 0.0,
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
         alpha: float = 0.05,
         drop_nulls: bool = False,
     ) -> Estimate:
@@ -2279,8 +2198,6 @@ class Estimation:
             method=method,
             ci_method="wald",
             deff_ref=deff_ref,
-            fay_coef=fay_coef,
-            variance_center=variance_center,
             alpha=alpha,
             drop_nulls=drop_nulls,
         )
@@ -2333,10 +2250,8 @@ class Estimation:
         p: float | Sequence[float] = (0.25, 0.50, 0.75),
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
-        fay_coef: float = 0.0,
-        q_method: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
+        method: Literal["taylor", "replication"] = "taylor",
+        quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
         alpha: float = 0.05,
         drop_nulls: bool = False,
     ) -> Estimate | EstimateList:
@@ -2360,10 +2275,10 @@ class Estimation:
             one member per probability, in the order given.
         by : str or sequence of str, optional
             Domain columns. Each result then carries one row per domain.
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
-        q_method : str, default "higher"
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
+        quantile_rule : str, default "higher"
             Tie-handling rule when a probability falls between observations,
             analogous to R's ``qrule``.
         drop_nulls : bool, default False
@@ -2395,9 +2310,7 @@ class Estimation:
                     by=by,
                     where=where,
                     method=method,
-                    fay_coef=fay_coef,
-                    q_method=q_method,
-                    variance_center=variance_center,
+                    quantile_rule=quantile_rule,
                     alpha=alpha,
                     drop_nulls=drop_nulls,
                 )
@@ -2405,7 +2318,7 @@ class Estimation:
             return out
 
         target_method = self._resolve_method(method)
-        resolved_q_method = self._normalize_q_method(q_method)
+        resolved_quantile_rule = self._normalize_quantile_rule(quantile_rule)
         prep = prepare_data(
             self._sample,
             y=y,
@@ -2422,7 +2335,7 @@ class Estimation:
                 prep=prep,
                 y=y,
                 probs=probs,
-                q_method=resolved_q_method,
+                quantile_rule=resolved_quantile_rule,
                 alpha=alpha,
             )
         else:
@@ -2432,16 +2345,14 @@ class Estimation:
                 y=y,
                 probs=probs,
                 method=target_method,
-                fay_coef=fay_coef,
-                q_method=resolved_q_method,
-                variance_center=variance_center,
+                quantile_rule=resolved_quantile_rule,
                 alpha=alpha,
             )
 
         if where is not None:
             wc = format_where_clause(where)
             for r in results:
-                r.where_clause = wc
+                r.where = wc
 
         return results[0] if p_is_scalar else EstimateList(results)
 
@@ -2452,24 +2363,22 @@ class Estimation:
         *,
         by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
-        fay_coef: float = 0.0,
-        q_method: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
-        variance_center: Literal["rep_mean", "estimate"] = "rep_mean",
+        method: Literal["taylor", "replication"] = "taylor",
+        quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | list[Estimate]:
+    ) -> Estimate | EstimateList:
         """Estimate population median with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
-            A single column, or a list. A list returns a ``list[Estimate]``.
+            A single column, or a list. A list returns a ``EstimateList``.
             Ungrouped Taylor medians run in parallel across variables (median
             amortises no design build; the sort dominates).
-        method : str | None
-            Variance estimation method: ``'taylor'`` or ``'replication'``.
-            If None, auto-detected from the design.
+        method : {'taylor', 'replication'}, default 'taylor'
+            Variance estimation method; ``'replication'`` uses the design's
+            replicate weights.
         drop_nulls : bool, default False
             Exclude rows missing a value this call uses from the estimate; they keep
             their place in the variance. A missing stratum, PSU or weight raises.
@@ -2482,7 +2391,7 @@ class Estimation:
         alpha = validate_alpha(alpha, where="Sample.estimation.median")
         if not isinstance(y, str):
             ys = _names(y, param="y", where="Sample.estimation.median")
-            resolved_q = self._normalize_q_method(q_method)
+            resolved_q = self._normalize_quantile_rule(quantile_rule)
             return self._taylor_multi(
                 ys,
                 single_call=lambda yy: self.median(
@@ -2490,14 +2399,12 @@ class Estimation:
                     by=by,
                     where=where,
                     method=method,
-                    fay_coef=fay_coef,
-                    q_method=q_method,
-                    variance_center=variance_center,
+                    quantile_rule=quantile_rule,
                     alpha=alpha,
                     drop_nulls=drop_nulls,
                 ),
                 batched_call=lambda prep: _taylor_median_multi(
-                    self, prep=prep, ys=ys, q_method=resolved_q, alpha=alpha
+                    self, prep=prep, ys=ys, quantile_rule=resolved_q, alpha=alpha
                 ),
                 prep_y=(ys[0] if ys else ""),
                 prep_extra_cols=ys[1:],
@@ -2508,7 +2415,7 @@ class Estimation:
             )
 
         target_method = self._resolve_method(method)
-        resolved_q_method = self._normalize_q_method(q_method)
+        resolved_quantile_rule = self._normalize_quantile_rule(quantile_rule)
         prep = prepare_data(
             self._sample,
             y=y,
@@ -2524,7 +2431,7 @@ class Estimation:
                 self,
                 prep=prep,
                 y=y,
-                q_method=resolved_q_method,
+                quantile_rule=resolved_quantile_rule,
                 alpha=alpha,
             )
         else:
@@ -2533,12 +2440,10 @@ class Estimation:
                 prep=prep,
                 y=y,
                 method=target_method,
-                fay_coef=fay_coef,
-                q_method=resolved_q_method,
-                variance_center=variance_center,
+                quantile_rule=resolved_quantile_rule,
                 alpha=alpha,
             )
 
         if where is not None:
-            result.where_clause = format_where_clause(where)
+            result.where = format_where_clause(where)
         return result

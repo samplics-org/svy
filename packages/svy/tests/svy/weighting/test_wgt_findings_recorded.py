@@ -339,23 +339,6 @@ def test_rake_strict_raises_and_leaves_sample_untouched(rk, capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_rake_display_iter_still_prints(rk, capsys):
-    with pytest.warns(SvyWarning, match=r"\[WEIGHTING_NOT_CONVERGED\]"):
-        rk.weighting.rake(
-            controls=RK, max_iter=3, tol=1e-20, on_nonconvergence="warn", display_iter=True
-        )
-    out = capsys.readouterr().out
-    assert "Raking: max margin error =" in out and "[not converged]" in out
-    with pytest.warns(SvyWarning, match=r"\[WEIGHTING_NOT_CONVERGED\]"):
-        rk.weighting.rake(
-            controls=RK,
-            trimming=TrimConfig(upper=13.0, max_iter=2),
-            on_nonconvergence="warn",
-            display_iter=True,
-        )
-    assert "Cycle   1 |" in capsys.readouterr().out
-
-
 @pytest.fixture
 def tight() -> Sample:
     df = pl.DataFrame({"c": ["a"] * 10 + ["b"] * 2, "w": [1.0] * 10 + [30.0, 1.0]})
@@ -512,17 +495,6 @@ def test_calibrate_matrix_not_met_names_the_domain(cal):
             aux_vars=X, controls=ctl, by="d", on_nonconvergence="warn"
         )
     assert list(_one(out, NOTMET).got) == ["d2"]
-
-
-def test_calibrate_matrix_weights_only_keeps_its_check(cal):
-    X = np.column_stack([np.ones(12), np.ones(12)])
-    with pytest.raises(WeightingError) as ei:
-        cal.weighting.calibrate_matrix(aux_vars=X, controls=[10.0, 20.0], weights_only=True)
-    assert ei.value.code == NOTMET and ei.value.expected == [10.0, 20.0]
-    w = cal.weighting.calibrate_matrix(
-        aux_vars=X, controls=[10.0, 20.0], weights_only=True, on_nonconvergence="warn"
-    )
-    assert isinstance(w, np.ndarray)
 
 
 def test_calibrate_where_carries_the_finding(cal):

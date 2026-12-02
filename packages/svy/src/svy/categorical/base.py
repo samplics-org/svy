@@ -41,9 +41,6 @@ from svy.core.enumerations import (
     RankScoreMethod as _RankScoreMethod,
 )
 from svy.core.enumerations import (
-    TableType,
-)
-from svy.core.enumerations import (
     TableUnits as _TableUnits,
 )
 from svy.core.singleton import (
@@ -266,22 +263,22 @@ class Categorical:
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
 
-    def _value_labels(self, var: str | None, use_labels: bool | None) -> ResolvedLabels | None:
-        """`var`'s value labels when they are to be shown, else None."""
-        if var is None or use_labels is False:
+    def _value_labels(self, var: str | None) -> ResolvedLabels | None:
+        """`var`'s value labels, or None when it has none."""
+        if var is None:
             return None
         resolved = self._sample.meta._resolve(var)
         return resolved if resolved.has_value_labels else None
 
-    def _by_value_labels(self, by: Any, use_labels: bool | None) -> dict[str, ResolvedLabels]:
+    def _by_value_labels(self, by: Any) -> dict[str, ResolvedLabels]:
         names = [by] if isinstance(by, str) else list(by or [])
-        return {v: lab for v in names if (lab := self._value_labels(v, use_labels)) is not None}
+        return {v: lab for v in names if (lab := self._value_labels(v)) is not None}
 
     def _variance_name(self, rep_kw: dict | None) -> str:
         """``"Taylor"``, or the replicate method a replication variance uses."""
         return "Taylor" if rep_kw is None else str(self._sample.design.rep_wgts.method)
 
-    def _replication(self, method: str | None, *, where: str) -> dict | None:
+    def _replication(self, method: str, *, where: str) -> dict | None:
         """The kernel's replicate arguments, or None for a Taylor variance.
 
         Replicate weights carry the design, so a replication variance needs no
@@ -290,7 +287,12 @@ class Categorical:
             require_singleton_rule(self._sample, where=where, use_replicates=_USE_REPLICATES)
             return None
         cols, df_val, coefs = replicate_params(self._sample, where=where)
-        return {"rep_weight_cols": cols, "rep_coefs": coefs, "rep_df": float(df_val)}
+        return {
+            "rep_weight_cols": cols,
+            "rep_coefs": coefs,
+            "rep_df": float(df_val),
+            "variance_center": self._sample._design.rep_wgts.variance_center,
+        }
 
     # ════════════════════════════════════════════════════════════════════════
     # TABULATE (Rust backend)
@@ -306,10 +308,9 @@ class Categorical:
         share_of: Literal["total", "row", "col"] = "total",
         count_total: float | int | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-        use_labels: bool | None = None,
     ) -> Table:
         """
         Create a frequency table or cross-tabulation.
@@ -337,8 +338,8 @@ class Categorical:
             with ``units="count"`` or ``count_total``.
         count_total : float | int | None
             Total for count scaling. Default None.
-        method : {"taylor", "replication"} | None
-            Variance method. None (the default) is Taylor linearization;
+        method : {"taylor", "replication"}, default "taylor"
+            Variance method: Taylor linearization;
             ``"replication"`` uses the design's replicate weights: cell
             proportions and totals are re-estimated with each replicate, and
             the Rao-Scott test uses their replicate covariance (R's
@@ -348,8 +349,6 @@ class Categorical:
         drop_nulls : bool, default False
             Exclude rows missing a table value from the estimate; they keep their
             place in the variance. A missing stratum, PSU or weight raises.
-        use_labels : bool | None
-            If True, display labels instead of codes. None uses Table default.
 
         Returns
         -------
@@ -392,7 +391,7 @@ class Categorical:
 
         # required columns
         key_cols = [rowvar] + ([colvar] if colvar else [])
-        cols = key_cols + design.specified_fields()
+        cols = key_cols + design._specified_fields()
         cols = self._sample._dedup_preserve_order(cols)
         # Carried through selection but deliberately out of `cols`, so the
         # null checks below never see them: a snapshotted cells column is null
@@ -749,7 +748,6 @@ class Categorical:
         metadata = getattr(self._sample, "_metadata", None)
 
         table = Table(
-            type=TableType.ONE_WAY if colvar is None else TableType.TWO_WAY,
             rowvar=rowvar,
             colvar=colvar,
             estimates=cell_rows,
@@ -763,9 +761,6 @@ class Categorical:
             units=_units.value.lower(),
             variance=self._variance_name(rep_kw),
         )
-
-        if use_labels is not None:
-            table.use_labels = use_labels
 
         return table
 
@@ -839,11 +834,10 @@ class Categorical:
         y_pair: str | None = None,
         by: str | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
-        use_labels: bool | None = None,
     ) -> TTestOneGroup | TTestTwoGroups | TTestByResult:
         """
         Perform a design-based t-test.
@@ -858,7 +852,7 @@ class Categorical:
             where: Subpopulation filter. Restricts the analysis to observations
                 matching the condition. Accepts Polars expressions, dicts, or lists.
                 Default None.
-            method: Variance method. None (the default) is Taylor linearization;
+            method: Variance method. "taylor" (the default) is Taylor linearization;
                 "replication" re-estimates the means (and their difference) with
                 each replicate weight, as R's svyttest on a svrepdesign. The df
                 is then the replicate df minus 1.
@@ -868,9 +862,6 @@ class Categorical:
             drop_nulls: Exclude rows missing a value this call uses from the estimate;
                 they keep their place in the variance. A missing stratum, PSU or
                 weight raises. Default False.
-            use_labels: Show the group's value labels instead of its codes. None
-                (the default) shows them when the group has any; the result keeps
-                the codes either way.
 
         Returns:
             TTestOneGroup for one-sample tests, TTestTwoGroups for two-sample tests.
@@ -879,7 +870,7 @@ class Categorical:
         alpha = validate_alpha(alpha, where="Sample.categorical.ttest")
         _check_alternative(alternative, where="Sample.categorical.ttest")
         rep_kw = self._replication(method, where="Sample.categorical.ttest")
-        group_labels = self._value_labels(group, use_labels)
+        group_labels = self._value_labels(group)
         # The population-size column has to survive prepare_data's projection
         # for the FPC to be computable below.
         pop_size = self._sample._design.pop_size if rep_kw is None else None
@@ -981,9 +972,9 @@ class Categorical:
                 mean_h0=_mean_h0,
                 groups=_groups,
                 alpha=alpha,
-                where_clause=format_where_clause(where),
+                where=format_where_clause(where),
                 findings=findings,
-                by_labels=self._by_value_labels(by, use_labels),
+                by_labels=self._by_value_labels(by),
             )
             return _with_variance(result, self._variance_name(rep_kw))
         else:
@@ -1144,17 +1135,14 @@ class Categorical:
         y: str,
         *,
         group: str,
-        score: _RankScoreMethod
-        | Literal["kruskal-wallis", "vander-waerden", "median"]
-        | None = None,
+        score: Literal["kruskal-wallis", "vander-waerden", "median"] | None = None,
         score_fn: Callable[[np.ndarray, float], np.ndarray] | None = None,
         by: str | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
-        use_labels: bool | None = None,
     ) -> RankTestTwoSample | RankTestKSample | RankTestByResult:
         """
         Perform a design-based rank test.
@@ -1166,14 +1154,13 @@ class Categorical:
         ``score`` names the rank score (``"kruskal-wallis"``,
         ``"vander-waerden"`` or ``"median"``); ``score_fn`` supplies one
         instead. With neither, the score is ``"kruskal-wallis"`` (Wilcoxon for
-        two groups), R's ``svyranktest`` default. ``method`` is the variance method: None (the default) is
-        Taylor linearization; ``"replication"`` re-totals the full-sample
+        two groups), R's ``svyranktest`` default. ``method`` is the variance method: ``"taylor"`` (the default)
+        is Taylor linearization; ``"replication"`` re-totals the full-sample
         influence values with each replicate weight, as R's ``svyranktest``
         on a ``svrepdesign`` does (the ranks are not recomputed per
         replicate). Its df is the replicate df minus the number of groups
-        less one. ``use_labels`` shows the two groups and the ``by`` levels by
-        their value labels: None (the default) when they have any.
-        ``drop_nulls`` excludes rows missing a value the test uses from the
+        less one. The two groups and the ``by`` levels show their value
+        labels when they have any. ``drop_nulls`` excludes rows missing a value the test uses from the
         estimate; they keep their place in the variance. A missing stratum, PSU
         or weight raises.
         """
@@ -1201,8 +1188,8 @@ class Categorical:
                 hint="Use one or the other.",
             )
         rep_kw = self._replication(method, where="Sample.categorical.ranktest")
-        group_labels = self._value_labels(group, use_labels)
-        by_labels = self._by_value_labels(by, use_labels)
+        group_labels = self._value_labels(group)
+        by_labels = self._by_value_labels(by)
         if score_fn is not None:
             result = self._ranktest_custom_score(
                 y=y,
@@ -1345,7 +1332,7 @@ class Categorical:
                     method_name=_method,
                     groups=_groups,
                     alpha=alpha,
-                    where_clause=format_where_clause(where),
+                    where=format_where_clause(where),
                     by_levels=_by_levels,
                     findings=findings,
                 ),
@@ -1673,7 +1660,7 @@ class Categorical:
                 method_name=method_name,
                 groups=first.groups if first else None,
                 alpha=alpha,
-                where_clause=format_where_clause(where),
+                where=format_where_clause(where),
                 by_levels=_by_levels,
                 findings=findings,
             )

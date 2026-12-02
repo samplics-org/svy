@@ -163,7 +163,7 @@ def test_derive_runs_on_every_change():
     f.design
     f.design_history
     assert f.__dict__["note_calls"] == calls
-    s.update_design(note=None)
+    s = s.update_design(note=None)
     assert s.__dict__["note_seen"] is None
 
 
@@ -188,9 +188,9 @@ def test_rename_is_carried():
 
 def test_history_and_update_design():
     s = svy.Sample(DATA, Design(stratum="st", psu="psu", wgt="w"))
-    s.update_design(note=NOTE)
+    s = s.update_design(note=NOTE)
     assert [d.note for d in s.design_history] == [None, NOTE]
-    s.set_design(s.design_history[0])
+    s = s.set_design(s.design_history[0])
     assert s.design.note is None
 
 

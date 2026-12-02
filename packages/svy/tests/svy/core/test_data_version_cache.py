@@ -57,21 +57,21 @@ def test_distinct_samples_have_distinct_versions(df):
 # ── Mutation bumps the version ──────────────────────────────────────────────
 
 
-def test_set_data_bumps_version(sample, df):
+def test_inplace_update_data_bumps_version(sample, df):
     v0 = sample._data_version
-    sample.set_data(df)
+    sample.update_data(df, inplace=True)
     assert sample._data_version != v0
 
 
 def test_update_data_bumps_version(sample, df):
     v0 = sample._data_version
-    sample.update_data(df)
+    sample = sample.update_data(df)
     assert sample._data_version != v0
 
 
 def test_update_design_bumps_version(sample):
     v0 = sample._data_version
-    sample.update_design(wgt="w2")
+    sample = sample.update_design(wgt="w2")
     assert sample._data_version != v0
 
 
@@ -89,23 +89,23 @@ def test_non_inplace_wrangling_fork_has_distinct_version(sample):
     assert sample._data_version == v0
 
 
-def test_use_weight_fork_has_distinct_version(sample):
-    forked = sample.use_weight("w2")
+def test_update_design_fork_has_distinct_version(sample):
+    forked = sample.update_design(wgt="w2")
     assert forked._data_version != sample._data_version
 
 
 # ── The catastrophic path: held facade must not serve a stale cache ─────────
 
 
-def test_held_facade_rebuilds_after_set_data(sample, df):
-    """A held Estimation facade must reflect new data after set_data, not a
+def test_held_facade_rebuilds_after_inplace_update_data(sample, df):
+    """A held Estimation facade must reflect new data after update_data, not a
     stale cached design/estimate."""
     est = sample.estimation
     mean_before = est.mean("y").estimates[0].est
     assert mean_before == pytest.approx(16.0)
 
     # Replace data with y scaled 10x → the correct mean is 160.
-    sample.set_data(df.with_columns((pl.col("y") * 10).alias("y")))
+    sample.update_data(df.with_columns((pl.col("y") * 10).alias("y")), inplace=True)
 
     mean_after = est.mean("y").estimates[0].est
     assert mean_after == pytest.approx(160.0)
@@ -132,7 +132,7 @@ def test_polars_design_cache_also_rebuilds(sample, df):
     info1 = est._get_polars_design_info()
     assert info1["_data_version"] == sample._data_version
 
-    sample.set_data(df)
+    sample.update_data(df, inplace=True)
     info2 = est._get_polars_design_info()
     assert info2["_data_version"] == sample._data_version
     assert info2["_data_version"] != info1["_data_version"]
@@ -162,7 +162,7 @@ def test_design_codes_rebuild_after_mutation(sample, df):
     ver_before = sample._data_version
 
     # Mutate the design source values in place → version bumps.
-    sample.set_data(df.with_columns((pl.col("stratum") + "_x").alias("stratum")))
+    sample = sample.update_data(df.with_columns((pl.col("stratum") + "_x").alias("stratum")))
     assert sample._data_version != ver_before
 
     codes_after = _get_design_codes(sample, sample._design)

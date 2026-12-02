@@ -15,9 +15,7 @@ from ._codes import Code
 
 _NAMESPACES = ("wrangling", "estimation", "categorical", "glm", "weighting", "sampling")
 # Present on several objects; pointing to one namespace for them would mislead.
-_NOT_INDEXED = frozenset(
-    {"to_polars", "keys", "contrast", "set_print_width", "set_default_print_width"}
-)
+_NOT_INDEXED = frozenset({"to_polars", "keys", "contrast"})
 
 _SAMPLE_AND_DESIGN = "svy.Sample(data, svy.Design(stratum=..., psu=..., wgt=...))"
 _FILTER = (
@@ -38,9 +36,48 @@ _ALIASES: dict[str, dict[str, str]] = {
         "survey_design": _SAMPLE_AND_DESIGN,
         "svydesign": _SAMPLE_AND_DESIGN,
         "design": "svy.Design(...)",
+        "Cap": "svy.Threshold, the same class",
+        "selection": "svy.sampling, the same module",
+        "Selection": "svy.sampling.Sampling, the same class",
+        "regression": "svy.glm, the same module",
+        "TargetMean": "svy.size.TargetMean, the same class",
+        "TargetProp": "svy.size.TargetProp, the same class",
+        "TargetTwoMeans": "svy.size.TargetTwoMeans, the same class",
+        "TargetTwoProps": "svy.size.TargetTwoProps, the same class",
         "sample": "svy.Sample(data, design)",
         "mean": "svy.Sample(data, design).estimation.mean(...)",
         "read_excel": "polars.read_excel(...), then svy.Sample(...)",
+    },
+    "svy.metadata": {
+        "MetadataSource": "svy.enums.MetadataSource, the same enum",
+        "Label": "sample.meta.set_var_labels(...) and sample.meta.set_value_labels(...)",
+    },
+    "svy.datasets": {
+        "DatasetError": "svy.errors.DatasetError, the same class",
+    },
+    "svy.io": {
+        "read_sav": "svy.io.read_spss",
+        "write_sav": "svy.io.write_spss",
+        "create_from_sav": "svy.io.read_spss, which returns the labelled Sample",
+        "read_sav_with_labels": "svy.io.read_spss: the frame is .data, the labels .meta",
+        "create_from_spss": "svy.io.read_spss, which returns the labelled Sample",
+        "read_spss_with_labels": "svy.io.read_spss: the frame is .data, the labels .meta",
+        "read_dta": "svy.io.read_stata",
+        "write_dta": "svy.io.write_stata",
+        "create_from_dta": "svy.io.read_stata, which returns the labelled Sample",
+        "read_dta_with_labels": "svy.io.read_stata: the frame is .data, the labels .meta",
+        "create_from_stata": "svy.io.read_stata, which returns the labelled Sample",
+        "read_stata_with_labels": "svy.io.read_stata: the frame is .data, the labels .meta",
+        "read_xpt": "svy.io.read_sas",
+        "write_xpt": "svy.io.write_sas",
+        "create_from_xpt": "svy.io.read_sas, which returns the labelled Sample",
+        "read_xpt_with_labels": "svy.io.read_sas: the frame is .data, the labels .meta",
+        "create_from_sas": "svy.io.read_sas, which returns the labelled Sample",
+        "read_sas_with_labels": "svy.io.read_sas: the frame is .data, the labels .meta",
+        "create_from_csv": "svy.io.read_csv, which returns the labelled Sample",
+        "create_from_parquet": "svy.io.read_parquet, which returns the labelled Sample",
+        "scan_csv": "polars.scan_csv, then svy.Sample(...)",
+        "scan_parquet": "polars.scan_parquet, then svy.Sample(...)",
     },
     "svy.errors": {
         "SvyUserWarning": "svy.errors.SvyWarning, its name since 0.36.0",
@@ -54,6 +91,28 @@ _ALIASES: dict[str, dict[str, str]] = {
     "GLMMargins": {
         "values": "at (the values each variable was set to) or contrast (effect labels)",
         "value": "at (the values each variable was set to) or contrast (effect labels)",
+        "margin": "est",
+        "conf_level": "1 - alpha",
+        "to_dict": "to_polars()",
+    },
+    "GLMFit": {
+        "fitted": "the fit itself: sample.glm.fit(...) returns it",
+        "cov_matrix": "covariance",
+        "feature_names": "keys()",
+        "to_dict": "to_polars(), or svy.serialize.to_dict(fit)",
+        "summary": "print(fit) or fit.to_polars()",
+        "params": "fit.to_polars()",
+    },
+    "GLMPred": {
+        "yhat": "est",
+        "conf_level": "1 - alpha",
+        "to_dict": "to_polars(), or svy.serialize.to_dict(pred)",
+    },
+    "Design": {
+        "specified_fields": "design.columns()",
+        "fill_missing": "design.update(...)",
+        "method": "design.variance",
+        "show": "print(design)",
     },
     "Sample": {
         "regression": "sample.glm",
@@ -65,6 +124,13 @@ _ALIASES: dict[str, dict[str, str]] = {
         "head": "sample.show_data() or sample.data.head()",
         "filter": f"sample.{_FILTER}",
         "subset": f"sample.{_FILTER}",
+        "set_data": "sample.update_data(data)",
+        "use_weight": "sample.update_design(wgt=...)",
+        "rep_wgts": "sample.design.rep_wgts",
+        "n_reps": "sample.design.n_reps",
+        "dtypes": "sample.data.schema",
+        "n_columns": "sample.data.width",
+        "internal_columns": "the columns svy wrote are named in sample.design.wgt_adjustment",
     },
     "Estimation": {
         "proportion": "prop",
@@ -101,6 +167,8 @@ _ALIASES: dict[str, dict[str, str]] = {
         "brr": "create_brr_wgts",
     },
     "Wrangling": {
+        "drop": "remove_columns",
+        "select": "keep_columns",
         "filter": _FILTER,
         "subset": _FILTER,
         "query": _FILTER,
@@ -109,16 +177,54 @@ _ALIASES: dict[str, dict[str, str]] = {
         "merge": "join",
         "cut": "categorize",
         "replace": "recode",
+        "apply_labels": "sample.meta.set_var_labels(...) and sample.meta.set_value_labels(...)",
     },
-    "Selection": {
+    "Sampling": {
         "pps": "pps_sys (or pps_brewer, pps_rs, pps_wr)",
         "sample": "srs",
     },
     "GLM": {
-        "summary": "print(model) or model.to_polars()",
-        "params": "model.to_polars()",
+        "summary": "print(fit) or fit.to_polars(), with fit = sample.glm.fit(...)",
+        "params": "fit.to_polars(), with fit = sample.glm.fit(...)",
+        "fitted": "the fit: sample.glm.fit(...) returns it",
+        "predict": "fit = sample.glm.fit(...), then fit.predict(...)",
+        "margins": "fit = sample.glm.fit(...), then fit.margins(...)",
+        "coefs": "fit = sample.glm.fit(...), then fit.coefs",
+        "stats": "fit = sample.glm.fit(...), then fit.stats",
+        "contrast": "fit = sample.glm.fit(...), then fit.contrast(...)",
+        "term_test": "fit = sample.glm.fit(...), then fit.term_test(...)",
+        "keys": "fit = sample.glm.fit(...), then fit.keys()",
+        "to_polars": "fit = sample.glm.fit(...), then fit.to_polars()",
     },
 }
+
+_GLOBAL_PRINT = {
+    "set_print_width": "svy.set_print_options(width=...)",
+    "set_default_print_width": "svy.set_print_options(width=...)",
+    "set_default_use_labels": "svy.set_print_options(use_labels=...)",
+    "PRINT_WIDTH": "svy.set_print_options(width=...)",
+    "DECIMALS": "svy.set_print_options(decimals=...)",
+    "USE_LABELS": "svy.set_print_options(use_labels=...)",
+    "show": "print(...)",
+}
+_STYLED = {
+    "set_print_width": "style(print_width=...), or svy.set_print_options(width=...) for every object",
+}
+for _owner in (
+    "Sample", "Design", "Estimate", "Table", "GLMFit", "GLMPred", "GLMMargins", "GLMMarginsList",
+    "TTestOneGroup", "TTestTwoGroups", "TTestByResult",
+):  # fmt: skip
+    _names = _ALIASES.setdefault(_owner, {})
+    for _name, _use in _GLOBAL_PRINT.items():
+        _names.setdefault(_name, _use)
+for _owner in ("Estimate", "Table", "GLMFit"):
+    _ALIASES[_owner].update(_STYLED)
+_ALIASES["Table"]["set_decimals"] = "style(decimals=...)"
+for _owner in ("Estimate", "GLMFit", "TTestByResult"):
+    _ALIASES.setdefault(_owner, {})["where_clause"] = "where"
+for _owner in ("Estimate", "Contrast"):
+    _ALIASES.setdefault(_owner, {})["method"] = "variance"
+_ALIASES["GLMFit"]["show"] = "print(fit), or print(fit.style(exponentiate=True)) for ratios"
 
 # Owners that are results: their columns come from to_polars().
 _RESULTS = frozenset(
@@ -138,13 +244,13 @@ _RESULTS = frozenset(
 def _namespace_index() -> dict[str, tuple[str, ...]]:
     from svy.categorical.base import Categorical
     from svy.estimation.base import Estimation
-    from svy.regression.base import GLM
-    from svy.selection.base import Selection
+    from svy.glm.base import GLM
+    from svy.sampling.base import Sampling
     from svy.weighting.base import Weighting
     from svy.wrangling.base import Wrangling
 
     classes = dict(
-        zip(_NAMESPACES, (Wrangling, Estimation, Categorical, GLM, Weighting, Selection))
+        zip(_NAMESPACES, (Wrangling, Estimation, Categorical, GLM, Weighting, Sampling))
     )
     index: dict[str, list[str]] = {}
     for ns, cls in classes.items():
@@ -235,13 +341,13 @@ class UnknownNameError(UsageError, AttributeError):
         homes = [] if owner in _RESULTS else _namespace_index().get(name, ())
         close = difflib.get_close_matches(name, available, n=3, cutoff=0.7)
         did_you_mean = "Did you mean " + ", ".join(close) + "?" if close else ""
-        if owner in _RESULTS:
+        if alias:
+            detail = f"Use {alias}."
+        elif owner in _RESULTS:
             detail = (
                 f"Results are not DataFrames: {_TO_POLARS} returns every column "
                 f"(est, se, lci, uci, df, n, ...) at full precision. {did_you_mean}"
             ).strip()
-        elif alias:
-            detail = f"Use {alias}."
         elif homes:
             detail = "It is " + " or ".join(f"sample.{ns}.{name}" for ns in homes) + "."
         else:

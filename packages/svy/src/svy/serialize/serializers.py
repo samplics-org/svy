@@ -26,14 +26,15 @@ from svy.core import design_parts as _design_parts
 from svy.core.containers import ChiSquare
 from svy.core.describe import DescribeResult
 from svy.core.design import Design, PopSize
-from svy.errors._model import ModelError
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, EstimateList, as_df
-from svy.regression.glm import GLMFit
-from svy.regression.prediction import GLMPred
+from svy.glm.glm import GLMFit
+from svy.glm.prediction import GLMPred
 from svy.serialize.structs import (
     _KIND_TO_STRUCT,
+    DESIGN_SCHEMA_VERSION,
+    SCHEMA_VERSION,
     CellEstData,
     ChiSquareData,
     CoefPartData,
@@ -142,7 +143,7 @@ def _param_est_to_data(p: Any) -> ParamEstData:
         x_level=p.x_level,
         deff=_f(p.deff) if p.deff is not None else None,
         df=as_df(p.df) if p.df is not None else None,
-        prob=_f(p.prob) if getattr(p, "prob", None) is not None else None,
+        p=_f(p.p) if p.p is not None else None,
         n=p.n,
     )
 
@@ -245,7 +246,6 @@ def _glm_coef_to_data(c: Any, dummies: dict[str, tuple[str, Any]] | None = None)
         lci=_f(c.lci),
         uci=_f(c.uci),
         wald=_tdist_to_data(c.wald) if c.wald is not None else None,
-        wald_adj=_tdist_to_data(c.wald_adj) if c.wald_adj is not None else None,
         label=c.label,
         parts=_coef_parts(c.term, dummies) if dummies is not None else None,
     )
@@ -359,13 +359,13 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
     """Serialize ``svy.estimation.estimate.Estimate``."""
     return EstimateData(
         param=_enum(result.param),
-        method=_enum(result.method),
+        variance=_enum(result.variance),
         alpha=_f(result.alpha),
         estimates=[_param_est_to_data(p) for p in result.estimates],
         n_strata=_i(result.n_strata),
         n_psus=_i(result.n_psus),
-        where_clause=result.where_clause,
-        q_method=_enum(result.q_method) if result.q_method is not None else None,
+        where=result.where,
+        quantile_rule=_enum(result.quantile_rule) if result.quantile_rule is not None else None,
         ci_method=result.ci_method,
         deff_ref=result.deff_ref,
         as_factor=bool(result.as_factor),
@@ -425,7 +425,7 @@ def _serialize_ttest_by(result: TTestByResult) -> TTestOneGroupByData | TTestTwo
         pair=list(result.pair) if result.pair is not None else None,
         by=result.by,
         alpha=_f(result.alpha),
-        where_clause=result.where_clause,
+        where=result.where,
         findings=_findings_to_data(result.findings),
         labels=_labels_to_data(result._labels()),
     )
@@ -447,7 +447,7 @@ def _serialize_chi_square(result: ChiSquare) -> ChiSquareData:
 def _serialize_table(result: Table) -> TableData:
     """Serialize ``svy.categorical.table.Table``."""
     return TableData(
-        type=_enum(result.type),
+        type="Two-Way" if result.colvar is not None else "One-Way",  # wire until 1.0
         rowvar=result.rowvar,
         colvar=result.colvar,
         alpha=_f(result.alpha),
@@ -465,8 +465,8 @@ def _serialize_table(result: Table) -> TableData:
 
 @_register(GLMFit)
 def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
-    """Serialize ``svy.regression.glm.GLMFit``."""
-    term_info = result.term_info or {}
+    """Serialize ``svy.glm.glm.GLMFit``."""
+    term_info = result._term_info or {}
     dummies = {
         dummy: (var, level)
         for var, info in term_info.items()
@@ -478,10 +478,10 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
         link=result.link,
         stats=_glm_stats_to_data(result.stats),
         coefs=[_glm_coef_to_data(c, dummies) for c in result.coefs],
-        feature_names=list(result.feature_names),
+        feature_names=result.keys(),
         alpha=_f(result.alpha),
         variance=result.variance,
-        where_clause=result.where_clause,
+        where=result.where,
         offset=result.offset,
         terms=_terms_to_data(term_info),
         findings=_findings_to_data(result.findings),
@@ -490,12 +490,13 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
 
 @_register(GLMPred)
 def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
-    """Serialize ``svy.regression.prediction.GLMPred``."""
+    """Serialize ``svy.glm.prediction.GLMPred``."""
     return GLMPredData(
         df=_f(result.df),
         alpha=_f(result.alpha),
         variance=result.variance,
-        yhat=_arr(result.yhat),
+        y=result.y,
+        est=_arr(result.est),
         se=_arr(result.se),
         lci=_arr(result.lci),
         uci=_arr(result.uci),
@@ -507,7 +508,7 @@ def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
 def _serialize_contrast(result: Contrast) -> ContrastData:
     """Serialize ``svy.estimation.contrast.Contrast``."""
     return ContrastData(
-        method=result.method,
+        variance=result.variance,
         alpha=_f(result.alpha),
         df=_f(result.df),
         param=result.param,
@@ -559,7 +560,7 @@ def serialize(result: Any) -> ResultData | DesignData:
         A ``Design`` (gives a ``DesignData``; see ``to_design``), or a svy
         result object: ``Estimate``, ``TTestOneGroup``,
         ``TTestTwoGroups``, ``TTestByResult``, ``ChiSquare``, ``Table``, ``GLMFit``,
-        ``GLMPred``, ``DescribeResult``, or a fitted ``GLM`` wrapper.
+        ``GLMPred`` or ``DescribeResult``.
 
     Returns
     -------
@@ -571,19 +572,9 @@ def serialize(result: Any) -> ResultData | DesignData:
     SerializationError
         If no serializer is registered for the result's type
         (code ``UNSUPPORTED_RESULT_TYPE``).
-    ModelError
-        If ``result`` is an unfitted ``GLM`` (code ``MODEL_NOT_FITTED``).
     """
     if isinstance(result, Design):
         return _serialize_design(result)
-
-    # Handle the GLM wrapper — GLM.fit() returns GLM, not GLMFit.
-    from svy.regression.base import GLM
-
-    if isinstance(result, GLM):
-        if result.fitted is None:
-            raise ModelError.not_fitted(where="serialize", method="serialize")
-        result = result.fitted
 
     cls = type(result)
     serializer = _SERIALIZERS.get(cls)
@@ -791,7 +782,8 @@ def from_json(data: bytes) -> ResultData | DesignData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
     """
     return _decode(msgspec.json.decode(data), where="from_json")
 
@@ -807,7 +799,8 @@ def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
     """
     return _decode(copy.deepcopy(dict(data)), where="from_dict")
 
@@ -821,6 +814,7 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
         raise SerializationError.unknown_kind(
             kind=kind, known=sorted(_KIND_TO_STRUCT), where=where
         )
+    _check_schema(raw.get("schema_version"), cls, where=where)
     _put_special(raw, raw.pop(NONFINITE_FIELD, None) or {}, lambda tag, _: float(tag))
     temporal = raw.pop(TEMPORAL_FIELD, None) or {}
     data = msgspec.convert(_null_to_nan(raw, mi.type_info(cls)), type=cls)
@@ -829,6 +823,21 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
     # as str and are converted here.
     _put_special(data, temporal, lambda tag, s: msgspec.convert(s, type=_TEMPORAL[tag]))
     return cast(ResultData | DesignData, data)
+
+
+def _major(version: str) -> tuple[str, str]:
+    """("svy-result", "0") from "svy-result/0.13"."""
+    name, _, number = version.partition("/")
+    return name, number.split(".")[0]
+
+
+def _check_schema(version: Any, cls: type, *, where: str) -> None:
+    """A payload written under another schema or major version is refused; minors add only."""
+    if version is None:  # nothing to compare
+        return
+    expected = DESIGN_SCHEMA_VERSION if cls is DesignData else SCHEMA_VERSION
+    if not isinstance(version, str) or _major(version) != _major(expected):
+        raise SerializationError.schema_mismatch(got=str(version), expected=expected, where=where)
 
 
 def _is_float(t: mi.Type) -> bool:

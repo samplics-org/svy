@@ -43,10 +43,8 @@ def rep_sample(sample) -> svy.Sample:
         (lambda s: s.estimation.total("y"), "wald"),
         (lambda s: s.estimation.ratio("y", "x"), "wald"),
         (lambda s: s.estimation.prop("cat"), "logit"),
-        (lambda s: s.estimation.prop("cat", ci_method="beta"), "beta"),
         (lambda s: s.estimation.prop("cat", ci_method="kg"), "korn-graubard"),
         (lambda s: s.estimation.prop("cat", ci_method="wilson"), "wilson"),
-        (lambda s: s.estimation.mean("cat", as_factor=True), "logit"),
         (lambda s: s.estimation.median("y"), "woodruff"),
         (lambda s: s.estimation.quantile("y", p=0.25), "woodruff"),
         (lambda s: s.estimation.corr(("y", "x")), "fisher"),
@@ -64,7 +62,10 @@ def test_taylor_records_the_interval_method(sample, call, expected):
     ("call", "expected"),
     [
         (lambda s: s.estimation.mean("y", method="replication"), "wald"),
-        (lambda s: s.estimation.prop("cat", method="replication", ci_method="beta"), "beta"),
+        (
+            lambda s: s.estimation.prop("cat", method="replication", ci_method="wilson"),
+            "wilson",
+        ),
         (lambda s: s.estimation.median("y", method="replication"), "wald"),
         (lambda s: s.estimation.corr(("y", "x"), method="replication"), "fisher"),
     ],
@@ -80,8 +81,8 @@ def test_by_domains_keep_one_method(sample):
 
 
 def test_ci_method_round_trips_through_json(sample):
-    est = sample.estimation.prop("cat", ci_method="beta")
-    assert from_json(to_json(est)).ci_method == "beta"
+    est = sample.estimation.prop("cat", ci_method="wilson")
+    assert from_json(to_json(est)).ci_method == "wilson"
 
 
 def test_old_payload_without_ci_method_decodes(sample):

@@ -37,6 +37,7 @@ from svy.weighting._engine import (
     unit_bounds,
     unreachable_cells,
 )
+from svy.weighting._helpers import check_new_columns
 from svy.weighting.raking import _trim_constraints_satisfied
 from svy.weighting.types import TrimConfig, resolve_threshold
 
@@ -142,10 +143,13 @@ def poststratify(
             available=list(df.columns),
             hint="Check that the weight column exists in the data.",
         )
-    if wgt_name in set(df.columns):
-        raise WeightingError.wgt_name_exists(
-            where=ctx, method="poststratify", wgt_name=wgt_name, existing=df.columns
-        )
+    check_new_columns(
+        df.columns,
+        wgt_name,
+        None if ignore_reps else design.rep_wgts,
+        where=ctx,
+        method="poststratify",
+    )
 
     spec = build_cells(df, cells, where, where=ctx)
     wgt_arr = df.get_column(wgt).to_numpy().astype(np.float64)

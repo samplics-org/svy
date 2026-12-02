@@ -33,7 +33,7 @@ def _ui_module():
 def _resolve_width_for(obj, default: int = 88) -> int:
     """
     Resolve preferred print width using central UI first, then a robust fallback chain.
-    Mirrors Table._resolve_width_for so PRINT_WIDTH & _print_width work.
+    Mirrors Table._resolve_width_for so style() and svy.set_print_options work.
     """
     P = _ui_module()
     if P:
@@ -64,8 +64,10 @@ def _resolve_width_for(obj, default: int = 88) -> int:
     if isinstance(w, int) and w > 20:
         return w
 
-    w = _as_int(getattr(type(obj), "PRINT_WIDTH", None))
-    if isinstance(w, int) and w > 20:
+    from svy.ui.options import print_option
+
+    w = print_option("width")
+    if w is not None:
         return w
 
     try:
@@ -228,9 +230,6 @@ class DescribeResult(msgspec.Struct, frozen=True):
     percentiles: tuple[float, ...]
     generated_at: dt.datetime
     notes: str | None = None
-
-    # honor class-level width override like Table
-    PRINT_WIDTH: int | None = None
 
     def to_polars(self) -> pl.DataFrame:
         """One row per described column, keyed by ``name``.

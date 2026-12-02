@@ -8,7 +8,7 @@ Helper methods are called on the Estimation instance (est._*).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Iterator, Sequence
 
 import numpy as np
 import polars as pl
@@ -22,6 +22,16 @@ from svy.estimation.estimate import Estimate
 if TYPE_CHECKING:
     from svy.core.data_prep import PreparedData
     from svy.estimation.base import Estimation
+
+
+def _outcome_frames(
+    result_df: pl.DataFrame, ys: Sequence[str]
+) -> Iterator[tuple[str, pl.DataFrame]]:
+    """Partition once, retaining the requested order and any repeated outcomes."""
+    groups = result_df.partition_by("y", include_key=False, as_dict=True)
+    empty = result_df.clear()
+    for y in ys:
+        yield y, groups.get((y,), empty)
 
 
 def taylor_mean(
@@ -124,8 +134,7 @@ def taylor_mean_multi(
     )
 
     results: list[Estimate] = []
-    for y in ys:
-        sub = result_df.filter(pl.col("y") == y)
+    for y, sub in _outcome_frames(result_df, ys):
         est_list = est._polars_result_to_param_est(
             sub, y, param, alpha, deff_ref is not None, None, False
         )
@@ -239,8 +248,7 @@ def taylor_total_multi(
     )
 
     results: list[Estimate] = []
-    for y in ys:
-        sub = result_df.filter(pl.col("y") == y)
+    for y, sub in _outcome_frames(result_df, ys):
         est_list = est._polars_result_to_param_est(
             sub, y, PopParam.TOTAL, alpha, deff_ref is not None, None, as_factor=False
         )
@@ -393,7 +401,7 @@ def taylor_median(
     prep: PreparedData,
     y: str,
     *,
-    q_method: QuantileMethod = QuantileMethod.HIGHER,
+    quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
     alpha: float = 0.05,
 ) -> Estimate:
     if prep.df[y].null_count() > 0:
@@ -406,7 +414,9 @@ def taylor_median(
         else (prep.df, None, None)
     )
     center_arg, findings = est._singleton_variance(prep)
-    q_method_str = q_method.value if hasattr(q_method, "value") else str(q_method).lower()
+    quantile_rule_str = (
+        quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
+    )
 
     result_df, cdf_list = rs.taylor_median(
         df,
@@ -420,14 +430,14 @@ def taylor_median(
         by_col=prep.by_col,
         singleton_method=center_arg,
         domain_rows_col=prep.domain_col,
-        quantile_method=q_method_str,
+        quantile_method=quantile_rule_str,
         **calib_kwargs(est._sample, df),
         return_cdf=True,
     )
     result_df, _ = est._apply_scale_adjustment(result_df, prep=prep)
 
     est_list = est._median_result_to_param_est(
-        result_df, y, alpha, prep.by_col, dict(cdf_list), q_method
+        result_df, y, alpha, prep.by_col, dict(cdf_list), quantile_rule
     )
     est_cov = np.diag(result_df["var"].to_numpy())
     return est._build_estimate_result_light(
@@ -438,7 +448,7 @@ def taylor_median(
         prep.by_cols,
         as_factor=False,
         method=None,
-        q_method=q_method,
+        quantile_rule=quantile_rule,
         findings=findings,
     )
 
@@ -537,8 +547,7 @@ def taylor_prop_multi(
     )
 
     results: list[Estimate] = []
-    for y in ys:
-        sub = result_df.filter(pl.col("y") == y)
+    for y, sub in _outcome_frames(result_df, ys):
         est_list = est._polars_result_to_param_est(
             sub,
             y,
@@ -572,7 +581,7 @@ def taylor_median_multi(
     prep: PreparedData,
     ys: list[str],
     *,
-    q_method: QuantileMethod = QuantileMethod.HIGHER,
+    quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
     alpha: float = 0.05,
 ) -> list[Estimate]:
     """Ungrouped Taylor medians for many variables, run in parallel. See
@@ -589,7 +598,9 @@ def taylor_median_multi(
     )
     df = est._ensure_float64(df, ys)
     center_arg, findings = est._singleton_variance(prep)
-    q_method_str = q_method.value if hasattr(q_method, "value") else str(q_method).lower()
+    quantile_rule_str = (
+        quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
+    )
 
     result_df, cdf_list = rs.taylor_median_multi(
         df,
@@ -602,7 +613,7 @@ def taylor_median_multi(
         fpc_ssu_col=fpc_ssu_col,
         singleton_method=center_arg,
         domain_rows_col=prep.domain_col,
-        quantile_method=q_method_str,
+        quantile_method=quantile_rule_str,
         **calib_kwargs(est._sample, df),
         return_cdf=True,
     )
@@ -612,7 +623,7 @@ def taylor_median_multi(
     for i, y in enumerate(ys):
         sub = result_df.slice(i, 1)
         est_list = est._median_result_to_param_est(
-            sub, y, alpha, None, {None: cdf_list[i][1]}, q_method
+            sub, y, alpha, None, {None: cdf_list[i][1]}, quantile_rule
         )
         est_cov = np.diag(sub["var"].to_numpy())
         results.append(
@@ -624,7 +635,7 @@ def taylor_median_multi(
                 [],
                 as_factor=False,
                 method=None,
-                q_method=q_method,
+                quantile_rule=quantile_rule,
                 findings=findings,
             )
         )
@@ -637,7 +648,7 @@ def taylor_quantile(
     y: str,
     probs: Sequence[float],
     *,
-    q_method: QuantileMethod = QuantileMethod.HIGHER,
+    quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
     alpha: float = 0.05,
 ) -> list[Estimate]:
     """Woodruff quantiles for one variable, one ``Estimate`` per probability.
@@ -656,7 +667,9 @@ def taylor_quantile(
         else (prep.df, None, None)
     )
     center_arg, findings = est._singleton_variance(prep)
-    q_method_str = q_method.value if hasattr(q_method, "value") else str(q_method).lower()
+    quantile_rule_str = (
+        quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
+    )
 
     result_df, cdf_list = rs.taylor_quantile(
         df,
@@ -671,7 +684,7 @@ def taylor_quantile(
         by_col=prep.by_col,
         singleton_method=center_arg,
         domain_rows_col=prep.domain_col,
-        quantile_method=q_method_str,
+        quantile_method=quantile_rule_str,
         **calib_kwargs(est._sample, df),
         return_cdf=True,
     )
@@ -681,7 +694,9 @@ def taylor_quantile(
     results: list[Estimate] = []
     for p in probs:
         sub = result_df.filter(pl.col("prob") == p)
-        est_list = est._quantile_result_to_param_est(sub, y, alpha, prep.by_col, cdfs, q_method)
+        est_list = est._quantile_result_to_param_est(
+            sub, y, alpha, prep.by_col, cdfs, quantile_rule
+        )
         results.append(
             est._build_estimate_result_light(
                 est_list,
@@ -691,7 +706,7 @@ def taylor_quantile(
                 prep.by_cols,
                 as_factor=False,
                 method=None,
-                q_method=q_method,
+                quantile_rule=quantile_rule,
                 findings=findings,
             )
         )

@@ -86,8 +86,9 @@ class TestSample:
         wired(variables={"age": {"label": "Age in years"}})
         load("toy", source="remote")
         path, ds = _cache.latest_cached("toy")
-        assert ds.slug == "toy"
-        assert dict(ds.variables) == {"age": {"label": "Age in years"}}
+        assert ds.name == "toy"
+        assert list(ds.variables) == ["age"]
+        assert ds.variables["age"].label == "Age in years"
 
 
 class TestErrors:

@@ -48,6 +48,7 @@ from svy.weighting._engine import (
     record_trim_cycle,
     scale_to_targets,
 )
+from svy.weighting._helpers import check_new_columns
 from svy.weighting._keys import LevelIndex, match_keys, sort_levels, target_vector
 from svy.weighting.types import TrimConfig
 
@@ -181,10 +182,13 @@ def standardize(
             available=list(df.columns),
             hint="Check that the weight column exists in the data.",
         )
-    if wgt_name in set(df.columns):
-        raise WeightingError.wgt_name_exists(
-            where=_CTX, method="standardize", wgt_name=wgt_name, existing=df.columns
-        )
+    check_new_columns(
+        df.columns,
+        wgt_name,
+        None if ignore_reps else design.rep_wgts,
+        where=_CTX,
+        method="standardize",
+    )
     if cells is None:
         raise WeightingError.cells_required(
             where=_CTX,

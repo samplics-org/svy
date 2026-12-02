@@ -1,6 +1,6 @@
 # src/svy/datasets/base.py
 """
-Dataset loader: resolve a slug to its file and registry entry, return a ``Sample``.
+Dataset loader: resolve a name to its file and registry entry, return a ``Sample``.
 
 - The file and the entry always come from the same source, so the labels describe that file.
 - The design and the variable and value labels come from ``Dataset.design`` and ``Dataset.variables``.
@@ -15,7 +15,6 @@ from typing import Any, Literal, Mapping, get_args
 
 import polars as pl
 
-from svy.core.design import Design
 from svy.core.sample import Sample
 from svy.datasets import _bundled, _cache, api
 from svy.datasets.types import Dataset
@@ -57,27 +56,27 @@ def _from_bundled(name: str) -> tuple[pl.DataFrame, Dataset]:
     if ds is None:
         raise DatasetError.not_bundled(
             where="datasets.load(source='bundled')",
-            slug=name,
+            name=name,
             bundled=sorted(_bundled.slugs()),
         )
     return _bundled.read(name), ds
 
 
-def _from_remote(name: str, *, force_download: bool) -> tuple[pl.DataFrame, Dataset]:
-    """Resolve a slug from the remote catalog, download+cache, and read it."""
+def _from_remote(name: str, *, refresh: bool) -> tuple[pl.DataFrame, Dataset]:
+    """Resolve a name from the remote catalog, download+cache, and read it."""
     ds = api.describe(name)
     path = _cache.ensure_cached(
-        slug=ds.slug,
+        slug=ds.name,
         version=ds.version,
         url=ds.download_url,
         sha256=ds.sha256,
-        force=force_download,
+        force=refresh,
     )
     _cache.write_entry(path, ds)
     return pl.read_parquet(path), ds
 
 
-def _resolve(name: str, *, source: Source, force_download: bool) -> tuple[pl.DataFrame, Dataset]:
+def _resolve(name: str, *, source: Source, refresh: bool) -> tuple[pl.DataFrame, Dataset]:
     """Return the frame and registry entry for ``name`` per the ``source`` policy.
 
     - ``"bundled"``: read the packaged subset; never touch the network.
@@ -96,9 +95,9 @@ def _resolve(name: str, *, source: Source, force_download: bool) -> tuple[pl.Dat
         return _from_bundled(name)
 
     if source == "remote":
-        return _from_remote(name, force_download=force_download)
+        return _from_remote(name, refresh=refresh)
 
-    if not force_download:
+    if not refresh:
         cached = _cache.latest_cached(name)
         if cached is not None:
             path, ds = cached
@@ -108,12 +107,12 @@ def _resolve(name: str, *, source: Source, force_download: bool) -> tuple[pl.Dat
     # the catalog does not know but the wheel carries is bundled-only (the
     # synthetic panel): the bundled file IS the dataset, no warning.
     try:
-        return _from_remote(name, force_download=force_download)
+        return _from_remote(name, refresh=refresh)
     except DatasetError as exc:
         if exc.code == "DATASET_NOT_FOUND" and _bundled.has(name):
             return _from_bundled(name)
-        # force_download asks for a download, so it is not silently swapped.
-        if exc.code == "REMOTE_UNAVAILABLE" and not force_download and _bundled.has(name):
+        # refresh asks for a download, so it is not silently swapped.
+        if exc.code == "REMOTE_UNAVAILABLE" and not refresh and _bundled.has(name):
             return _from_bundled(name)
         if exc.code in _FALLBACK_CODES and _bundled.has(name):
             df, ds = _from_bundled(name)
@@ -142,13 +141,13 @@ def _typed_codes(values: Mapping[Any, str], dtype: pl.DataType) -> dict[Any, str
 
 
 def _to_sample(df: pl.DataFrame, ds: Dataset) -> Sample:
-    sample = Sample(data=df, design=Design(**ds.design) if ds.design else None)
+    sample = Sample(data=df, design=ds.design)
     variables = {
         var: {
             "label": spec.get("label"),
             "values": _typed_codes(spec.get("values") or {}, df.schema[var]),
         }
-        for var, spec in ds.variables.items()
+        for var, spec in ds._variables.items()
         if var in df.columns
     }
     if variables:
@@ -161,7 +160,7 @@ def _to_sample(df: pl.DataFrame, ds: Dataset) -> Sample:
 # --------------------------------------------------------------------------- #
 
 
-def load(name: str, *, source: Source = "auto", force_download: bool = False) -> Sample:
+def load(name: str, *, source: Source = "auto", refresh: bool = False) -> Sample:
     """
     Load an example dataset as a ready ``Sample``.
 
@@ -173,7 +172,7 @@ def load(name: str, *, source: Source = "auto", force_download: bool = False) ->
     Parameters
     ----------
     name : str
-        Dataset slug, e.g. ``"hld_sample_wb_2023"``; ``info()`` lists them.
+        Dataset name, e.g. ``"hld_sample_wb_2023"``; ``info()`` lists them.
     source : {"auto", "remote", "bundled"}, default "auto"
         Where to load the data from.
 
@@ -191,14 +190,14 @@ def load(name: str, *, source: Source = "auto", force_download: bool = False) ->
           subset silently. Set the ``SVYLAB_OFFLINE`` environment variable
           to make ``"auto"`` prefer the bundled subset without any network
           attempt.
-    force_download : bool, default False
-        Re-download the parquet file even if cached.  Applies to remote data
-        only; ignored when the bundled subset is used.
+    refresh : bool, default False
+        Download the data again even if it is cached.  Remote data only; ignored for the
+        bundled subset.
 
     Returns
     -------
     Sample
     """
     _check_source(source, where="datasets.load")
-    df, ds = _resolve(name, source=source, force_download=force_download)
+    df, ds = _resolve(name, source=source, refresh=refresh)
     return _to_sample(df, ds)

@@ -182,7 +182,7 @@ def test_rule_is_frozen_and_hashable():
 
 
 def test_exported():
-    assert svy.Singleton is Singleton and svy.core.Singleton is Singleton
+    assert svy.Singleton is Singleton
     assert svy.enums.SingletonMethod is SingletonMethod
     assert not hasattr(svy, "SingletonSpec")
 
@@ -345,8 +345,8 @@ def test_passing_a_rule_with_the_edit_replaces_it():
 
 
 def test_fill_missing_keeps_an_existing_rule():
-    assert BASE.fill_missing(singleton="skip").singleton == RULE
-    assert Design(stratum="st").fill_missing(singleton=RULE).singleton == RULE
+    assert BASE._fill_missing(singleton="skip").singleton == RULE
+    assert Design(stratum="st")._fill_missing(singleton=RULE).singleton == RULE
 
 
 def test_the_rule_does_not_disturb_the_other_parts_rules():
