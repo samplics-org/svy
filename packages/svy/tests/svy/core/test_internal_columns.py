@@ -153,11 +153,11 @@ def test_bookkeeping_names_are_svy_dunders():
 
 
 def test_selection_outputs_keep_their_svy_names():
-    s = svy.Sample(DATA, svy.Design(stratum=("reg", "urb"))).sampling.srs(n=2, rstate=1)
+    s = svy.Sample(DATA, svy.Design(stratum=("reg", "urb"))).sampling.srs(n=2, rng=1)
     assert {"svy_prob_selection", "svy_sample_weight", "svy_number_of_hits"} <= set(s.data.columns)
     assert_shown(s)
     p = svy.Sample(DATA, svy.Design(stratum=("reg", "urb"), mos="x")).sampling.pps_sys(
-        n=2, rstate=np.random.default_rng(1)
+        n=2, rng=np.random.default_rng(1)
     )
     assert {"svy_prob_selection", "svy_sample_weight", "svy_certainty"} <= set(p.data.columns)
     assert_shown(p)
@@ -271,7 +271,7 @@ WEIGHTING = {
 REPLICATES = {
     "taylor": lambda s: s,
     "jk": lambda s: s.weighting.create_jk_wgts(rep_prefix="jk"),
-    "bs": lambda s: s.weighting.create_bs_wgts(n_reps=12, rep_prefix="bs", rstate=3),
+    "bs": lambda s: s.weighting.create_bs_wgts(n_reps=12, rep_prefix="bs", rng=3),
 }
 
 
@@ -302,7 +302,7 @@ def test_record_snapshot_columns_stay_visible():
     "make",
     [
         lambda s: s.weighting.create_jk_wgts(rep_prefix="jk"),
-        lambda s: s.weighting.create_bs_wgts(n_reps=10, rep_prefix="bs", rstate=2),
+        lambda s: s.weighting.create_bs_wgts(n_reps=10, rep_prefix="bs", rng=2),
         lambda s: s.weighting.create_brr_wgts(rep_prefix="brr"),
         lambda s: s.weighting.create_sdr_wgts(n_reps=8, rep_prefix="sdr"),
     ],
@@ -424,12 +424,12 @@ def test_add_stage_drops_the_next_stages_keys():
         }
     )
     s1 = svy.Sample(ea, svy.Design(mos="mos", stratum="region", psu="ea")).sampling.pps_sys(
-        n=2, rstate=np.random.default_rng(1)
+        n=2, rng=np.random.default_rng(1)
     )
     s2 = svy.Sample(
         hh.filter(pl.col("ea").is_in(s1.data["ea"].to_list())),
         svy.Design(stratum="urban", psu="ea"),
-    ).sampling.srs(n=2, by="ea", rstate=1)
+    ).sampling.srs(n=2, by="ea", rng=1)
     assert STRATUM_KEY in s2._data.columns
     c = s1.sampling.add_stage(s2)
     assert c.design.stratum == "region"

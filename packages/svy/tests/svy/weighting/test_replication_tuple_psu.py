@@ -42,7 +42,7 @@ def _pair(df, *, method, psu, stratum="reg", **kw):
     if method == "brr":
         return s.weighting.create_brr_wgts(**kw)
     # JK2 deletes a random PSU per stratum: builds compared to each other share a seed.
-    return s.weighting.create_jk_wgts(paired=True, **{"rstate": 1, **kw})
+    return s.weighting.create_jk_wgts(paired=True, **{"rng": 1, **kw})
 
 
 def _reps(s: Sample) -> np.ndarray:
@@ -103,8 +103,8 @@ class TestTuplePsuMatchesCompositeColumn:
 
     def test_shuffle_is_reproducible(self, method):
         df = _frame([6, 4])
-        a = _pair(df, method=method, psu=("reg", "ea"), shuffle=True, rstate=11)
-        b = _pair(df, method=method, psu=("reg", "ea"), shuffle=True, rstate=11)
+        a = _pair(df, method=method, psu=("reg", "ea"), shuffle=True, rng=11)
+        b = _pair(df, method=method, psu=("reg", "ea"), shuffle=True, rng=11)
         np.testing.assert_array_equal(_reps(a), _reps(b))
         assert set(_composite_per_var_stratum(a)) == {2}
 

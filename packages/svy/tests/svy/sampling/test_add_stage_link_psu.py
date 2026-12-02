@@ -45,14 +45,12 @@ def _hh_frame() -> pl.DataFrame:
 def _stage1(psu="ea", **kw) -> Sample:
     df = _ea_frame()
     return Sample(df, Design(mos="mos", stratum="region", psu=psu, **kw)).sampling.pps_sys(
-        n=2, by="region", rstate=5, certainty_threshold=1.0
+        n=2, by="region", rng=5, certainty_threshold=1.0
     )
 
 
 def _stage2(psu) -> Sample:
-    return Sample(_hh_frame(), Design(stratum="region", psu=psu)).sampling.srs(
-        n=3, by="ea", rstate=9
-    )
+    return Sample(_hh_frame(), Design(stratum="region", psu=psu)).sampling.srs(n=3, by="ea", rng=9)
 
 
 def _est(s: Sample, fn="mean", y="y", **kw):
@@ -83,7 +81,7 @@ class TestSameNameLink:
     def test_matches_dataframe_then_select(self):
         """Linking a selected Sample equals chaining the selection after add_stage."""
         linked = _stage1().sampling.add_stage(_stage2("ea"))
-        chained = _stage1().sampling.add_stage(_hh_frame()).sampling.srs(n=3, by="ea", rstate=9)
+        chained = _stage1().sampling.add_stage(_hh_frame()).sampling.srs(n=3, by="ea", rng=9)
         assert chained.design.ssu is None
         a, b = _est(linked), _est(chained)
         assert a["est"][0] == pytest.approx(b["est"][0], rel=1e-12)
@@ -92,7 +90,7 @@ class TestSameNameLink:
     def test_unselected_next_stage(self):
         out = _stage1().sampling.add_stage(Sample(_hh_frame(), Design(psu="ea")))
         assert out.design.ssu is None
-        selected = out.sampling.srs(n=2, by="ea", rstate=1)
+        selected = out.sampling.srs(n=2, by="ea", rng=1)
         assert selected.design.ssu is None
         assert np.isfinite(_est(selected)["se"][0])
 
@@ -121,7 +119,7 @@ def test_stage1_ssu_does_not_carry_over():
     s1 = Sample(
         _ea_frame().with_columns(pl.col("ea").alias("seg")),
         Design(mos="mos", stratum="region", psu="ea", ssu="seg"),
-    ).sampling.pps_sys(n=2, by="region", rstate=5, certainty_threshold=1.0)
+    ).sampling.pps_sys(n=2, by="region", rng=5, certainty_threshold=1.0)
     out = s1.sampling.add_stage(_stage2("ea"))
     assert out.design.ssu is None
 
@@ -133,12 +131,12 @@ def test_second_stage_by_psu_has_no_empty_cell_findings(by_key):
     )
     units = psus.join(pl.DataFrame({"unit": list(range(10))}), how="cross")
     first = Sample(psus, Design(stratum="stratum", psu="psu", mos="mos")).sampling.pps_sys(
-        2, rstate=1, certainty_threshold=1.0
+        2, rng=1, certainty_threshold=1.0
     )
     sel = first.data["psu"].to_list()
     n = {p: 3 for p in sel} if by_key == "psu" else {"S0": 3, "S1": 3, "S2": 3}
     second = first.sampling.add_stage(units.filter(pl.col("psu").is_in(sel))).sampling.srs(
-        n, by="psu", rstate=2
+        n, by="psu", rng=2
     )
     codes = {f.code for f in second.warnings}
     assert not codes & {"SELECTION_STRATUM_EMPTY", "SELECTION_GROUP_EMPTY"}

@@ -101,8 +101,8 @@ class TestBRRWeights:
         assert sample.design.rep_wgts.prefix == "wgt"
 
     def test_brr_rstate_reproducibility(self, simple_stratified_sample):
-        s1 = simple_stratified_sample.weighting.create_brr_wgts(rstate=42)
-        s2 = simple_stratified_sample.weighting.create_brr_wgts(rstate=42)
+        s1 = simple_stratified_sample.weighting.create_brr_wgts(rng=42)
+        s2 = simple_stratified_sample.weighting.create_brr_wgts(rng=42)
         for c1, c2 in zip(s1.design.rep_wgts.columns, s2.design.rep_wgts.columns):
             np.testing.assert_array_almost_equal(s1.data[c1].to_numpy(), s2.data[c2].to_numpy())
 
@@ -344,8 +344,8 @@ class TestJackknifeWeights:
         assert np.sum(np.isclose(stratum1_wgts, 2.0)) == 2
 
     def test_jk2_rstate_reproducibility(self, odd_psu_sample):
-        s1 = odd_psu_sample.weighting.create_jk_wgts(paired=True, rstate=42)
-        s2 = odd_psu_sample.weighting.create_jk_wgts(paired=True, rstate=42)
+        s1 = odd_psu_sample.weighting.create_jk_wgts(paired=True, rng=42)
+        s2 = odd_psu_sample.weighting.create_jk_wgts(paired=True, rng=42)
         for c1, c2 in zip(s1.design.rep_wgts.columns, s2.design.rep_wgts.columns):
             np.testing.assert_array_almost_equal(s1.data[c1].to_numpy(), s2.data[c2].to_numpy())
 
@@ -371,7 +371,7 @@ class TestJackknifeWeights:
         assert not np.array_equal(first, second)
 
     def test_jk2_rstate_parameter_accepted(self, odd_psu_sample):
-        sample = odd_psu_sample.weighting.create_jk_wgts(paired=True, rstate=12345)
+        sample = odd_psu_sample.weighting.create_jk_wgts(paired=True, rng=12345)
         assert sample.design.rep_wgts.n_reps == 3
 
     def test_jk2_rejects_singleton_strata(self):
@@ -383,33 +383,33 @@ class TestJackknifeWeights:
 
 class TestBootstrapWeights:
     def test_bootstrap_basic(self, simple_stratified_sample):
-        sample = simple_stratified_sample.weighting.create_bs_wgts(n_reps=100, rstate=42)
+        sample = simple_stratified_sample.weighting.create_bs_wgts(n_reps=100, rng=42)
         assert sample.design.rep_wgts.method == "Bootstrap"
         assert sample.design.rep_wgts.n_reps == 100
 
     def test_bootstrap_default_prefix_uses_design_wgt(self, simple_stratified_sample):
         """Without rep_prefix, columns are named {design.wgt}1, {design.wgt}2, ..."""
-        sample = simple_stratified_sample.weighting.create_bs_wgts(n_reps=3, rstate=42)
+        sample = simple_stratified_sample.weighting.create_bs_wgts(n_reps=3, rng=42)
         assert sample.design.rep_wgts.prefix == "wgt"
         assert "wgt1" in sample.data.columns
         assert "wgt2" in sample.data.columns
         assert "wgt3" in sample.data.columns
 
     def test_bootstrap_reproducibility(self, simple_stratified_sample):
-        s1 = simple_stratified_sample.weighting.create_bs_wgts(n_reps=50, rstate=42)
-        s2 = simple_stratified_sample.weighting.create_bs_wgts(n_reps=50, rstate=42)
+        s1 = simple_stratified_sample.weighting.create_bs_wgts(n_reps=50, rng=42)
+        s2 = simple_stratified_sample.weighting.create_bs_wgts(n_reps=50, rng=42)
         for c1, c2 in zip(s1.design.rep_wgts.columns, s2.design.rep_wgts.columns):
             np.testing.assert_array_almost_equal(s1.data[c1].to_numpy(), s2.data[c2].to_numpy())
 
     def test_bootstrap_unstratified(self, unstratified_sample):
-        sample = unstratified_sample.weighting.create_bs_wgts(n_reps=50, rstate=42)
+        sample = unstratified_sample.weighting.create_bs_wgts(n_reps=50, rng=42)
         assert sample.design.rep_wgts.n_reps == 50
 
     def test_bootstrap_rng_object_reproducibility(self, bootstrap_adjustment_sample):
         def _run(seed):
             return (
                 Sample(data=bootstrap_adjustment_sample, design=Design(wgt="base_wgt", psu="psu"))
-                .weighting.create_bs_wgts(n_reps=5, rstate=np.random.default_rng(seed=seed))
+                .weighting.create_bs_wgts(n_reps=5, rng=np.random.default_rng(seed=seed))
                 .data.select([f"base_wgt{i}" for i in range(1, 6)])
                 .to_numpy()
             )
@@ -446,7 +446,7 @@ class TestBootstrapAdjustment:
         def _run():
             return (
                 Sample(data=bootstrap_adjustment_sample, design=Design(wgt="base_wgt", psu="psu"))
-                .weighting.create_bs_wgts(n_reps=5, rstate=np.random.default_rng(seed=19))
+                .weighting.create_bs_wgts(n_reps=5, rng=np.random.default_rng(seed=19))
                 .weighting.adjust(
                     cells="resp_class",
                     resp_status="status",
@@ -463,7 +463,7 @@ class TestBootstrapAdjustment:
     def test_bootstrap_adjust_creates_rep_columns(self, bootstrap_adjustment_sample):
         sample = (
             Sample(data=bootstrap_adjustment_sample, design=Design(wgt="base_wgt", psu="psu"))
-            .weighting.create_bs_wgts(n_reps=5, rstate=np.random.default_rng(seed=19))
+            .weighting.create_bs_wgts(n_reps=5, rng=np.random.default_rng(seed=19))
             .weighting.adjust(
                 cells="resp_class",
                 resp_status="status",
@@ -560,8 +560,8 @@ class TestVarianceStrataPairing:
         assert "svy_var_stratum" in sample.data.columns
 
     def test_shuffle_is_reproducible(self, multi_psu_sample):
-        s1 = multi_psu_sample.weighting.create_brr_wgts(shuffle=True, rstate=42)
-        s2 = multi_psu_sample.weighting.create_brr_wgts(shuffle=True, rstate=42)
+        s1 = multi_psu_sample.weighting.create_brr_wgts(shuffle=True, rng=42)
+        s2 = multi_psu_sample.weighting.create_brr_wgts(shuffle=True, rng=42)
         np.testing.assert_array_equal(
             s1.data["svy_var_stratum"].to_numpy(),
             s2.data["svy_var_stratum"].to_numpy(),
@@ -612,13 +612,13 @@ class TestVarianceStrataPairing:
 
 class TestReplicationIntegration:
     def test_brr_weight_sums(self, simple_stratified_sample):
-        sample = simple_stratified_sample.weighting.create_brr_wgts(rstate=42)
+        sample = simple_stratified_sample.weighting.create_brr_wgts(rng=42)
         original_sum = sample.data["wgt"].sum()
         for col in sample.design.rep_wgts.columns:
             assert abs(sample.data[col].sum() - original_sum) < 1e-10
 
     def test_jk2_degrees_of_freedom(self, odd_psu_sample):
-        sample = odd_psu_sample.weighting.create_jk_wgts(paired=True, rstate=42)
+        sample = odd_psu_sample.weighting.create_jk_wgts(paired=True, rng=42)
         assert sample.design.rep_wgts.df == 3.0
 
     def test_brr_builds_in_one_step(self, multi_psu_sample):
@@ -647,7 +647,7 @@ class TestEdgeCases:
             }
         )
         sample = Sample(data=data, design=Design(wgt="wgt", stratum="stratum", psu="psu"))
-        sample = sample.weighting.create_bs_wgts(n_reps=200, rstate=42)
+        sample = sample.weighting.create_bs_wgts(n_reps=200, rng=42)
         assert sample.design.rep_wgts.n_reps == 200
 
     def test_non_unit_weights_brr(self):
@@ -742,7 +742,7 @@ class TestTupleStrata:
         )
 
     def test_bootstrap_with_tuple_strata(self, tuple_stratum_sample):
-        sample = tuple_stratum_sample.weighting.create_bs_wgts(n_reps=50, rstate=42)
+        sample = tuple_stratum_sample.weighting.create_bs_wgts(n_reps=50, rng=42)
         assert sample.design.rep_wgts is not None
         assert sample.design.rep_wgts.n_reps == 50
         assert sample.design.rep_wgts.method == "Bootstrap"
@@ -793,7 +793,7 @@ class TestReplicatePropagation:
         return Sample(
             data=bootstrap_adjustment_sample,
             design=Design(wgt="base_wgt", stratum="strata", psu="psu"),
-        ).weighting.create_bs_wgts(n_reps=5, rstate=np.random.default_rng(seed=42))
+        ).weighting.create_bs_wgts(n_reps=5, rng=np.random.default_rng(seed=42))
 
     def test_adjust_renames_replicates(self, sample_with_replicates):
         """After adjust(wgt_name='nr_wgt'), replicates should be nr_wgt1..nr_wgt5."""
@@ -851,7 +851,7 @@ class TestCustomRepPrefix:
         sample = simple_stratified_sample.weighting.create_bs_wgts(
             n_reps=10,
             rep_prefix="my_bs",
-            rstate=42,
+            rng=42,
         )
         assert sample.design.rep_wgts.prefix == "my_bs"
         for i in range(1, 11):
@@ -892,11 +892,11 @@ class TestDeterminismStress:
 
     def test_bootstrap_100_runs_identical(self, simple_stratified_sample):
         """100 bootstrap calls with the same seed must all produce identical weights."""
-        baseline = simple_stratified_sample.weighting.create_bs_wgts(n_reps=20, rstate=147)
+        baseline = simple_stratified_sample.weighting.create_bs_wgts(n_reps=20, rng=147)
         baseline_mat = baseline.data.select(baseline.design.rep_wgts.columns).to_numpy()
 
         for trial in range(100):
-            s = simple_stratified_sample.weighting.create_bs_wgts(n_reps=20, rstate=147)
+            s = simple_stratified_sample.weighting.create_bs_wgts(n_reps=20, rng=147)
             mat = s.data.select(s.design.rep_wgts.columns).to_numpy()
             np.testing.assert_array_equal(
                 baseline_mat,
@@ -905,15 +905,15 @@ class TestDeterminismStress:
             )
 
     def test_bootstrap_100_runs_identical_generator(self, simple_stratified_sample):
-        """Same determinism requirement when rstate is a fresh Generator."""
+        """Same determinism requirement when rng is a fresh Generator."""
         baseline = simple_stratified_sample.weighting.create_bs_wgts(
-            n_reps=20, rstate=np.random.default_rng(147)
+            n_reps=20, rng=np.random.default_rng(147)
         )
         baseline_mat = baseline.data.select(baseline.design.rep_wgts.columns).to_numpy()
 
         for trial in range(100):
             s = simple_stratified_sample.weighting.create_bs_wgts(
-                n_reps=20, rstate=np.random.default_rng(147)
+                n_reps=20, rng=np.random.default_rng(147)
             )
             mat = s.data.select(s.design.rep_wgts.columns).to_numpy()
             np.testing.assert_array_equal(
@@ -924,21 +924,21 @@ class TestDeterminismStress:
 
     def test_bootstrap_many_strata_50_runs(self, multi_psu_sample):
         """Stress with more strata to increase HashMap permutation space."""
-        baseline = multi_psu_sample.weighting.create_bs_wgts(n_reps=50, rstate=42)
+        baseline = multi_psu_sample.weighting.create_bs_wgts(n_reps=50, rng=42)
         baseline_mat = baseline.data.select(baseline.design.rep_wgts.columns).to_numpy()
 
         for trial in range(50):
-            s = multi_psu_sample.weighting.create_bs_wgts(n_reps=50, rstate=42)
+            s = multi_psu_sample.weighting.create_bs_wgts(n_reps=50, rng=42)
             mat = s.data.select(s.design.rep_wgts.columns).to_numpy()
             np.testing.assert_array_equal(baseline_mat, mat, err_msg=f"Drifted on trial {trial}")
 
     def test_brr_seeded_50_runs_identical(self, simple_stratified_sample):
         """BRR with a seed must be deterministic across many calls."""
-        baseline = simple_stratified_sample.weighting.create_brr_wgts(rstate=147)
+        baseline = simple_stratified_sample.weighting.create_brr_wgts(rng=147)
         baseline_mat = baseline.data.select(baseline.design.rep_wgts.columns).to_numpy()
 
         for trial in range(50):
-            s = simple_stratified_sample.weighting.create_brr_wgts(rstate=147)
+            s = simple_stratified_sample.weighting.create_brr_wgts(rng=147)
             mat = s.data.select(s.design.rep_wgts.columns).to_numpy()
             np.testing.assert_array_equal(
                 baseline_mat, mat, err_msg=f"BRR drifted on trial {trial}"
@@ -946,11 +946,11 @@ class TestDeterminismStress:
 
     def test_jk2_seeded_50_runs_identical(self, odd_psu_sample):
         """JK2 with a seed must be deterministic across many calls."""
-        baseline = odd_psu_sample.weighting.create_jk_wgts(paired=True, rstate=42)
+        baseline = odd_psu_sample.weighting.create_jk_wgts(paired=True, rng=42)
         baseline_mat = baseline.data.select(baseline.design.rep_wgts.columns).to_numpy()
 
         for trial in range(50):
-            s = odd_psu_sample.weighting.create_jk_wgts(paired=True, rstate=42)
+            s = odd_psu_sample.weighting.create_jk_wgts(paired=True, rng=42)
             mat = s.data.select(s.design.rep_wgts.columns).to_numpy()
             np.testing.assert_array_equal(
                 baseline_mat, mat, err_msg=f"JK2 drifted on trial {trial}"
@@ -992,7 +992,7 @@ def _rep_matrix(sample, prefix, n_reps):
     ["poisson", "Poisson", "POISSON", "  PoIsSoN  "],
 )
 def test_poisson_kind_is_case_and_whitespace_insensitive(pumf_like_sample, given):
-    s = pumf_like_sample.weighting.create_bs_wgts(n_reps=8, kind=given, rep_prefix="r", rstate=1)
+    s = pumf_like_sample.weighting.create_bs_wgts(n_reps=8, kind=given, rep_prefix="r", rng=1)
     assert s._design.rep_wgts.n_reps == 8
 
 
@@ -1000,7 +1000,7 @@ def test_poisson_kind_is_case_and_whitespace_insensitive(pumf_like_sample, given
     "given", ["rao-wu", "RAO-WU", "Rao_Wu", "raowu", "rw", "rao wu", "rao-wu-yue"]
 )
 def test_rao_wu_kind_aliases_normalize(multi_psu_sample, given):
-    s = multi_psu_sample.weighting.create_bs_wgts(n_reps=8, kind=given, rep_prefix="r", rstate=1)
+    s = multi_psu_sample.weighting.create_bs_wgts(n_reps=8, kind=given, rep_prefix="r", rng=1)
     assert s._design.rep_wgts.n_reps == 8
 
 
@@ -1022,9 +1022,7 @@ def test_non_string_kind_raises_type_error(pumf_like_sample):
 def test_poisson_does_not_require_psu(pumf_like_sample):
     """The whole point of the method: it works where Rao-Wu cannot."""
     assert pumf_like_sample._design.psu is None
-    s = pumf_like_sample.weighting.create_bs_wgts(
-        n_reps=16, kind="poisson", rep_prefix="r", rstate=3
-    )
+    s = pumf_like_sample.weighting.create_bs_wgts(n_reps=16, kind="poisson", rep_prefix="r", rng=3)
     assert _rep_matrix(s, "r", 16).shape == (4000, 16)
 
 
@@ -1034,31 +1032,25 @@ def test_rao_wu_still_requires_psu(pumf_like_sample):
 
 
 def test_poisson_df_is_n_reps_minus_one(pumf_like_sample):
-    s = pumf_like_sample.weighting.create_bs_wgts(
-        n_reps=32, kind="poisson", rep_prefix="r", rstate=5
-    )
+    s = pumf_like_sample.weighting.create_bs_wgts(n_reps=32, kind="poisson", rep_prefix="r", rng=5)
     assert s._design.rep_wgts.df == 31.0
 
 
 def test_poisson_weights_are_strictly_positive(pumf_like_sample):
     """Non-negativity is what makes these weights publishable."""
-    s = pumf_like_sample.weighting.create_bs_wgts(
-        n_reps=64, kind="poisson", rep_prefix="r", rstate=7
-    )
+    s = pumf_like_sample.weighting.create_bs_wgts(n_reps=64, kind="poisson", rep_prefix="r", rng=7)
     assert (_rep_matrix(s, "r", 64) > 0).all()
 
 
 def test_poisson_is_deterministic_under_rstate(pumf_like_sample):
-    kw = dict(n_reps=16, kind="poisson", rep_prefix="r", rstate=11)
+    kw = dict(n_reps=16, kind="poisson", rep_prefix="r", rng=11)
     a = _rep_matrix(pumf_like_sample.weighting.create_bs_wgts(**kw), "r", 16)
     b = _rep_matrix(pumf_like_sample.weighting.create_bs_wgts(**kw), "r", 16)
     np.testing.assert_array_equal(a, b)
 
 
 def test_poisson_replicates_differ_from_each_other(pumf_like_sample):
-    s = pumf_like_sample.weighting.create_bs_wgts(
-        n_reps=8, kind="poisson", rep_prefix="r", rstate=13
-    )
+    s = pumf_like_sample.weighting.create_bs_wgts(n_reps=8, kind="poisson", rep_prefix="r", rng=13)
     m = _rep_matrix(s, "r", 8)
     assert not np.allclose(m[:, 0], m[:, 1])
 
@@ -1073,7 +1065,7 @@ def test_poisson_matches_published_worked_example():
     """
     data = pl.DataFrame({"wgt": [500.0, 450.0, 150.0, 250.0]})
     s = Sample(data=data, design=Design(wgt="wgt"))
-    s = s.weighting.create_bs_wgts(n_reps=200, kind="poisson", rep_prefix="r", rstate=17)
+    s = s.weighting.create_bs_wgts(n_reps=200, kind="poisson", rep_prefix="r", rng=17)
     m = _rep_matrix(s, "r", 200)
 
     expected = {
@@ -1099,7 +1091,7 @@ def test_poisson_accepts_weight_of_exactly_one():
     """The boundary is admissible: adjustment is 0, so the replicate is w."""
     data = pl.DataFrame({"wgt": [1.0, 10.0, 20.0]})
     s = Sample(data=data, design=Design(wgt="wgt"))
-    s = s.weighting.create_bs_wgts(n_reps=8, kind="poisson", rep_prefix="r", rstate=19)
+    s = s.weighting.create_bs_wgts(n_reps=8, kind="poisson", rep_prefix="r", rng=19)
     np.testing.assert_allclose(_rep_matrix(s, "r", 8)[0], 1.0)
 
 
@@ -1109,7 +1101,7 @@ def test_poisson_leaves_the_point_estimate_untouched(pumf_like_sample):
         n_reps=64,
         kind="poisson",
         rep_prefix="r",
-        rstate=37,
+        rng=37,
     )
     taylor = pumf_like_sample.estimation.mean("y")
     rep = s.estimation.mean("y", method="replication")
@@ -1118,11 +1110,11 @@ def test_poisson_leaves_the_point_estimate_untouched(pumf_like_sample):
 
 def test_bootstrap_kind_is_recorded_on_the_design(multi_psu_sample, pumf_like_sample):
     """create_bs_wgts used to choose the algorithm and then forget it."""
-    rw = multi_psu_sample.weighting.create_bs_wgts(n_reps=8, rep_prefix="r", rstate=43)
+    rw = multi_psu_sample.weighting.create_bs_wgts(n_reps=8, rep_prefix="r", rng=43)
     assert rw._design.rep_wgts.kind == "rao-wu"
 
     po = pumf_like_sample.weighting.create_bs_wgts(
-        n_reps=8, kind="poisson", rep_prefix="r", rstate=41
+        n_reps=8, kind="poisson", rep_prefix="r", rng=41
     )
     assert po._design.rep_wgts.kind == "poisson"
 
@@ -1143,7 +1135,7 @@ class TestRegeneratedDesignIsRecorded:
     """
 
     def test_bootstrap_then_jackknife(self, simple_stratified_sample):
-        s = simple_stratified_sample.weighting.create_bs_wgts(n_reps=8, rep_prefix="bs", rstate=1)
+        s = simple_stratified_sample.weighting.create_bs_wgts(n_reps=8, rep_prefix="bs", rng=1)
         s = s.weighting.create_jk_wgts(rep_prefix="jk")
 
         rw = s._design.rep_wgts
@@ -1154,7 +1146,7 @@ class TestRegeneratedDesignIsRecorded:
 
     def test_jackknife_then_bootstrap(self, simple_stratified_sample):
         s = simple_stratified_sample.weighting.create_jk_wgts(rep_prefix="jk")
-        s = s.weighting.create_bs_wgts(n_reps=8, rep_prefix="bs", rstate=1)
+        s = s.weighting.create_bs_wgts(n_reps=8, rep_prefix="bs", rng=1)
 
         rw = s._design.rep_wgts
         assert rw.method == "Bootstrap"
@@ -1180,7 +1172,7 @@ class TestRegeneratedDesignIsRecorded:
 
     def test_estimation_uses_the_regenerated_design(self, simple_stratified_sample):
         """The symptom: an estimate off the second design read the first's columns."""
-        s = simple_stratified_sample.weighting.create_bs_wgts(n_reps=8, rep_prefix="bs", rstate=1)
+        s = simple_stratified_sample.weighting.create_bs_wgts(n_reps=8, rep_prefix="bs", rng=1)
         s = s.weighting.create_jk_wgts(rep_prefix="jk")
 
         est = s.estimation.mean(y="y", method="replication")

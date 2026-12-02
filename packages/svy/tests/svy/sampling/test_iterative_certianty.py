@@ -42,7 +42,7 @@ def _run_pps(sample, n, certainty_threshold=1.0):
     result = sample.sampling.pps_sys(
         n=n,
         certainty_threshold=certainty_threshold,
-        rstate=RNG,
+        rng=RNG,
     )
     data = result._data
     prob_col = [c for c in data.columns if "prob" in c.lower()][0]

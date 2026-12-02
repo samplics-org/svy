@@ -45,7 +45,7 @@ def chain(apiclus1):
 
     def build():
         s = Sample(apiclus1, Design(wgt="pw", psu="dnum", pop_size="fpc"))
-        s = s.weighting.create_bs_wgts(n_reps=8, rstate=np.random.default_rng(5))
+        s = s.weighting.create_bs_wgts(n_reps=8, rng=np.random.default_rng(5))
         s = s.weighting.rake(
             controls={"stype": STYPE_POP}, wgt_name="rk", where=col("api00") > 500
         )

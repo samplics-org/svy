@@ -46,7 +46,7 @@ from svy.errors._findings import (
 )
 from svy.metadata import MetadataStore
 from svy.utils.helpers import _colspec_to_list, _normalize_columns_arg
-from svy.utils.random_state import advance_generator, seed_from_random_state
+from svy.utils.random_state import advance_generator, seed_from_rng
 from svy.utils.trace import log_step
 
 
@@ -2029,7 +2029,7 @@ class Sample:
         order_by: OrderByArg = None,
         order_type: Literal["ascending", "descending", "random"] = "ascending",
         nulls_last: bool = False,
-        rstate: object | None = None,
+        rng: object | None = None,
     ) -> pl.DataFrame:
         """
         Return a slice of the sample data as a plain Polars DataFrame.
@@ -2058,7 +2058,7 @@ class Sample:
               shuffle within each group of equal values.
         nulls_last : bool
             Place null values at the end when sorting. Ignored for "random".
-        rstate : random state
+        rng : random state
             Seed for reproducibility when ``order_type="random"``.
 
         Returns
@@ -2070,7 +2070,7 @@ class Sample:
         >>> sample.show_data(cols=["hid", "tot_exp"], n=10)
         >>> sample.show_data(where=svy.col("urbrur") == "Urban", n=5)
         >>> sample.show_data(order_by="tot_exp", order_type="descending", n=10)
-        >>> sample.show_data(order_type="random", n=7, rstate=42)
+        >>> sample.show_data(order_type="random", n=7, rng=42)
         """
         with log_step(
             log,
@@ -2235,7 +2235,7 @@ class Sample:
             if n is None:
                 n = out.height
 
-            seed = seed_from_random_state(advance_generator(rstate))  # type: ignore[arg-type]
+            seed = seed_from_rng(advance_generator(rng))  # type: ignore[arg-type]
 
             # ── Apply ordering ─────────────────────────────────────────────
             if order_type == "random":

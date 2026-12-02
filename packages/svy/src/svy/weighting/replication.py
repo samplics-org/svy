@@ -53,7 +53,7 @@ from svy.core.repwgts import (
 )
 from svy.errors import WeightingError
 from svy.utils.checks import assert_no_missing, drop_missing
-from svy.utils.random_state import RandomState, resolve_random_state
+from svy.utils.random_state import RNGLike, resolve_rng
 from svy.weighting._helpers import (
     _name_rep_cols,
     _to_float_array,
@@ -116,7 +116,7 @@ def _pair_variance_strata(
     order_by: str | Sequence[str] | None = None,
     shuffle: bool = False,
     into: str = "svy_var_stratum",
-    rstate: RandomState = None,
+    rng: RNGLike = None,
 ) -> str:
     """Pair PSUs within each stratum into variance strata; return the column.
 
@@ -275,7 +275,7 @@ def _pair_variance_strata(
             )
 
     var_strata = np.empty(n_psus, dtype=np.int64)
-    rng = resolve_random_state(rstate) if shuffle and not order_cols else None
+    gen = resolve_rng(rng) if shuffle and not order_cols else None
     var_stratum_counter = 0
 
     for orig_str in unique_orig:
@@ -283,9 +283,9 @@ def _pair_variance_strata(
         indices = np.where(mask)[0]
         n_in_stratum = len(indices)
 
-        if rng is not None:
+        if gen is not None:
             indices = indices.copy()
-            rng.shuffle(indices)
+            gen.shuffle(indices)
 
         if _method == "brr":
             for i in range(0, n_in_stratum, 2):
@@ -402,7 +402,7 @@ def _resolve_build_units(
     stratum_name: str = "svy_var_stratum",
     order_by: str | Sequence[str] | None = None,
     shuffle: bool = False,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
 ) -> tuple[str | tuple[str, ...] | None, str | tuple[str, ...] | None]:
     """Resolve which units to build replicates from, pairing them if required.
 
@@ -464,16 +464,16 @@ def _resolve_build_units(
         order_by=order_by,
         shuffle=shuffle,
         into=stratum_name,
-        rstate=rstate,
+        rng=rng,
     )
     return paired, psu_col
 
 
-def _kernel_seed(rstate: RandomState) -> int | None:
+def _kernel_seed(rng: RNGLike) -> int | None:
     """The kernels take an integer seed; a generator or seed sequence draws one."""
-    if rstate is None or isinstance(rstate, (int, np.integer)):
-        return None if rstate is None else int(rstate)
-    return int(resolve_random_state(rstate).integers(0, 2**63 - 1))
+    if rng is None or isinstance(rng, (int, np.integer)):
+        return None if rng is None else int(rng)
+    return int(resolve_rng(rng).integers(0, 2**63 - 1))
 
 
 def _unit_columns(sample: Sample, stratum: str | None, psu: str | None) -> list[str]:
@@ -512,7 +512,7 @@ def create_brr_wgts(
     shuffle: bool = False,
     rep_prefix: str | None = None,
     fay_coef: float = 0.0,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
 ) -> Sample:
     """Create balanced repeated replication weights.
@@ -546,7 +546,7 @@ def create_brr_wgts(
         stratum_name=stratum_name,
         order_by=order_by,
         shuffle=shuffle,
-        rstate=rstate,
+        rng=rng,
     )
     data = sample._data  # refreshed: pairing may have just added a column
 
@@ -579,7 +579,7 @@ def create_brr_wgts(
         psu_int,
         n_reps,
         fay_coef,
-        _kernel_seed(rstate),
+        _kernel_seed(rng),
     )
     n_reps_actual = rep_mat.shape[1]
 
@@ -620,7 +620,7 @@ def create_jk_wgts(
     order_by: str | Sequence[str] | None = None,
     shuffle: bool = False,
     rep_prefix: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
 ) -> Sample:
     """Create delete-one-PSU jackknife replicate weights.
@@ -657,7 +657,7 @@ def create_jk_wgts(
         stratum_name=stratum_name,
         order_by=order_by,
         shuffle=shuffle,
-        rstate=rstate,
+        rng=rng,
     )
     data = sample._data  # refreshed: pairing may have just added a column
 
@@ -666,10 +666,10 @@ def create_jk_wgts(
     stratum_int = _to_int_array(data, strat_col)
 
     # JK2 deletes a random PSU per stratum. The kernel treats a missing seed as 0,
-    # so without rstate draw a fresh one, as bootstrap does.
-    seed = _kernel_seed(rstate)
+    # so without rng draw a fresh one, as bootstrap does.
+    seed = _kernel_seed(rng)
     if seed is None:
-        seed = int(resolve_random_state(None).integers(0, 2**63 - 1))
+        seed = int(resolve_rng(None).integers(0, 2**63 - 1))
     assert rust_create_jk_wgts is not None  # noqa: S101
     rep_mat, df_val, rep_coefs = rust_create_jk_wgts(
         main_weights,
@@ -729,7 +729,7 @@ def create_bs_wgts(
     psu: str | None = None,
     rep_prefix: str | None = None,
     drop_nulls: bool = False,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
 ) -> Sample:
     """Create bootstrap replicate weights.
 
@@ -825,12 +825,7 @@ def create_bs_wgts(
 
     main_weights = _to_float_array(data, design.wgt, len(data))
 
-    rng = resolve_random_state(rstate)
-    seed = (
-        int(rng.integers(0, 2**63 - 1))
-        if hasattr(rng, "integers")
-        else int(rng.randint(0, 2**31 - 1))
-    )
+    seed = int(resolve_rng(rng).integers(0, 2**63 - 1))
 
     if kind == "poisson":
         assert rust_create_poisson_bs_wgts is not None  # noqa: S101

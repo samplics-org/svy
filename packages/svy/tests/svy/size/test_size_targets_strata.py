@@ -173,7 +173,7 @@ def test_size_n_feeds_selection_with_tuple_keys():
     pop = {("N", "u"): 30, ("N", "r"): 30, ("S", "u"): 30, ("S", "r"): 30}
     n = svy.SampleSize().estimate_prop(p=0.5, moe=0.4, pop_size=pop).n
     n = {k: math.ceil(v) for k, v in n.items()}
-    drawn = frame.sampling.srs(n, rstate=1)
+    drawn = frame.sampling.srs(n, rng=1)
     assert drawn.data.height == sum(n.values())
 
 

@@ -231,18 +231,17 @@
    "DT": "svy.typing.DT",
    "Feature": "svy.typing.Feature",
    "Number": "svy.typing.Number",
-   "RandomState": "svy.typing.RandomState",
+   "RNGLike": "svy.typing.RNGLike",
    "RepWgts": "svy.typing.RepWgts",
    "Target": "svy.size.Target"
   },
   "svy.utils": {
-   "RandomState": "svy.utils.RandomState",
    "deprecated": "svy.utils.deprecated",
    "deprecated_param": "svy.utils.deprecated_param",
    "enable_debug": "svy.utils.enable_debug",
    "enable_logging": "svy.utils.enable_logging",
    "experimental": "svy.utils.experimental",
-   "seed_from_random_state": "svy.utils.seed_from_random_state",
+   "seed_from_rng": "svy.utils.seed_from_rng",
    "temporary_log_level": "svy.utils.temporary_log_level"
   },
   "svy.extensions": {
@@ -2101,7 +2100,7 @@
        "annotation": "bool"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "object | None"
@@ -2869,7 +2868,7 @@
       "annotation": "bool"
      },
      {
-      "name": "rstate",
+      "name": "rng",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "Any"
@@ -2911,7 +2910,7 @@
      "kind": "field",
      "annotation": "tuple[str, ...] | None"
     },
-    "rstate": {
+    "rng": {
      "kind": "field",
      "annotation": "Any"
     },
@@ -23779,10 +23778,10 @@
        "annotation": "Sequence[Stage]"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "inplace",
@@ -23838,10 +23837,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -23909,10 +23908,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -23980,10 +23979,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -24063,10 +24062,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -24134,10 +24133,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -24217,10 +24216,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -27117,7 +27116,7 @@
       "annotation": "bool | msgspec.UnsetType"
      },
      {
-      "name": "rstate",
+      "name": "rng",
       "kind": "keyword_only",
       "default": "UNSET",
       "annotation": "int | msgspec.UnsetType"
@@ -27155,7 +27154,7 @@
      "kind": "field",
      "annotation": "list[str] | msgspec.UnsetType"
     },
-    "rstate": {
+    "rng": {
      "kind": "field",
      "annotation": "int | msgspec.UnsetType"
     },
@@ -29004,17 +29003,13 @@
    "kind": "alias",
    "type": "int | float"
   },
-  "svy.typing.RandomState": {
+  "svy.typing.RNGLike": {
    "kind": "alias",
-   "type": "numpy.random._generator.Generator | numpy.random.mtrand.RandomState | int | None"
+   "type": "int | numpy.integer | numpy.random.bit_generator.SeedSequence | numpy.random._generator.Generator | numpy.random.mtrand.RandomState | None"
   },
   "svy.typing.RepWgts": {
    "kind": "alias",
    "type": "svy.BootstrapWgts | svy.JackknifeWgts | svy.BrrWgts | svy.SdrWgts"
-  },
-  "svy.utils.RandomState": {
-   "kind": "alias",
-   "type": "int | numpy.integer | numpy.random._generator.Generator | numpy.random.bit_generator.SeedSequence | None"
   },
   "svy.utils.deprecated": {
    "kind": "function",
@@ -29135,13 +29130,13 @@
    ],
    "returns": "F"
   },
-  "svy.utils.seed_from_random_state": {
+  "svy.utils.seed_from_rng": {
    "kind": "function",
    "params": [
     {
-     "name": "random_state",
+     "name": "rng",
      "kind": "positional_or_keyword",
-     "annotation": "RandomState"
+     "annotation": "RNGLike"
     }
    ],
    "returns": "int | None"
@@ -29535,10 +29530,10 @@
        "annotation": "float"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
@@ -29595,10 +29590,10 @@
        "annotation": "bool"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "inplace",
@@ -29655,10 +29650,10 @@
        "annotation": "str | None"
       },
       {
-       "name": "rstate",
+       "name": "rng",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "RandomState"
+       "annotation": "RNGLike"
       },
       {
        "name": "drop_nulls",
