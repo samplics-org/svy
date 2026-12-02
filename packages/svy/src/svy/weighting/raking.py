@@ -265,18 +265,28 @@ def _rake_bounded(
     raked_reps = None
     if rep_cols:
         before = df.select(rep_cols).to_numpy().astype(np.float64)
-        out, achieved_r, steps_r = solve_bounded(
-            _in_scope(before), X, solve, scale=ones, totals=totals
-        )
-        rep_err = not_converged(
-            solve,
-            achieved_r,
-            steps_r,
-            where=ctx,
-            method="rake",
-            what="Bounded raking",
-            replicates=[f"{wgt_name}{j + 1}" for j in range(len(rep_cols))],
-        )
+        scoped_before = _in_scope(before)
+        # A common scale for weights and targets preserves the bounded adjustment w*/w.
+        # Normalize each shares replicate for one batched solve, then restore its total.
+        scales = np.ones(len(rep_cols))
+        if not pins_total and w0.sum() > 0:
+            scales = scoped_before.sum(axis=0) / w0.sum()
+        active = scales != 0
+        out = np.zeros_like(scoped_before)
+        if active.any():
+            adjusted, achieved_r, steps_r = solve_bounded(
+                scoped_before[:, active] / scales[active], X, solve, scale=ones, totals=totals
+            )
+            out[:, active] = adjusted * scales[active]
+            rep_err = not_converged(
+                solve,
+                achieved_r,
+                steps_r,
+                where=ctx,
+                method="rake",
+                what="Bounded raking",
+                replicates=[f"{wgt_name}{j + 1}" for j in np.flatnonzero(active)],
+            )
         if rep_err is not None and on_nonconvergence == "error":
             raise rep_err
         raked_reps = _full(out, before)
@@ -645,15 +655,25 @@ def rake(
             # as starting point. Cycling replicates is not standard practice.
             if scope_idx is None:
                 raked_reps = rust_rake(wgts_arr, margin_indices, margin_targets, tol, max_iter)
+                if controls_norm is None:
+                    full_sum = float(w0.sum())
+                    if full_sum > 0:
+                        raked_reps *= wgts_arr.sum(axis=0) / full_sum
             else:
                 raked_reps = wgts_arr.copy()
-                raked_reps[scope_idx] = rust_rake(
-                    np.ascontiguousarray(wgts_arr[scope_idx]),
+                scoped_reps = np.ascontiguousarray(wgts_arr[scope_idx])
+                raked_scoped = rust_rake(
+                    scoped_reps,
                     margin_indices,
                     margin_targets,
                     tol,
                     max_iter,
                 )
+                if controls_norm is None:
+                    full_sum = float(w0.sum())
+                    if full_sum > 0:
+                        raked_scoped *= scoped_reps.sum(axis=0) / full_sum
+                raked_reps[scope_idx] = raked_scoped
 
             new_rep_names = [f"{wgt_name}{i}" for i in range(1, n_reps + 1)]
             wgts_df = pl.DataFrame(raked_reps, schema=new_rep_names)

@@ -100,6 +100,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 - Negative binomial fits with estimated dispersion now account for calibration when computing standard errors for both the coefficients and dispersion.
 - Taylor standard errors for covariance and correlation now account for weight calibration, including poststratification.
+- With `shares=`, poststratification and raking preserve each replicate’s own in-scope weight total. Bounded raking reports the specific replicates that miss their targets.
 - **The adjusted Wald F of a GLM (`stats.wald_adj`) reports the denominator df its p-value uses,** `d - p + 1`, instead of the design df `d`. The statistic and p-value were already right.
 - **Every weighting method checks that its replicate columns `<wgt_name>1..R` are free, not just `<wgt_name>`, before any work.** `trim` silently overwrote an existing `<wgt_name>1`, and no method checked those names. `WGT_NAME_EXISTS` names the taken columns, and its suggested name avoids them.
 - **Replicate weights from a frame with a missing stratum or PSU.** BRR, jackknife and Rao-Wu bootstrap raise `MISSING_VALUES` naming the column, instead of a `TypeError` or a false singleton or odd-PSU-count error. With `drop_nulls=True` those rows are left out before PSUs are paired and singletons checked, as they already were before the replicates were computed; the paired jackknife no longer fails on a variance stratum left with one PSU. A missing value in one column of a multi-column stratum or PSU is now dropped too.
