@@ -402,3 +402,26 @@ def test_poststratified_estimated_theta_matches_r():
     np.testing.assert_allclose([c.se for c in res.coefs], r_se, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(res.stats.theta, r_theta, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(res.stats.theta_se, r_theta_se, rtol=RTOL, atol=ATOL)
+
+
+def test_poststratified_domain_se_includes_other_districts():
+    df = pl.read_csv(DATA_DIR / "apiclus1.csv", null_values=["NA"])
+    design = Design(
+        wgt="pw", psu="dnum", pop_size="fpc", singleton=svy.Singleton("scale", domains="apply")
+    )
+    ps = Sample(df, design).weighting.poststratify(
+        {"E": 4421.0, "H": 755.0, "M": 1018.0}, cells="stype"
+    )
+    fit = ps.glm.fit(
+        y=Y, x=X_COLS, family="negative_binomial", where=svy.col("dnum") == 716, tol=TOL_TIGHT
+    )
+    # R: svymle on subset(postStratify(des, ~stype, pop), dnum == 716).
+    # Only one district contributes observations, but calibration links its scores to other PSUs.
+    expected = [
+        0.11508548692296841,
+        0.00028734158070084731,
+        0.00097521287381769793,
+        0.0021047333161269477,
+    ]
+    np.testing.assert_allclose([c.se for c in fit.coefs], expected, rtol=RTOL, atol=ATOL)
+    np.testing.assert_allclose(fit.stats.theta_se, 0.16987570027039106, rtol=RTOL, atol=ATOL)

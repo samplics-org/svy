@@ -513,7 +513,7 @@ mod tests {
         use crate::estimation::calib_sweep::{CalibSweep, SweepKind};
         use crate::test_fixtures::{ROW, psu, strata};
 
-        // PS_W from test_fixtures postStratify(~r, {x: 15, y: 13}).
+        // Same poststratified weights as the calib_sweep tests (x: 15, y: 13).
         let ps_w: [f64; N] = [
             2.0454545454545454,
             2.1666666666666665,
@@ -538,8 +538,8 @@ mod tests {
             true,
         );
         let series = |name: &str, v: &[f64]| Series::new(name.into(), v);
-        let st = strata().into_series();
-        let ps_col = psu().into_series();
+        let st = strata().as_materialized_series().clone();
+        let ps_col = psu().as_materialized_series().clone();
         let result = fit_negbin(
             &series("k", &COUNTS),
             vec![series("one", &[1.0; N]), series("x2", &X2)],
