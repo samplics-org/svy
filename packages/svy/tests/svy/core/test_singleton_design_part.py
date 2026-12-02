@@ -55,7 +55,7 @@ def _keys(sample):
 def _declare(sample, method, **kw):
     """A fork of ``sample`` with the singleton rule declared on its design."""
     new = sample._fork()
-    new.update_design(singleton=Singleton(method, **kw))
+    new = new.update_design(singleton=Singleton(method, **kw))
     return new
 
 
@@ -362,7 +362,7 @@ def test_collapse_then_recode_strata_gives_the_fresh_sample():
     s = svy.Sample(STALE, svy.Design(stratum="st", psu="psu", wgt="w"))
     h = _declare(s, "collapse", using={"d": "a"})
     before = se(h)
-    r = h.wrangling.recode("st", {"c": ["b", "c"]}, replace=True)
+    r = h.wrangling.recode("st", {"c": ["b", "c"]}, into="st")
     fresh = svy.Sample(
         STALE.with_columns(pl.col("st").replace({"d": "a", "b": "c"})),
         svy.Design(stratum="st", psu="psu", wgt="w"),
@@ -376,7 +376,7 @@ def test_collapse_then_recode_strata_gives_the_fresh_sample():
 def test_collapse_then_recode_inplace():
     s = svy.Sample(STALE, svy.Design(stratum="st", psu="psu", wgt="w"))
     h = _declare(s, "collapse", using={"d": "a"})
-    h.wrangling.recode("st", {"c": ["b", "c"]}, replace=True, inplace=True)
+    h.wrangling.recode("st", {"c": ["b", "c"]}, into="st", inplace=True)
     fresh = svy.Sample(
         STALE.with_columns(pl.col("st").replace({"d": "a", "b": "c"})),
         svy.Design(stratum="st", psu="psu", wgt="w"),
@@ -410,11 +410,9 @@ def _split_d(df: pl.DataFrame) -> pl.DataFrame:
 
 
 SAME_SINGLETONS = {
-    "recode_other": lambda s, ip: s.wrangling.recode(
-        "dom", {"U": ["u"]}, replace=True, inplace=ip
-    ),
+    "recode_other": lambda s, ip: s.wrangling.recode("dom", {"U": ["u"]}, into="dom", inplace=ip),
     "recode_strata_same_singletons": lambda s, ip: s.wrangling.recode(
-        "st", {"a": ["a", "b"]}, replace=True, inplace=ip
+        "st", {"a": ["a", "b"]}, into="st", inplace=ip
     ),
     "filter_rows_not_psus": lambda s, ip: s.wrangling.filter_records(
         svy.col("id") != 1, inplace=ip
@@ -461,13 +459,13 @@ OTHER_SINGLETONS = {
         ["d"],
     ),
     "recode_away_the_target": (
-        lambda s, ip: s.wrangling.recode("st", {"b": ["b", "c"]}, replace=True, inplace=ip),
+        lambda s, ip: s.wrangling.recode("st", {"b": ["b", "c"]}, into="st", inplace=ip),
         "SINGLETON_TARGET_MISSING",
         [],
     ),
     "recode_psu_values": (
         lambda s, ip: s.wrangling.recode(
-            "psu", {"b0": ["b0", "b1", "b2"]}, replace=True, inplace=ip
+            "psu", {"b0": ["b0", "b1", "b2"]}, into="psu", inplace=ip
         ),
         "SINGLETON_UNMAPPED",
         [],
@@ -540,7 +538,7 @@ def test_the_error_is_raised_at_every_taylor_analysis_until_the_rule_changes():
     assert "sample.singletons lists the singletons" in err.value.hint
     # Inspection does not raise.
     assert _keys(r) == ["b", "d", "e"]
-    r.update_design(singleton=Singleton("collapse", using={"b": "a", "d": "a", "e": "c"}))
+    r = r.update_design(singleton=Singleton("collapse", using={"b": "a", "d": "a", "e": "c"}))
     assert resolved(r) == {"b": "a", "d": "a", "e": "c"}
     r.estimation.mean("y")
 
@@ -617,29 +615,27 @@ def test_declared_before_the_singletons_exist():
     assert ses(r) == pytest.approx(ses(_fresh(r, Singleton("center"))), rel=1e-12)
 
 
-# set_data / update_data / clone
+# update_data
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_set_data_with_other_singletons_applies_the_rule_to_them(setter):
+def test_update_data_with_other_singletons_applies_the_rule_to_them():
     h = handled()
-    getattr(h, setter)(_split_d(h.data))
+    h = h.update_data(_split_d(h.data))
     assert h.design.singleton == RULE
     assert resolved(h) == {"e": "c"}
     assert _unused(h) == ["d"]
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_set_data_with_the_same_singletons_keeps_the_numbers(setter):
+def test_update_data_with_the_same_singletons_keeps_the_numbers():
     h = handled()
-    getattr(h, setter)(h.data.with_columns((pl.col("y") + 1).alias("y")))
+    h = h.update_data(h.data.with_columns((pl.col("y") + 1).alias("y")))
     assert h.design.singleton == RULE
     assert se(h) == pytest.approx(BASELINE_SES["single/collapse_dict"][0], rel=1e-12)
 
 
-def test_clone_with_other_singletons():
+def test_update_data_with_other_singletons_leaves_the_original():
     h = handled()
-    c = h.clone(data=_split_d(h.data))
+    c = h.update_data(_split_d(h.data))
     assert c.design.singleton == RULE and resolved(c) == {"e": "c"}
     assert resolved(h) == {"d": "a", "e": "c"}
 
@@ -659,7 +655,7 @@ def test_clone_with_other_singletons():
 )
 def test_a_design_edit_keeps_the_rule_and_applies_it_again(edit, outcome):
     h = handled()
-    h.update_design(**edit)
+    h = h.update_design(**edit)
     assert h.design.singleton == RULE
     assert h.design_history[-2].singleton == RULE
     if isinstance(outcome, str):
@@ -671,31 +667,31 @@ def test_a_design_edit_keeps_the_rule_and_applies_it_again(edit, outcome):
 def test_a_new_rule_with_the_edit():
     h = handled()
     rule = Singleton("collapse", using={("N", "d"): ("N", "a"), ("S", "e"): ("S", "c")})
-    h.update_design(stratum=("reg", "st"), singleton=rule)
+    h = h.update_design(stratum=("reg", "st"), singleton=rule)
     assert resolved(h) == {("N", "d"): ("N", "a"), ("S", "e"): ("S", "c")}
     assert ses(h) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
 
 def test_a_tuple_and_back_brings_the_numbers_back():
     h = handled()
-    h.update_design(stratum=("st", "reg"))
-    h.update_design(stratum="st")
+    h = h.update_design(stratum=("st", "reg"))
+    h = h.update_design(stratum="st")
     assert h.design.singleton == RULE
     assert ses(h) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
 
 def test_other_design_edits_keep_the_rule():
     h = handled()
-    h.update_design(prob="w", mos="y")
+    h = h.update_design(prob="w", mos="y")
     assert h.design.singleton == RULE
-    h.update_design(wgt="y")
+    h = h.update_design(wgt="y")
     assert h.design.singleton == RULE
 
 
 def test_removing_the_stratum_drops_the_rule_with_one_warning():
     h = handled()
     with pytest.warns(UserWarning, match=r"singleton rule \(collapse\) removed") as rec:
-        h.update_design(stratum=None)
+        h = h.update_design(stratum=None)
     assert len(rec) == 1 and rec[0].filename == __file__
     assert h.design.singleton is None
 
@@ -857,10 +853,10 @@ def test_history_entries_carry_their_own_rule():
 
 def test_restoring_a_design_from_before_the_rule():
     h = handled()
-    h.set_design(h.design_history[0])
+    h = h.set_design(h.design_history[0])
     assert h.design.singleton is None
     assert _problem(h) == "SINGLETON_ERROR"
-    h.set_design(h.design_history[1])
+    h = h.set_design(h.design_history[1])
     assert h.design.singleton == RULE
     assert ses(h) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
@@ -868,17 +864,17 @@ def test_restoring_a_design_from_before_the_rule():
 def test_restoring_a_design_on_other_singletons_applies_its_rule():
     h = handled()
     f = h.wrangling.filter_records(svy.col("st") != "e")
-    f.set_design(h.design)
+    f = f.set_design(h.design)
     assert f.design.singleton == RULE and resolved(f) == {"d": "a"}
 
 
 def test_switching_weights_keeps_the_rule():
     h = handled().weighting.poststratify(controls={"u": 60.0, "v": 55.0}, cells="dom")
     assert h.design.singleton == RULE
-    h.update_design(wgt="w")
+    h = h.update_design(wgt="w")
     assert h.design.singleton == RULE
     assert h.design.wgt_adjustment is None
-    h.update_design(wgt="ps_wgt")
+    h = h.update_design(wgt="ps_wgt")
     assert h.design.wgt_adjustment is not None
     assert h.design.singleton == RULE
     assert ses(h) == pytest.approx(BASELINE_SES["wgt/collapse_dict/ps"], rel=1e-12)
@@ -886,7 +882,7 @@ def test_switching_weights_keeps_the_rule():
 
 def test_use_weight_keeps_the_rule():
     h = handled().weighting.poststratify(controls={"u": 60.0, "v": 55.0}, cells="dom")
-    u = h.use_weight("w")
+    u = h.update_design(wgt="w")
     assert u.design.singleton == RULE
     assert ses(u) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
@@ -937,7 +933,7 @@ def test_last_result_is_derived_from_the_rule():
 def test_derived_columns_follow_the_data():
     h = handled()
     assert set(h._data.columns) >= {_VAR_STRATUM_COL, _VAR_PSU_COL, _VAR_EXCLUDE_COL}
-    r = h.wrangling.recode("st", {"a": ["a", "b"]}, replace=True)
+    r = h.wrangling.recode("st", {"a": ["a", "b"]}, into="st")
     r.design
     assert r._data.filter(pl.col("st") == "d")[_VAR_STRATUM_COL].unique().to_list() == ["a"]
     assert set(r._data[_VAR_STRATUM_COL].unique().to_list()) == {"a", "c"}
@@ -1163,7 +1159,7 @@ def test_integer_strata_cast_to_text_keep_the_rule():
 def test_psu_only_design_takes_no_rule():
     s = svy.Sample(DATA, svy.Design(psu="psu", wgt="w"))
     with pytest.raises(ValueError, match="no stratum"):
-        s.update_design(singleton="skip")
+        s = s.update_design(singleton="skip")
     assert s.design.singleton is None
 
 
@@ -1355,7 +1351,7 @@ def rederive_calls(monkeypatch):
     "change",
     [
         lambda s: s.wrangling.mutate({"z": pl.col("y") * 2}),
-        lambda s: s.wrangling.recode("dom", {"U": ["u"]}, replace=True),
+        lambda s: s.wrangling.recode("dom", {"U": ["u"]}, into="dom"),
         lambda s: s.wrangling.join(pl.DataFrame({"id": DATA["id"], "k": DATA["y"]}), on="id"),
         lambda s: s.weighting.poststratify(controls={"u": 60.0, "v": 55.0}, cells="dom"),
         lambda s: s.wrangling.filter_records(svy.col("y") > -1000.0),
@@ -1374,7 +1370,7 @@ def test_changes_elsewhere_skip_the_rederivation(change, rederive_calls):
 @pytest.mark.parametrize(
     "change",
     [
-        lambda s: s.wrangling.recode("st", {"a": ["a", "b"]}, replace=True),
+        lambda s: s.wrangling.recode("st", {"a": ["a", "b"]}, into="st"),
         lambda s: s.wrangling.filter_records(svy.col("id") != 1),
         lambda s: s.wrangling.order_by("y"),
         lambda s: s.wrangling.mutate({"psu": pl.col("psu") + "x"}),
@@ -1438,24 +1434,20 @@ def test_a_filter_removing_the_singletons_is_seen_too():
 @pytest.mark.parametrize("inplace", [False, True])
 def test_a_recode_creating_a_singleton_is_seen(inplace):
     s = svy.Sample(NO_SINGLETONS, svy.Design(**DESIGNS["single"]))
-    r = s.wrangling.recode("psu", {"c0": ["c0", "c1"]}, replace=True, inplace=inplace)
+    r = s.wrangling.recode("psu", {"c0": ["c0", "c1"]}, into="psu", inplace=inplace)
     with pytest.raises(SingletonError):
         r.estimation.mean("y")
 
 
 def test_filter_records_reports_singletons_a_rule_handles_at_info():
     s = _declare(svy.Sample(NO_SINGLETONS, svy.Design(**DESIGNS["single"])), "center")
-    f = s.wrangling.filter_records(
-        svy.col("psu") != "b1", check_singletons=True, on_singletons="error"
-    )
+    f = s.wrangling.filter_records(svy.col("psu") != "b1", on_singletons="error")
     (w,) = [w for w in f.warnings if w.code == "SINGLETONS_DETECTED"]
     assert "handled by the design's rule Singleton('center')" in w.detail
     assert w.level.name == "INFO"
     plain = svy.Sample(NO_SINGLETONS, svy.Design(**DESIGNS["single"]))
     with pytest.raises(svy.errors.DataError, match="Singletons detected"):
-        plain.wrangling.filter_records(
-            svy.col("psu") != "b1", check_singletons=True, on_singletons="error"
-        )
+        plain.wrangling.filter_records(svy.col("psu") != "b1", on_singletons="error")
 
 
 # ---------------------------------------------------------------------------
@@ -1476,10 +1468,9 @@ def _apply(method: str, s: svy.Sample) -> svy.Sample:
 TRIGGERS = {
     "join": lambda s: s.wrangling.join(pl.DataFrame({"id": DATA["id"], "k": DATA["y"]}), on="id"),
     "rename_strata": lambda s: s.wrangling.rename_columns({"st": "st9"}),
-    "recode_other": lambda s: s.wrangling.recode("dom", {"U": ["u"]}, replace=True),
+    "recode_other": lambda s: s.wrangling.recode("dom", {"U": ["u"]}, into="dom"),
     "filter_rows": lambda s: s.wrangling.filter_records(svy.col("id") != 2),
     "update_design_wgt": lambda s: s.update_design(wgt="y"),
-    "set_data_same": lambda s: s.set_data(s.data),
     "update_data_same": lambda s: s.update_data(s.data),
     "filter_handled_away": lambda s: s.wrangling.filter_records(svy.col("st") != "e"),
     "filter_new_singleton": lambda s: s.wrangling.filter_records(
@@ -1492,7 +1483,6 @@ TRIGGERS = {
             .otherwise(pl.col("psu"))
         }
     ),
-    "set_data_split": lambda s: s.set_data(_split_d(s.data)),
     "update_data_split": lambda s: s.update_data(_split_d(s.data)),
     "update_design_psu": lambda s: s.update_design(psu="hh"),
     "update_design_stratum_tuple": lambda s: s.update_design(stratum=("st", "reg")),

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import difflib
 
-from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence, get_args
+from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Sequence, get_args
 
 import polars as pl
 
@@ -89,53 +89,61 @@ def _check_bounds(sample: "Sample", bounds: Mapping[str, Any], *, where: str, pa
         _require_number(v, where=where, param=param)
 
 
+def _finish(
+    sample: "Sample",
+    new_data: pl.DataFrame,
+    cols: Iterable[str],
+    into: str | Mapping[str, str] | None,
+    *,
+    where: str,
+    inplace: bool,
+) -> "Sample":
+    """Adopt ``new_data``; the columns ``into`` names as their own output are overwritten."""
+    if isinstance(into, str):
+        overwritten = {c for c in cols if c == into}
+    else:
+        overwritten = {c for c in cols if (into or {}).get(c) == c}
+    _guard_weight_writes(sample, new_data, where=where, targets=overwritten)
+    target = _resolve_target(sample, new_data, inplace=inplace)
+    if overwritten:
+        _rebuild_concat_if_touched(sample, target, overwritten)
+    return target
+
+
 def top_code(
     sample: "Sample",
     top_codes: Mapping[str, float],
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
     inplace: bool = False,
 ) -> "Sample":
     """Cap values at upper bounds (top coding)."""
     _check_bounds(sample, top_codes, where="wrangling.top_code", param="top_codes")
     _df = sample._data
-    new_data = _top_code(_df, top_codes=top_codes, replace=replace, into=into)
-    _guard_weight_writes(
-        sample, new_data, where="wrangling.top_code", targets=top_codes if replace else ()
-    )
-    target = _resolve_target(sample, new_data, inplace=inplace)
-    if replace:
-        _rebuild_concat_if_touched(sample, target, set(top_codes.keys()))
-    return target
+    new_data = _top_code(_df, top_codes=top_codes, into=into)
+    return _finish(sample, new_data, top_codes, into, where="wrangling.top_code", inplace=inplace)
 
 
 def bottom_code(
     sample: "Sample",
     bottom_codes: Mapping[str, float],
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
     inplace: bool = False,
 ) -> "Sample":
     """Cap values at lower bounds (bottom coding)."""
     _check_bounds(sample, bottom_codes, where="wrangling.bottom_code", param="bottom_codes")
     _df = sample._data
-    new_data = _bottom_code(_df, bottom_codes=bottom_codes, replace=replace, into=into)
-    _guard_weight_writes(
-        sample, new_data, where="wrangling.bottom_code", targets=bottom_codes if replace else ()
+    new_data = _bottom_code(_df, bottom_codes=bottom_codes, into=into)
+    return _finish(
+        sample, new_data, bottom_codes, into, where="wrangling.bottom_code", inplace=inplace
     )
-    target = _resolve_target(sample, new_data, inplace=inplace)
-    if replace:
-        _rebuild_concat_if_touched(sample, target, set(bottom_codes.keys()))
-    return target
 
 
 def bottom_and_top_code(
     sample: "Sample",
     bottom_and_top_codes: Mapping[str, tuple[float, float] | list[float]],
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
     inplace: bool = False,
 ) -> "Sample":
@@ -156,27 +164,16 @@ def bottom_and_top_code(
     new_data = _bottom_and_top_code(
         _df,
         bottom_and_top_codes=bottom_and_top_codes,
-        replace=replace,
         into=into,
     )
-    _guard_weight_writes(
-        sample,
-        new_data,
-        where="wrangling.bottom_and_top_code",
-        targets=bottom_and_top_codes if replace else (),
-    )
-    target = _resolve_target(sample, new_data, inplace=inplace)
-    if replace:
-        _rebuild_concat_if_touched(sample, target, set(bottom_and_top_codes.keys()))
-    return target
+    return _finish(sample, new_data, bottom_and_top_codes, into, where=where, inplace=inplace)
 
 
 def recode(
     sample: "Sample",
-    cols: str | list[str],
+    cols: str | Sequence[str],
     recodes: Mapping[Any, Sequence[Any]],
     *,
-    replace: bool = False,
     into: Mapping[str, str] | str | None = None,
     inplace: bool = False,
 ) -> "Sample":
@@ -185,18 +182,9 @@ def recode(
         sample, [cols] if isinstance(cols, str) else cols, where="wrangling.recode", param="cols"
     )
     _df = sample._data
-    new_data = _recode(_df, cols=cols, recodes=recodes, replace=replace, into=into)
-    _guard_weight_writes(
-        sample,
-        new_data,
-        where="wrangling.recode",
-        targets=([cols] if isinstance(cols, str) else cols) if replace else (),
-    )
-    target = _resolve_target(sample, new_data, inplace=inplace)
-    if replace:
-        touched = {cols} if isinstance(cols, str) else set(cols)
-        _rebuild_concat_if_touched(sample, target, touched)
-    return target
+    new_data = _recode(_df, cols=cols, recodes=recodes, into=into)
+    cols_list = [cols] if isinstance(cols, str) else list(cols)
+    return _finish(sample, new_data, cols_list, into, where="wrangling.recode", inplace=inplace)
 
 
 def categorize(
@@ -207,7 +195,6 @@ def categorize(
     *,
     percentiles: int | tuple[float, ...] | None = None,
     right: bool = True,
-    replace: bool = False,
     into: str | None = None,
     inplace: bool = False,
 ) -> "Sample":
@@ -303,16 +290,9 @@ def categorize(
         bins=bins,  # type: ignore[arg-type]
         labels=labels,
         right=right,
-        replace=replace,
         into=into,
     )
-    _guard_weight_writes(
-        sample, new_data, where="wrangling.categorize", targets=[col] if replace else ()
-    )
-    target = _resolve_target(sample, new_data, inplace=inplace)
-    if replace:
-        _rebuild_concat_if_touched(sample, target, {col})
-    return target
+    return _finish(sample, new_data, [col], into, where="wrangling.categorize", inplace=inplace)
 
 
 def cast_columns(

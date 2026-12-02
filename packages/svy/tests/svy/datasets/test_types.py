@@ -13,7 +13,9 @@ from typing import Any
 import msgspec
 import pytest
 
+from svy import Design
 from svy.datasets.types import Dataset
+from svy.metadata import VariableMeta
 
 
 # --------------------------------------------------------------------------- #
@@ -69,7 +71,7 @@ class TestDatasetDecoding:
             }
         )
         ds = msgspec.json.decode(raw, type=Dataset)
-        assert ds.slug == "toy"
+        assert ds.name == "toy"
         assert ds.design is None
         assert ds.variables == {}
         assert ds.tags == ()
@@ -82,9 +84,9 @@ class TestDatasetDecoding:
             tags=["health", "household"],
         )
         ds = msgspec.json.decode(raw, type=Dataset)
-        assert ds.slug == "phia_like"
-        assert ds.design == {"stratum": ["urban", "region"], "psu": "ea", "wgt": "wt"}
-        assert "age" in ds.variables
+        assert ds.name == "phia_like"
+        assert ds.design == Design(stratum=("urban", "region"), psu="ea", wgt="wt")
+        assert ds.variables["age"].label == "Age"
         assert ds.tags == ("health", "household")
 
     def test_round_trip_is_lossless(self):
@@ -128,10 +130,10 @@ class TestDatasetDecoding:
 
 
 class TestDatasetImmutable:
-    def test_cannot_mutate_slug(self):
+    def test_cannot_mutate_name(self):
         ds = msgspec.json.decode(_typed_payload(), type=Dataset)
         with pytest.raises(AttributeError):
-            ds.slug = "other"
+            ds.name = "other"
 
     def test_equal_datasets_compare_equal(self):
         raw = _typed_payload(slug="a")
@@ -147,20 +149,33 @@ class TestDatasetImmutable:
 # --------------------------------------------------------------------------- #
 
 
-class TestDesignSpread:
-    """
-    The raison d'être of keeping ``design`` as a plain dict: users should be
-    able to spread it directly into ``svy.Design(**ds.design)``.
-    """
+class TestDesignAndVariables:
+    """``info(name)`` describes the dataset in the svy types ``load`` gives."""
 
-    def test_design_is_dict_like(self):
+    def test_design_is_a_design(self):
         ds = msgspec.json.decode(
             _typed_payload(design={"stratum": "region", "psu": "ea", "wgt": "wt"}),
             type=Dataset,
         )
-        assert ds.design is not None
-        kwargs = {**ds.design}
-        assert kwargs == {"stratum": "region", "psu": "ea", "wgt": "wt"}
+        assert ds.design == Design(stratum="region", psu="ea", wgt="wt")
+
+    def test_variables_are_records_with_numeric_codes(self):
+        ds = msgspec.json.decode(
+            _typed_payload(
+                variables={
+                    "sex": {"label": "Sex", "values": {"1": "Male", "2": "Female"}},
+                    "grade": {"values": {"1.5": "half", "A": "top"}},
+                    "age": {"label": "Age"},
+                }
+            ),
+            type=Dataset,
+        )
+        sex = ds.variables["sex"]
+        assert isinstance(sex, VariableMeta)
+        assert (sex.label, sex.labels) == ("Sex", {1: "Male", 2: "Female"})
+        assert sex.mtype is None  # the type comes from the data
+        assert ds.variables["grade"].labels == {1.5: "half", "A": "top"}
+        assert ds.variables["age"].value_labels is None
 
     def test_design_none_when_absent(self):
         ds = msgspec.json.decode(_typed_payload(design=None), type=Dataset)
@@ -172,17 +187,16 @@ class TestDesignSpread:
 # --------------------------------------------------------------------------- #
 
 
-class TestSummary:
-    def test_summary_contains_key_fields(self):
+class TestPrinted:
+    def test_print_shows_the_key_fields(self):
         ds = msgspec.json.decode(
             _typed_payload(slug="phia_like", n_rows=12500, size_bytes=5 * 1024 * 1024),
             type=Dataset,
         )
-        s = ds.summary()
+        s = ds.__plain_str__()
         assert "phia_like" in s
         assert "12,500" in s
         assert "5.0 MB" in s
 
-    def test_summary_single_line(self):
-        ds = msgspec.json.decode(_typed_payload(), type=Dataset)
-        assert "\n" not in ds.summary()
+    def test_summary_is_gone(self):
+        assert not hasattr(Dataset, "summary")

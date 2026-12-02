@@ -24,21 +24,21 @@ from svy.datasets._cache import clear as _clear_cache
 from svy.datasets.base import Source, _check_source, _offline_env, load
 from svy.datasets.types import Dataset, DatasetCatalog
 from svy.errors import Code, DatasetWarning
-from svy.errors._dataset import DatasetError
+from svy.errors._dataset import DatasetError as _DatasetError
 from svy.errors._findings import emit_finding
 
 
 _CATALOG_UNREACHABLE = {"CATALOG_UNREACHABLE", "CATALOG_BAD_STATUS"}
 
 
-def _catalog(*, use_cache: bool, source: Source) -> DatasetCatalog:
+def _catalog(*, refresh: bool, source: Source) -> DatasetCatalog:
     if source == "bundled" or (source == "auto" and _offline_env()):
         return _bundled.catalog()
     if source == "remote":
-        return api.catalog(use_cache=use_cache)
+        return api.catalog(use_cache=not refresh)
     try:
-        return api.catalog(use_cache=use_cache)
-    except DatasetError as exc:
+        return api.catalog(use_cache=not refresh)
+    except _DatasetError as exc:
         if exc.code == "REMOTE_UNAVAILABLE" and _bundled.slugs():
             return _bundled.catalog()
         if exc.code in _CATALOG_UNREACHABLE and _bundled.slugs():
@@ -54,21 +54,21 @@ def _catalog(*, use_cache: bool, source: Source) -> DatasetCatalog:
         raise
 
 
-def _describe(slug: str, *, use_cache: bool, source: Source) -> Dataset:
+def _describe(slug: str, *, refresh: bool, source: Source) -> Dataset:
     if source == "bundled" or (source == "auto" and _offline_env()):
         ds = _bundled.describe(slug)
         if ds is None:
-            raise DatasetError.not_bundled(
+            raise _DatasetError.not_bundled(
                 where="datasets.info(source='bundled')",
-                slug=slug,
+                name=slug,
                 bundled=sorted(_bundled.slugs()),
             )
         return ds
     if source == "remote":
-        return api.describe(slug, use_cache=use_cache)
+        return api.describe(slug, use_cache=not refresh)
     try:
-        return api.describe(slug, use_cache=use_cache)
-    except DatasetError as exc:
+        return api.describe(slug, use_cache=not refresh)
+    except _DatasetError as exc:
         if exc.code in {"DATASET_NOT_FOUND", "REMOTE_UNAVAILABLE"}:
             ds = _bundled.describe(slug)
             if ds is not None:
@@ -90,16 +90,16 @@ def _describe(slug: str, *, use_cache: bool, source: Source) -> Dataset:
 
 @overload
 def info(
-    name: None = None, *, use_cache: bool = True, source: Source = "auto"
+    name: None = None, *, refresh: bool = False, source: Source = "auto"
 ) -> DatasetCatalog: ...
 
 
 @overload
-def info(name: str, *, use_cache: bool = True, source: Source = "auto") -> Dataset: ...
+def info(name: str, *, refresh: bool = False, source: Source = "auto") -> Dataset: ...
 
 
 def info(
-    name: str | None = None, *, use_cache: bool = True, source: Source = "auto"
+    name: str | None = None, *, refresh: bool = False, source: Source = "auto"
 ) -> DatasetCatalog | Dataset:
     """
     Every available dataset, or the entry of the one named.
@@ -107,9 +107,9 @@ def info(
     Parameters
     ----------
     name : str, optional
-        Dataset slug.  Without it, the whole catalog.
-    use_cache : bool, default True
-        Reuse the in-process catalog cache (remote only).
+        Dataset name.  Without it, the whole catalog.
+    refresh : bool, default False
+        Fetch the online catalog again instead of the copy already read (remote only).
     source : {"auto", "remote", "bundled"}, default "auto"
         ``"remote"`` queries the online catalog; ``"bundled"`` reads only the
         packaged subsets (offline); ``"auto"`` tries remote and falls back to
@@ -125,17 +125,17 @@ def info(
     """
     _check_source(source, where="datasets.info")
     if name is None:
-        return _catalog(use_cache=use_cache, source=source)
-    return _describe(name, use_cache=use_cache, source=source)
+        return _catalog(refresh=refresh, source=source)
+    return _describe(name, refresh=refresh, source=source)
 
 
-def clear_cache(slug: str | None = None) -> int:
+def clear_cache(name: str | None = None) -> int:
     """
     Remove cached parquet files.
 
     Parameters
     ----------
-    slug : str, optional
+    name : str, optional
         If given, only remove files for that dataset (all versions).
         Otherwise, clear the entire dataset cache.
 
@@ -144,20 +144,24 @@ def clear_cache(slug: str | None = None) -> int:
     int
         Number of files removed.
     """
-    return _clear_cache(slug)
+    return _clear_cache(name)
 
 
 _MOVED = {"catalog": "svy.datasets.info()", "describe": "svy.datasets.info(name)"}
 
 
 def __getattr__(name: str):
-    if name in _MOVED:
-        from svy.errors._api import UnknownNameError
+    if name.startswith("_"):
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from svy.errors._api import UnknownNameError
 
+    if name in _MOVED:
         raise UnknownNameError.renamed(
             label="svy.datasets", name=name, new=_MOVED[name], since="0.36.0"
         )
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    raise UnknownNameError.unknown(
+        owner="svy.datasets", label="svy.datasets", name=name, available=__all__
+    )
 
 
 __all__ = [
@@ -168,6 +172,4 @@ __all__ = [
     # Types
     "Dataset",
     "DatasetCatalog",
-    # Errors (re-exported for convenience; canonical location is svy.errors)
-    "DatasetError",
 ]

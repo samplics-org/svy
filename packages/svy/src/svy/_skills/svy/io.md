@@ -3,20 +3,20 @@
 If you have not read [SKILL.md](SKILL.md), read it first: it maps the namespaces
 to files, shows how to get numbers out of results and states the rules.
 
-svy works on polars DataFrames. Read files with svy's readers; each returns a
-`pl.DataFrame`.
+Each svy reader returns a `Sample`, with the file's labels in `sample.meta`;
+pass `design=` to set the design in the same call. The frame is `sample.data`.
 
 | Reader | Files |
 | ------ | ----- |
 | `svy.io.read_csv(path)` | CSV |
 | `svy.io.read_parquet(path)` | Parquet |
-| `svy.io.read_stata(path)`, `svy.io.read_dta(path)` | Stata `.dta`, with value labels |
-| `svy.io.read_spss(path)`, `svy.io.read_sav(path)` | SPSS `.sav` |
-| `svy.io.read_sas(path)`, `svy.io.read_xpt(path)` | SAS `.sas7bdat`, `.xpt` |
+| `svy.io.read_stata(path)` | Stata `.dta`, with variable and value labels |
+| `svy.io.read_spss(path)` | SPSS `.sav`, `.zsav`, `.por`, with labels |
+| `svy.io.read_sas(path)` | SAS `.sas7bdat` or `.xpt`; `catalog=` for value labels |
 
-`svy.write_*` mirror them. `svy.io.create_from_csv(path)` (and `_parquet`,
-`_stata`, ...) reads straight into a `Sample` with no design yet; prefer
-reading, then `svy.Sample(data, design)`.
+`svy.io.write_csv`, `write_parquet`, `write_stata`, `write_spss` and
+`write_sas` (SAS Transport, `.xpt`) write a `Sample`. A supporting file you want
+as a plain frame: `.data` of the reader, or polars for CSV and Parquet.
 
 ## One file
 
@@ -24,8 +24,9 @@ reading, then `svy.Sample(data, design)`.
 import polars as pl
 import svy
 
-data = svy.io.read_csv("survey.csv")
-sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weight"))
+sample = svy.io.read_csv(
+    "survey.csv", design=svy.Design(stratum="stratum", psu="cluster", wgt="weight")
+)
 ```
 
 ## From pandas
@@ -47,8 +48,8 @@ building the sample. The household id is often unique only within a cluster,
 so join on both.
 
 ```python
-households = svy.io.read_csv("households.csv")  # cluster, hh_id, region, stratum, weight
-persons = svy.io.read_csv("persons.csv")  # cluster, hh_id, person_id, sex, age, ...
+households = pl.read_csv("households.csv")  # cluster, hh_id, region, stratum, weight
+persons = pl.read_csv("persons.csv")  # cluster, hh_id, person_id, sex, age, ...
 
 people = persons.join(households, on=["cluster", "hh_id"], how="left", validate="m:1")
 assert people.height == persons.height

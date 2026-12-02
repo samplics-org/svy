@@ -59,8 +59,8 @@ def _data() -> pl.DataFrame:
 def _labelled(df: pl.DataFrame) -> svy.Sample:
     s = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w"))
     for var, labels in LABELS.items():
-        s.set_value_labels(var, labels)
-    s.set_value_labels("r", R_LABELS)
+        s.meta.set_value_labels({var: labels})
+    s.meta.set_value_labels({"r": R_LABELS})
     return s.weighting.create_jk_wgts()
 
 
@@ -108,18 +108,17 @@ def test_table_levels_have_the_dtype_an_estimate_gives(sample, var):
 
 
 def _labels_off(t: Table) -> Table:
-    t.use_labels = False
+    t.style(use_labels=False)
     return t
 
 
 @pytest.mark.parametrize(
     "switch_off",
     [
-        lambda s: s.categorical.tabulate("r", "vi", use_labels=False).to_polars(),
         lambda s: s.categorical.tabulate("r", "vi").to_polars(use_labels=False),
         lambda s: _labels_off(s.categorical.tabulate("r", "vi")).to_polars(),
     ],
-    ids=["call", "to_polars", "instance"],
+    ids=["to_polars", "instance"],
 )
 def test_labels_off_keeps_typed_codes_only(sample, switch_off):
     df = switch_off(sample)
@@ -127,13 +126,16 @@ def test_labels_off_keeps_typed_codes_only(sample, switch_off):
     assert (df.schema["r"], df.schema["vi"]) == (pl.Int64, pl.Int64)
 
 
-def test_class_default_switches_labels_off(sample, monkeypatch):
-    monkeypatch.setattr(Table, "USE_LABELS", False)
-    assert "vi_label" not in sample.categorical.tabulate("vi").to_polars().columns
+def test_global_default_switches_labels_off(sample):
+    try:
+        svy.set_print_options(use_labels=False)
+        assert "vi_label" not in sample.categorical.tabulate("vi").to_polars().columns
+    finally:
+        svy.set_print_options(use_labels=None)
 
 
 def test_to_polars_labels_override_the_instance(sample):
-    t = sample.categorical.tabulate("vi", use_labels=False)
+    t = sample.categorical.tabulate("vi").style(use_labels=False)
     assert t.to_polars(use_labels=True)["vi_label"].to_list() == ["Low", "High"]
 
 
@@ -145,14 +147,14 @@ def test_unlabelled_variable_has_no_label_column(sample):
 
 def test_partly_labelled_variable_falls_back_to_the_code():
     s = svy.Sample(_data(), svy.Design(wgt="w"))
-    s.set_value_labels("vi", {1: "Low"})
+    s.meta.set_value_labels({"vi": {1: "Low"}})
     assert s.categorical.tabulate("vi").to_polars()["vi_label"].to_list() == ["Low", "2"]
 
 
 def test_single_level_table():
     df = _data().with_columns(one=pl.lit(1))
     s = svy.Sample(df, svy.Design(wgt="w"))
-    s.set_value_labels("one", {1: "Only"})
+    s.meta.set_value_labels({"one": {1: "Only"}})
     out = s.categorical.tabulate("one").to_polars()
     assert out.select("one", "one_label").rows() == [(1, "Only")]
 
@@ -160,7 +162,7 @@ def test_single_level_table():
 def test_label_column_clash_raises():
     df = _data().with_columns(vi_label=pl.col("u"))
     s = svy.Sample(df, svy.Design(wgt="w"))
-    s.set_value_labels("vi", LABELS["vi"])
+    s.meta.set_value_labels({"vi": LABELS["vi"]})
     with pytest.raises(EstimationError) as exc:
         s.categorical.tabulate("vi", "vi_label").to_polars()
     assert exc.value.code == "LABEL_COLUMN_CLASH"
@@ -215,18 +217,16 @@ def test_several_by_variables_each_get_labels(sample, test, component):
 
 
 @pytest.mark.parametrize("test,component", TEST_CASES)
-@pytest.mark.parametrize("where", ["call", "to_polars"])
-def test_test_labels_off(sample, test, component, where):
-    kw = {"use_labels": False}
-    r = TESTS[test](sample, by="vi", **(kw if where == "call" else {}))
-    df = _export(r, component, **(kw if where == "to_polars" else {}))
+def test_test_labels_off(sample, test, component):
+    r = TESTS[test](sample, by="vi")
+    df = _export(r, component, use_labels=False)
     assert not [c for c in df.columns if c.endswith("_label")]
     assert df.schema["vi"] == pl.Int64
 
 
 def test_group_label_follows_to_polars_switch():
     s = svy.Sample(_data(), svy.Design(wgt="w"))
-    s.set_value_labels("g", {1: "Men", 2: "Women"})
+    s.meta.set_value_labels({"g": {1: "Men", 2: "Women"}})
     t = s.categorical.ttest("y", group="g")
     assert t.to_polars("estimates")["g_label"].to_list() == ["Men", "Women"]
     assert "g_label" not in t.to_polars("estimates", use_labels=False).columns

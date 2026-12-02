@@ -229,8 +229,8 @@ class WarningStore:
 
 # ---------- One rule for findings ----------
 #: The sample a finding raised deep inside a design operation belongs to, set
-#: by the Sample methods that run such operations (``update_design``,
-#: ``use_weight``). Without one, the finding is only raised as a warning.
+#: by the Sample methods that run such operations (``update_design``).
+#: Without one, the finding is only raised as a warning.
 _FINDINGS_SAMPLE: ContextVar[Any] = ContextVar("svy_findings_sample", default=None)
 
 

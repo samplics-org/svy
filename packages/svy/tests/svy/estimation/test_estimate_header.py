@@ -57,10 +57,10 @@ def sample():
 
 @pytest.fixture
 def labelled(sample):
-    sample.meta.set_var_label("api00", "API 2000")
-    sample.meta.set_var_label("api99", "API 1999")
-    sample.meta.set_var_label("enroll", "Enrollment")
-    sample.meta.set_var_label("hi_api", "High API")
+    sample.meta.set_var_labels({"api00": "API 2000"})
+    sample.meta.set_var_labels({"api99": "API 1999"})
+    sample.meta.set_var_labels({"enroll": "Enrollment"})
+    sample.meta.set_var_labels({"hi_api": "High API"})
     return sample
 
 
@@ -89,7 +89,7 @@ class TestSingleVariable:
 
     def test_y_line_precedes_where(self, sample):
         res = sample.estimation.mean("api00", by="stype", where=WHERE)
-        assert heads(res) == ["y: api00", f"where: {res.where_clause}"]
+        assert heads(res) == ["y: api00", f"where: {res.where}"]
 
     def test_title_is_unchanged(self, sample):
         assert plain_head(sample.estimation.mean("api00"))[0] == "Estimate: MEAN (TAYLOR)"
@@ -104,11 +104,8 @@ class TestTableAlreadyNamesTheVariable:
     @pytest.mark.parametrize("by", [None, "stype"])
     def test_prop_has_no_y_line(self, sample, by):
         res = sample.estimation.prop("hi_api", by=by, where=WHERE)
-        assert heads(res) == [f"where: {res.where_clause}"]
-        assert "hi_api" in res.to_polars_printable().columns
-
-    def test_factor_mean_has_no_y_line(self, sample):
-        assert heads(sample.estimation.mean("hi_api", as_factor=True)) == []
+        assert heads(res) == [f"where: {res.where}"]
+        assert "hi_api" in res._to_polars_printable().columns
 
 
 class TestLabels:
@@ -132,7 +129,7 @@ class TestEstimateList:
     def test_shared_variable_is_a_header_line_not_a_title_suffix(self, sample):
         res = sample.estimation.quantile("api00", p=(0.25, 0.75))
         assert isinstance(res, EstimateList)
-        assert plain_head(res)[0] == "Estimate: QUANTILE (TAYLOR, q_method=higher)"
+        assert plain_head(res)[0] == "Estimate: QUANTILE (TAYLOR, quantile_rule=higher)"
         assert heads(res) == ["y: api00"]
 
     def test_varying_variables_stay_a_column(self, sample):
@@ -147,7 +144,7 @@ class TestEstimateList:
 
     def test_plain_shows_where(self, sample):
         res = sample.estimation.mean(["api00", "api99"], where=WHERE)
-        assert heads(res) == [f"where: {res[0].where_clause}"]
+        assert heads(res) == [f"where: {res[0].where}"]
 
     def test_shared_ratio(self, sample):
         res = EstimateList(

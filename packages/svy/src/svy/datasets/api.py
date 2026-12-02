@@ -169,7 +169,7 @@ def _from_backend(entry: dict[str, Any]) -> Dataset:
         download_url = f"{base_url}{path}"
 
     return Dataset(
-        slug=slug,
+        name=slug,
         title=entry.get("name", slug),
         description=entry.get("description", ""),
         version=entry.get("version", "0.0.0"),
@@ -181,8 +181,8 @@ def _from_backend(entry: dict[str, Any]) -> Dataset:
         license=entry.get("license", "unknown"),
         citation=entry.get("citation", ""),
         source=entry.get("source_citation", entry.get("name", "svylab")),
-        design=entry.get("design"),
-        variables=entry.get("variables", {}),
+        _design=entry.get("design"),
+        _variables=entry.get("variables", {}),
         tags=tuple(entry.get("tags", [])),
         notes=entry.get("notes", ""),
     )
@@ -276,7 +276,7 @@ def catalog(*, use_cache: bool = True) -> DatasetCatalog:
     # Populate per-slug cache too — saves a round-trip on the next describe().
     with _cache_lock:
         for ds in datasets:
-            _get_cache[ds.slug] = _TTLEntry(ds, _GET_TTL_SECONDS)
+            _get_cache[ds.name] = _TTLEntry(ds, _GET_TTL_SECONDS)
 
     return datasets
 
@@ -311,4 +311,4 @@ def describe(slug: str, *, use_cache: bool = True) -> Dataset:
     if cached is not None:
         return cached
 
-    raise DatasetError.not_found(where="datasets.api.describe", slug=slug)
+    raise DatasetError.not_found(where="datasets.api.describe", name=slug)

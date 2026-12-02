@@ -28,7 +28,6 @@ from svy.errors import (
     EstimationWarning,
     IoError,
     LabelError,
-    LabelWarning,
     ModelError,
     ModelWarning,
     SelectionWarning,
@@ -44,7 +43,7 @@ from svy.errors import (
 from svy.errors._common import _Constructors
 from svy.errors._label import LabelAPIRemoved, LabelsReadOnly
 from svy.errors._singleton import SingletonAPIRemoved
-from svy.selection import Stage
+from svy.sampling import Stage
 
 
 SRC = pathlib.Path(svy.__file__).parent
@@ -254,14 +253,14 @@ OWN = [
     (lambda: IoError.permission_denied(where="w", path="x.csv"), IoError, PermissionError),
     (lambda: IoError.read_failed(where="w", path="x.csv", reason="r"), IoError, OSError),
     (lambda: DatasetError.remote_unavailable(where="w"), DatasetError, ImportError),
-    (lambda: DatasetError.not_found(where="w", slug="s"), DatasetError, KeyError),
+    (lambda: DatasetError.not_found(where="w", name="s"), DatasetError, KeyError),
     (
-        lambda: DatasetError.download_failed(where="w", slug="s", url="https://x", reason="r"),
+        lambda: DatasetError.download_failed(where="w", name="s", url="https://x", reason="r"),
         DatasetError,
         OSError,
     ),
     (
-        lambda: DatasetError.bundled_unavailable(where="w", slug="s", reason="r"),
+        lambda: DatasetError.bundled_unavailable(where="w", name="s", reason="r"),
         DatasetError,
         FileNotFoundError,
     ),
@@ -477,27 +476,19 @@ WARNS = {
         DataWarning,
     ),
     "SINGLETONS_DETECTED": (
-        lambda s: _persons().wrangling.filter_records(
-            col("psu") != 5, check_singletons=True, on_singletons="warn"
-        ),
+        lambda s: _persons().wrangling.filter_records(col("psu") != 5, on_singletons="warn"),
         SingletonWarning,
     ),
     "DESIGN_FIELDS_REMOVED": (
         lambda s: s.wrangling.remove_columns("psu", force=True),
         DesignWarning,
     ),
-    "LABEL_KEY_NOT_IN_DATA": (
-        lambda s: svy.Sample(pl.DataFrame({"a": [1, 2]})).wrangling.apply_labels(
-            categories={"a": {1: "One", 2: "Two", 99: "Unknown"}}
-        ),
-        LabelWarning,
-    ),
     "STAGE_TAKES_ALL": (_stage_takes_all, SelectionWarning),
 }
 
 
 # Recorded at INFO: kept on the sample, not raised.
-_INFO = {"LABEL_KEY_NOT_IN_DATA", "STAGE_TAKES_ALL"}
+_INFO = {"STAGE_TAKES_ALL"}
 _RAISED = [c for c in WARNS if c not in _INFO]
 
 

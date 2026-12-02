@@ -5,7 +5,6 @@ Tests for svy.serialize — typed result serialization.
 Covers:
 - Round-trip (serialize → to_json → from_json) for every result kind
 - Exhaustiveness (every public result type has a registered serializer)
-- GLM wrapper delegation (GLM → GLMFit via .fitted)
 - Type conversion (numpy → list, StrEnum → str, tuple → list)
 - Golden-file fixtures (stable JSON output per result kind)
 """
@@ -28,10 +27,10 @@ from svy.core import ChiSquare, DescribeResult, FDist
 from svy.core.containers import TDist
 from svy.core.describe import DescribeContinuous
 from svy.core.enumerations import MeasurementType, QuantileMethod
-from svy.enums import PopParam, TableType
+from svy.enums import PopParam
 from svy.estimation import Estimate, ParamEst
-from svy.regression import GLMFit, GLMPred
-from svy.regression.glm import GLMCoef, GLMStats
+from svy.glm import GLMFit, GLMPred
+from svy.glm.glm import GLMCoef, GLMStats
 from svy.serialize import from_json, serialize, to_dict, to_json
 from svy.serialize.serializers import _SERIALIZERS
 from svy.serialize.structs import SCHEMA_VERSION
@@ -44,11 +43,11 @@ from svy.serialize.structs import SCHEMA_VERSION
 
 def _make_estimate() -> Estimate:
     est = Estimate(PopParam.MEAN, alpha=0.05)
-    est.method = "Taylor"
+    est.variance = "Taylor"
     est.n_strata = 10
     est.n_psus = 20
-    est.q_method = QuantileMethod.LINEAR
-    est.where_clause = None
+    est.quantile_rule = QuantileMethod.LINEAR
+    est.where = None
     est.estimates = [
         ParamEst(
             y="income",
@@ -131,7 +130,6 @@ def _make_chi_square() -> ChiSquare:
 
 def _make_table() -> Table:
     return Table(
-        type=TableType.TWO_WAY,
         rowvar="education",
         colvar="region",
         alpha=0.05,
@@ -178,16 +176,15 @@ def _make_glm_fit() -> GLMFit:
                 lci=28000.0,
                 uci=36000.0,
                 wald=TDist(df=496, value=16.0, p_value=0.0001),
-                wald_adj=TDist(df=450, value=15.5, p_value=0.0001),
             ),
         ],
-        feature_names=["age", "education"],
     )
 
 
 def _make_glm_pred() -> GLMPred:
     return GLMPred(
-        yhat=np.array([50000.0, 52000.0, 48000.0]),
+        y="income",
+        est=np.array([50000.0, 52000.0, 48000.0]),
         se=np.array([1000.0, 1100.0, 900.0]),
         lci=np.array([48000.0, 49800.0, 46200.0]),
         uci=np.array([52000.0, 54200.0, 49800.0]),
@@ -357,7 +354,7 @@ def test_from_json_payload_without_nonfinite_field():
     raw["estimates"][0]["lci"] = None
     data = from_json(json.dumps(raw).encode())
     assert np.isnan(data.estimates[0].lci)
-    assert data.estimates[0].prob is None
+    assert data.estimates[0].p is None
 
 
 def test_estimate_fields():
@@ -365,12 +362,12 @@ def test_estimate_fields():
     result = _make_estimate()
     data = serialize(result)
     assert data.param == "Mean"
-    assert data.method == "Taylor"
-    assert data.q_method == "Linear"
+    assert data.variance == "Taylor"
+    assert data.quantile_rule == "Linear"
     assert data.alpha == 0.05
     assert data.n_strata == 10
     assert data.n_psus == 20
-    assert data.where_clause is None
+    assert data.where is None
     assert len(data.estimates) == 1
     pe = data.estimates[0]
     assert pe.y == "income"
@@ -420,7 +417,7 @@ def test_table_fields():
 
 
 def test_glm_fit_fields():
-    """GLMFit serialization excludes cov_matrix and term_info."""
+    """GLMFit serialization excludes the covariance."""
     result = _make_glm_fit()
     data = serialize(result)
     assert data.y == "income"
@@ -433,16 +430,17 @@ def test_glm_fit_fields():
     assert data.coefs[0].term == "intercept"
     assert data.coefs[0].wald is not None
     assert data.coefs[0].wald.p_value == 0.0001
-    assert data.feature_names == ["age", "education"]
+    assert data.feature_names == ["intercept"]
 
 
 def test_glm_pred_fields():
     """GLMPred serialization converts numpy arrays to lists."""
     result = _make_glm_pred()
     data = serialize(result)
+    assert data.y == "income"
     assert data.df == 496.0
     assert data.alpha == 0.05
-    assert data.yhat == [50000.0, 52000.0, 48000.0]
+    assert data.est == [50000.0, 52000.0, 48000.0]
     assert data.se == [1000.0, 1100.0, 900.0]
     assert data.residuals == [200.0, -300.0, 150.0]
 
@@ -490,34 +488,6 @@ def test_all_result_types_have_serializers():
 # ---------------------------------------------------------------------------
 
 
-def test_serialize_glm_wrapper_delegates_to_fitted():
-    """serialize() on a GLM object delegates to GLMFit via .fitted."""
-    from svy.regression.base import GLM
-
-    glm_fit = _make_glm_fit()
-    glm = GLM.__new__(GLM)
-    glm.fitted = glm_fit
-
-    data = serialize(glm)
-    assert data.kind == "glm_fit"
-    assert data.y == "income"
-    assert data.family == "gaussian"
-
-
-def test_serialize_unfitted_glm_raises():
-    """serialize() on an unfitted GLM raises ModelError (MODEL_NOT_FITTED)."""
-    from svy.errors import ModelError
-    from svy.regression.base import GLM
-
-    glm = GLM.__new__(GLM)
-    glm.fitted = None
-
-    with pytest.raises(ModelError, match="not been fitted") as exc_info:
-        serialize(glm)
-    assert exc_info.value.code == "MODEL_NOT_FITTED"
-    assert exc_info.value.where == "serialize"
-
-
 # ---------------------------------------------------------------------------
 # Type conversion tests
 # ---------------------------------------------------------------------------
@@ -527,8 +497,8 @@ def test_numpy_array_to_list():
     """numpy arrays are converted to Python lists."""
     result = _make_glm_pred()
     data = serialize(result)
-    assert isinstance(data.yhat, list)
-    assert all(isinstance(x, float) for x in data.yhat)
+    assert isinstance(data.est, list)
+    assert all(isinstance(x, float) for x in data.est)
 
 
 def test_strenum_to_string():
@@ -537,8 +507,8 @@ def test_strenum_to_string():
     data = serialize(result)
     assert isinstance(data.param, str)
     assert data.param == "Mean"
-    assert isinstance(data.method, str)
-    assert data.method == "Taylor"
+    assert isinstance(data.variance, str)
+    assert data.variance == "Taylor"
 
 
 def test_tuple_to_list():

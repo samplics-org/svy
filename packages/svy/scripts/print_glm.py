@@ -5,7 +5,7 @@ import polars as pl
 from svy.core.design import Design
 from svy.core.enumerations import DistFamily
 from svy.core.sample import Sample
-from svy.regression.glm import GLMFit
+from svy.glm.glm import GLMFit
 
 
 DATA_PATH = Path("tests/test_data/apistrat.csv")
@@ -22,7 +22,7 @@ print("\n" + "=" * 70)
 print("G0: linear GLM, api00 ~ ell + meals + mobility")
 print("=" * 70)
 model_linear = sample.glm.fit(y="api00", x=["ell", "meals", "mobility"])
-print(model_linear.fitted)
+print(model_linear)
 
 # ── G1: Logistic GLM ──────────────────────────────────────────────────────────
 print("\n" + "=" * 70)
@@ -33,7 +33,7 @@ model_logistic = sample.glm.fit(
     x=["ell", "meals", "mobility"],
     family=DistFamily.BINOMIAL,
 )
-print(model_logistic.fitted)
+print(model_logistic)
 
 # ── G2: Predictions — linear ─────────────────────────────────────────────────
 print("\n" + "=" * 70)
@@ -91,5 +91,5 @@ print("\n" + "=" * 70)
 print("G9: narrow print width (60 chars)")
 print("=" * 70)
 GLMFit.set_default_print_width(60)
-print(model_linear.fitted)
+print(model_linear)
 GLMFit.set_default_print_width(None)  # reset

@@ -32,7 +32,7 @@ BASE_DIR = Path(__file__).parents[2]
 @pytest.fixture
 def apiclus2_sample():
     """Load apiclus2 dataset and create two-stage sample."""
-    apiclus2 = svy.io.read_csv(BASE_DIR / "test_data/apiclus2.csv")
+    apiclus2 = svy.io.read_csv(BASE_DIR / "test_data/apiclus2.csv").data
     design = svy.Design(psu="dnum", ssu="snum", wgt="pw")
     return svy.Sample(data=apiclus2, design=design)
 
@@ -40,7 +40,7 @@ def apiclus2_sample():
 @pytest.fixture
 def apiclus2_one_stage_sample():
     """Load apiclus2 dataset with one-stage design (for comparison)."""
-    apiclus2 = svy.io.read_csv(BASE_DIR / "test_data/apiclus2.csv")
+    apiclus2 = svy.io.read_csv(BASE_DIR / "test_data/apiclus2.csv").data
     design = svy.Design(psu="dnum", wgt="pw")
     return svy.Sample(data=apiclus2, design=design)
 

@@ -2,14 +2,18 @@
 """
 Power given n: the inverse of the SampleSize goals.
 
-Each goal method answers one question and stores it; the properties read it back.
+Each goal method answers one question in a new Power; the properties read it back.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
+import polars as pl
+
 from svy.core.types import DomainScalarMap, Number
+from svy.size._frames import check_group_labels, frame, settings, stratum_label
 from svy.size.mde_goals import mde_mean as _mde_mean
 from svy.size.mde_goals import mde_means as _mde_means
 from svy.size.mde_goals import mde_prop as _mde_prop
@@ -20,10 +24,10 @@ from svy.size.power_goals import power_test_mean as _power_test_mean
 from svy.size.power_goals import power_test_prop as _power_test_prop
 from svy.size.types import PowerRow, TargetPower
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
-from svy.utils.experimental import experimental
 
 
 _COLUMNS = ("n", "n_eff", "effect", "power")
+_NUMBERS = frozenset(_COLUMNS)
 
 
 def _fmt(x: float) -> str:
@@ -36,7 +40,7 @@ class Power:
 
     Like ``SampleSize``, ``Power`` holds no configuration at construction: every goal
     method takes all its parameters, and stratification is inferred from any parameter
-    given as a dict. Each call replaces the goal held.
+    given as a dict. Each goal returns a new ``Power``.
 
     Examples
     --------
@@ -46,13 +50,12 @@ class Power:
     """
 
     _PANEL_TITLE: str = "Power"
-    PRINT_WIDTH: int | None = None
-
-    __slots__ = ("_target", "_rows")
+    __slots__ = ("_target", "_rows", "_group_labels")
 
     def __init__(self) -> None:
         self._target: TargetPower | None = None
         self._rows: list[PowerRow] = []
+        self._group_labels: list[str] | None = None
 
     # ---------- properties ----------
 
@@ -89,7 +92,6 @@ class Power:
 
     # ---------- goals ----------
 
-    @experimental
     def test_mean(
         self,
         mu0: Number | DomainScalarMap,
@@ -98,9 +100,8 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
-        method: Literal["wald"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
         deff: Number | DomainScalarMap = 1.0,
         resp_rate: Number | DomainScalarMap = 1.0,
@@ -113,9 +114,9 @@ class Power:
         there; ``deff``, ``resp_rate`` and ``pop_size`` are undone exactly (no rounding)
         to the SRS-equivalent ``n_eff`` the z formula uses.
 
-        Power is returned whatever the effect: at ``epsilon <= delta`` it is at most
-        ``alpha``. With ``two_sides`` and ``delta == 0`` both tails count; one-sided with
-        ``delta == 0`` it is the power of the test on the side where ``mu1 - mu0`` lies.
+        Power is returned whatever the effect: an effect on the null side of a one-sided
+        ``alternative`` gets at most ``alpha``. ``"two-sided"`` counts both tails;
+        ``"equivalence"`` is the power that both one-sided tests against ``delta`` reject.
 
         Raises
         ------
@@ -124,21 +125,19 @@ class Power:
             outnumber ``pop_size``.
         """
         return _power_test_mean(
-            self,
+            Power(),
             mu0,
             mu1,
             sigma,
             n,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
-            method=method,
             alpha=alpha,
             deff=deff,
             resp_rate=resp_rate,
         )
 
-    @experimental
     def test_prop(
         self,
         p0: Number | DomainScalarMap,
@@ -146,7 +145,7 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         method: Literal["wald", "score", "arcsine"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
@@ -167,12 +166,12 @@ class Power:
             ``POWER_N_EXCEEDS_POPULATION`` as in ``test_mean``.
         """
         return _power_test_prop(
-            self,
+            Power(),
             p0,
             p1,
             n,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             method=method,
             alpha=alpha,
@@ -180,7 +179,6 @@ class Power:
             resp_rate=resp_rate,
         )
 
-    @experimental
     def compare_means(
         self,
         mu1: Number | DomainScalarMap,
@@ -190,15 +188,15 @@ class Power:
         *,
         sigma2: Number | DomainScalarMap | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
-        method: Literal["wald"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
         deff: Number | DomainScalarMap = 1.0,
         resp_rate: Number | DomainScalarMap = 1.0,
         rho: Number | DomainScalarMap = 0.0,
         overlap: Number | DomainScalarMap = 0.0,
+        group_labels: Sequence[str] | None = None,
     ) -> Power:
         """
         Power of the z test comparing two means, ``epsilon = mu2 - mu1``.
@@ -218,18 +216,20 @@ class Power:
         UsageError
             ``PARAM_GIVEN_TWICE`` for an ``n`` pair with ``alloc_ratio != 1``.
         """
+        out = Power()
+        if group_labels is not None:
+            out._group_labels = check_group_labels(group_labels, where="Power.compare_means")
         return _power_compare_means(
-            self,
+            out,
             mu1,
             mu2,
             sigma1,
             n,
             sigma2=sigma2,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
-            method=method,
             alpha=alpha,
             deff=deff,
             resp_rate=resp_rate,
@@ -237,7 +237,6 @@ class Power:
             overlap=overlap,
         )
 
-    @experimental
     def compare_props(
         self,
         p1: Number | DomainScalarMap,
@@ -245,16 +244,16 @@ class Power:
         n: Number | tuple[Number, Number] | DomainScalarMap,
         *,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
-        method: Literal["wald"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
         var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
         deff: Number | DomainScalarMap = 1.0,
         resp_rate: Number | DomainScalarMap = 1.0,
         rho: Number | DomainScalarMap = 0.0,
         overlap: Number | DomainScalarMap = 0.0,
+        group_labels: Sequence[str] | None = None,
     ) -> Power:
         """
         Power of the z test comparing two proportions, ``epsilon = p2 - p1``.
@@ -263,16 +262,18 @@ class Power:
         ``SampleSize.compare_props``; ``n``, ``deff``, ``resp_rate``, ``pop_size``,
         ``rho`` and ``overlap`` are as in ``compare_means``.
         """
+        out = Power()
+        if group_labels is not None:
+            out._group_labels = check_group_labels(group_labels, where="Power.compare_props")
         return _power_compare_props(
-            self,
+            out,
             p1,
             p2,
             n,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
-            method=method,
             alpha=alpha,
             var_mode=var_mode,
             deff=deff,
@@ -281,7 +282,6 @@ class Power:
             overlap=overlap,
         )
 
-    @experimental
     def mde_mean(
         self,
         mu0: Number | DomainScalarMap,
@@ -289,11 +289,10 @@ class Power:
         n: Number | DomainScalarMap,
         *,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
-        method: Literal["wald"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
         deff: Number | DomainScalarMap = 1.0,
         resp_rate: Number | DomainScalarMap = 1.0,
@@ -302,44 +301,43 @@ class Power:
         Minimum detectable effect of the z test of H0: mu = mu0: the smallest ``mu1 - mu0``
         that ``n`` selected units detect with probability ``power``.
 
-        The result is in ``.effect`` (the alternative is ``mu0 + .effect``); ``direction`` picks
-        the side of the null, and ``"lower"`` gives a negative effect. Everything else is as in
+        The result is in ``.effect`` (the alternative is ``mu0 + .effect``). The side follows
+        ``alternative`` (``"less"`` gives a negative effect); ``direction`` picks it for a
+        two-sided test, where a proportion's two sides differ. Everything else is as in
         ``test_mean``, whose power at ``mu1 = mu0 + .effect`` is ``power``.
 
         Raises
         ------
         SelectionError
             ``INVALID_RANGE`` unless ``alpha < power < 1`` (with no effect the power is
-            ``alpha``); ``INVALID_VALUE`` for an equivalence test (two-sided with ``delta``),
-            which has no minimum detectable effect, and for ``direction="lower"`` with a
-            margin; ``POWER_UNREACHABLE`` when no effect reaches ``power``.
+            ``alpha``); ``INVALID_VALUE`` for ``alternative="equivalence"``, which has no
+            minimum detectable effect, and for a ``direction`` against a one-sided
+            ``alternative``; ``POWER_UNREACHABLE`` when no effect reaches ``power``.
         """
         return _mde_mean(
-            self,
+            Power(),
             mu0,
             sigma,
             n,
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
-            method=method,
             alpha=alpha,
             deff=deff,
             resp_rate=resp_rate,
         )
 
-    @experimental
     def mde_prop(
         self,
         p0: Number | DomainScalarMap,
         n: Number | DomainScalarMap,
         *,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         method: Literal["wald", "score", "arcsine"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
@@ -348,7 +346,7 @@ class Power:
     ) -> Power:
         """
         Minimum detectable effect of the test of H0: p = p0: the proportion nearest ``p0``,
-        on the ``direction`` side, that ``n`` selected units detect with probability ``power``.
+        on the side ``alternative`` (or ``direction``) picks, that ``n`` selected units detect with probability ``power``.
 
         The result is in ``.effect`` (the alternative is ``p0 + .effect``). With
         ``method="wald"`` the variance is estimated under the alternative, so near 0 or 1 it
@@ -357,13 +355,13 @@ class Power:
         ``mde_mean`` does.
         """
         return _mde_prop(
-            self,
+            Power(),
             p0,
             n,
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             method=method,
             alpha=alpha,
@@ -371,7 +369,6 @@ class Power:
             resp_rate=resp_rate,
         )
 
-    @experimental
     def mde_means(
         self,
         mu1: Number | DomainScalarMap,
@@ -380,12 +377,11 @@ class Power:
         *,
         sigma2: Number | DomainScalarMap | None = None,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
-        method: Literal["wald"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
         deff: Number | DomainScalarMap = 1.0,
         resp_rate: Number | DomainScalarMap = 1.0,
@@ -398,7 +394,7 @@ class Power:
         ``compare_means``; the result is in ``.effect``.
         """
         return _mde_means(
-            self,
+            Power(),
             mu1,
             sigma1,
             n,
@@ -406,10 +402,9 @@ class Power:
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
-            method=method,
             alpha=alpha,
             deff=deff,
             resp_rate=resp_rate,
@@ -417,19 +412,17 @@ class Power:
             overlap=overlap,
         )
 
-    @experimental
     def mde_props(
         self,
         p1: Number | DomainScalarMap,
         n: Number | tuple[Number, Number] | DomainScalarMap,
         *,
         power: Number | DomainScalarMap = 0.80,
-        direction: Literal["upper", "lower"] = "upper",
+        direction: Literal["upper", "lower"] | None = None,
         pop_size: Number | DomainScalarMap | None = None,
-        two_sides: bool = True,
+        alternative: Literal["two-sided", "less", "greater", "equivalence"] = "two-sided",
         delta: Number | DomainScalarMap = 0.0,
         alloc_ratio: Number | DomainScalarMap = 1.0,
-        method: Literal["wald"] = "wald",
         alpha: Number | DomainScalarMap = 0.05,
         var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
         deff: Number | DomainScalarMap = 1.0,
@@ -443,16 +436,15 @@ class Power:
         sizes and ``var_mode``.
         """
         return _mde_props(
-            self,
+            Power(),
             p1,
             n,
             power=power,
             direction=direction,
             pop_size=pop_size,
-            two_sides=two_sides,
+            alternative=alternative,
             delta=delta,
             alloc_ratio=alloc_ratio,
-            method=method,
             alpha=alpha,
             var_mode=var_mode,
             deff=deff,
@@ -463,40 +455,46 @@ class Power:
 
     # ---------- output ----------
 
-    def to_polars(self):
-        """One row per stratum: ``stratum`` (when stratified), ``n``, ``n_eff``, ``effect``, ``power``.
+    def _row_dicts(self, *, with_settings: bool) -> list[dict[str, Any]]:
+        stratified = any(r.stratum is not None for r in self._rows)
+        target = self._target
+        extra: dict[str, Any] = {}
+        rows: list[dict[str, Any]] = []
+        for r in self._rows:
+            ident: dict[str, Any] = {"stratum": stratum_label(r.stratum)} if stratified else {}
+            if with_settings and target is not None:
+                extra = {
+                    "goal": target.goal,
+                    "solve": target.solve,
+                    **settings(target.args, r.stratum, _NUMBERS),
+                }
+            result = {"effect": float(r.effect), "power": float(r.power)}
+            if isinstance(r.n, tuple):
+                labels = self._group_labels or ["group1", "group2"]
+                for i, label in enumerate(labels):
+                    n_i, n_eff_i = float(r.n[i]), float(r.n_eff[i])  # type: ignore[index]
+                    rows.append(
+                        {**ident, "group": label, "n": n_i, "n_eff": n_eff_i, **result, **extra}
+                    )
+            else:
+                n, n_eff = float(r.n), float(r.n_eff)  # type: ignore[arg-type]
+                rows.append({**ident, "n": n, "n_eff": n_eff, **result, **extra})
+        return rows
 
-        A comparison has two groups: ``n1``, ``n2``, ``n_eff1``, ``n_eff2`` replace ``n``, ``n_eff``.
+    def to_polars(self) -> pl.DataFrame:
+        """One row per stratum, and per group in a comparison, with every input the goal got.
+
+        ``stratum`` (when stratified) and ``group`` (comparisons) identify a row; ``n``,
+        ``n_eff``, ``effect`` and ``power`` follow, then ``goal``, ``solve`` and the goal's
+        inputs, a per-stratum input as that stratum's value.
         """
-        import polars as pl
-
-        stratified = bool(self._rows) and self._rows[0].stratum is not None
-        paired = bool(self._rows) and isinstance(self._rows[0].n, tuple)
-        cols = (["stratum"] if stratified else []) + (
-            ["n1", "n2", "n_eff1", "n_eff2", "effect", "power"] if paired else list(_COLUMNS)
-        )
-
-        def cell(r: PowerRow, c: str):
-            if c == "stratum":
-                return str(r.stratum)
-            if c in ("n1", "n2"):
-                return float(r.n[int(c[-1]) - 1])  # type: ignore[index]
-            if c in ("n_eff1", "n_eff2"):
-                return float(r.n_eff[int(c[-1]) - 1])  # type: ignore[index]
-            return float(getattr(r, c))
-
-        data = {c: [cell(r, c) for r in self._rows] for c in cols}
-        return pl.DataFrame(
-            data, schema={c: pl.String if c == "stratum" else pl.Float64 for c in cols}
-        )
+        return frame(self._row_dicts(with_settings=True), list(_COLUMNS))
 
     def _table(self) -> tuple[list[str], list[list[str]]]:
-        df = self.to_polars()
-        rows = [
-            [v if c == "stratum" else _fmt(v) for c, v in zip(df.columns, row)]
-            for row in df.rows()
-        ]
-        return df.columns, rows
+        rows = self._row_dicts(with_settings=False)
+        headers = list(rows[0])
+        text = {"stratum", "group"}
+        return headers, [[str(r[h]) if h in text else _fmt(r[h]) for h in headers] for r in rows]
 
     def __plain_str__(self) -> str:
         if not self._rows:
@@ -523,7 +521,7 @@ class Power:
         headers, rows = self._table()
         table = Table(box=box.SIMPLE_HEAVY, header_style="bold", pad_edge=False, show_edge=True)
         for c in headers:
-            table.add_column(c, justify="left" if c == "stratum" else "right")
+            table.add_column(c, justify="left" if c in ("stratum", "group") else "right")
         for r in rows:
             table.add_row(*r)
         yield make_panel([table], title=self._PANEL_TITLE, obj=self, kind="size")

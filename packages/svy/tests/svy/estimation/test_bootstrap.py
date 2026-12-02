@@ -192,7 +192,7 @@ class TestBootstrapMethodResolution:
     # Taylor on this replicate-only design is the finding; the method is what is checked.
     @pytest.mark.filterwarnings(r"ignore:\[TAYLOR_WITHOUT_DESIGN\]:svy.SvyWarning")
     def test_default_is_taylor_on_replication_only_design(self, boot_sample):
-        """method=None means Taylor, never replication.
+        """The default is Taylor, never replication.
 
         boot_sample has weight + replicate weights but no strata/PSU. This used
         to auto-detect to replication, which made the estimator depend on
@@ -200,7 +200,7 @@ class TestBootstrapMethodResolution:
         the standard error. Replication is now opt-in only.
         """
         result = boot_sample.estimation.mean(y="income")
-        assert result.method.upper() == "TAYLOR"
+        assert result.variance.upper() == "TAYLOR"
 
     # Raised once per sample state and boot_sample is shared, so the record is checked.
     @pytest.mark.filterwarnings(r"ignore:\[TAYLOR_WITHOUT_DESIGN\]:svy.SvyWarning")
@@ -225,7 +225,7 @@ class TestBootstrapMethodResolution:
         assert not s.warnings.list(code="TAYLOR_WITHOUT_DESIGN")
 
     def test_default_is_taylor_when_design_has_structure(self, boot_sample):
-        """With strata/PSU present, method=None still defaults to Taylor."""
+        """With strata/PSU present, the default is still Taylor."""
         import polars as pl
 
         df = boot_sample.data.with_columns(
@@ -233,12 +233,12 @@ class TestBootstrapMethodResolution:
         )
         s = Sample(data=df, design=boot_sample.design.update(psu="_psu_"))
         result = s.estimation.mean(y="income")
-        assert result.method.upper() == "TAYLOR"
+        assert result.variance.upper() == "TAYLOR"
 
     def test_explicit_replication(self, boot_sample):
         """method='replication' should use bootstrap."""
         result = boot_sample.estimation.mean(y="income", method="replication")
-        assert result.method.upper() == "BOOTSTRAP"
+        assert result.variance.upper() == "BOOTSTRAP"
 
     def test_method_string_case_insensitive(self, boot_sample):
         """Method string should be case-insensitive."""
@@ -261,12 +261,11 @@ class TestBootstrapMethodResolution:
 class TestBootstrapVarianceCenter:
     def test_rep_mean_vs_estimate_differ(self, boot_sample):
         """Different centering should produce different SEs."""
-        r_mean = boot_sample.estimation.mean(
-            y="income", method="replication", variance_center="rep_mean"
+        r_mean = boot_sample.estimation.mean(y="income", method="replication")
+        mse = boot_sample.set_design(
+            boot_sample.design.update_rep_weights(variance_center="estimate")
         )
-        r_est = boot_sample.estimation.mean(
-            y="income", method="replication", variance_center="estimate"
-        )
+        r_est = mse.estimation.mean(y="income", method="replication")
         # SEs should differ (slightly) due to different centering
         # but point estimates should be identical
         assert r_mean.estimates[0].est == pytest.approx(r_est.estimates[0].est, rel=1e-10)

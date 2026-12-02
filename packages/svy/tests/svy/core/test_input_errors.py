@@ -279,19 +279,21 @@ def test_case_id_column_missing():
     )
 
 
-def test_sample_print_width(df):
-    s = svy.Sample(df, svy.Design(wgt="w"))
+def test_global_print_width():
     _raises(
-        DesignError, ValueError, Code.INVALID_RANGE, lambda: s.set_print_width(20), param="width"
-    )
-    _raises(
-        DesignError,
-        TypeError,
-        Code.INVALID_TYPE,
-        lambda: s.set_print_width("wide"),
+        UsageError,
+        ValueError,
+        Code.INVALID_RANGE,
+        lambda: svy.set_print_options(width=20),
         param="width",
     )
-    assert s.set_print_width(21) is s
+    _raises(
+        UsageError,
+        TypeError,
+        Code.INVALID_TYPE,
+        lambda: svy.set_print_options(width="wide"),
+        param="width",
+    )
 
 
 def test_describe_with_no_visible_column(df):
@@ -300,8 +302,8 @@ def test_describe_with_no_visible_column(df):
         DataError,
         ValueError,
         Code.INVALID_VALUE,
-        lambda: s.describe(columns=["nope"]),
-        param="columns",
+        lambda: s.describe(cols=["nope"]),
+        param="cols",
         says="No visible columns",
     )
 
@@ -311,14 +313,8 @@ def test_describe_with_no_visible_column(df):
 
 def test_combine_samples_unknown_argument(df):
     s = svy.Sample(df, svy.Design(wgt="w"))
-    e = _raises(
-        UsageError,
-        TypeError,
-        Code.UNKNOWN_ARGUMENT,
-        lambda: svy.combine_samples([s, s], averge_wgts=True),
-        says="did you mean average_wgts=?",
-    )
-    assert e.got == ["averge_wgts"] and "_legacy" not in e.expected
+    with pytest.raises(TypeError, match="averge_wgts"):
+        svy.combine_samples([s, s], averge_wgts=True)
 
 
 # ---- singleton collapse ----------------------------------------------------------------
@@ -395,11 +391,11 @@ def test_coalesce_needs_an_expression():
 @pytest.mark.parametrize(
     "call, says",
     [
-        (lambda: svy.Cap("mode"), "Unsupported stat 'mode'"),
-        (lambda: svy.Cap("median", 0), "k must be nonzero"),
-        (lambda: svy.Cap.quantile(99), "For the 99th percentile use 0.99"),
-        (lambda: svy.Cap("median", p=0.5), "p applies only to a quantile"),
-        (lambda: svy.Cap.absolute(0), "must be > 0, got 0"),
+        (lambda: svy.Threshold("mode"), "Unsupported stat 'mode'"),
+        (lambda: svy.Threshold("median", 0), "k must be nonzero"),
+        (lambda: svy.Threshold.quantile(99), "For the 99th percentile use 0.99"),
+        (lambda: svy.Threshold("median", p=0.5), "p applies only to a quantile"),
+        (lambda: svy.Threshold.absolute(0), "must be > 0, got 0"),
     ],
     ids=["stat", "k zero", "percent", "p on median", "absolute zero"],
 )

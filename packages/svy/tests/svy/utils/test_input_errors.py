@@ -28,7 +28,7 @@ def sample() -> svy.Sample:
         lambda s: s.estimation.mean("y", by=3),
         lambda s: s.sampling.srs(n=1, by=3),
         lambda s: s.sampling.srs(n=1, order_by=3),
-        lambda s: s.describe(columns=3),
+        lambda s: s.describe(cols=3),
         lambda s: s.sampling.srs(n=1, by=["g", 3]),
     ],
     ids=["remove", "keep", "mean by", "srs by", "srs order_by", "describe", "list with int"],
@@ -46,7 +46,7 @@ def test_column_spec_that_is_not_names(sample, call):
     [
         lambda s: s.estimation.mean("y", by=["g"]),
         lambda s: s.estimation.mean("y", by=("g",)),
-        lambda s: s.describe(columns=["y"]),
+        lambda s: s.describe(cols=["y"]),
         lambda s: s.wrangling.remove_columns(["g"]),
     ],
     ids=["by list", "by tuple", "describe list", "remove list"],

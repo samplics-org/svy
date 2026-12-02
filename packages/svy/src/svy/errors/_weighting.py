@@ -387,15 +387,33 @@ class WeightingError(SvyError):
 
     @classmethod
     def wgt_name_exists(
-        cls, *, where: Optional[str], method: str, wgt_name: str, existing: Iterable[str]
+        cls,
+        *,
+        where: Optional[str],
+        method: str,
+        wgt_name: str,
+        existing: Iterable[str],
+        n_reps: int = 0,
     ) -> "WeightingError":
-        taken = set(existing)
+        existing = set(existing)
+
+        def clashes(name: str) -> list[str]:
+            new = [name, *(f"{name}{i}" for i in range(1, n_reps + 1))]
+            return [c for c in new if c in existing]
+
         k = 2
-        while f"{wgt_name}_{k}" in taken:
+        while clashes(f"{wgt_name}_{k}"):
             k += 1
+        taken = clashes(wgt_name)
+        what = (
+            f"Column '{wgt_name}' already exists."
+            if taken == [wgt_name]
+            else f"The new weight '{wgt_name}' and its replicates '{wgt_name}1'.."
+            f"'{wgt_name}{n_reps}' would overwrite existing columns: {taken}."
+        )
         return cls.ValueError(
             title="Weight name already used",
-            detail=f"Column '{wgt_name}' already exists. Choose a different wgt_name.",
+            detail=f"{what} Choose a different wgt_name.",
             code=Code.WGT_NAME_EXISTS,
             where=where,
             param="wgt_name",

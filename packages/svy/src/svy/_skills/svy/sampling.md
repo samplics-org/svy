@@ -24,7 +24,7 @@ clusters = frame_sample.sampling.pps_sys(n=3, rstate=42)  # 3 clusters per regio
 | `pps_brewer(n)`, `pps_rs(n)`, `pps_murphy(n)` | PPS without replacement: Brewer, Rao-Sampford, Murphy (n=2) |
 | `pps_wr(n)` | PPS with replacement |
 | `add_stage(next_stage)` | chain the next stage's frame onto the selected units |
-| `multistage([Stage(...), ...])` | every stage in one call, from a frame holding all stages' ids (`from svy.selection import Stage`) |
+| `multistage([Stage(...), ...])` | every stage in one call, from a frame holding all stages' ids (`from svy.sampling import Stage`) |
 
 - `n` is per stratum: an int for every stratum, or `{stratum: n}`.
   `by=` selects within each level of another column.
@@ -32,7 +32,8 @@ clusters = frame_sample.sampling.pps_sys(n=3, rstate=42)  # 3 clusters per regio
   reproducible.
 - The result is a new `Sample` of the selected units with
   `svy_prob_selection` and `svy_sample_weight` columns, which the design now
-  uses. `prob_name=` and `wgt_name=` rename them.
+  uses; the frame sample is left as it was (`inplace=True` draws into it).
+  `prob_name=` and `wgt_name=` rename them.
 - No unit is taken with certainty by default. For `pps_sys`, `pps_brewer`
   and `pps_rs`, a unit whose n × size share reaches 1 raises; pass
   `certainty_threshold=1.0` to take such units with certainty.
@@ -55,11 +56,13 @@ households.data.select("cluster", "hh_id", "svy_sample_weight")
 ```python
 size = svy.SampleSize().estimate_prop(p=0.3, moe=0.05, deff=1.5, resp_rate=0.85)
 size.n  # overall n, after design effect and response rate
-size.to_polars()  # each step: n0, n1_deff, n2_fpc, n
+size.to_polars()  # each step: n0, n1_deff, n2_fpc, n; then the goal's inputs
 
 allocated = size.allocate(pop_size={"North": 5000, "South": 7000, "East": 3000, "West": 4000})
-allocated.to_polars()  # stratum, pop_size, n
+allocated.to_polars()  # stratum, pop_size, n; then the allocation's settings
 ```
+
+Each goal and `allocate()` return a new object; `size` above is unchanged.
 
 | Method | Goal |
 | ------ | ---- |
@@ -67,7 +70,7 @@ allocated.to_polars()  # stratum, pop_size, n
 | `estimate_mean(sigma, moe)` | estimate a mean within a margin of error |
 | `compare_props(p1, p2)` | detect a difference in proportions with given `power` |
 | `compare_means(mu1, mu2, sigma1)` | detect a difference in means |
-| `allocate(n, pop_size=, method=)` | split n across strata: `"proportional"`, `"equal"` or `"neyman"` (needs `sigma=`) |
+| `allocate(n, pop_size=, method=)` | split n across strata: `"proportional"` (`exponent=0.5` for square root), `"equal"` or `"neyman"` (needs `sigma=`) |
 
 Every argument can be a `{stratum: value}` dict for per-stratum sizes.
 `pop_size=` adds the finite population correction.

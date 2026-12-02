@@ -202,16 +202,16 @@ class TestThreshold:
             Threshold("median", 0.0)
 
     def test_k_negative_allowed_for_composition(self):
-        """Negative k is valid — needed for Cap subtraction."""
+        """Negative k is valid — needed for Threshold subtraction."""
         t = Threshold("median", -1.0)
         assert t.k == -1.0
 
     def test_negative_resolved_threshold_raises(self):
         """A composed threshold that resolves negative should raise at resolve time."""
         w = np.array([1.0, 2.0, 3.0])
-        from svy.core.terms import Cap
+        from svy.core.terms import Threshold
 
-        spec = Cap("mean") - 100 * Cap("sd")
+        spec = Threshold("mean") - 100 * Threshold("sd")
         with pytest.raises(ValueError, match="Resolved threshold must be >= 0"):
             resolve_threshold(spec, w)
 

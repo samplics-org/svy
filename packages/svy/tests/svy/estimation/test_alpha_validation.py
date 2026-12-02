@@ -178,8 +178,8 @@ def test_size_per_stratum_alpha_checked(name, bad):
 
 @pytest.mark.parametrize("name", list(SIZE_CALLS))
 def test_size_valid_alpha_forms_agree(name):
-    ref = SIZE_CALLS[name](0.1).size.n0
-    assert SIZE_CALLS[name](np.float64(0.1)).size.n0 == ref
+    ref = SIZE_CALLS[name](0.1).size[0].n0
+    assert SIZE_CALLS[name](np.float64(0.1)).size[0].n0 == ref
     per = SIZE_CALLS[name]({"r1": 0.1, "r2": np.float64(0.1)}).size
     assert sorted(z.stratum for z in per) == ["r1", "r2"]
     assert all(z.n0 == ref for z in per)

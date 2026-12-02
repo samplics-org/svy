@@ -288,21 +288,11 @@ def test_duplicate_columns_rejected_in_flat_list(sample):
         sample.estimation.corr(["y", "x", "y"])
 
 
-def test_planned_kind_reports_not_implemented(sample):
-    """'spearman' is recognised, so say it is unimplemented, not invalid."""
-    with pytest.raises(EstimationError, match="not supported yet"):
-        sample.estimation.corr(("y", "x"), kind="spearman")
-
-
-def test_unknown_kind_is_rejected(sample):
-    with pytest.raises(EstimationError, match="Unknown correlation kind"):
-        sample.estimation.corr(("y", "x"), kind="nonsense")
-
-
-def test_pandas_style_method_is_redirected_to_kind(sample):
-    """pandas spells the coefficient method=; point the user at kind=."""
+@pytest.mark.parametrize("coefficient", ["pearson", "spearman", "kendall"])
+def test_pandas_style_method_says_method_is_the_variance_estimator(sample, coefficient):
+    """pandas spells the coefficient method=; in svy it is the variance estimator."""
     with pytest.raises(EstimationError, match="not a variance method"):
-        sample.estimation.corr(("y", "x"), method="spearman")
+        sample.estimation.corr(("y", "x"), method=coefficient)
 
 
 def test_mixed_cols_are_rejected(sample):

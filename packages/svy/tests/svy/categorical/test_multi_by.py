@@ -33,7 +33,7 @@ def sample():
         }
     )
     s = svy.Sample(df, svy.Design(stratum="str", psu="psu", wgt="w"))
-    s.set_value_labels("a", {1: "One", 2: "Two"})
+    s.meta.set_value_labels({"a": {1: "One", 2: "Two"}})
     return s
 
 

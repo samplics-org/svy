@@ -19,7 +19,6 @@ from polars.testing import assert_frame_equal
 import svy
 
 from svy.errors import EstimationError, SerializationError
-from svy.regression.base import GLM
 from svy.serialize import from_json, serialize, to_json, to_polars
 
 
@@ -49,9 +48,9 @@ def sample() -> svy.Sample:
 @pytest.fixture(scope="module")
 def labelled(sample) -> svy.Sample:
     s = svy.Sample(sample.data, sample.design)
-    s.meta.set_var_label("zone", "Zone of residence")
-    s.meta.set_value_labels("zone", {1: "Urban", 2: "Rural", 3: "Peri-urban"})
-    s.meta.set_value_labels("sex", {"f": "Female", "m": "Male"})
+    s.meta.set_var_labels({"zone": "Zone of residence"})
+    s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
+    s.meta.set_value_labels({"sex": {"f": "Female", "m": "Male"}})
     return s
 
 
@@ -62,7 +61,7 @@ CASES = [
     ("mean_by2", lambda s: s.estimation.mean("y", by=["region", "sex"]), {}),
     ("mean_by2_raw", lambda s: s.estimation.mean("y", by=["region", "sex"]), {"tidy": False}),
     ("mean_where", lambda s: s.estimation.mean("y", by="sex", where={"region": "North"}), {}),
-    ("mean_as_factor", lambda s: s.estimation.mean("zone", as_factor=True), {}),
+    ("prop", lambda s: s.estimation.prop("zone"), {}),
     ("mean_deff", lambda s: s.estimation.mean("y", by="zone", deff="wr"), {}),
     ("total_by_int", lambda s: s.estimation.total("y", by="zone"), {}),
     ("prop_by", lambda s: s.estimation.prop("sex", by="region"), {}),
@@ -141,17 +140,13 @@ CASES = [
 ]
 
 
-def _live(result):
-    return result.fitted if isinstance(result, GLM) else result
-
-
 def _payload(result):
     return from_json(to_json(result))
 
 
 @pytest.mark.parametrize("build,opts", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
 def test_matches_live_table(sample, build, opts):
-    result = _live(build(sample))
+    result = build(sample)
     assert_frame_equal(to_polars(_payload(result), **opts), result.to_polars(**opts))
 
 
@@ -166,7 +161,7 @@ def _payload_rows(data, opts) -> list:
     if kind == "glm_fit":
         return data.coefs
     if kind == "glm_pred":
-        return list(range(len(data.yhat)))
+        return list(range(len(data.est)))
     if kind == "chi_square":
         return [data]
     if kind == "describe":
@@ -176,15 +171,15 @@ def _payload_rows(data, opts) -> list:
 
 @pytest.mark.parametrize("build,opts", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
 def test_row_index_maps_each_row_to_one_payload_row(sample, build, opts):
-    data = _payload(_live(build(sample)))
+    data = _payload(build(sample))
     plain = to_polars(data, **opts)
-    indexed = to_polars(data, row_index="row", **opts)
+    indexed = to_polars(data, row_index="i", **opts)
 
-    assert indexed.columns[0] == "row"
-    assert indexed["row"].dtype == pl.UInt32
-    assert_frame_equal(indexed.drop("row"), plain)
+    assert indexed.columns[0] == "i"
+    assert indexed["i"].dtype == pl.UInt32
+    assert_frame_equal(indexed.drop("i"), plain)
     rows = _payload_rows(data, opts)
-    assert sorted(indexed["row"].to_list()) == list(range(len(rows)))
+    assert sorted(indexed["i"].to_list()) == list(range(len(rows)))
 
 
 def test_row_index_follows_the_display_sort(sample):
@@ -216,7 +211,7 @@ def test_every_serializable_kind_has_a_table(sample):
     from svy.serialize.serializers import _SERIALIZERS
     from svy.serialize.tables import _TABLES
 
-    covered = {type(serialize(_live(c[1](sample)))) for c in CASES}
+    covered = {type(serialize(c[1](sample))) for c in CASES}
     assert covered == set(_TABLES)
     # A t-test by domain serializes to one of two kinds.
     assert len(_TABLES) == len(_SERIALIZERS) + 1
@@ -250,7 +245,7 @@ LABELLED_CASES = [
     ("mean_by_raw", lambda s: s.estimation.mean("y", by=["zone", "sex"]), {"tidy": False}),
     ("mean_by_off", lambda s: s.estimation.mean("y", by="zone"), {"use_labels": False}),
     ("prop", lambda s: s.estimation.prop("zone", by="sex"), {}),
-    ("mean_as_factor", lambda s: s.estimation.mean("zone", as_factor=True), {}),
+    ("prop_no_by", lambda s: s.estimation.prop("zone"), {}),
     ("unlabelled_by", lambda s: s.estimation.mean("y", by="region"), {}),
     ("mean_list", lambda s: s.estimation.mean(["y", "z"], by="zone"), {}),
     ("table_one", lambda s: s.categorical.tabulate("zone"), {}),
@@ -312,7 +307,7 @@ def test_raw_rows_carry_label_lists(labelled):
 
 
 def test_printing_still_shows_labels_in_place(labelled):
-    printable = labelled.estimation.mean("y", by="zone").to_polars_printable()
+    printable = labelled.estimation.mean("y", by="zone")._to_polars_printable()
     assert printable.columns[0] == "Zone of residence"
     assert set(printable[printable.columns[0]]) == {"Urban", "Rural", "Peri-urban"}
 
@@ -327,7 +322,7 @@ def test_payload_stores_only_present_levels(labelled):
 def test_label_column_clash_raises(sample):
 
     s = svy.Sample(sample.data.with_columns(zone_label=pl.col("sex")), sample.design)
-    s.meta.set_value_labels("zone", {1: "Urban", 2: "Rural", 3: "Peri-urban"})
+    s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
     with pytest.raises(EstimationError) as exc:
         s.estimation.mean("y", by=["zone", "zone_label"]).to_polars()
     assert exc.value.code == "LABEL_COLUMN_CLASH"
@@ -378,7 +373,7 @@ def test_temporal_level_in_labels_and_prop(sample):
         sample.data.with_columns(t=pl.Series([days[i % 2] for i in range(sample.data.height)])),
         sample.design,
     )
-    s.meta.set_value_labels("t", {days[0]: "New year", days[1]: "Day after"})
+    s.meta.set_value_labels({"t": {days[0]: "New year", days[1]: "Day after"}})
     result = s.estimation.prop("t")
     data = from_json(to_json(result))
     assert {p.y_level for p in data.estimates} == set(days)
@@ -392,7 +387,7 @@ def test_duration_level_round_trip():
     from svy.estimation import Estimate, ParamEst
 
     est = Estimate(PopParam.MEAN, alpha=0.05)
-    est.method, est.n_strata, est.n_psus = "Taylor", 1, 2
+    est.variance, est.n_strata, est.n_psus = "Taylor", 1, 2
     span = dt.timedelta(hours=36, microseconds=5)
     est.estimates = [
         ParamEst(y="y", est=1.0, se=0.1, cv=0.1, lci=0.8, uci=1.2, by=("d",), by_level=(span,))

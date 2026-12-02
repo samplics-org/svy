@@ -184,10 +184,10 @@ def test_filter_is_not_null(sample_with_nulls: Sample):
 # ==================== Empty and edge cases ====================
 
 
-def test_filter_none_is_noop(sample_basic: Sample):
-    original_height = sample_basic._data.height
-    out = sample_basic.wrangling.filter_records(None)
-    assert out._data.height == original_height
+def test_filter_none_is_refused(sample_basic: Sample):
+    with pytest.raises(DataError) as ei:
+        sample_basic.wrangling.filter_records(None)  # type: ignore[arg-type]
+    assert ei.value.code == "INVALID_TYPE" and ei.value.param == "where"
 
 
 def test_filter_empty_dict_is_noop(sample_basic: Sample):
@@ -245,7 +245,7 @@ def test_filter_with_design_preserves_design():
     assert out._design.psu == "psu"
 
 
-def test_filter_check_singletons_flag():
+def test_filter_reports_singletons_without_asking():
     df = pl.DataFrame(
         {
             "id": [1, 2, 3, 4],
@@ -255,8 +255,10 @@ def test_filter_check_singletons_flag():
     )
     design = Design(stratum="stratum", psu="psu")
     s = Sample(df, design)
-    out = s.wrangling.filter_records({"psu": [1]}, check_singletons=True)
-    assert hasattr(out, "_singletons")
+    out = s.wrangling.filter_records({"psu": [1]})
+    assert len(out._singletons) == 2
+    (found,) = out.warnings.list(code="SINGLETONS_DETECTED")
+    assert "Found 2 singleton group(s)" in found.detail
 
 
 # ==================== String comparisons ====================

@@ -215,13 +215,13 @@ class TestRepWeightsPadding:
     # Integration with Design
     # =========================================================================
 
-    def test_design_specified_fields_no_padding(self):
-        """Test Design.specified_fields() with unpadded rep weights."""
+    def test_design_columns_no_padding(self):
+        """Test Design.columns() with unpadded rep weights."""
         rw = RepWeights(method="jackknife", prefix="wt", n_reps=3)
         design = Design(wgt="weight", stratum="strat", psu="psu", rep_wgts=rw)
 
         data_cols = ["id", "weight", "strat", "psu", "wt1", "wt2", "wt3"]
-        fields = design.specified_fields(data_columns=data_cols)
+        fields = design.columns(data_columns=data_cols)
 
         assert "weight" in fields
         assert "strat" in fields
@@ -230,13 +230,13 @@ class TestRepWeightsPadding:
         assert "wt2" in fields
         assert "wt3" in fields
 
-    def test_design_specified_fields_with_padding(self):
-        """Test Design.specified_fields() with zero-padded rep weights."""
+    def test_design_columns_with_padding(self):
+        """Test Design.columns() with zero-padded rep weights."""
         rw = RepWeights(method="jackknife", prefix="btwt", n_reps=277)
         design = Design(wgt="btwt0", rep_wgts=rw)
 
         data_cols = ["id", "btwt0"] + [f"btwt{i:03d}" for i in range(1, 278)]
-        fields = design.specified_fields(data_columns=data_cols)
+        fields = design.columns(data_columns=data_cols)
 
         assert "btwt0" in fields
         assert "btwt001" in fields
@@ -244,13 +244,13 @@ class TestRepWeightsPadding:
         assert "btwt277" in fields
         assert len([f for f in fields if f.startswith("btwt")]) == 278  # btwt0 + 277 reps
 
-    def test_design_specified_fields_without_data(self):
-        """Test Design.specified_fields() without data_columns (fallback)."""
+    def test_design_columns_without_data(self):
+        """Test Design.columns() without data_columns (fallback)."""
         rw = RepWeights(method="jackknife", prefix="wt", n_reps=3, padding=2)
         design = Design(wgt="weight", rep_wgts=rw)
 
         # Without data_columns, should use explicit padding
-        fields = design.specified_fields()
+        fields = design.columns()
 
         assert "weight" in fields
         assert "wt01" in fields

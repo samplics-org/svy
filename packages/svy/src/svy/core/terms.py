@@ -224,10 +224,6 @@ class Threshold(Term):
         return f"Threshold('{self.stat}', {self.k})"
 
 
-#: The earlier name, kept so existing code runs unchanged.
-Cap = Threshold
-
-
 class _ComposedCap:
     """
     Internal: result of composing multiple Caps via + and -.

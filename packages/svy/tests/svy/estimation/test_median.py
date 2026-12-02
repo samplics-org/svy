@@ -205,7 +205,7 @@ class TestMedianBasic:
 
         results = {}
         for method in [QuantileMethod.LOWER, QuantileMethod.HIGHER, QuantileMethod.LINEAR]:
-            result = sample.estimation.median("income", q_method=method)
+            result = sample.estimation.median("income", quantile_rule=method)
             results[method.name] = result.estimates[0].est
 
         # LOWER should be <= HIGHER
@@ -283,7 +283,7 @@ class TestMedianDomain:
 
         # For stratum A only, income ranges from 25000-70000
         assert 35000 <= est.est <= 60000, f"Median {est.est} outside expected range for stratum A"
-        assert result.where_clause is not None
+        assert result.where is not None
 
     def test_median_with_where_and_by(self, sample):
         """

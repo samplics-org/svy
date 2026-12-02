@@ -340,7 +340,7 @@ def _test_denominator(
         )
     # Squaring the denominator would hide its sign and return a finite n for a
     # test whose power stays below alpha however large the sample.
-    if not two_sides and delta != 0.0 and denom < 0.0:
+    if not two_sides and denom < 0.0:
         raise SelectionError.ValueError(
             title="One-sided test cannot be powered",
             detail=(

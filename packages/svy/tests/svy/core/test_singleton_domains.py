@@ -14,7 +14,6 @@ R golden values: options(survey.adjust.domain.lonely = TRUE) with
 survey.lonely.psu = "adjust" (center) and "average" (scale), survey 4.5.
 """
 
-import json
 import math
 import warnings
 
@@ -45,7 +44,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -397,22 +396,6 @@ class TestPolicy:
         (note,) = _notes(svy.Sample(d, design).estimation.mean("y", by="dom"))
         assert "stratum=2002 in dom=g1" in note and "2002.0" not in note
 
-    def test_findings_are_plain_in_glm_to_dict(self, data, design):
-        fit = _declare(svy.Sample(data, design), "center").glm.fit("y", x=["x"], where=dom("g1"))
-        d = fit.fitted.to_dict()
-        json.dumps(d)
-        assert d["findings"][0]["code"] == "DOMAIN_SINGLETON_PSU"
-
-    @pytest.mark.parametrize("group", [None, "reg"])
-    def test_findings_are_plain_in_ttest_to_dict(self, data, design, group):
-        c = _declare(svy.Sample(data, design), "center").categorical
-        kw = {"mean_h0": 4} if group is None else {"group": group}
-        r = c.ttest("y", where=dom("g1"), **kw)
-        d = r.to_dict()
-        json.dumps(d)
-        assert d["findings"] == [f.to_dict() for f in r.findings]
-        assert d["findings"][0]["code"] == "DOMAIN_SINGLETON_PSU"
-
 
 @pytest.mark.parametrize("domains", ["standard", "apply"])
 @pytest.mark.parametrize("on", ["ignore", "warn"])
@@ -430,7 +413,7 @@ def test_every_analysis_reports_the_domain(data, design, domains, on):
         c.ranktest("y", group="reg", score_fn=lambda r, n: r / n, where=dom("g1")),
         c.tabulate("cat", where=dom("g1")),
         c.tabulate("cat", "b", where=dom("g2")),
-        sample.glm.fit("y", x=["x"], where=dom("g1")).fitted,
+        sample.glm.fit("y", x=["x"], where=dom("g1")),
     ]
     for r in results:
         assert [f.code for f in r.findings] == ["DOMAIN_SINGLETON_PSU"], type(r).__name__
@@ -528,7 +511,7 @@ def test_verify_apply_against_r(data, design, method):
     assert (f.value, f.df_num, f.df_den) == _approx(r["chisq_g2"])
     tab = c.tabulate("cat", where=dom("g1"))
     assert [x.se for x in tab.estimates] == _approx(r["prop_g1"])
-    glm = sample.glm.fit("y", x=["x"], where=dom("g1")).fitted
+    glm = sample.glm.fit("y", x=["x"], where=dom("g1"))
     assert [k.se for k in glm.coefs] == _approx(r["glm_g1"])
     rank = c.ranktest("y", group="reg", score="kruskal-wallis", where=dom("g2"))
     assert rank.stats.value == _approx(r["rank_g2"])

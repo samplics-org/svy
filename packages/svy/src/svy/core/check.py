@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any
 
 import msgspec
 
@@ -29,8 +29,6 @@ def _key(x: Any) -> str:
 
 
 class _Report(msgspec.Struct, frozen=True, kw_only=True):
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     def _title(self) -> str:
         raise NotImplementedError
 

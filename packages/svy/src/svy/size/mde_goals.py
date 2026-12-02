@@ -14,12 +14,11 @@ from svy.engine.size_and_power.one_sample import power_z, terms_prop
 from svy.engine.size_and_power.size import _validate_overlap
 from svy.engine.size_and_power.two_sample import power_two_groups, prop_variances
 from svy.errors import Code, SelectionError
+from svy.size._alternative import Alternative, check_alternative, check_margin
 from svy.size._normalize import _normalize_one_prop_test_method, _normalize_prop_var_mode
 from svy.size.estimation_goals import _as_input, _checked_alpha, _require_positive
 from svy.size.one_sample_goals import (
     _check_margin,
-    _check_mean_method,
-    _check_two_sides,
     _number,
     _open_unit,
     _positive,
@@ -38,38 +37,43 @@ _UPPER_BOUND = 1.0 - 1e-9  # proportions are searched up to here
 _SE_SPAN = 50.0  # means are searched up to this many standard errors past the margin
 
 
-def _check_direction(direction: Any, *, where: str) -> bool:
-    """True for ``"lower"``."""
-    if direction not in ("upper", "lower"):
-        raise SelectionError.invalid_choice(
-            where=where, param="direction", got=direction, allowed=["upper", "lower"]
-        )
-    return direction == "lower"
-
-
-def _check_target(
-    r: dict[str, Any], *, two_sides: bool, lower: bool, where: str
-) -> tuple[float, float]:
-    """(target power, margin): power must exceed alpha, and equivalence has no minimum effect."""
-    delta = _number(r["delta"], param="delta", where=where)
-    if two_sides and delta != 0.0:
+def _check_side(alternative: Any, direction: Any, *, where: str) -> tuple[bool, bool]:
+    """(two_sides, lower); without ``direction`` the side follows ``alternative``."""
+    two_sides, _ = check_alternative(alternative, where=where)
+    if alternative == "equivalence":
         raise SelectionError.invalid_value(
             where=where,
-            param="delta",
-            got=delta,
-            detail="A two-sided test with a margin is an equivalence test: the smaller the "
-            "effect, the higher the power, so it has no minimum detectable effect.",
-            hint="Use two_sides=False for a one-sided margin, or delta=0.",
+            param="alternative",
+            got=alternative,
+            detail="In an equivalence test the smaller the effect, the higher the power, "
+            "so it has no minimum detectable effect.",
+            hint="Use a one-sided alternative with a margin, or 'two-sided'.",
         )
-    if lower and delta != 0.0:
+    if direction is None:
+        return two_sides, alternative == "less"
+    if direction not in ("upper", "lower"):
+        raise SelectionError.invalid_choice(
+            where=where, param="direction", got=direction, allowed=["upper", "lower", None]
+        )
+    lower = direction == "lower"
+    if (alternative == "greater" and lower) or (alternative == "less" and not lower):
         raise SelectionError.invalid_value(
             where=where,
             param="direction",
-            got="lower",
-            detail="A one-sided test against a margin has H0: epsilon <= delta, "
-            "so it looks upward only.",
-            hint="Use direction='upper', or delta=0.",
+            got=direction,
+            detail=f"alternative='{alternative}' tests one side; direction='{direction}' "
+            "looks at the other.",
+            hint="Leave direction out: it follows alternative.",
         )
+    return two_sides, lower
+
+
+def _check_target(
+    r: dict[str, Any], *, alternative: Any, lower: bool, where: str
+) -> tuple[float, float]:
+    """(target power, margin on the side searched): power must exceed alpha."""
+    delta = _number(r["delta"], param="delta", where=where)
+    check_margin(alternative, delta, where=where)
     target = _number(r["power"], param="power", where=where)
     if not r["alpha"] < target < 1.0:
         raise SelectionError.invalid_range(
@@ -80,7 +84,7 @@ def _check_target(
             max_=1.0,
             hint="power must exceed alpha: with no effect, power equals alpha.",
         )
-    return target, delta
+    return target, -delta if lower else delta
 
 
 def _unreachable(*, where: str, target: float, detail: str) -> SelectionError:
@@ -117,19 +121,16 @@ def mde_mean(
     n: Number | DomainScalarMap,
     *,
     power: Number | DomainScalarMap = 0.80,
-    direction: Literal["upper", "lower"] = "upper",
+    direction: Literal["upper", "lower"] | None = None,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
 ) -> Power:
     where = "Power.mde_mean"
-    _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
-    lower = _check_direction(direction, where=where)
+    two_sides, lower = _check_side(alternative, direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = _common_args(
@@ -137,9 +138,8 @@ def mde_mean(
         sigma=sigma,
         n=n,
         power=power,
-        direction=direction,
-        method=method,
-        two_sides=two_sides,
+        direction="lower" if lower else "upper",
+        alternative=alternative,
         alpha=alpha,
         delta=delta,
         pop_size=pop_size,
@@ -164,7 +164,7 @@ def mde_mean(
         sigma_k = _positive(
             r["sigma"], param="sigma", where=where, hint="sigma must be a positive finite number."
         )
-        target, delta_k = _check_target(r, two_sides=two_sides, lower=lower, where=where)
+        target, delta_k = _check_target(r, alternative=alternative, lower=lower, where=where)
         n_k, n_eff = _selected_n(r, where=where)
         lo = delta_k if not two_sides else 0.0
         if math.isinf(n_eff):
@@ -197,9 +197,9 @@ def mde_prop(
     n: Number | DomainScalarMap,
     *,
     power: Number | DomainScalarMap = 0.80,
-    direction: Literal["upper", "lower"] = "upper",
+    direction: Literal["upper", "lower"] | None = None,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     method: Literal["wald", "score", "arcsine"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
@@ -207,18 +207,17 @@ def mde_prop(
     resp_rate: Number | DomainScalarMap = 1.0,
 ) -> Power:
     where = "Power.mde_prop"
-    _check_two_sides(two_sides, where=where)
+    two_sides, lower = _check_side(alternative, direction, where=where)
     _method: OnePropTestMethod = _normalize_one_prop_test_method(method, where=where)
-    lower = _check_direction(direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = _common_args(
         p0=p0,
         n=n,
         power=power,
-        direction=direction,
+        direction="lower" if lower else "upper",
         method=method,
-        two_sides=two_sides,
+        alternative=alternative,
         alpha=alpha,
         delta=delta,
         pop_size=pop_size,
@@ -240,7 +239,7 @@ def mde_prop(
     out = []
     for k, r in zip(keys, rows):
         p0_k = _open_unit(r["p0"], param="p0", where=where, hint="p0 is a proportion in (0, 1).")
-        target, delta_k = _check_target(r, two_sides=two_sides, lower=lower, where=where)
+        target, delta_k = _check_target(r, alternative=alternative, lower=lower, where=where)
         _check_margin(_method, delta_k, where=where)
         n_k, n_eff = _selected_n(r, where=where)
         base = 1.0 - p0_k if lower else p0_k  # "lower" is "upper" on the complement
@@ -276,11 +275,11 @@ def mde_prop(
     return _finish(pw, goal="mde_prop", args=args, rows=out, solve="effect")
 
 
-def _two_group_rows(inputs: dict[str, Any], *, two_sides, lower, where):
+def _two_group_rows(inputs: dict[str, Any], *, alternative, lower, where):
     """Per stratum: its inputs, target power, margin, sizes, and rho and overlap."""
     _, keys, rows = _rows(inputs)
     for k, r in zip(keys, rows):
-        target, delta = _check_target(r, two_sides=two_sides, lower=lower, where=where)
+        target, delta = _check_target(r, alternative=alternative, lower=lower, where=where)
         (n1, n2), (e1, e2) = _group_sizes(r, where=where)
         rho, overlap = _validate_overlap(
             _number(r["rho"], param="rho", where=where),
@@ -297,12 +296,11 @@ def mde_means(
     *,
     sigma2: Number | DomainScalarMap | None = None,
     power: Number | DomainScalarMap = 0.80,
-    direction: Literal["upper", "lower"] = "upper",
+    direction: Literal["upper", "lower"] | None = None,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
@@ -310,9 +308,7 @@ def mde_means(
     overlap: Number | DomainScalarMap = 0.0,
 ) -> Power:
     where = "Power.mde_means"
-    _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
-    lower = _check_direction(direction, where=where)
+    two_sides, lower = _check_side(alternative, direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = _common_args(
@@ -321,10 +317,9 @@ def mde_means(
         sigma2=sigma2,
         n=n,
         power=power,
-        direction=direction,
+        direction="lower" if lower else "upper",
         alloc_ratio=alloc_ratio,
-        method=method,
-        two_sides=two_sides,
+        alternative=alternative,
         alpha=alpha,
         delta=delta,
         pop_size=pop_size,
@@ -350,7 +345,7 @@ def mde_means(
     )
     out = []
     for k, r, target, delta_k, (n1, n2), (e1, e2), rho_k, overlap_k in _two_group_rows(
-        inputs, two_sides=two_sides, lower=lower, where=where
+        inputs, alternative=alternative, lower=lower, where=where
     ):
         hint = "sigma must be a positive finite number."
         v1 = _positive(r["sigma1"], param="sigma1", where=where, hint=hint) ** 2
@@ -400,12 +395,11 @@ def mde_props(
     n: Number | tuple[Number, Number] | DomainScalarMap,
     *,
     power: Number | DomainScalarMap = 0.80,
-    direction: Literal["upper", "lower"] = "upper",
+    direction: Literal["upper", "lower"] | None = None,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
     deff: Number | DomainScalarMap = 1.0,
@@ -414,29 +408,18 @@ def mde_props(
     overlap: Number | DomainScalarMap = 0.0,
 ) -> Power:
     where = "Power.mde_props"
-    _check_two_sides(two_sides, where=where)
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where=where,
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="Use method='wald'; var_mode='alt-props', 'pooled-prop' or 'max-var' "
-            "sets its variance.",
-        )
+    two_sides, lower = _check_side(alternative, direction, where=where)
     _var_mode: PropVarMode = _normalize_prop_var_mode(var_mode, where=where)
-    lower = _check_direction(direction, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = _common_args(
         p1=p1,
         n=n,
         power=power,
-        direction=direction,
+        direction="lower" if lower else "upper",
         alloc_ratio=alloc_ratio,
-        method=method,
         var_mode=var_mode,
-        two_sides=two_sides,
+        alternative=alternative,
         alpha=alpha,
         delta=delta,
         pop_size=pop_size,
@@ -460,7 +443,7 @@ def mde_props(
     )
     out = []
     for k, r, target, delta_k, (n1, n2), (e1, e2), rho_k, overlap_k in _two_group_rows(
-        inputs, two_sides=two_sides, lower=lower, where=where
+        inputs, alternative=alternative, lower=lower, where=where
     ):
         base = _open_unit(r["p1"], param="p1", where=where, hint="p1 is a proportion in (0, 1).")
         if lower:

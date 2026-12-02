@@ -3,6 +3,7 @@ name = "readstat-sys"
 version = "0.1.1"
 edition = "2024"
 links = "readstat"
+build = "build.rs"  # explicit: Dependabot copies this manifest without build.rs, and `links` then fails
 license = "MIT"
 repository = "https://github.com/samplics-org/svy-io"
 homepage = "https://svylab.com/docs/svy-io"

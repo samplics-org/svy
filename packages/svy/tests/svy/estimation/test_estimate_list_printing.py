@@ -85,7 +85,7 @@ class TestNeighbouringCasesUnchanged:
 
     def test_single_prop_keeps_the_variable_named_column(self, sample):
         """Alone, the variable name is the better header — and it is in no danger."""
-        cols = sample.estimation.prop("hi_api", drop_nulls=True).to_polars_printable().columns
+        cols = sample.estimation.prop("hi_api", drop_nulls=True)._to_polars_printable().columns
 
         assert "hi_api" in cols
         assert "level" not in cols
@@ -96,10 +96,10 @@ class TestNeighbouringCasesUnchanged:
         assert "hi_api" in cols
         assert "level" not in cols
 
-    def test_quantile_list_keeps_prob(self, sample):
+    def test_quantile_list_keeps_p(self, sample):
         cols = sample.estimation.quantile("api00", p=(0.25, 0.75))._combined().columns
 
-        assert cols[0] == "prob"
+        assert cols[0] == "p"
         assert "level" not in cols
 
     def test_by_column_stays_distinct_from_the_level_column(self, sample):

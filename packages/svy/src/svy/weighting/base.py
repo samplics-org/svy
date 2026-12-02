@@ -13,28 +13,24 @@ Adding a new weighting method:
 
 from __future__ import annotations
 
-import difflib
-import inspect
-
-from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal, Sequence
 
 import numpy as np
 
 from svy.core.repwgts import BootstrapKind
 from svy.core.terms import Feature
 from svy.core.types import Category, ControlsType, DomainScalarMap, Number, WhereArg
-from svy.errors import Code, UsageError, WeightingError
 from svy.errors._api import guided_getattr
 from svy.utils.random_state import RandomState
 from svy.weighting.adjustment import adjust as _adjust
 from svy.weighting.calibration import build_aux_matrix as _build_aux_matrix
 from svy.weighting.calibration import calibrate as _calibrate
 from svy.weighting.calibration import calibrate_matrix as _calibrate_matrix
-from svy.weighting.calibration import control_aux_template as _control_aux_template
+from svy.weighting.calibration import calibrate_template as _calibrate_template
 from svy.weighting.normalization import normalize as _normalize
 from svy.weighting.poststratification import poststratify as _poststratify
-from svy.weighting.raking import controls_margins_template as _controls_margins_template
 from svy.weighting.raking import rake as _rake
+from svy.weighting.raking import rake_template as _rake_template
 from svy.weighting.replication import create_brr_wgts as _create_brr_wgts
 from svy.weighting.replication import create_bs_wgts as _create_bs_wgts
 from svy.weighting.replication import create_jk_wgts as _create_jk_wgts
@@ -46,105 +42,6 @@ from svy.weighting.types import ThresholdSpec, TrimConfig
 
 if TYPE_CHECKING:
     from svy.core.sample import Sample
-
-
-# Renamed and removed parameters, kept only to make the break legible. These
-# are not aliases: the call still fails, but it names the replacement instead
-# of reporting an unknown keyword.
-_RENAMED: dict[str, dict[str, str]] = {
-    "adjust": {"by": "cells"},
-    "normalize": {"by": "cells"},
-    "poststratify": {"by": "cells", "factors": "shares", "strict": "on_nonconvergence"},
-    "rake": {
-        "factors": "shares",
-        "ll_bound": "bounds",
-        "up_bound": "bounds",
-        "strict": "on_nonconvergence",
-    },
-    "calibrate": {"bounded": "bounds", "strict": "on_nonconvergence"},
-    "calibrate_matrix": {
-        "control": "controls",
-        "bounded": "bounds",
-        "strict": "on_nonconvergence",
-    },
-    "controls_margins_template": {"cat_na": "na"},
-    "control_aux_template": {"by_na": "na"},
-    "build_aux_matrix": {"by_na": "na"},
-}
-
-
-def _rename_note(old: str, new: str, kwargs: dict[str, Any]) -> str:
-    if new == "shares":
-        return (
-            "shares are normalized internally, so a vector that does not "
-            "sum to 1 now pins composition instead of rescaling the total."
-        )
-    if new == "na":
-        return f"na={kwargs[old]!r} keeps the same meaning." + (
-            " The default is now 'error'." if old == "cat_na" else ""
-        )
-    if new == "on_nonconvergence":
-        mode = "error" if kwargs[old] else "warn"
-        return (
-            f'strict={kwargs[old]!r} is on_nonconvergence="{mode}"; True maps to "error" '
-            '(the default) and False to "warn".'
-        )
-    if new == "bounds" and old == "bounded":
-        return (
-            "bounds=(lo, hi) bounds the factor g = new/old weight, e.g. bounds=(0.5, 2.0); "
-            "None on a side leaves it open."
-        )
-    if new == "bounds":
-        lo, hi = kwargs.get("ll_bound"), kwargs.get("up_bound")
-        return (
-            f"ll_bound= and up_bound= are one parameter now: bounds=({lo!r}, {hi!r}). "
-            "None on a side leaves it open."
-        )
-    return ""
-
-
-def _reject_legacy_kwargs(method: str, kwargs: dict[str, Any]) -> None:
-    if not kwargs:
-        return
-    renames = _RENAMED.get(method, {})
-    for old, new in renames.items():
-        if old in kwargs:
-            raise WeightingError.param_renamed(
-                where=f"Sample.weighting.{method}",
-                method=method,
-                old=old,
-                new=new,
-                note=_rename_note(old, new, kwargs),
-            )
-    unknown = next(iter(kwargs))
-    known = [n for n in inspect.signature(getattr(Weighting, method)).parameters if n != "self"]
-    close = difflib.get_close_matches(unknown, known, n=1, cutoff=0.7)
-    raise UsageError.TypeError(
-        title="Unknown argument",
-        detail=f"{method}() got an unexpected keyword argument {unknown!r}",
-        code=Code.UNKNOWN_ARGUMENT,
-        where=f"Sample.weighting.{method}",
-        got=list(kwargs),
-        expected=known,
-        hint=f"Did you mean {close[0]}=?" if close else None,
-    )
-
-
-# The Sample state a weighting call may change; `_data` and `_design` go last
-# so the adopted sample gets a fresh data version.
-_STATE = (
-    "_metadata",
-    "_schema",
-    "_singletons",
-    "_singleton_result",
-    "_internal_design",
-    "_warnings",
-    "_fpc",
-    "_print_width",
-    "_design_history",
-    "_design",
-    "_data",
-)
 
 
 class Weighting:
@@ -212,11 +109,7 @@ class Weighting:
             raise
         if not inplace or not hasattr(out, "_data"):
             return out
-        target = self._sample
-        for name in _STATE:
-            if hasattr(out, name):
-                setattr(target, name, getattr(out, name))
-        return target
+        return self._sample._adopt(out)
 
     # ------------------------------------------------------------------ #
     # Variance strata / replicate weights
@@ -233,10 +126,10 @@ class Weighting:
         shuffle: bool = False,
         rep_prefix: str | None = None,
         fay_coef: float = 0.0,
-        rstate: int | None = None,
+        rstate: RandomState = None,
         drop_nulls: bool = False,
         inplace: bool = False,
-    ) -> Any:
+    ) -> Sample:
         """Create balanced repeated replication (BRR) weights.
 
         BRR needs two PSUs per stratum. Strata carrying more are paired into
@@ -266,8 +159,8 @@ class Weighting:
             weight column's name.
         fay_coef : float
             Fay coefficient in [0, 1). 0 is classic BRR.
-        rstate : int | None
-            Seed for ``shuffle``.
+        rstate : RandomState
+            Seed or generator for ``shuffle``.
         drop_nulls : bool
             Drop rows with a null or non-finite weight, stratum or PSU first.
         inplace : bool
@@ -298,10 +191,10 @@ class Weighting:
         order_by: str | Sequence[str] | None = None,
         shuffle: bool = False,
         rep_prefix: str | None = None,
-        rstate: int | None = None,
+        rstate: RandomState = None,
         drop_nulls: bool = False,
         inplace: bool = False,
-    ) -> Any:
+    ) -> Sample:
         """Create delete-one-PSU jackknife replicate weights.
 
         Parameters
@@ -323,8 +216,8 @@ class Weighting:
         rep_prefix : str | None
             Prefix of the replicate columns (``<prefix>1..R``). None uses the
             weight column's name.
-        rstate : int | None
-            Seed for ``shuffle``.
+        rstate : RandomState
+            Seed or generator for ``shuffle``.
         drop_nulls : bool
             Drop rows with a null or non-finite weight, stratum or PSU first.
         inplace : bool
@@ -355,7 +248,7 @@ class Weighting:
         drop_nulls: bool = False,
         rstate: RandomState = None,
         inplace: bool = False,
-    ) -> Any:
+    ) -> Sample:
         """Create bootstrap replicate weights.
 
         Parameters
@@ -405,10 +298,10 @@ class Weighting:
         *,
         psu: str | None = None,
         rep_prefix: str | None = None,
-        order_col: str | None = None,
+        order_by: str | Sequence[str] | None = None,
         drop_nulls: bool = False,
         inplace: bool = False,
-    ) -> Any:
+    ) -> Sample:
         """Create successive difference replication (SDR) weights.
 
         Parameters
@@ -422,12 +315,13 @@ class Weighting:
         rep_prefix : str | None
             Prefix of the replicate columns (``<prefix>1..R``). None uses the
             weight column's name.
-        order_col : str | None
-            Column giving the sort order the successive differences follow
-            (the frame order of a systematic sample). None uses data order.
+        order_by : str | Sequence[str] | None
+            Columns giving the sort order the successive differences follow
+            (the frame order of a systematic sample); several sort as a tuple.
+            None uses data order.
         drop_nulls : bool
-            Drop rows with a null or non-finite weight, stratum or
-            ``order_col`` first.
+            Drop rows with a null or non-finite weight, stratum or ``order_by``
+            column first.
         inplace : bool
             Adopt the result on this Sample instead of returning a new one.
         """
@@ -437,7 +331,7 @@ class Weighting:
             n_reps,
             psu=psu,
             rep_prefix=rep_prefix,
-            order_col=order_col,
+            order_by=order_by,
             drop_nulls=drop_nulls,
         )
 
@@ -460,8 +354,7 @@ class Weighting:
         trimming: TrimConfig | None = None,
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         inplace: bool = False,
-        **_legacy: Any,
-    ) -> Any:
+    ) -> Sample:
         """Adjust weights for non-response.
 
         Redistributes the weight of non-respondents to respondents within each
@@ -519,7 +412,6 @@ class Weighting:
         Recorded as ``kind="nonresponse"`` and provenance only: variance treats
         the adjusted weights as fixed, matching R.
         """
-        _reject_legacy_kwargs("adjust", _legacy)
         return self._run(
             inplace,
             _adjust,
@@ -552,8 +444,7 @@ class Weighting:
         ignore_reps: bool = False,
         update_design_wgts: bool = True,
         inplace: bool = False,
-        **_legacy: Any,
-    ) -> Any:
+    ) -> Sample:
         """Rescale weights to a chosen total.
 
         Targets here are conveniences -- sum to n, sum to 1, a chosen level per
@@ -595,7 +486,6 @@ class Weighting:
 
         Recorded as ``kind="normalization"`` and provenance only.
         """
-        _reject_legacy_kwargs("normalize", _legacy)
         return self._run(
             inplace,
             _normalize,
@@ -626,8 +516,7 @@ class Weighting:
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         trimming: TrimConfig | None = None,
         inplace: bool = False,
-        **_legacy: Any,
-    ) -> Any:
+    ) -> Sample:
         """Adjust weights so cells match known population figures.
 
         Unlike ``normalize``, the targets are population constraints, so the
@@ -679,7 +568,6 @@ class Weighting:
         inplace : bool
             Adopt the result on this Sample instead of returning a new one.
         """
-        _reject_legacy_kwargs("poststratify", _legacy)
         return self._run(
             inplace,
             _poststratify,
@@ -711,7 +599,7 @@ class Weighting:
         trimming: TrimConfig | None = None,
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         inplace: bool = False,
-    ) -> Any:
+    ) -> Sample:
         """Standardize weights to a common composition.
 
         Removes confounding by composition: each domain is reweighted to the
@@ -788,13 +676,12 @@ class Weighting:
     # Raking
     # ------------------------------------------------------------------ #
 
-    def controls_margins_template(
+    def rake_template(
         self,
         *,
-        margins: Mapping[str, str],
+        margins: str | Sequence[str],
         na: Literal["error", "level", "drop"] = "error",
         na_label: str = "__NA__",
-        **_legacy: Any,
     ) -> dict[str, dict[Category, float]]:
         """A ``controls`` skeleton for ``rake``: ``{margin: {level: nan}}``.
 
@@ -803,9 +690,9 @@ class Weighting:
 
         Parameters
         ----------
-        margins : dict[str, str]
-            ``{margin name: column}``. Use the column's name as the margin name
-            to pass the filled template to ``rake`` as is.
+        margins : str | Sequence[str]
+            The margin columns. The template is keyed by them, as ``rake``
+            takes its controls.
         na : {"error", "level", "drop"}
             What to do with nulls in a margin column: ``"error"`` refuses
             them, ``"level"`` lists them under ``na_label``, ``"drop"`` leaves
@@ -813,8 +700,7 @@ class Weighting:
         na_label : str
             Key for the null level under ``na="level"``.
         """
-        _reject_legacy_kwargs("controls_margins_template", _legacy)
-        return _controls_margins_template(
+        return _rake_template(
             self._sample,
             margins=margins,
             na=na,
@@ -832,12 +718,10 @@ class Weighting:
         bounds: tuple[float | None, float | None] | None = None,
         tol: float = 1e-4,
         max_iter: int = 100,
-        display_iter: bool = False,
         update_design_wgts: bool = True,
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         trimming: TrimConfig | None = None,
         inplace: bool = False,
-        **_legacy: Any,
     ) -> Sample:
         """Adjust weights to match several marginal distributions at once.
 
@@ -886,8 +770,6 @@ class Weighting:
             Newton steps with ``bounds``. With ``trimming=`` the trim-rake
             cycles are capped by ``trimming.max_iter``, as in ``poststratify``
             and ``calibrate``.
-        display_iter : bool
-            Print the final margin error (and each trim-rake cycle) to stdout.
         update_design_wgts : bool
             Point ``design.wgt`` and the replicate weights at the new columns
             and record the adjustment. False only adds the columns.
@@ -908,7 +790,6 @@ class Weighting:
         inplace : bool
             Adopt the result on this Sample instead of returning a new one.
         """
-        _reject_legacy_kwargs("rake", _legacy)
         return self._run(
             inplace,
             _rake,
@@ -920,7 +801,6 @@ class Weighting:
             bounds=bounds,
             tol=tol,
             max_iter=max_iter,
-            display_iter=display_iter,
             update_design_wgts=update_design_wgts,
             on_nonconvergence=on_nonconvergence,
             trimming=trimming,
@@ -930,14 +810,13 @@ class Weighting:
     # Calibration
     # ------------------------------------------------------------------ #
 
-    def control_aux_template(
+    def calibrate_template(
         self,
         *,
         x: Sequence[Feature],
         by: str | Sequence[str] | None = None,
         na: Literal["error", "level", "drop"] = "error",
         na_label: str = "__NA__",
-        **_legacy: Any,
     ) -> dict[Category, Number] | dict[Category, dict[Category, Number]]:
         """A ``controls`` skeleton for ``calibrate``: ``{level: nan}`` per term, or
         ``{domain: {...}}`` with ``by``.
@@ -960,8 +839,7 @@ class Weighting:
         na_label : str
             Key for the null domain under ``na="level"``.
         """
-        _reject_legacy_kwargs("control_aux_template", _legacy)
-        return _control_aux_template(
+        return _calibrate_template(
             self._sample,
             x=x,
             by=by,
@@ -976,14 +854,13 @@ class Weighting:
         by: str | Sequence[str] | None = None,
         na: Literal["error", "level", "drop"] = "error",
         na_label: str = "__NA__",
-        **_legacy: Any,
     ) -> tuple[np.ndarray, dict[Category, Number] | dict[Category, dict[Category, Number]]]:
         """The auxiliary matrix ``calibrate`` would solve against, with its
         ``controls`` skeleton.
 
         Returns ``(X, template)``: one row per record and one column per level
         of each term, in term order, and the skeleton of
-        ``control_aux_template``. ``X`` and filled totals go to
+        ``calibrate_template``. ``X`` and filled totals go to
         ``calibrate_matrix``.
 
         Parameters
@@ -1002,7 +879,6 @@ class Weighting:
         na_label : str
             Key for the null domain under ``na="level"``.
         """
-        _reject_legacy_kwargs("build_aux_matrix", _legacy)
         return _build_aux_matrix(
             self._sample,
             x=x,
@@ -1027,8 +903,7 @@ class Weighting:
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         trimming: TrimConfig | None = None,
         inplace: bool = False,
-        **_legacy: Any,
-    ) -> Any:
+    ) -> Sample:
         """Calibrate weights to auxiliary control totals (GREG).
 
         Takes no ``cells``: the model is the ``controls`` keys, which may be
@@ -1097,7 +972,6 @@ class Weighting:
         inplace : bool
             Adopt the result on this Sample instead of returning a new one.
         """
-        _reject_legacy_kwargs("calibrate", _legacy)
         return self._run(
             inplace,
             _calibrate,
@@ -1125,7 +999,6 @@ class Weighting:
         wgt_name: str = "calib_wgt",
         update_design_wgts: bool = True,
         labels: Sequence[Category] | None = None,
-        weights_only: bool = False,
         bounds: tuple[float | None, float | None] | None = None,
         tol: float = 1e-7,
         max_iter: int = 50,
@@ -1133,8 +1006,7 @@ class Weighting:
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         trimming: TrimConfig | None = None,
         inplace: bool = False,
-        **_legacy: Any,
-    ) -> Any:
+    ) -> Sample:
         """Calibrate weights against an auxiliary matrix you built (GREG).
 
         ``calibrate`` without the term layer: ``aux_vars`` is used as given,
@@ -1165,9 +1037,6 @@ class Weighting:
         labels : Sequence[Category] | None
             Names of the ``aux_vars`` columns, so ``controls`` can be a dict
             keyed by them.
-        weights_only : bool
-            Return the calibrated main weights as an array and leave the sample
-            alone (``inplace`` is then ignored).
         bounds : tuple[float | None, float | None] | None
             Bounds ``(lo, hi)`` on the adjustment factor g = new weight / old
             weight, held during the solve (R's ``calibrate(bounds=)`` with the
@@ -1197,13 +1066,12 @@ class Weighting:
             raising.
         trimming : TrimConfig | None
             Alternate trimming and re-calibration until both hold, for at most
-            ``trimming.max_iter`` cycles. Ignored with ``weights_only=True``.
+            ``trimming.max_iter`` cycles.
             A control no weights within the bounds can meet fails as ``TRIM_INFEASIBLE``,
             not as non-convergence.
         inplace : bool
             Adopt the result on this Sample instead of returning a new one.
         """
-        _reject_legacy_kwargs("calibrate_matrix", _legacy)
         return self._run(
             inplace,
             _calibrate_matrix,
@@ -1214,7 +1082,6 @@ class Weighting:
             wgt_name=wgt_name,
             update_design_wgts=update_design_wgts,
             labels=labels,
-            weights_only=weights_only,
             bounds=bounds,
             tol=tol,
             max_iter=max_iter,
@@ -1231,18 +1098,19 @@ class Weighting:
         self,
         upper: ThresholdSpec | None = None,
         lower: ThresholdSpec | None = None,
+        *,
         by: str | Sequence[str] | None = None,
         redistribute: bool = True,
         min_cell_size: int = 10,
         max_iter: int = 10,
         tol: float = 1e-6,
         wgt_name: str | None = "trim_wgt",
+        ignore_reps: bool = False,
         update_design_wgts: bool = True,
-        *,
         where: WhereArg = None,
         on_nonconvergence: Literal["error", "warn", "ignore"] = "error",
         inplace: bool = False,
-    ) -> "Sample":
+    ) -> Sample:
         """Cap extreme weights.
 
         Parameters
@@ -1276,6 +1144,11 @@ class Weighting:
         wgt_name : str | None
             Name of the new weight column. None trims the current weight (and
             its replicates) in place, without a new column.
+        ignore_reps : bool
+            Leave the replicate weights untrimmed. The trimmed weight then has
+            no replicate weights (variance is Taylor). Otherwise each replicate
+            is multiplied, row by row, by the main weight's factor
+            ``trimmed / original``; replicates are not trimmed on their own.
         update_design_wgts : bool
             Point ``design.wgt`` at the trimmed column. No effect with
             ``wgt_name=None``.
@@ -1308,6 +1181,7 @@ class Weighting:
             max_iter=max_iter,
             tol=tol,
             wgt_name=wgt_name,
+            ignore_reps=ignore_reps,
             update_design_wgts=update_design_wgts,
             on_nonconvergence=on_nonconvergence,
         )

@@ -17,7 +17,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -45,8 +45,8 @@ def _households():
         }
     )
     s = svy.Sample(df, svy.Design(wgt="wgt"))
-    s.meta.set_var_label("region", "Region of residence")
-    s.meta.set_value_labels("region", {10: "North", 20: "South"})
+    s.meta.set_var_labels({"region": "Region of residence"})
+    s.meta.set_value_labels({"region": {10: "North", 20: "South"}})
     return s
 
 
@@ -429,7 +429,7 @@ def test_a_refused_join_leaves_the_sample_untouched_even_inplace():
 
 def test_the_warning_and_labels_stay_on_the_result():
     p = _persons()
-    p.meta.set_var_label("age", "Age in years")
+    p.meta.set_var_labels({"age": "Age in years"})
     with pytest.warns(svy.SvyWarning, match=r"\[JOIN_UNMATCHED\]"):
         out = p.wrangling.join(_households(), on={"hh": "hh_id"}, cols=["region"])
     assert not [w for w in p.warnings if w.code == "JOIN_UNMATCHED"]
