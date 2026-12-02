@@ -25590,12 +25590,6 @@
       "annotation": "svy.serialize.TDistData | None"
      },
      {
-      "name": "wald_adj",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "svy.serialize.TDistData | None"
-     },
-     {
       "name": "label",
       "kind": "keyword_only",
       "default": "None",
@@ -25639,10 +25633,6 @@
      "annotation": "float"
     },
     "wald": {
-     "kind": "field",
-     "annotation": "TDistData | None"
-    },
-    "wald_adj": {
      "kind": "field",
      "annotation": "TDistData | None"
     }
