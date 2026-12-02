@@ -89,9 +89,9 @@ class TestD0Baseline:
             score="kruskal-wallis",
             drop_nulls=True,
         )
-        assert r.stats.value == pytest.approx(0.784492299264955, rel=REL)
-        assert r.stats.df == pytest.approx(55, abs=0)
-        assert r.stats.p_value == pytest.approx(0.436117228247927, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.784492299264955, rel=REL)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
+        assert r.tests[0].p_value == pytest.approx(0.436117228247927, rel=REL)
 
 
 # =============================================================================
@@ -109,7 +109,7 @@ class TestD1StratClustWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.value == pytest.approx(0.522103129451314, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.522103129451314, rel=REL)
 
     def test_df(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -119,7 +119,7 @@ class TestD1StratClustWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(55, abs=0)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
 
     def test_p_value(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -129,7 +129,7 @@ class TestD1StratClustWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.603695071503463, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.603695071503463, rel=REL)
 
     def test_diff(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -139,7 +139,7 @@ class TestD1StratClustWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.diff[0].diff == pytest.approx(0.0182527504967008, rel=REL)
+        assert r.tests[0].diff == pytest.approx(0.0182527504967008, rel=REL)
 
     def test_where_changes_result(self, sample_strat_clust):
         r_full = sample_strat_clust.categorical.ranktest(
@@ -155,7 +155,7 @@ class TestD1StratClustWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r_full.stats.value != pytest.approx(r_where.stats.value, rel=1e-3)
+        assert r_full.tests[0].t != pytest.approx(r_where.tests[0].t, rel=1e-3)
 
 
 # =============================================================================
@@ -173,7 +173,7 @@ class TestD3WgtOnlyWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.value == pytest.approx(0.585877765121064, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.585877765121064, rel=REL)
 
     def test_df(self, sample_wgt):
         r = sample_wgt.categorical.ranktest(
@@ -183,7 +183,7 @@ class TestD3WgtOnlyWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(459, abs=0)
+        assert r.tests[0].df == pytest.approx(459, abs=0)
 
     def test_p_value(self, sample_wgt):
         r = sample_wgt.categorical.ranktest(
@@ -193,7 +193,7 @@ class TestD3WgtOnlyWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.558245623066575, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.558245623066575, rel=REL)
 
 
 # =============================================================================
@@ -211,7 +211,7 @@ class TestD4WgtOnlyKSampleWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.value == pytest.approx(1.9757411445315, rel=REL)
+        assert r.tests[0].f == pytest.approx(1.9757411445315, rel=REL)
 
     def test_df(self, sample_wgt):
         r = sample_wgt.categorical.ranktest(
@@ -221,8 +221,8 @@ class TestD4WgtOnlyKSampleWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df_num == pytest.approx(3, abs=0)
-        assert r.stats.df_den == pytest.approx(457, abs=0)
+        assert r.tests[0].df_num == pytest.approx(3, abs=0)
+        assert r.tests[0].df_den == pytest.approx(457, abs=0)
 
     def test_p_value(self, sample_wgt):
         r = sample_wgt.categorical.ranktest(
@@ -232,7 +232,7 @@ class TestD4WgtOnlyKSampleWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.11680424564279, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.11680424564279, rel=REL)
 
 
 # =============================================================================
@@ -250,7 +250,7 @@ class TestD5ClustKSampleWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.value == pytest.approx(2.33227560517172, rel=REL)
+        assert r.tests[0].f == pytest.approx(2.33227560517172, rel=REL)
 
     def test_df(self, sample_clust):
         r = sample_clust.categorical.ranktest(
@@ -260,8 +260,8 @@ class TestD5ClustKSampleWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df_num == pytest.approx(3, abs=0)
-        assert r.stats.df_den == pytest.approx(56, abs=0)
+        assert r.tests[0].df_num == pytest.approx(3, abs=0)
+        assert r.tests[0].df_den == pytest.approx(56, abs=0)
 
     def test_p_value(self, sample_clust):
         r = sample_clust.categorical.ranktest(
@@ -271,7 +271,7 @@ class TestD5ClustKSampleWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.0838982042541097, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.0838982042541097, rel=REL)
 
 
 # =============================================================================
@@ -289,7 +289,7 @@ class TestD6StratClustVdWWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.value == pytest.approx(0.0250406685671114, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.0250406685671114, rel=REL)
 
     def test_df(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -299,7 +299,7 @@ class TestD6StratClustVdWWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(55, abs=0)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
 
     def test_diff(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -309,7 +309,7 @@ class TestD6StratClustVdWWhereIncome:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.diff[0].diff == pytest.approx(0.00304630135277791, rel=REL)
+        assert r.tests[0].diff == pytest.approx(0.00304630135277791, rel=REL)
 
 
 # =============================================================================
@@ -328,7 +328,7 @@ class TestD7StratClustWhereEduc:
             drop_nulls=True,
             where=pl.col("educ") == "Postgraduate",
         )
-        assert r.stats.value == pytest.approx(-0.3414963051553, rel=REL)
+        assert r.tests[0].t == pytest.approx(-0.3414963051553, rel=REL)
 
     def test_df(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -338,7 +338,7 @@ class TestD7StratClustWhereEduc:
             drop_nulls=True,
             where=pl.col("educ") == "Postgraduate",
         )
-        assert r.stats.df == pytest.approx(51, abs=0)
+        assert r.tests[0].df == pytest.approx(51, abs=0)
 
     def test_p_value(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -348,7 +348,7 @@ class TestD7StratClustWhereEduc:
             drop_nulls=True,
             where=pl.col("educ") == "Postgraduate",
         )
-        assert r.stats.p_value == pytest.approx(0.734133074246, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.734133074246, rel=REL)
 
 
 # =============================================================================
@@ -367,10 +367,10 @@ class TestWhereWithBy:
             where=pl.col("income") > 50000,
             by="region",
         )
-        from svy.categorical.ranktest import RankTestByResult
+        from svy.categorical import RankTest
 
-        assert isinstance(results, RankTestByResult)
-        assert len(results) == 4
+        assert isinstance(results, RankTest)
+        assert len(results.tests) == 4
 
         expected = {
             "1": dict(value=0.6533721584475315, df=13.0, p=0.5249046355691003),
@@ -379,12 +379,12 @@ class TestWhereWithBy:
             "4": dict(value=0.8619117855740701, df=13.0, p=0.40435504250515397),
         }
 
-        for r in results:
-            by_val = str(r.diff[0].by_level)
+        for row in results.tests:
+            by_val = str(row.by_level[0])
             exp = expected[by_val]
-            assert r.stats.value == pytest.approx(exp["value"], rel=REL)
-            assert r.stats.df == pytest.approx(exp["df"], abs=0)
-            assert r.stats.p_value == pytest.approx(exp["p"], rel=REL)
+            assert row.t == pytest.approx(exp["value"], rel=REL)
+            assert row.df == pytest.approx(exp["df"], abs=0)
+            assert row.p_value == pytest.approx(exp["p"], rel=REL)
 
     def test_where_income_by_region_wgt_only(self, sample_wgt):
         """where=income>50000, by=region — wgt only, per-region domain DF."""
@@ -396,10 +396,10 @@ class TestWhereWithBy:
             where=pl.col("income") > 50000,
             by="region",
         )
-        from svy.categorical.ranktest import RankTestByResult
+        from svy.categorical import RankTest
 
-        assert isinstance(results, RankTestByResult)
-        assert len(results) == 4
+        assert isinstance(results, RankTest)
+        assert len(results.tests) == 4
 
         expected = {
             "1": dict(value=0.8185408770118657, df=111.0, p=0.414802225330125),
@@ -408,12 +408,12 @@ class TestWhereWithBy:
             "4": dict(value=0.8106681952919169, df=122.0, p=0.4191348293337569),
         }
 
-        for r in results:
-            by_val = str(r.diff[0].by_level)
+        for row in results.tests:
+            by_val = str(row.by_level[0])
             exp = expected[by_val]
-            assert r.stats.value == pytest.approx(exp["value"], rel=REL)
-            assert r.stats.df == pytest.approx(exp["df"], abs=0)
-            assert r.stats.p_value == pytest.approx(exp["p"], rel=REL)
+            assert row.t == pytest.approx(exp["value"], rel=REL)
+            assert row.df == pytest.approx(exp["df"], abs=0)
+            assert row.p_value == pytest.approx(exp["p"], rel=REL)
 
     def test_where_educ_postgrad_by_region(self, sample_strat_clust):
         """where=educ==Postgraduate, by=region — domain doesn't cover all PSUs,
@@ -426,10 +426,10 @@ class TestWhereWithBy:
             where=pl.col("educ") == "Postgraduate",
             by="region",
         )
-        from svy.categorical.ranktest import RankTestByResult
+        from svy.categorical import RankTest
 
-        assert isinstance(results, RankTestByResult)
-        assert len(results) == 4
+        assert isinstance(results, RankTest)
+        assert len(results.tests) == 4
 
         expected = {
             "1": dict(value=0.5005716353309074, df=12.0, p=0.6257268608395756),
@@ -438,12 +438,12 @@ class TestWhereWithBy:
             "4": dict(value=-2.0268982082746247, df=11.0, p=0.06761032926652448),
         }
 
-        for r in results:
-            by_val = str(r.diff[0].by_level)
+        for row in results.tests:
+            by_val = str(row.by_level[0])
             exp = expected[by_val]
-            assert r.stats.value == pytest.approx(exp["value"], rel=REL)
-            assert r.stats.df == pytest.approx(exp["df"], abs=0)
-            assert r.stats.p_value == pytest.approx(exp["p"], rel=REL)
+            assert row.t == pytest.approx(exp["value"], rel=REL)
+            assert row.df == pytest.approx(exp["df"], abs=0)
+            assert row.p_value == pytest.approx(exp["p"], rel=REL)
 
     def test_where_none_is_full_sample(self, sample_strat_clust):
         r1 = sample_strat_clust.categorical.ranktest(
@@ -459,8 +459,8 @@ class TestWhereWithBy:
             drop_nulls=True,
             where=None,
         )
-        assert r1.stats.value == pytest.approx(r2.stats.value, rel=1e-10)
-        assert r1.stats.p_value == pytest.approx(r2.stats.p_value, rel=1e-10)
+        assert r1.tests[0].t == pytest.approx(r2.tests[0].t, rel=1e-10)
+        assert r1.tests[0].p_value == pytest.approx(r2.tests[0].p_value, rel=1e-10)
 
 
 # =============================================================================
@@ -493,8 +493,11 @@ class TestRankScoreMethodEnum:
         kwargs = dict(y="income", group=group, drop_nulls=True, where=pl.col("income") > 50000)
         r_enum = sample_strat_clust.categorical.ranktest(score=member, **kwargs)
         r_str = sample_strat_clust.categorical.ranktest(score=_ENUM_TO_ALIAS[member], **kwargs)
-        assert r_enum.stats.value == pytest.approx(r_str.stats.value, rel=1e-12)
-        assert r_enum.stats.p_value == pytest.approx(r_str.stats.p_value, rel=1e-12)
+        stat = "t" if group == "sex" else "f"
+        assert getattr(r_enum.tests[0], stat) == pytest.approx(
+            getattr(r_str.tests[0], stat), rel=1e-12
+        )
+        assert r_enum.tests[0].p_value == pytest.approx(r_str.tests[0].p_value, rel=1e-12)
 
     def test_vdw_enum_matches_r(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
@@ -504,8 +507,8 @@ class TestRankScoreMethodEnum:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.value == pytest.approx(0.0250406685671114, rel=REL)
-        assert r.diff[0].diff == pytest.approx(0.00304630135277791, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.0250406685671114, rel=REL)
+        assert r.tests[0].diff == pytest.approx(0.00304630135277791, rel=REL)
 
     def test_invalid_type_raises(self):
         with pytest.raises(TypeError, match="RankScoreMethod"):
@@ -515,21 +518,21 @@ class TestRankScoreMethodEnum:
 class TestDefaultScore:
     def test_no_score_is_kruskal_wallis_matching_r(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(y="income", group="sex", drop_nulls=True)
-        assert r.stats.value == pytest.approx(0.784492299264955, rel=REL)
-        assert r.stats.p_value == pytest.approx(0.436117228247927, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.784492299264955, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.436117228247927, rel=REL)
 
     def test_no_score_equals_explicit_on_k_samples(self, sample_strat_clust):
         kw = dict(y="income", group="educ", drop_nulls=True)
         default = sample_strat_clust.categorical.ranktest(**kw)
         explicit = sample_strat_clust.categorical.ranktest(**kw, score="kruskal-wallis")
-        assert default.stats.value == explicit.stats.value
-        assert default.method_name == explicit.method_name
+        assert default.tests[0].f == explicit.tests[0].f
+        assert default.score == explicit.score
 
     def test_score_fn_alone_still_works(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ranktest(
             y="income", group="sex", score_fn=lambda rk, n: rk / n, drop_nulls=True
         )
-        assert r.stats.value == pytest.approx(0.784492299264955, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.784492299264955, rel=REL)
 
     def test_score_and_score_fn_together_still_raise(self, sample_strat_clust):
         from svy.errors import EstimationError

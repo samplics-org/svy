@@ -196,11 +196,3 @@ def test_saved_result_leaves_info_out_and_none_when_empty():
     assert [f["code"] for f in json.loads(to_json(est))["findings"]] == ["TAYLOR_WITHOUT_DESIGN"]
     clean = s.estimation.mean("y", method="replication")
     assert json.loads(to_json(clean))["findings"] is None
-
-
-def test_older_payload_without_findings_still_decodes():
-    est = _quiet(CALLS["mean"], _reps_without_design())
-    payload = json.loads(to_json(est))
-    del payload["findings"]
-    payload["schema_version"] = "svy-result/0.10"
-    assert from_json(json.dumps(payload).encode()).findings is None

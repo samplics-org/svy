@@ -4,7 +4,7 @@ median() and quantile() report the quantile rule they were computed with.
 
 ``Estimate.quantile_rule`` used to stay at its constructor default (``LINEAR``)
 whatever ``quantile_rule=`` was passed, so the attribute, the printed header and
-the serialized ``q_method`` field all misreported it, while the values
+the serialized ``quantile_rule`` field all misreported it, while the values
 themselves used the requested rule.
 """
 
@@ -74,7 +74,7 @@ def _assert_reported(res, expected: QuantileMethod) -> None:
     assert members
     for m in members:
         assert m.quantile_rule is expected
-        assert json.loads(to_json(m))["q_method"] == expected.value
+        assert json.loads(to_json(m))["quantile_rule"] == expected.value
         assert f"quantile_rule={expected.value.lower()}" in m.__plain_str__().splitlines()[0]
 
 
@@ -320,7 +320,7 @@ NON_QUANTILE = {
 def _assert_no_rule(res) -> None:
     for m in _members(res):
         assert m.quantile_rule is None
-        assert json.loads(to_json(m))["q_method"] is None
+        assert json.loads(to_json(m))["quantile_rule"] is None
         assert from_json(to_json(m)).quantile_rule is None
         assert "quantile_rule" not in m.__plain_str__()
 
@@ -356,19 +356,19 @@ class TestNonQuantileHasNoRule:
         )
         assert [m.quantile_rule for m in mixed] == [None, QuantileMethod.NEAREST, None]
         payload = json.loads(to_json(mixed))
-        assert [e["q_method"] for e in payload["estimates"]] == [None, "Nearest", None]
+        assert [e["quantile_rule"] for e in payload["estimates"]] == [None, "Nearest", None]
         back = from_json(to_json(mixed))
         assert [e.quantile_rule for e in back.estimates] == [None, "Nearest", None]
         assert "quantile_rule=nearest" in mixed.__plain_str__().splitlines()[0]
 
     def test_old_payload_with_linear_still_decodes(self, sample):
         payload = json.loads(to_json(sample.estimation.mean("y")))
-        payload["q_method"] = "Linear"
+        payload["quantile_rule"] = "Linear"
         assert from_json(json.dumps(payload).encode()).quantile_rule == "Linear"
 
     def test_payload_without_the_field_decodes_to_none(self, sample):
         payload = json.loads(to_json(sample.estimation.mean("y")))
-        del payload["q_method"]
+        del payload["quantile_rule"]
         assert from_json(json.dumps(payload).encode()).quantile_rule is None
 
     def test_default_on_a_new_estimate(self):

@@ -100,15 +100,21 @@ class SerializationError(SvyError):
 
     @classmethod
     def schema_mismatch(cls, *, got: str, expected: str, where: str) -> "SerializationError":
+        # 0.x is every svy before 2026.0; 1.0 renamed fields, so those payloads cannot be read.
+        before = got.partition("/")[2].startswith("0.")
         return cls.ValueError(
             title="Payload from another schema version",
-            detail=f"The payload was written as {got!r}; this svy reads {expected!r}.",
+            detail=f"The payload was written as {got!r}"
+            + (", by svy before 2026.0" if before else "")
+            + f"; this svy reads {expected!r}.",
             code=Code.PAYLOAD_SCHEMA_MISMATCH,
             where=where,
             param="schema_version",
             got=got,
             expected=expected,
-            hint="Read it with the svy release that wrote it, or rerun the analysis to save it again.",
+            hint="Read it with svy < 2026.0, or rerun the analysis to save it again."
+            if before
+            else "Read it with the svy release that wrote it, or rerun the analysis to save it again.",
             docs_url=_DOCS_URL,
         )
 

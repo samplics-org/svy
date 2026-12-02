@@ -73,8 +73,8 @@ R_K_SAMPLE = [
     ("calibration", "t", "df", "p"), R_TWO_SAMPLE, ids=[c[0] for c in R_TWO_SAMPLE]
 )
 def test_two_sample_matches_r(calibration, t, df, p):
-    stats = _sample(calibration).categorical.ranktest("api00", group="comp.imp").stats
-    assert stats.value == pytest.approx(t, rel=REL)
+    stats = _sample(calibration).categorical.ranktest("api00", group="comp.imp").tests[0]
+    assert stats.t == pytest.approx(t, rel=REL)
     assert stats.df == df
     assert stats.p_value == pytest.approx(p, rel=REL)
 
@@ -83,8 +83,8 @@ def test_two_sample_matches_r(calibration, t, df, p):
     ("calibration", "f", "df_num", "df_den", "p"), R_K_SAMPLE, ids=[c[0] for c in R_K_SAMPLE]
 )
 def test_k_sample_matches_r(calibration, f, df_num, df_den, p):
-    stats = _sample(calibration).categorical.ranktest("api00", group="m3").stats
-    assert stats.value == pytest.approx(f, rel=REL)
+    stats = _sample(calibration).categorical.ranktest("api00", group="m3").tests[0]
+    assert stats.f == pytest.approx(f, rel=REL)
     assert stats.df_num == df_num
     assert stats.df_den == df_den
     assert stats.p_value == pytest.approx(p, rel=REL)
@@ -98,8 +98,8 @@ def test_custom_wilcoxon_score_matches_r(calibration, t, df, p):
     stats = (
         _sample(calibration)
         .categorical.ranktest("api00", group="comp.imp", score_fn=lambda rk, n: rk / n)
-        .stats
+        .tests[0]
     )
-    assert stats.value == pytest.approx(t, rel=REL)
+    assert stats.t == pytest.approx(t, rel=REL)
     assert stats.df == df
     assert stats.p_value == pytest.approx(p, rel=REL)

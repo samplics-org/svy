@@ -80,8 +80,10 @@ K_SAMPLE_GROUP = {"strat_fpc": "m3", "strat": "m3", "clus2_fpc": "stype", "clus2
     ("design", "t", "df", "p"), R_TWO_SAMPLE, ids=[c[0] for c in R_TWO_SAMPLE]
 )
 def test_two_sample_matches_r(design, t, df, p):
-    stats = SAMPLES[design]().categorical.ranktest("api00", group=TWO_SAMPLE_GROUP[design]).stats
-    assert stats.value == pytest.approx(t, rel=REL)
+    stats = (
+        SAMPLES[design]().categorical.ranktest("api00", group=TWO_SAMPLE_GROUP[design]).tests[0]
+    )
+    assert stats.t == pytest.approx(t, rel=REL)
     assert stats.df == df
     assert stats.p_value == pytest.approx(p, rel=REL)
 
@@ -90,8 +92,8 @@ def test_two_sample_matches_r(design, t, df, p):
     ("design", "f", "df_num", "df_den", "p"), R_K_SAMPLE, ids=[c[0] for c in R_K_SAMPLE]
 )
 def test_k_sample_matches_r(design, f, df_num, df_den, p):
-    stats = SAMPLES[design]().categorical.ranktest("api00", group=K_SAMPLE_GROUP[design]).stats
-    assert stats.value == pytest.approx(f, rel=REL)
+    stats = SAMPLES[design]().categorical.ranktest("api00", group=K_SAMPLE_GROUP[design]).tests[0]
+    assert stats.f == pytest.approx(f, rel=REL)
     assert stats.df_num == df_num
     assert stats.df_den == df_den
     assert stats.p_value == pytest.approx(p, rel=REL)
@@ -107,8 +109,8 @@ def test_custom_wilcoxon_score_matches_r(design, t, df, p):
         .categorical.ranktest(
             "api00", group=TWO_SAMPLE_GROUP[design], score_fn=lambda rk, n: rk / n
         )
-        .stats
+        .tests[0]
     )
-    assert stats.value == pytest.approx(t, rel=REL)
+    assert stats.t == pytest.approx(t, rel=REL)
     assert stats.df == df
     assert stats.p_value == pytest.approx(p, rel=REL)

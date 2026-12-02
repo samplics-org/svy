@@ -1,4 +1,4 @@
-"""Tables name their axes row/col and their observed levels row_levels/col_levels; saved fields keep their 0.x names."""
+"""Tables name their axes row/col and their observed levels row_levels/col_levels; saved fields take the same names."""
 
 import json
 
@@ -72,13 +72,13 @@ def test_cells_take_the_new_keywords():
     assert (c.row, c.col) == ("a", "x")
 
 
-def test_saved_fields_keep_their_names_until_1_0(sample):
+def test_saved_fields_take_their_1_0_names(sample):
     t = sample.categorical.tabulate("sex", "region")
     payload = json.loads(to_json(t))
-    assert (payload["rowvar"], payload["colvar"]) == ("sex", "region")
-    assert (payload["rowvals"], payload["colvals"]) == (["f", "m"], [1, 2, 3])
-    assert {"rowvar", "colvar"} <= payload["estimates"][0].keys()
-    assert not {"row", "col", "row_levels", "col_levels"} & payload.keys()
+    assert (payload["row"], payload["col"]) == ("sex", "region")
+    assert (payload["row_levels"], payload["col_levels"]) == (["f", "m"], [1, 2, 3])
+    assert {"row", "col"} <= payload["estimates"][0].keys()
+    assert not {"rowvar", "colvar", "rowvals", "colvals"} & payload.keys()
     back = from_json(to_json(t))
     assert (back.row, back.col, back.row_levels, back.col_levels) == (
         "sex",

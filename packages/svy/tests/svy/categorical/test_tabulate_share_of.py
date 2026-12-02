@@ -1,5 +1,3 @@
-import json
-
 import numpy as np
 import polars as pl
 import pytest
@@ -152,11 +150,3 @@ def test_saved_table_keeps_share_of(sample):
     t = sample.categorical.tabulate("classe", "internet", share_of="row")
     back = svy.serialize.from_json(svy.serialize.to_json(t))
     assert back.share_of == "row"
-
-
-def test_older_payload_reads_as_total(sample):
-    raw = json.loads(svy.serialize.to_json(sample.categorical.tabulate("classe", "internet")))
-    raw.pop("share_of")
-    raw["schema_version"] = "svy-result/0.7"
-    back = svy.serialize.from_json(json.dumps(raw).encode())
-    assert back.share_of == "total"

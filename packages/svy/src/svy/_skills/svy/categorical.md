@@ -47,8 +47,9 @@ two_way.stats.f.p_value  # Rao-Scott F test of independence
 ```python
 one_sample = sample.categorical.ttest("employed", mean_h0=0.5)
 two_groups = sample.categorical.ttest("income", group="sex")
-two_groups.to_polars()  # y, group_var, diff, se, lci, uci, t, df, p_value
+two_groups.to_polars()  # y_var, group_var, est (the difference), se, lci, uci, t, df, p_value
 by_region = sample.categorical.ttest("income", group="sex", by="region")
+by_region.tests  # one row per region: diff, se, lci, uci, t, df, p_value
 ```
 
 `alternative="less"` or `"greater"` gives one-sided tests.

@@ -1,31 +1,17 @@
 {
   "alpha": 0.05,
   "alternative": "two-sided",
-  "diff": [
-    {
-      "by": null,
-      "by_level": null,
-      "diff": 3000.0,
-      "lci": 1400.0,
-      "se": 800.0,
-      "uci": 4600.0,
-      "y": "income"
-    }
-  ],
+  "by": null,
   "estimates": [
     {
-      "by": null,
       "by_level": null,
       "cv": 0.01875,
       "est": 48000.0,
-      "group": "urban",
       "group_level": "Rural",
       "lci": 46200.0,
       "n": 17,
       "se": 900.0,
-      "uci": 49800.0,
-      "y": "income",
-      "y_level": null
+      "uci": 49800.0
     }
   ],
   "findings": null,
@@ -37,15 +23,25 @@
     ],
     "var": "urban"
   },
-  "kind": "ttest_two_groups",
+  "kind": "ttest",
+  "labels": null,
+  "mean_h0": 0.0,
   "pair": null,
   "paired": false,
-  "schema_version": "svy-result/0.13",
-  "stats": {
-    "df": 18.0,
-    "p_value": 0.0015,
-    "t": 3.75
-  },
+  "schema_version": "svy-result/1.0",
+  "tests": [
+    {
+      "by_level": null,
+      "df": 18.0,
+      "diff": 3000.0,
+      "lci": 1400.0,
+      "p_value": 0.0015,
+      "se": 800.0,
+      "t": 3.75,
+      "uci": 4600.0
+    }
+  ],
   "variance": "Taylor",
+  "where": null,
   "y": "income"
 }

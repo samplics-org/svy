@@ -18,8 +18,7 @@
         "df": 496,
         "p_value": 0.0001,
         "value": 16.0
-      },
-      "wald_adj": null
+      }
     }
   ],
   "family": "gaussian",
@@ -30,7 +29,7 @@
   "kind": "glm_fit",
   "link": "identity",
   "offset": null,
-  "schema_version": "svy-result/0.13",
+  "schema_version": "svy-result/1.0",
   "stats": {
     "aic": 6020.5,
     "bic": 6040.3,
@@ -57,6 +56,6 @@
   },
   "terms": [],
   "variance": "Taylor",
-  "where_clause": null,
+  "where": null,
   "y": "income"
 }

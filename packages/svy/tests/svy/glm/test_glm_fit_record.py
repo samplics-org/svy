@@ -2,7 +2,7 @@
 """
 What a fitted GLM records about itself: ``to_dict()`` gives plain Python
 values (it used to raise on numpy scalars), and a ``where=`` fit keeps its
-domain in ``where_clause``, printed and serialized like an ``Estimate``'s.
+domain in ``where``, printed and serialized like an ``Estimate``'s.
 """
 
 import json
@@ -78,7 +78,7 @@ class TestToDict:
         assert [c["est"] for c in d["coefs"]] == [float(c.est) for c in fit.coefs]
         assert d["stats"]["n"] == int(fit.stats.n)
         assert d["alpha"] == fit.alpha
-        assert d["where_clause"] == fit.where
+        assert d["where"] == fit.where
 
     def test_categorical_and_negative_binomial(self, sample):
         fit = sample.glm.fit("y_cnt", x=[svy.Cat("g"), "x"], family="negative_binomial")
@@ -145,17 +145,17 @@ class TestWhereClause:
         s = sample if design == "taylor" else jk_sample
         fit = s.glm.fit("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1)
         payload = json.loads(to_json(fit))
-        assert payload["where_clause"] == fit.where
+        assert payload["where"] == fit.where
         back = from_json(to_json(fit))
         assert back.where == fit.where
         assert back.alpha == 0.1
 
     def test_json_without_where(self, sample):
         fit = sample.glm.fit("y_num", x=["x"])
-        assert json.loads(to_json(fit))["where_clause"] is None
+        assert json.loads(to_json(fit))["where"] is None
         assert from_json(to_json(fit)).where is None
 
     def test_old_payload_without_field_decodes(self, sample):
         payload = json.loads(to_json(sample.glm.fit("y_num", x=["x"], where={"g": "a"})))
-        del payload["where_clause"]
+        del payload["where"]
         assert from_json(json.dumps(payload).encode()).where is None
