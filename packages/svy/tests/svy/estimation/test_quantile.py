@@ -567,6 +567,6 @@ class TestOtherPaths:
         result = sample.estimation.quantile("income", p=(0.25, 0.75))
         data = serialize(result)
 
-        assert data.kind == "estimate_list"
-        assert [m.estimates[0].p for m in data.estimates] == [0.25, 0.75]
+        assert data.kind == "result_list"
+        assert [m.estimates[0].p for m in data.members] == [0.25, 0.75]
         assert len(to_json(result)) > 0

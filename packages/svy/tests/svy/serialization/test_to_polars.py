@@ -113,6 +113,27 @@ CASES = [
         lambda s: s.categorical.ranktest("y", group="region", by="sex"),
         {"tidy": False},
     ),
+    ("margins", lambda s: s.glm.fit("y", x=["z"]).margins(variables="z"), {}),
+    (
+        "margins_list",
+        lambda s: s.glm.fit("y", x=["z", svy.Cat("region")]).margins(variables=["z", "region"]),
+        {},
+    ),
+    (
+        "sample_size",
+        lambda s: svy.size.SampleSize().estimate_prop(p={"a": 0.3, "b": 0.5}, moe=0.05),
+        {},
+    ),
+    (
+        "allocation",
+        lambda s: (
+            svy.size.SampleSize()
+            .estimate_prop(p=0.3, moe=0.05)
+            .allocate(pop_size={"a": 100, "b": 300}, method="neyman", sigma={"a": 1, "b": 2})
+        ),
+        {},
+    ),
+    ("power", lambda s: svy.size.Power().compare_means(mu1=1, mu2=1.5, sigma1=1, n=100), {}),
     ("table_one", lambda s: s.categorical.tabulate("region"), {}),
     ("table_two", lambda s: s.categorical.tabulate("region", "sex"), {}),
     ("table_two_raw", lambda s: s.categorical.tabulate("region", "sex"), {"tidy": False}),
@@ -159,8 +180,14 @@ def test_matches_live_table(sample, build, opts):
 
 def _payload_rows(data, opts) -> list:
     kind = data.kind
-    if kind == "estimate_list":
-        return [p for m in data.estimates for p in m.estimates]
+    if kind == "result_list":
+        return [p for m in data.members for p in _payload_rows(m, opts)]
+    if kind == "glm_margins":
+        return list(range(len(data.est)))
+    if kind == "sample_size":
+        return data.sizes if data.allocation is None else data.allocation
+    if kind == "power":
+        return data.rows
     if kind == "ttest":
         return data.estimates if opts.get("component") == "estimates" else data.tests
     if kind == "ranktest":
@@ -202,7 +229,7 @@ def test_row_index_follows_the_display_sort(sample):
 def test_estimate_list_row_index_counts_through_members(sample):
     data = _payload(sample.estimation.mean(["y", "z"], by="sex"))
     table = to_polars(data, row_index="row")
-    flat = [p for m in data.estimates for p in m.estimates]
+    flat = [p for m in data.members for p in m.estimates]
     assert [flat[i].est for i in table["row"]] == table["est"].to_list()
 
 
