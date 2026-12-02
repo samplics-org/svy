@@ -51,6 +51,8 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **BRR and paired jackknife undercounted variance strata when PSU IDs repeat across strata.** This could halve the degrees of freedom and pair PSUs from different strata. Contributed by @chenyangsu (#470).
+
 - **The adjusted Wald F of a GLM (`stats.wald_adj`) reports the denominator df its p-value uses,** `d - p + 1`, instead of the design df `d`. The statistic and p-value were already right.
 - **Every weighting method checks that its replicate columns `<wgt_name>1..R` are free, not just `<wgt_name>`, before any work.** `trim` silently overwrote an existing `<wgt_name>1`, and no method checked those names. `WGT_NAME_EXISTS` names the taken columns, and its suggested name avoids them.
 
