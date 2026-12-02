@@ -32,6 +32,8 @@ _ALIASES: dict[str, dict[str, str]] = {
         "DimensionError": "the error of the part of svy you called, in svy.errors (DataError, "
         "EstimationError, ...); a missing column is also a KeyError",
         "EstimateList": "svy.estimation.ResultList",
+        "TTestOneGroup": "svy.categorical.TTest",
+        "TTestTwoGroups": "svy.categorical.TTest",
         "Survey": _SAMPLE_AND_DESIGN,
         "SurveyDesign": _SAMPLE_AND_DESIGN,
         "survey_design": _SAMPLE_AND_DESIGN,
@@ -58,6 +60,30 @@ _ALIASES: dict[str, dict[str, str]] = {
     },
     "svy.glm": {
         "GLMMarginsList": "svy.glm.ResultList",
+    },
+    "svy.categorical": {
+        "TTestOneGroup": "svy.categorical.TTest",
+        "TTestTwoGroups": "svy.categorical.TTest",
+        "TTestByResult": "svy.categorical.TTest: by= domains are rows of its tests",
+        "TtestEst": "svy.categorical.TTestEst",
+        "RankTestTwoSample": "svy.categorical.RankTest",
+        "RankTestKSample": "svy.categorical.RankTest",
+        "RankTestByResult": "svy.categorical.RankTest: by= domains are rows of its tests",
+    },
+    "TTest": {
+        "stats": "tests: a row per domain with diff, se, lci, uci, t, df and p_value",
+        "diff": "tests: a row per domain with diff, se, lci, uci, t, df and p_value",
+        "results": "tests and estimates: by= domains are their rows",
+    },
+    "RankTest": {
+        "stats": "tests: a row per domain with the test that ran",
+        "diff": "tests: a row per domain with the test that ran",
+        "results": "tests: by= domains are its rows",
+        "method_name": "score",
+        "group_var": "group",
+        "group_levels": "levels",
+        "groups": "group and levels",
+        "estimates": "tests: a rank test has no estimates",
     },
     "ResultList": {
         "contrast": "result[i].contrast(...): a list's members are estimated apart, "
@@ -223,7 +249,7 @@ _STYLED = {
 }
 for _owner in (
     "Sample", "Design", "Estimate", "Table", "GLMFit", "GLMPred", "GLMMargins", "ResultList",
-    "TTestOneGroup", "TTestTwoGroups", "TTestByResult",
+    "TTest", "RankTest",
 ):  # fmt: skip
     _names = _ALIASES.setdefault(_owner, {})
     for _name, _use in _GLOBAL_PRINT.items():
@@ -231,7 +257,7 @@ for _owner in (
 for _owner in ("Estimate", "Table", "GLMFit"):
     _ALIASES[_owner].update(_STYLED)
 _ALIASES["Table"]["set_decimals"] = "style(decimals=...)"
-for _owner in ("Estimate", "GLMFit", "TTestByResult"):
+for _owner in ("Estimate", "GLMFit", "TTest", "RankTest"):
     _ALIASES.setdefault(_owner, {})["where_clause"] = "where"
 for _owner in ("Estimate", "Contrast"):
     _ALIASES.setdefault(_owner, {})["method"] = "variance"
@@ -251,9 +277,8 @@ _RESULTS = frozenset(
         "Estimate",
         "ResultList",
         "Table",
-        "TTestOneGroup",
-        "TTestTwoGroups",
-        "TTestByResult",
+        "TTest",
+        "RankTest",
         "Contrast",
     }
 )

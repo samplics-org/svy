@@ -1,6 +1,11 @@
 {
   "alpha": 0.05,
   "df": 496.0,
+  "est": [
+    50000.0,
+    52000.0,
+    48000.0
+  ],
   "kind": "glm_pred",
   "lci": [
     48000.0,
@@ -12,7 +17,7 @@
     -300.0,
     150.0
   ],
-  "schema_version": "svy-result/0.13",
+  "schema_version": "svy-result/1.0",
   "se": [
     1000.0,
     1100.0,
@@ -24,10 +29,5 @@
     49800.0
   ],
   "variance": "Taylor",
-  "y": "income",
-  "yhat": [
-    50000.0,
-    52000.0,
-    48000.0
-  ]
+  "y": "income"
 }

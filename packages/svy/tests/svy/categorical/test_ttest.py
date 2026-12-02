@@ -123,12 +123,12 @@ def test_ttest_one_sample(synthetic_sample_df, design_kwargs, expected):
     assert result.mean_h0 == mean_h0
     assert result.alpha == alpha
     assert result.alternative == "two-sided"
-    assert result.diff and len(result.diff) >= 1
+    assert result.tests and len(result.tests) >= 1
     assert result.estimates and len(result.estimates) >= 1
-    assert result.stats is not None
+    assert result.tests[0] is not None
 
     # Diff estimates (what we're testing)
-    diff0 = result.diff[0]
+    diff0 = result.tests[0]
     exp_diff = expected["diff"]
     assert diff0.diff == pytest.approx(exp_diff["diff"], rel=REL)
     assert diff0.lci == pytest.approx(exp_diff["lci"], rel=REL)
@@ -136,9 +136,9 @@ def test_ttest_one_sample(synthetic_sample_df, design_kwargs, expected):
 
     # Test statistics
     exp_stats = expected["stats"]
-    assert result.stats.df == pytest.approx(exp_stats["df"], abs=0)
-    assert result.stats.t == pytest.approx(exp_stats["t"], rel=REL)
-    assert result.stats.p_value == pytest.approx(exp_stats["p_value"], rel=1e-3)
+    assert result.tests[0].df == pytest.approx(exp_stats["df"], abs=0)
+    assert result.tests[0].t == pytest.approx(exp_stats["t"], rel=REL)
+    assert result.tests[0].p_value == pytest.approx(exp_stats["p_value"], rel=1e-3)
 
 
 # =============================================================================
@@ -227,23 +227,23 @@ def test_ttest_two_sample(synthetic_sample_df, design_kwargs, expected):
     assert result.alpha == alpha
     assert result.alternative == "two-sided"
     assert result.paired is False
-    assert result.diff and len(result.diff) >= 1
+    assert result.tests and len(result.tests) >= 1
     assert result.estimates and len(result.estimates) == 2  # Two groups
-    assert result.stats is not None
+    assert result.tests[0] is not None
 
     # Diff estimates
-    diff0 = result.diff[0]
+    diff0 = result.tests[0]
     exp_diff = expected["diff"]
     # Note: sign may differ based on group ordering, so check absolute values
     assert abs(diff0.diff) == pytest.approx(abs(exp_diff["diff"]), rel=REL)
 
     # Test statistics
     exp_stats = expected["stats"]
-    assert result.stats.df == pytest.approx(exp_stats["df"], abs=0)
+    assert result.tests[0].df == pytest.approx(exp_stats["df"], abs=0)
     # t-statistic sign may differ based on group ordering
-    assert abs(result.stats.t) == pytest.approx(abs(exp_stats["t"]), rel=REL)
+    assert abs(result.tests[0].t) == pytest.approx(abs(exp_stats["t"]), rel=REL)
     # p-value should match regardless of sign
-    assert result.stats.p_value == pytest.approx(exp_stats["p_value"], rel=1e-3)
+    assert result.tests[0].p_value == pytest.approx(exp_stats["p_value"], rel=1e-3)
 
 
 # =============================================================================
@@ -276,8 +276,8 @@ def test_ttest_one_sample_to_polars(synthetic_sample_df):
         "alpha",
     }
 
-    # Explicit "test" component - same as default
-    df_test = result.to_polars("test")
+    # Explicit "tests" component - same as default
+    df_test = result.to_polars("tests")
     assert df_test.shape[0] == 1
     assert set(df_test.columns) == {
         "y_var",
@@ -319,8 +319,8 @@ def test_ttest_two_sample_to_polars(synthetic_sample_df):
     assert "t" in df.columns
     assert "p_value" in df.columns
 
-    # Explicit "test" component - same as default
-    df_test = result.to_polars("test")
+    # Explicit "tests" component - same as default
+    df_test = result.to_polars("tests")
     assert df_test.shape[0] == 1
 
     # Estimates output (tidy by default)
@@ -355,7 +355,7 @@ def test_ttest_alternative_less(synthetic_sample_df):
     assert result.alternative == "less"
     # For positive t-statistic, p_value for "less" should be close to 1
     # (we're testing if mean < 49000, but mean > 49000)
-    assert result.stats.p_value > 0.9
+    assert result.tests[0].p_value > 0.9
 
 
 def test_ttest_alternative_greater(synthetic_sample_df):
@@ -370,4 +370,4 @@ def test_ttest_alternative_greater(synthetic_sample_df):
     assert result.alternative == "greater"
     # For positive t-statistic, p_value for "greater" should be small
     # (we're testing if mean > 49000, and mean is indeed > 49000)
-    assert result.stats.p_value < 0.05
+    assert result.tests[0].p_value < 0.05

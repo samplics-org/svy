@@ -119,5 +119,5 @@ def test_a_level_without_a_label_prints_as_its_text():
 def test_saved_levels_keep_their_type(sample, var):
     t = sample.categorical.tabulate(row="g", col=var)
     payload = json.loads(to_json(t))
-    assert payload["colvals"] == t.col_levels
+    assert payload["col_levels"] == t.col_levels
     assert from_json(to_json(t)).col_levels == t.col_levels

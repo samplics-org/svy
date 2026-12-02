@@ -17,10 +17,10 @@ import msgspec
 # Constants
 # ---------------------------------------------------------------------------
 
-SCHEMA_VERSION = "svy-result/0.13"
+SCHEMA_VERSION = "svy-result/1.0"
 
 #: A design is an input, read back into a live ``Design``: its own schema.
-DESIGN_SCHEMA_VERSION = "svy-design/0.1"
+DESIGN_SCHEMA_VERSION = "svy-design/1.0"
 
 # JSON-safe alias for svy's Category type (str | int | float | bool).
 CatValue = str | int | float | bool
@@ -107,7 +107,7 @@ class ParamEstData(msgspec.Struct, kw_only=True, frozen=True):
     x_level: CatValue | None = None
     deff: float | None = None
     df: int | float | None = None
-    p: float | None = msgspec.field(default=None, name="prob")  # wire name until 1.0
+    p: float | None = None
     n: int | None = None
 
 
@@ -131,28 +131,11 @@ class VarLabelsData(msgspec.Struct, kw_only=True, frozen=True):
 # ---------------------------------------------------------------------------
 
 
-class DiffEstData(msgspec.Struct, kw_only=True, frozen=True):
-    """Difference estimate for a t-test (mirrors ``svy.categorical.ttest.DiffEst``)."""
+class TTestEstData(msgspec.Struct, kw_only=True, frozen=True):
+    """A mean of a t-test (mirrors ``svy.categorical.TTestEst``)."""
 
-    y: str
-    diff: float
-    se: float
-    lci: float
-    uci: float
-    #: A list, with ``by_level`` a list of levels, when there are several by variables.
-    by: str | list[str] | None = None
-    by_level: CatValue | list[CatValue] | None = None
-
-
-class TtestEstData(msgspec.Struct, kw_only=True, frozen=True):
-    """Estimate for a (y, group) cell in a t-test (mirrors ``svy.categorical.ttest.TtestEst``)."""
-
-    by: str | list[str] | None
-    by_level: CatValue | list[CatValue] | None
-    group: str | None
-    group_level: CatValue | None
-    y: str
-    y_level: CatValue | None
+    by_level: list[CatValue] | None = None
+    group_level: CatValue | None = None
     est: float
     se: float
     cv: float
@@ -161,11 +144,33 @@ class TtestEstData(msgspec.Struct, kw_only=True, frozen=True):
     n: int | None = None
 
 
-class TTestStatsData(msgspec.Struct, kw_only=True, frozen=True):
-    """Core t-test statistics (mirrors ``svy.categorical.ttest.TTestStats``)."""
+class TTestRowData(msgspec.Struct, kw_only=True, frozen=True):
+    """A domain's t-test (mirrors ``svy.categorical.TTestRow``)."""
 
+    by_level: list[CatValue] | None = None
+    diff: float
+    se: float
+    lci: float
+    uci: float
     t: float
     df: float
+    p_value: float
+
+
+class RankTestRowData(msgspec.Struct, kw_only=True, frozen=True):
+    """A domain's rank test (mirrors ``svy.categorical.RankTestRow``): two groups or more."""
+
+    by_level: list[CatValue] | None = None
+    levels: list[CatValue]
+    diff: float | None = None
+    se: float | None = None
+    lci: float | None = None
+    uci: float | None = None
+    t: float | None = None
+    df: float | None = None
+    f: float | None = None
+    df_num: float | None = None
+    df_den: float | None = None
     p_value: float
 
 
@@ -191,8 +196,8 @@ class GroupLevelsData(msgspec.Struct, kw_only=True, frozen=True):
 class CellEstData(msgspec.Struct, kw_only=True, frozen=True):
     """A single cell estimate in a table (mirrors ``svy.categorical.table.CellEst``)."""
 
-    row: str = msgspec.field(name="rowvar")  # wire name until 1.0
-    col: str = msgspec.field(name="colvar")  # wire name until 1.0
+    row: str
+    col: str
     est: float
     se: float
     cv: float
@@ -241,7 +246,6 @@ class GLMCoefData(msgspec.Struct, kw_only=True, frozen=True):
     lci: float
     uci: float
     wald: TDistData | None = None
-    wald_adj: TDistData | None = None
     #: Printed name from value labels; ``term`` stays the column name.
     label: str | None = None
     #: The term's factors, two or more for an interaction; None for the
@@ -296,15 +300,15 @@ class EstimateData(msgspec.Struct, kw_only=True, frozen=True):
     kind: Literal["estimate"] = "estimate"
     schema_version: str = SCHEMA_VERSION
     param: str
-    variance: str = msgspec.field(name="method")  # wire name until 1.0
+    variance: str
     alpha: float
     estimates: list[ParamEstData]
     n_strata: int
     n_psus: int
-    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
+    where: str | None = None
     #: Quantile rule of a median or quantile; None for every other parameter.
     #: Payloads written before this carry "Linear" there, and still decode.
-    quantile_rule: str | None = msgspec.field(default=None, name="q_method")  # wire name until 1.0
+    quantile_rule: str | None = None
     #: How the intervals were built ("logit", "korn-graubard",
     #: "wilson", "fisher", "woodruff" or "wald"); None when decoded from an
     #: older payload.
@@ -348,98 +352,53 @@ class EstimateListData(msgspec.Struct, kw_only=True, frozen=True):
     estimates: list[EstimateData]
 
 
-@_kinded("ttest_one_group")
-class TTestOneGroupData(msgspec.Struct, kw_only=True, frozen=True):
-    """Serialization struct for ``svy.categorical.ttest.TTestOneGroup``."""
+@_kinded("ttest")
+class TTestData(msgspec.Struct, kw_only=True, frozen=True):
+    """Serialization struct for ``svy.categorical.TTest``."""
 
-    kind: Literal["ttest_one_group"] = "ttest_one_group"
+    kind: Literal["ttest"] = "ttest"
     schema_version: str = SCHEMA_VERSION
     y: str
+    #: None for a one-sample test of ``mean_h0``.
+    groups: GroupLevelsData | None = None
+    paired: bool = False
     #: The two variables of a paired test, y first; ``y`` is their difference.
-    #: None when unpaired, or decoded from an older payload.
     pair: list[str] | None = None
     mean_h0: float = 0.0
     alternative: str = "two-sided"
     alpha: float = 0.05
-    variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
-    diff: list[DiffEstData] = []
-    estimates: list[TtestEstData] = []
-    stats: TTestStatsData | None = None
-    #: The warnings the call raised, at WARNING level; None when there were none,
-    #: or decoded from an older payload.
+    variance: str = "Taylor"
+    where: str | None = None
+    by: list[str] | None = None
+    estimates: list[TTestEstData] = []
+    tests: list[TTestRowData] = []
+    #: The warnings the call raised, at WARNING level; None when there were none.
     findings: list[FindingData] | None = None
-
-
-@_kinded("ttest_two_groups")
-class TTestTwoGroupsData(msgspec.Struct, kw_only=True, frozen=True):
-    """Serialization struct for ``svy.categorical.ttest.TTestTwoGroups``."""
-
-    kind: Literal["ttest_two_groups"] = "ttest_two_groups"
-    schema_version: str = SCHEMA_VERSION
-    y: str
-    groups: GroupLevelsData
-    paired: bool = False
-    #: The two variables of a paired test, y first; ``y`` is their difference.
-    #: None when unpaired, or decoded from an older payload.
-    pair: list[str] | None = None
-    alternative: str = "two-sided"
-    alpha: float = 0.05
-    variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
-    diff: list[DiffEstData] = []
-    estimates: list[TtestEstData] = []
-    stats: TTestStatsData | None = None
-    #: The warnings the call raised, at WARNING level; None when there were none,
-    #: or decoded from an older payload.
-    findings: list[FindingData] | None = None
-
-
-@_kinded("ttest_one_group_by")
-class TTestOneGroupByData(msgspec.Struct, kw_only=True, frozen=True):
-    """
-    Serialization struct for ``svy.categorical.ttest.TTestByResult`` of
-    one-group tests: one member per ``by`` level, whose rows carry it.
-    """
-
-    kind: Literal["ttest_one_group_by"] = "ttest_one_group_by"
-    schema_version: str = SCHEMA_VERSION
-    y: str
-    #: The two variables of a paired test, y first; ``y`` is their difference.
-    #: None when unpaired, or decoded from an older payload.
-    pair: list[str] | None = None
-    by: str | list[str]
-    alpha: float = 0.05
-    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
-    results: list[TTestOneGroupData] = []
-    #: The warnings the call raised, at WARNING level; None when there were none,
-    #: or decoded from an older payload.
-    findings: list[FindingData] | None = None
-    #: Labels of the ``by`` variables and of their levels present, from the
-    #: sample's metadata; None without labels or decoded from an older payload.
+    #: Labels of the ``by`` variables and of their levels present; None without labels.
     labels: list[VarLabelsData] | None = None
 
 
-@_kinded("ttest_two_groups_by")
-class TTestTwoGroupsByData(msgspec.Struct, kw_only=True, frozen=True):
-    """
-    Serialization struct for ``svy.categorical.ttest.TTestByResult`` of
-    two-group tests: one member per ``by`` level, whose rows carry it.
-    """
+@_kinded("ranktest")
+class RankTestData(msgspec.Struct, kw_only=True, frozen=True):
+    """Serialization struct for ``svy.categorical.RankTest``."""
 
-    kind: Literal["ttest_two_groups_by"] = "ttest_two_groups_by"
+    kind: Literal["ranktest"] = "ranktest"
     schema_version: str = SCHEMA_VERSION
     y: str
-    #: The two variables of a paired test, y first; ``y`` is their difference.
-    #: None when unpaired, or decoded from an older payload.
-    pair: list[str] | None = None
-    by: str | list[str]
+    group: str
+    levels: list[CatValue]
+    #: Value labels of ``levels``, aligned with them; None prints codes.
+    level_labels: list[str] | None = None
+    score: str
+    alternative: str = "two-sided"
     alpha: float = 0.05
-    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
-    results: list[TTestTwoGroupsData] = []
-    #: The warnings the call raised, at WARNING level; None when there were none,
-    #: or decoded from an older payload.
+    variance: str = "Taylor"
+    where: str | None = None
+    by: list[str] | None = None
+    tests: list[RankTestRowData] = []
+    #: The warnings the call raised, at WARNING level; None when there were none.
     findings: list[FindingData] | None = None
-    #: Labels of the ``by`` variables and of their levels present, from the
-    #: sample's metadata; None without labels or decoded from an older payload.
+    #: Labels of the ``by`` variables and of their levels present; None without labels.
     labels: list[VarLabelsData] | None = None
 
 
@@ -449,16 +408,14 @@ class TableData(msgspec.Struct, kw_only=True, frozen=True):
 
     kind: Literal["table"] = "table"
     schema_version: str = SCHEMA_VERSION
-    type: str
-    row: str = msgspec.field(name="rowvar")  # wire name until 1.0
-    col: str | None = msgspec.field(default=None, name="colvar")  # wire name until 1.0
+    row: str
+    col: str | None = None
     alpha: float = 0.05
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     estimates: list[CellEstData] = []
     stats: TableStatsData | None = None
-    # Wire names until 1.0.
-    row_levels: list[CatValue] | None = msgspec.field(default=None, name="rowvals")
-    col_levels: list[CatValue] | None = msgspec.field(default=None, name="colvals")
+    row_levels: list[CatValue] | None = None
+    col_levels: list[CatValue] | None = None
     #: What each cell is a share of: "total", "row" or "col".
     share_of: str = "total"
     #: "proportion", "percent" or "count"; None when decoded from an older
@@ -493,7 +450,7 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     alpha: float = 0.05
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     #: The fit's ``where=`` domain, formatted for display; None without one.
-    where: str | None = msgspec.field(default=None, name="where_clause")  # wire name until 1.0
+    where: str | None = None
     #: The offset column the model was fitted with; None without one.
     offset: str | None = None
     #: The predictors, in fit order; None when decoded from an older payload.
@@ -514,7 +471,7 @@ class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     #: The fit's response; None from older payloads.
     y: str | None = None
-    est: list[float] = msgspec.field(name="yhat")  # wire name until 1.0
+    est: list[float]
     se: list[float]
     lci: list[float]
     uci: list[float]
@@ -688,7 +645,7 @@ class ContrastData(msgspec.Struct, kw_only=True, frozen=True):
 
     kind: Literal["contrast"] = "contrast"
     schema_version: str = SCHEMA_VERSION
-    variance: str = msgspec.field(name="method")  # wire name until 1.0
+    variance: str
     alpha: float
     df: float
     #: The parameter and variable of the estimate the contrasts were taken
@@ -705,10 +662,8 @@ class ContrastData(msgspec.Struct, kw_only=True, frozen=True):
 ResultData = (
     EstimateData
     | EstimateListData
-    | TTestOneGroupData
-    | TTestTwoGroupsData
-    | TTestOneGroupByData
-    | TTestTwoGroupsByData
+    | TTestData
+    | RankTestData
     | ChiSquareData
     | TableData
     | GLMFitData

@@ -85,15 +85,6 @@ def test_ci_method_round_trips_through_json(sample):
     assert from_json(to_json(est)).ci_method == "wilson"
 
 
-def test_old_payload_without_ci_method_decodes(sample):
-    import json
-
-    raw = json.loads(to_json(sample.estimation.mean("y")))
-    raw.pop("ci_method")
-    raw["schema_version"] = "svy-result/0.6"
-    assert from_json(json.dumps(raw)).ci_method is None
-
-
 def test_negative_binomial_theta_and_offset_saved(sample):
     fit = sample.glm.fit("k", x=["x"], family="negative_binomial", offset="expo")
     data = serialize(fit)

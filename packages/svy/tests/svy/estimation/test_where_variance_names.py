@@ -1,4 +1,4 @@
-"""Results name their domain `where` and their variance method `variance`; the saved fields keep their 0.x names."""
+"""Results name their domain `where` and their variance method `variance`, and save them under those names."""
 
 import json
 
@@ -70,12 +70,12 @@ def test_old_names_point_to_the_new(sample, get, new):
     assert e.value.detail == f"Use {new}."
 
 
-def test_saved_fields_keep_their_names_until_1_0(sample):
+def test_saved_fields_use_the_new_names(sample):
     est = sample.estimation.mean("y", where=WHERE)
     payload = json.loads(to_json(est))
-    assert (payload["method"], payload["where_clause"]) == ("Taylor", "g == 2")
-    assert "variance" not in payload and "where" not in payload
+    assert (payload["variance"], payload["where"]) == ("Taylor", "g == 2")
+    assert "method" not in payload and "where_clause" not in payload
     back = from_json(to_json(est))
     assert (back.variance, back.where) == ("Taylor", "g == 2")
     fit = json.loads(to_json(sample.glm.fit("y", x=["x"], where=WHERE)))
-    assert fit["where_clause"] == "g == 2"
+    assert fit["where"] == "g == 2"

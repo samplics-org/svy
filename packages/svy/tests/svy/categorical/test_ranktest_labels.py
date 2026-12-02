@@ -29,7 +29,7 @@ def test_two_sample_header_uses_labels(sample):
     r = sample.categorical.ranktest("y", group="area", score="kruskal-wallis")
     assert "Groups: area = [URBANA vs RURAL]" in r.__plain_str__()
     assert "URBANA vs RURAL" in str(r)
-    assert r.groups.levels == (1.0, 2.0)
+    assert r.levels == (1.0, 2.0)
 
 
 def test_by_result_uses_group_and_by_labels(sample):
@@ -37,7 +37,7 @@ def test_by_result_uses_group_and_by_labels(sample):
     out = r.__plain_str__()
     assert "Groups: area = [URBANA vs RURAL]" in out
     assert "── reg = Norte " in out and "── reg = Sul " in out
-    assert all(x.groups.labels == ("URBANA", "RURAL") for x in r)
+    assert r.level_labels == ("URBANA", "RURAL")
 
 
 def test_custom_score_path_uses_labels(sample):

@@ -116,7 +116,7 @@ __all__ = [
 _MOVED: dict[str, str] = {
     **dict.fromkeys(io.__all__, "svy.io"),
     **dict.fromkeys(
-        ["Table", "TableStats", "CellEst", "TTestOneGroup", "TTestTwoGroups", "Categorical"],
+        ["Table", "TableStats", "CellEst", "Categorical"],
         "svy.categorical",
     ),
     **dict.fromkeys(
