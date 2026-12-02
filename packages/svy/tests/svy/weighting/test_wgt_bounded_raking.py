@@ -169,6 +169,33 @@ def test_replicates_match_r_where_reachable(clus, clus_jk):
     assert found.got["replicates"] == [f"rk_wgt{j}" for j in R_FAILED_REPS]
 
 
+def test_bounded_shares_replicates_keep_scoped_totals_and_report_the_failed_column():
+    df = pl.DataFrame(
+        {
+            "group": ["a", "b", "b"],
+            "in_scope": [True, True, False],
+            "w": [4.0, 6.0, 1.0],
+            "rep1": [0.0, 0.0, 10.0],
+            "rep2": [12.0, 8.0, 11.0],
+            "rep3": [1.0, 9.0, 12.0],
+        }
+    )
+    sample = Sample(df, Design(wgt="w", rep_wgts=RepWeights("bootstrap", prefix="rep", n_reps=3)))
+    with pytest.warns(SvyWarning, match="WEIGHTING_NOT_CONVERGED"):
+        out = sample.weighting.rake(
+            shares={"group": {"a": 0.5, "b": 0.5}},
+            where=col("in_scope"),
+            bounds=(0.5, 1.5),
+            on_nonconvergence="warn",
+            **TIGHT,
+        )
+    (warning,) = out.warnings.list(code="WEIGHTING_NOT_CONVERGED")
+    assert warning.got["replicates"] == ["rk_wgt3"]
+    assert_allclose(out.data["rk_wgt1"], [0.0, 0.0, 10.0])
+    assert_allclose(out.data["rk_wgt2"], [10.0, 10.0, 11.0], rtol=1e-10)
+    assert out.data["rk_wgt3"][-1] == 12.0
+
+
 def test_unreachable_replicates_raise_by_default(clus_jk):
     with pytest.raises(WeightingError) as ei:
         clus_jk.weighting.rake(controls=CLUS, bounds=(0.5, 1.6), **TIGHT)
