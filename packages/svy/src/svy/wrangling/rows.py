@@ -25,18 +25,21 @@ if TYPE_CHECKING:
 
 def filter_records(
     sample: "Sample",
-    where: WhereArg | None = None,
+    where: WhereArg,
     *,
     negate: bool = False,
-    check_singletons: bool = False,
     on_singletons: Literal["ignore", "warn", "error"] = "ignore",
     inplace: bool = False,
 ) -> "Sample":
     """Filter rows based on conditions."""
     check_on_finding(on_singletons, param="on_singletons", where="wrangling.filter_records")
     if where is None:
-        return sample
-
+        raise DataError.invalid_type(
+            where="wrangling.filter_records",
+            param="where",
+            got=None,
+            expected="the rows to keep, e.g. svy.col('age') >= 18 or {'region': ['N', 'S']}",
+        )
     try:
         pred = _compile_where_to_pl_expr(where)
         if pred is None:
@@ -53,25 +56,19 @@ def filter_records(
         filtered_data = sample._data.filter(pred)
         # Singletons are checked on a copy first, so raising on them leaves an
         # inplace caller's sample as it was.
-        n_single = 0
-        if check_singletons:
-            probe = _resolve_target(sample, filtered_data, inplace=False)
-            probe._check_for_singletons()
-            n_single = len(probe._singletons or [])
-            rule = sample._design.singleton if sample._design is not None else None
-            if n_single and on_singletons == "error" and rule is None:
-                raise DataError.ValueError(
-                    title="Singletons detected after filtering",
-                    detail=f"Found {n_single} singleton group(s).",
-                    code=Code.SINGLETONS_AFTER_FILTER,
-                    where="wrangling.filter_records",
-                    hint='Declare a rule for them: sample.update_design(singleton=svy.Singleton("center")).',
-                )
-        target = (
-            probe
-            if check_singletons and not inplace
-            else _resolve_target(sample, filtered_data, inplace=inplace)
-        )
+        probe = _resolve_target(sample, filtered_data, inplace=False)
+        probe._check_for_singletons()
+        n_single = len(probe._singletons or [])
+        rule = sample._design.singleton if sample._design is not None else None
+        if n_single and on_singletons == "error" and rule is None:
+            raise DataError.ValueError(
+                title="Singletons detected after filtering",
+                detail=f"Found {n_single} singleton group(s).",
+                code=Code.SINGLETONS_AFTER_FILTER,
+                where="wrangling.filter_records",
+                hint='Declare a rule for them: sample.update_design(singleton=svy.Singleton("center")).',
+            )
+        target = probe if not inplace else _resolve_target(sample, filtered_data, inplace=True)
 
         if n_null_pred > 0:
             target.warn(
@@ -89,26 +86,25 @@ def filter_records(
                 )
             )
 
-        if check_singletons:
-            if target is not probe:
-                target._check_for_singletons()
-            if getattr(target, "_singletons", None):
-                n = len(target._singletons or [])
-                rule = target._design.singleton if target._design is not None else None
-                # A declared rule applies to them: reported, not warned about.
-                handled = f"; handled by the design's rule {rule!r}" if rule is not None else ""
-                target.warn(
-                    SingletonWarning(
-                        code=Code.SINGLETONS_DETECTED,
-                        title="Singleton PSUs/strata detected after filtering",
-                        detail=f"Found {n} singleton group(s){handled}.",
-                        where="wrangling.filter_records",
-                        level=finding_level("ignore" if rule is not None else on_singletons),
-                        hint=None
-                        if rule is not None
-                        else 'Declare a rule: sample.update_design(singleton=svy.Singleton("center")).',
-                    )
+        if target is not probe:
+            target._check_for_singletons()
+        if getattr(target, "_singletons", None):
+            n = len(target._singletons or [])
+            rule = target._design.singleton if target._design is not None else None
+            # A declared rule applies to them: reported, not warned about.
+            handled = f"; handled by the design's rule {rule!r}" if rule is not None else ""
+            target.warn(
+                SingletonWarning(
+                    code=Code.SINGLETONS_DETECTED,
+                    title="Singleton PSUs/strata detected after filtering",
+                    detail=f"Found {n} singleton group(s){handled}.",
+                    where="wrangling.filter_records",
+                    level=finding_level("ignore" if rule is not None else on_singletons),
+                    hint=None
+                    if rule is not None
+                    else 'Declare a rule: sample.update_design(singleton=svy.Singleton("center")).',
                 )
+            )
 
         return target
 

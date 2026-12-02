@@ -94,7 +94,7 @@ QUANTILES = {
 # svyvar(~y + y2): cov(y, y2) and the variance of that element
 COV_Y_Y2 = (37.4937356052483, 52.0441447105956**0.5, 53.9255400401248**0.5)
 
-METHODS = [pytest.param(None, 1, id="taylor"), pytest.param("replication", 2, id="jkn")]
+METHODS = [pytest.param("taylor", 1, id="taylor"), pytest.param("replication", 2, id="jkn")]
 
 
 @pytest.fixture(scope="module")
@@ -117,7 +117,7 @@ def _jkn(df: pl.DataFrame) -> Sample:
 
 @pytest.fixture(scope="module")
 def samples(data) -> dict[str | None, Sample]:
-    return {None: _taylor(data), "replication": _jkn(data)}
+    return {"taylor": _taylor(data), "replication": _jkn(data)}
 
 
 def _pairs(r) -> list[tuple[float, float]]:
@@ -225,14 +225,14 @@ class TestMatchesR:
 
 def test_taylor_domain_df(samples):
     """Domain df counts PSUs with domain rows: PSU 14 is out (R degf = 8)."""
-    e = samples[None].estimation.mean("y", where=W).estimates[0]
+    e = samples["taylor"].estimation.mean("y", where=W).estimates[0]
     assert e.df == 8
 
 
 # ── Same answer as drop_nulls=True ───────────────────────────────────────
 
 
-@pytest.mark.parametrize("method", [None, "replication"], ids=["taylor", "jkn"])
+@pytest.mark.parametrize("method", ["taylor", "replication"], ids=["taylor", "jkn"])
 @pytest.mark.parametrize(
     "call",
     [
@@ -246,7 +246,6 @@ def test_taylor_domain_df(samples):
         lambda s, **kw: s.estimation.prop("cat", by="g", **kw),
         lambda s, **kw: s.estimation.ratio("y", "x", by="g", **kw),
         lambda s, **kw: s.estimation.median("y", by="g", **kw),
-        lambda s, **kw: s.estimation.mean("cat", as_factor=True, **kw),
         lambda s, **kw: s.estimation.total("cat", as_factor=True, **kw),
         lambda s, **kw: s.estimation.cov(["y", "y2"], **kw),
         lambda s, **kw: s.estimation.corr(["y", "y2"], **kw),
@@ -262,7 +261,6 @@ def test_taylor_domain_df(samples):
         "prop_by",
         "ratio_by",
         "median_by",
-        "mean_factor",
         "total_factor",
         "cov",
         "corr",
@@ -282,7 +280,7 @@ class TestAssocDropNulls:
     PSU 14 and understated the Taylor SE (6.6029 instead of 7.2142 here)."""
 
     def test_cov_no_where(self, samples):
-        e = samples[None].estimation.cov(["y", "y2"], drop_nulls=True).estimates[0]
+        e = samples["taylor"].estimation.cov(["y", "y2"], drop_nulls=True).estimates[0]
         assert e.est == pytest.approx(32.495710162104, rel=REL)
         assert e.se == pytest.approx(6.58178918917496, rel=REL)
 
@@ -295,7 +293,7 @@ class TestAssocDropNulls:
         assert e.se == pytest.approx(5.41722034017244, rel=REL)
 
     def test_cov_where_matches_r(self, samples):
-        e = samples[None].estimation.cov(["y", "y2"], where=W, drop_nulls=True).estimates[0]
+        e = samples["taylor"].estimation.cov(["y", "y2"], where=W, drop_nulls=True).estimates[0]
         assert (e.est, e.se) == pytest.approx(COV_Y_Y2[:2], rel=REL)
 
 
@@ -361,7 +359,7 @@ class TestStillRaises:
         with pytest.raises(
             ValueError, match="Missing or invalid values found in required columns;"
         ):
-            samples[None].estimation.mean("y")
+            samples["taylor"].estimation.mean("y")
 
 
 # ── Edge cases ───────────────────────────────────────────────────────────
@@ -386,12 +384,12 @@ class TestEdgeCases:
         ids=["dict", "list", "svy_col"],
     )
     def test_where_forms(self, samples, where):
-        e = samples[None].estimation.mean("y", where=where).estimates[0]
+        e = samples["taylor"].estimation.mean("y", where=where).estimates[0]
         assert (e.est, e.se) == pytest.approx(MEAN_Y[:2], rel=REL)
 
     def test_where_on_y_itself(self, samples):
         """A null y makes `y > 30` null, hence out of the domain (R: FALSE)."""
-        e = samples[None].estimation.mean("y", where=pl.col("y") > 30).estimates[0]
+        e = samples["taylor"].estimation.mean("y", where=pl.col("y") > 30).estimates[0]
         assert e.est == pytest.approx(38.1670807326541, rel=REL)
         assert e.se == pytest.approx(0.79511481451892, rel=REL)
         assert e.df == 8
@@ -408,10 +406,10 @@ class TestEdgeCases:
     def test_predicate_selecting_null_rows(self, samples):
         """is_null() puts the null-dom rows IN the domain, where y is null."""
         with pytest.raises(ValueError, match="inside the `where` domain"):
-            samples[None].estimation.mean("y", where=pl.col("dom").is_null())
+            samples["taylor"].estimation.mean("y", where=pl.col("dom").is_null())
 
     def test_by_column_also_in_where(self, samples):
-        r = samples[None].estimation.mean("y", by="g", where=W & (pl.col("g") == "g1"))
+        r = samples["taylor"].estimation.mean("y", by="g", where=W & (pl.col("g") == "g1"))
         assert [e.by_level[0] for e in r.estimates] == ["g1"]
         assert (r.estimates[0].est, r.estimates[0].se) == pytest.approx(
             MEAN_BY_G["g1"][:2], rel=REL
@@ -426,7 +424,7 @@ class TestEdgeCases:
         assert set(got) == {"g1", "g2"}
         assert got["g1"] == pytest.approx(MEAN_BY_G["g1"][:2], rel=REL)
 
-    @pytest.mark.parametrize("method", [None, "replication"], ids=["taylor", "jkn"])
+    @pytest.mark.parametrize("method", ["taylor", "replication"], ids=["taylor", "jkn"])
     def test_zero_weight_domain_level_kept(self, data, method):
         """#201: a by level whose domain rows all have weight 0 is a NaN row."""
         df = data.with_columns(
@@ -441,7 +439,7 @@ class TestEdgeCases:
 
     def test_prop_drop_nulls_true_unchanged(self, samples):
         """#193: with drop_nulls=True a null category is out of the domain."""
-        r = samples[None].estimation.prop("cat", where=W, drop_nulls=True)
+        r = samples["taylor"].estimation.prop("cat", where=W, drop_nulls=True)
         assert {e.y_level for e in r.estimates} == set(PROP_CAT)
 
     def test_null_predicate_with_drop_nulls_replication(self, samples):

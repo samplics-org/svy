@@ -6,6 +6,8 @@ import re
 import polars as pl
 import pytest
 
+import svy
+
 from svy.categorical.table import CellEst, Table, _headers_for_display, _rows_for_display
 from svy.metadata import MetadataStore
 
@@ -19,20 +21,21 @@ from svy.metadata import MetadataStore
 def metadata_store():
     """MetadataStore with labels for testing."""
     store = MetadataStore()
-    store.set_var_label("gender", "Sex of respondent")
-    store.set_value_labels("gender", {1: "Male", 2: "Female"})
-    store.set_var_label("region", "Geographic region")
-    store.set_value_labels("region", {"N": "North", "S": "South", "E": "East", "W": "West"})
-    store.set_var_label("satisfaction", "How satisfied are you?")
+    store.set_var_labels({"gender": "Sex of respondent"})
+    store.set_value_labels({"gender": {1: "Male", 2: "Female"}})
+    store.set_var_labels({"region": "Geographic region"})
+    store.set_value_labels({"region": {"N": "North", "S": "South", "E": "East", "W": "West"}})
+    store.set_var_labels({"satisfaction": "How satisfied are you?"})
     store.set_value_labels(
-        "satisfaction",
         {
-            1: "Very dissatisfied",
-            2: "Dissatisfied",
-            3: "Neutral",
-            4: "Satisfied",
-            5: "Very satisfied",
-        },
+            "satisfaction": {
+                1: "Very dissatisfied",
+                2: "Dissatisfied",
+                3: "Neutral",
+                4: "Satisfied",
+                5: "Very satisfied",
+            }
+        }
     )
     return store
 
@@ -40,7 +43,7 @@ def metadata_store():
 @pytest.fixture
 def one_way_table():
     """Basic one-way table without metadata."""
-    return Table.one_way(
+    return Table(
         rowvar="gender",
         estimates=[
             CellEst(rowvar="1", colvar="", est=0.48, se=0.02, cv=0.04, lci=0.44, uci=0.52),
@@ -53,7 +56,7 @@ def one_way_table():
 @pytest.fixture
 def two_way_table():
     """Basic two-way table without metadata."""
-    return Table.two_way(
+    return Table(
         rowvar="gender",
         colvar="region",
         estimates=[
@@ -70,7 +73,7 @@ def two_way_table():
 @pytest.fixture
 def one_way_table_with_meta(metadata_store):
     """One-way table with metadata."""
-    return Table.one_way(
+    return Table(
         rowvar="gender",
         estimates=[
             CellEst(rowvar="1", colvar="", est=0.48, se=0.02, cv=0.04, lci=0.44, uci=0.52),
@@ -84,7 +87,7 @@ def one_way_table_with_meta(metadata_store):
 @pytest.fixture
 def two_way_table_with_meta(metadata_store):
     """Two-way table with metadata."""
-    return Table.two_way(
+    return Table(
         rowvar="gender",
         colvar="region",
         estimates=[
@@ -102,7 +105,7 @@ def two_way_table_with_meta(metadata_store):
 @pytest.fixture
 def two_way_table_unlabelled_col(metadata_store):
     """Labelled row variable crossed with a column variable that has no labels."""
-    return Table.two_way(
+    return Table(
         rowvar="gender",
         colvar="internet",
         estimates=[
@@ -127,7 +130,7 @@ class TestTableConstruction:
 
     def test_table_accepts_metadata_parameter(self, metadata_store):
         """Table can be constructed with metadata."""
-        tbl = Table.one_way(
+        tbl = Table(
             rowvar="gender",
             estimates=[],
             metadata=metadata_store,
@@ -136,17 +139,17 @@ class TestTableConstruction:
 
     def test_table_metadata_defaults_to_none(self):
         """Table metadata defaults to None."""
-        tbl = Table.one_way(rowvar="gender", estimates=[])
+        tbl = Table(rowvar="gender", estimates=[])
         assert tbl._metadata is None
 
     def test_one_way_factory_accepts_metadata(self, metadata_store):
-        """Table.one_way() accepts metadata parameter."""
-        tbl = Table.one_way(rowvar="gender", metadata=metadata_store)
+        """Table() accepts metadata parameter."""
+        tbl = Table(rowvar="gender", metadata=metadata_store)
         assert tbl._metadata is metadata_store
 
     def test_two_way_factory_accepts_metadata(self, metadata_store):
-        """Table.two_way() accepts metadata parameter."""
-        tbl = Table.two_way(rowvar="gender", colvar="region", metadata=metadata_store)
+        """Table() accepts metadata parameter."""
+        tbl = Table(rowvar="gender", colvar="region", metadata=metadata_store)
         assert tbl._metadata is metadata_store
 
 
@@ -164,40 +167,28 @@ class TestUseLabelsSetting:
 
     def test_use_labels_can_be_set_false(self, one_way_table):
         """use_labels can be set to False."""
-        one_way_table.use_labels = False
+        one_way_table.style(use_labels=False)
         assert one_way_table.use_labels is False
 
     def test_use_labels_can_be_set_true(self, one_way_table):
         """use_labels can be set to True."""
-        one_way_table.use_labels = False
-        one_way_table.use_labels = True
+        one_way_table.style(use_labels=False)
+        one_way_table.style(use_labels=True)
         assert one_way_table.use_labels is True
 
-    def test_use_labels_none_uses_class_default(self, one_way_table):
-        """use_labels=None falls back to class default."""
-        one_way_table.use_labels = None
-        assert one_way_table.use_labels is True  # class default
+    def test_style_none_leaves_use_labels(self, one_way_table):
+        """style(use_labels=None) leaves the setting as it was."""
+        one_way_table.style(use_labels=False)
+        assert one_way_table.style(use_labels=None).use_labels is False
 
-    def test_class_level_use_labels_default(self):
-        """Class-level USE_LABELS can be changed."""
-        original = Table.USE_LABELS
+    def test_global_use_labels_default(self):
+        """svy.set_print_options(use_labels=) is the default of every unstyled result."""
         try:
-            Table.USE_LABELS = False
-            tbl = Table.one_way(rowvar="test")
-            assert tbl.use_labels is False
+            svy.set_print_options(use_labels=False)
+            assert Table(rowvar="test").use_labels is False
         finally:
-            Table.USE_LABELS = original
-
-    def test_set_default_use_labels_class_method(self):
-        """set_default_use_labels() changes class default."""
-        original = Table.USE_LABELS
-        try:
-            Table.set_default_use_labels(False)
-            assert Table.USE_LABELS is False
-            Table.set_default_use_labels(True)
-            assert Table.USE_LABELS is True
-        finally:
-            Table.USE_LABELS = original
+            svy.set_print_options(use_labels=None)
+        assert Table(rowvar="test").use_labels is True
 
     def test_style_method_sets_use_labels(self, one_way_table):
         """style() method can set use_labels."""
@@ -238,7 +229,7 @@ class TestHeadersWithLabels:
 
     def test_headers_with_use_labels_false(self, one_way_table_with_meta):
         """With use_labels=False, headers use the variable names even with metadata."""
-        one_way_table_with_meta.use_labels = False
+        one_way_table_with_meta.style(use_labels=False)
         headers = _headers_for_display(one_way_table_with_meta)
         assert headers[0] == "gender"
 
@@ -252,7 +243,7 @@ class TestHeadersWithLabels:
     )
     def test_unlabelled_variable_header_is_its_name(self, fixture, use_labels, expected, request):
         tbl = request.getfixturevalue(fixture)
-        tbl.use_labels = use_labels
+        tbl.style(use_labels=use_labels)
         assert _headers_for_display(tbl)[:2] == expected
 
     def test_unlabelled_col_header_printed(self, two_way_table_unlabelled_col):
@@ -261,7 +252,7 @@ class TestHeadersWithLabels:
         assert "Col" not in out
 
     def test_one_way_keeps_header_of_variable_named_col(self):
-        tbl = Table.one_way(
+        tbl = Table(
             rowvar="Col",
             estimates=[CellEst(rowvar="a", colvar="", est=1.0, se=0.0, cv=0.0, lci=1.0, uci=1.0)],
         )
@@ -308,7 +299,7 @@ class TestRowDisplayWithLabels:
 
     def test_rows_with_use_labels_false(self, one_way_table_with_meta):
         """With use_labels=False, rows show raw values."""
-        one_way_table_with_meta.use_labels = False
+        one_way_table_with_meta.style(use_labels=False)
         rows = list(_rows_for_display(one_way_table_with_meta))
         row_values = [r[0] for r in rows]
         # Should show raw values, not labels
@@ -342,10 +333,8 @@ class TestStringRepresentationWithLabels:
         # Should contain the variable label or value labels
         assert "Sex of respondent" in result or "Male" in result or "Female" in result
 
-    def test_show_method_exists(self, one_way_table):
-        """show() method exists and is callable."""
-        # Should not raise
-        one_way_table.show(use_rich=False)
+    def test_print_renders(self, one_way_table):
+        print(one_way_table)
 
 
 # =============================================================================
@@ -388,33 +377,6 @@ class TestCrosstabWithLabels:
 # =============================================================================
 # Test update() and fill_missing() preserve metadata
 # =============================================================================
-
-
-class TestMetadataPreservation:
-    """Tests that metadata is preserved through table operations."""
-
-    def test_update_preserves_metadata(self, one_way_table_with_meta):
-        """update() preserves metadata reference."""
-        updated = one_way_table_with_meta.update(alpha=0.10)
-        assert updated._metadata is one_way_table_with_meta._metadata
-
-    def test_fill_missing_preserves_metadata(self, one_way_table_with_meta):
-        """fill_missing() preserves metadata reference."""
-        filled = one_way_table_with_meta.fill_missing(alpha=0.10)
-        assert filled._metadata is one_way_table_with_meta._metadata
-
-    def test_update_can_change_metadata(self, one_way_table_with_meta, metadata_store):
-        """update() can change metadata."""
-        new_store = MetadataStore()
-        new_store.set_var_label("gender", "New Label")
-        updated = one_way_table_with_meta.update(metadata=new_store)
-        assert updated._metadata is new_store
-
-    def test_add_estimate_preserves_metadata(self, one_way_table_with_meta):
-        """add_estimate() preserves metadata."""
-        new_est = CellEst(rowvar="3", colvar="", est=0.0, se=0.0, cv=0.0, lci=0.0, uci=0.0)
-        updated = one_way_table_with_meta.add_estimate(new_est)
-        assert updated._metadata is one_way_table_with_meta._metadata
 
 
 # =============================================================================
@@ -476,14 +438,14 @@ class TestEdgeCases:
 
     def test_empty_table_with_metadata(self, metadata_store):
         """Empty table with metadata doesn't break display."""
-        tbl = Table.one_way(rowvar="gender", estimates=[], metadata=metadata_store)
+        tbl = Table(rowvar="gender", estimates=[], metadata=metadata_store)
         result = str(tbl)
         assert isinstance(result, str)
 
     def test_partial_labels(self, metadata_store):
         """Table handles partial label coverage."""
         # Add estimate with value not in labels
-        tbl = Table.one_way(
+        tbl = Table(
             rowvar="gender",
             estimates=[
                 CellEst(rowvar="1", colvar="", est=0.33, se=0.02, cv=0.06, lci=0.29, uci=0.37),
@@ -503,7 +465,7 @@ class TestEdgeCases:
 
     def test_none_value_in_estimates(self, metadata_store):
         """Table handles None values in estimates."""
-        tbl = Table.one_way(
+        tbl = Table(
             rowvar="gender",
             estimates=[
                 CellEst(rowvar="1", colvar="", est=0.5, se=None, cv=None, lci=0.4, uci=0.6),
@@ -517,9 +479,9 @@ class TestEdgeCases:
     def test_metadata_with_no_labels_for_variable(self):
         """Metadata store without labels for the table variable."""
         store = MetadataStore()
-        store.set_var_label("other_var", "Other Variable")  # Different variable
+        store.set_var_labels({"other_var": "Other Variable"})  # Different variable
 
-        tbl = Table.one_way(
+        tbl = Table(
             rowvar="gender",
             estimates=[
                 CellEst(rowvar="1", colvar="", est=0.5, se=0.02, cv=0.04, lci=0.46, uci=0.54),

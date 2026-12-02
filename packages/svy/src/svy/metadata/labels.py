@@ -14,46 +14,11 @@ from msgspec.structs import force_setattr
 
 from svy.core.types import Category
 from svy.errors._label import LabelError
-from svy.metadata.variable_meta import ValueLabel, _clone_struct, _coerce_labels
+from svy.metadata.variable_meta import _clone_struct
 
 
 log = logging.getLogger(__name__)
 # ============================= # Labels & Schemes # =============================
-
-
-class Label(msgspec.Struct, frozen=True):
-    """Variable label + optional value labels (code -> text).
-
-    Notes
-    -----
-    Label/value-labels are intended for variables measured as
-    NOMINAL, ORDINAL, or BOOLEAN (see MeasurementType).
-
-    ``categories`` holds ``ValueLabel`` pairs and accepts a dict when
-    constructing. It was ``dict[Category, str] | None | _MissingType``, which
-    could not be decoded at all — two defects stacked. A ``Category``-keyed
-    dict loses its code types through JSON (see ``ValueLabel``), and msgspec
-    refuses any union containing a custom type, so the struct raised on every
-    round trip regardless.
-
-    The ``_MissingType`` member is gone with it. Nothing ever set this field to
-    the sentinel — ``None`` already means "no value labels" — so it bought no
-    distinction and cost the ability to decode.
-    """
-
-    label: str
-    categories: tuple[ValueLabel, ...] | None = None
-
-    def __post_init__(self) -> None:
-        force_setattr(self, "categories", _coerce_labels(self.categories))
-
-    @property
-    def label_map(self) -> dict[Category, str]:
-        """The categories as a mapping, for lookup. Empty when unset."""
-        return {vl.code: vl.label for vl in self.categories or ()}
-
-    def clone(self, **overrides) -> Self:
-        return _clone_struct(self, overrides)
 
 
 class SchemeEntry(msgspec.Struct, frozen=True):
@@ -229,13 +194,6 @@ class LabellingCatalog:
             self._schemes[scheme.concept] = scheme
         return self
 
-    def register_many(
-        self, *schemes: CategoryScheme, overwrite: bool = False
-    ) -> "LabellingCatalog":
-        for s in schemes:
-            self.register(s, overwrite=overwrite)
-        return self
-
     def add_scheme(
         self,
         *,
@@ -247,12 +205,6 @@ class LabellingCatalog:
         """High-level convenience: build a scheme from kwargs and register it."""
         scheme = make_scheme(concept=concept, mapping=mapping, title=title)
         return self.register(scheme, overwrite=overwrite)
-
-    def add_schemes(self, *defs: dict, overwrite: bool = False) -> "LabellingCatalog":
-        """Batch add from dictionaries of kwargs accepted by add_scheme."""
-        for d in defs:
-            self.add_scheme(**d, overwrite=overwrite)
-        return self
 
     def get(self, concept: str) -> CategoryScheme:
         try:
@@ -270,13 +222,8 @@ class LabellingCatalog:
         return self
 
     # Browse/search
-    def list(self, *, concept: str | None = None) -> builtins.list[CategoryScheme]:
-        xs = builtins.list(self._schemes.values())
-        if concept is not None:
-            cpt = _norm_concept(concept)
-            xs = [s for s in xs if s.concept == cpt]
-        xs.sort(key=lambda s: s.concept)
-        return xs
+    def list(self) -> builtins.list[CategoryScheme]:
+        return sorted(self._schemes.values(), key=lambda s: s.concept)
 
     def search(self, q: str) -> builtins.list[CategoryScheme]:
         ql = q.lower()
@@ -289,20 +236,6 @@ class LabellingCatalog:
         ]
         xs.sort(key=lambda s: s.concept)
         return xs
-
-    #: One concept, one scheme, so picking is a lookup. Kept as a distinct name
-    #: because it is the method svy-spec's catalog protocol calls.
-    def pick(self, concept: str) -> CategoryScheme:
-        return self.get(concept)
-
-    # Build Labels
-    def to_label(
-        self, var_label: str, concept: str, *, overrides: Mapping[Category, str] | None = None
-    ) -> Label:
-        base = self.get(concept).labels
-        if overrides:
-            base.update(overrides)
-        return Label(label=var_label, categories=base)
 
     # -----------------------------
     # Persistence (JSON-friendly)

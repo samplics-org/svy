@@ -434,15 +434,15 @@ class TestFPCDesignConstruction:
         assert d.pop_size.psu == "N_psu"
         assert d.pop_size.ssu == "N_ssu"
 
-    def test_pop_size_in_specified_fields(self):
+    def test_pop_size_in_columns(self):
         d = Design(psu="p", wgt="w", pop_size=PopSize(psu="N1", ssu="N2"))
-        fields = d.specified_fields()
+        fields = d.columns()
         assert "N1" in fields
         assert "N2" in fields
 
-    def test_single_pop_size_in_specified_fields(self):
+    def test_single_pop_size_in_columns(self):
         d = Design(psu="p", wgt="w", pop_size="N_h")
-        assert "N_h" in d.specified_fields()
+        assert "N_h" in d.columns()
 
 
 class TestFPCValidation:

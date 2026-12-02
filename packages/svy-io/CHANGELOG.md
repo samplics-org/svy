@@ -2,6 +2,12 @@
 
 All notable changes to **svy-io**, high-speed reading and writing of survey files (SAS, SPSS, Stata) as Polars frames via ReadStat, are recorded here. Releases follow [Semantic Versioning](https://semver.org/); the layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Part of the [svy](../svy/CHANGELOG.md) project.
 
+## [Unreleased]
+
+### Security
+
+- **The bundled zlib is 1.4** (`libz-sys` 1.1.33), up from 1.3.2, which has CVE-2026-85091. svy-io was not exposed: ReadStat does not use the affected `gz*` write path.
+
 ## [0.9.0] — 2026-11-03
 
 ### Added

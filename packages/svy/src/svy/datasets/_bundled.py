@@ -71,7 +71,7 @@ def _to_dataset(entry: dict[str, Any]) -> Dataset:
     never fetched.  All other fields come straight from the registry.
     """
     return Dataset(
-        slug=entry["slug"],
+        name=entry["slug"],
         title=entry.get("title", entry["slug"]),
         description=entry.get("description", ""),
         version=entry.get("version", "0.0.0"),
@@ -83,8 +83,8 @@ def _to_dataset(entry: dict[str, Any]) -> Dataset:
         license=entry.get("license", "unknown"),
         citation=entry.get("citation", ""),
         source=entry.get("source", "bundled"),
-        design=entry.get("design"),
-        variables=entry.get("variables", {}),
+        _design=entry.get("design"),
+        _variables=entry.get("variables", {}),
         tags=tuple(entry.get("tags", ())),
         notes=entry.get("notes", ""),
     )
@@ -133,6 +133,6 @@ def read(slug: str) -> pl.DataFrame:
         raise
     except Exception as ex:  # missing file, unreadable parquet, extraction error
         raise DatasetError.bundled_unavailable(
-            where="datasets._bundled.read", slug=slug, reason=str(ex)
+            where="datasets._bundled.read", name=slug, reason=str(ex)
         ) from ex
     return df

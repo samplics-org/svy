@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Any, ClassVar, Iterator, Literal, Mapping, Self, Sequence
+from typing import TYPE_CHECKING, Any, Iterator, Literal, Mapping, Self, Sequence
 
 import msgspec
 
@@ -18,7 +18,6 @@ from svy.estimation.estimate import (
     VarLabels,
     _display_level,
     _label_of,
-    checked_print_width,
     with_label_columns,
     with_settings,
 )
@@ -258,8 +257,6 @@ class TTestOneGroup(msgspec.Struct, tag="one", tag_field="kind", kw_only=True, f
 
     __getattr__ = guided_getattr("TTestOneGroup", "TTestOneGroup")
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     y: str
     pair: tuple[str, str] | None = None  # (y, y_pair) of a paired test; y is their difference
     mean_h0: Number = 0.0
@@ -274,37 +271,7 @@ class TTestOneGroup(msgspec.Struct, tag="one", tag_field="kind", kw_only=True, f
 
     # ---------------- Width Configuration ----------------
 
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        """
-        Set the default print width for all TTestOneGroup instances.
-
-        Args:
-            width: Print width in characters (must be > 20), or None to reset.
-
-        Raises:
-            TypeError: If width is not an int or None.
-            ValueError: If width is <= 20.
-        """
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="TTestOneGroup.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
     # ---------------- Data Export ----------------
-
-    def to_dict(self) -> dict[str, Any]:
-        """
-        Exports the entire result to a dictionary.
-
-        Returns:
-            A dictionary representation of all fields.
-        """
-        d = msgspec.to_builtins(self)
-        # Findings in the shape they have everywhere else, not their raw fields.
-        d["findings"] = [w.to_dict() for w in self.findings]
-        return d
 
     def to_polars(
         self,
@@ -442,25 +409,6 @@ class TTestOneGroup(msgspec.Struct, tag="one", tag_field="kind", kw_only=True, f
         _validate_one_sample(self)
         return render_rich_to_str(self, width=resolve_width(self))
 
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        _validate_one_sample(self)  # or _validate_two_sample
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
 
@@ -469,8 +417,6 @@ class TTestTwoGroups(msgspec.Struct, tag="two", tag_field="kind", kw_only=True, 
     """Two-sample t-test comparing two levels of a grouping variable."""
 
     __getattr__ = guided_getattr("TTestTwoGroups", "TTestTwoGroups")
-
-    PRINT_WIDTH: ClassVar[int | None] = None
 
     y: str
     groups: GroupLevels
@@ -487,37 +433,7 @@ class TTestTwoGroups(msgspec.Struct, tag="two", tag_field="kind", kw_only=True, 
 
     # ---------------- Width Configuration ----------------
 
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        """
-        Set the default print width for all TTestTwoGroups instances.
-
-        Args:
-            width: Print width in characters (must be > 20), or None to reset.
-
-        Raises:
-            TypeError: If width is not an int or None.
-            ValueError: If width is <= 20.
-        """
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="TTestTwoGroups.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
     # ---------------- Data Export ----------------
-
-    def to_dict(self) -> dict[str, Any]:
-        """
-        Exports the entire result to a dictionary.
-
-        Returns:
-            A dictionary representation of all fields.
-        """
-        d = msgspec.to_builtins(self)
-        # Findings in the shape they have everywhere else, not their raw fields.
-        d["findings"] = [w.to_dict() for w in self.findings]
-        return d
 
     def to_polars(
         self,
@@ -659,25 +575,6 @@ class TTestTwoGroups(msgspec.Struct, tag="two", tag_field="kind", kw_only=True, 
     def __str__(self) -> str:
         _validate_two_sample(self)
         return render_rich_to_str(self, width=resolve_width(self))
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        _validate_two_sample(self)  # was wrongly calling _validate_one_sample
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
@@ -845,8 +742,6 @@ class TTestByResult:
 
     __getattr__ = guided_getattr("TTestByResult", "TTestByResult")
 
-    PRINT_WIDTH: ClassVar[int | None] = None
-
     def __init__(
         self,
         results: list[TTestOneGroup | TTestTwoGroups],
@@ -857,7 +752,7 @@ class TTestByResult:
         mean_h0: Number | None = None,
         groups: GroupLevels | None = None,
         alpha: float = 0.05,
-        where_clause: str | None = None,
+        where: str | None = None,
         findings: Sequence[SvyWarning] = (),
         by_labels: Mapping[str, ResolvedLabels] | None = None,
     ) -> None:
@@ -869,7 +764,7 @@ class TTestByResult:
         self.mean_h0 = mean_h0
         self.groups = groups
         self.alpha = alpha
-        self.where_clause = where_clause
+        self.where = where
         self.findings = tuple(findings)
         # Normalised list of by variable names for multi-by display
         self._by_list: list[str] = list(by) if isinstance(by, (list, tuple)) else [by]
@@ -925,14 +820,6 @@ class TTestByResult:
 
     # ── Width configuration ──────────────────────────────────────────────
 
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="TTestByResult.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
     # ── Export ───────────────────────────────────────────────────────────
 
     def to_polars(
@@ -975,10 +862,10 @@ class TTestByResult:
             if self.groups:
                 header_lines.append(Text(_groups_header(self.groups)))
         header_lines.append(Text(f"By: {', '.join(self._by_list)}"))
-        if self.where_clause:
+        if self.where:
             where_text = Text()
             where_text.append("where: ", style="dim")
-            where_text.append(self.where_clause)
+            where_text.append(self.where)
             header_lines.append(where_text)
         header_lines.append(Text(""))
 
@@ -1038,8 +925,8 @@ class TTestByResult:
                 ]
             else:
                 lines = [f"T-Test: y='{self.y}' · By: {by_display}"]
-        if self.where_clause:
-            lines.append(f"  where: {self.where_clause}")
+        if self.where:
+            lines.append(f"  where: {self.where}")
         lines.append("")
         for r in self.results:
             by_level = r.diff[0].by_level if r.diff else "?"
@@ -1053,24 +940,6 @@ class TTestByResult:
 
     def __repr__(self) -> str:
         return f"TTestByResult(y={self.y!r}, by={', '.join(self._by_list)!r}, n_levels={len(self.results)})"
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         self.results = [r._add_findings(found) for r in self.results]

@@ -10,7 +10,7 @@ import pytest
 
 import svy
 
-from svy.errors import Code, IoError, SvyError, UsageError
+from svy.errors import Code, IoError, SvyError
 
 
 @pytest.fixture
@@ -47,57 +47,29 @@ def _raises(area, kind, code, call, *, param=None, says=None):
 
 
 @pytest.mark.parametrize(
-    "call, where",
+    "call",
     [
-        (lambda f, s: svy.io.read_csv(f["csv"], nonsense=1), "io.read_csv"),
-        (lambda f, s: svy.io.scan_csv(f["csv"], nonsense=1), "io.scan_csv"),
-        (lambda f, s: svy.io.read_parquet(f["parquet"], nonsense=1), "io.read_parquet"),
-        (lambda f, s: svy.io.scan_parquet(f["parquet"], nonsense=1), "io.scan_parquet"),
-        (lambda f, s: svy.io.write_csv(s, f["dir"] / "o.csv", nonsense=1), "io.write_csv"),
-        (
-            lambda f, s: svy.io.write_parquet(s, f["dir"] / "o.parquet", nonsense=1),
-            "io.write_parquet",
-        ),
-        (lambda f, s: svy.io.write_stata(s, f["dir"] / "o.dta", nonsense=1), "io.write_stata"),
-        (lambda f, s: svy.io.write_spss(s, f["dir"] / "o.sav", nonsense=1), "io.write_spss"),
-        (lambda f, s: svy.io.create_from_csv(f["csv"], nonsense=1), "io.read_csv"),
+        lambda f, s: svy.io.read_csv(f["csv"], nonsense=1),
+        lambda f, s: svy.io.read_parquet(f["parquet"], nonsense=1),
+        lambda f, s: svy.io.write_csv(s, f["dir"] / "o.csv", nonsense=1),
+        lambda f, s: svy.io.write_parquet(s, f["dir"] / "o.parquet", nonsense=1),
+        lambda f, s: svy.io.write_stata(s, f["dir"] / "o.dta", nonsense=1),
+        lambda f, s: svy.io.write_spss(s, f["dir"] / "o.sav", nonsense=1),
     ],
-    ids=[
-        "read_csv",
-        "scan_csv",
-        "read_parquet",
-        "scan_parquet",
-        "write_csv",
-        "write_parquet",
-        "write_stata",
-        "write_spss",
-        "create_from_csv",
-    ],
+    ids=["read_csv", "read_parquet", "write_csv", "write_parquet", "write_stata", "write_spss"],
 )
-def test_unknown_argument(files, sample, call, where):
-    e = _raises(
-        UsageError,
-        TypeError,
-        Code.UNKNOWN_ARGUMENT,
-        lambda: call(files, sample),
-        says=f"{where} got unexpected keyword argument(s): nonsense",
-    )
-    assert e.got == ["nonsense"]
-    assert not {"source", "file", "path", "df", "store"} & set(e.expected)
+def test_unknown_argument(files, sample, call):
+    with pytest.raises(TypeError, match="nonsense"):
+        call(files, sample)
 
 
-def test_misspelt_argument_suggests_the_right_one(files):
-    e = _raises(
-        UsageError,
-        TypeError,
-        Code.UNKNOWN_ARGUMENT,
-        lambda: svy.io.read_csv(files["csv"], seperator=";"),
-    )
-    assert "did you mean separator=?" in e.detail
+def test_misspelt_argument_is_named(files):
+    with pytest.raises(TypeError, match="seperator"):
+        svy.io.read_csv(files["csv"], seperator=";")
 
 
-def test_known_arguments_still_reach_the_engine(files):
-    df = svy.io.read_csv(files["csv"], columns=["g"], n_rows=1)
+def test_known_arguments_reach_the_engine(files):
+    df = svy.io.read_csv(files["csv"], cols=["g"], n_rows=1).data
     assert df.to_dict(as_series=False) == {"g": ["a"]}
 
 
@@ -135,8 +107,8 @@ def test_file_that_is_not_the_format_stays_an_os_error(files):
 @pytest.mark.parametrize(
     "call",
     [
-        lambda f: svy.io.read_csv(f["csv"], columns=["y", "nope"]),
-        lambda f: svy.io.read_parquet(f["parquet"], columns=["nope"]),
+        lambda f: svy.io.read_csv(f["csv"], cols=["y", "nope"]),
+        lambda f: svy.io.read_parquet(f["parquet"], cols=["nope"]),
     ],
     ids=["csv", "parquet"],
 )
@@ -146,7 +118,7 @@ def test_missing_column(files, call):
         KeyError,
         Code.MISSING_COLUMNS,
         lambda: call(files),
-        param="columns",
+        param="cols",
         says='"nope"',
     )
 
@@ -160,17 +132,17 @@ def test_path_of_wrong_type(path):
 
 
 @pytest.mark.parametrize(
-    "write, frames",
+    "write",
     [
-        (svy.io.write_csv, True),
-        (svy.io.write_parquet, True),
-        (svy.io.write_spss, False),
-        (svy.io.write_stata, False),
-        (svy.io.write_sas, False),
+        svy.io.write_csv,
+        svy.io.write_parquet,
+        svy.io.write_spss,
+        svy.io.write_stata,
+        svy.io.write_sas,
     ],
     ids=["csv", "parquet", "spss", "stata", "sas"],
 )
-def test_writing_something_that_is_not_a_sample(tmp_path, write, frames):
+def test_writing_something_that_is_not_a_sample(tmp_path, write):
     e = _raises(
         IoError,
         TypeError,
@@ -178,7 +150,7 @@ def test_writing_something_that_is_not_a_sample(tmp_path, write, frames):
         lambda: write({"y": [1]}, tmp_path / "o"),
         param="sample",
     )
-    assert ("DataFrame" in e.expected) is frames
+    assert e.expected == "a svy.Sample"
 
 
 @pytest.mark.parametrize(
@@ -189,13 +161,6 @@ def test_writing_something_that_is_not_a_sample(tmp_path, write, frames):
     ],
     ids=["csv", "parquet"],
 )
-def test_text_writers_take_a_polars_frame(tmp_path, write, read, name):
-    write(pl.DataFrame({"y": [1, 2]}), tmp_path / name)
-    assert read(tmp_path / name)["y"].to_list() == [1, 2]
-
-
-def test_scan_still_takes_a_glob(tmp_path):
-    for i in range(2):
-        pl.DataFrame({"y": [i]}).write_parquet(tmp_path / f"p{i}.parquet")
-    lazy = svy.io.scan_parquet(tmp_path / "*.parquet")
-    assert sorted(lazy.collect()["y"].to_list()) == [0, 1]
+def test_text_writers_round_trip_a_sample(tmp_path, sample, write, read, name):
+    write(sample, tmp_path / name)
+    assert read(tmp_path / name).data["y"].to_list() == [1.0, 2.0]

@@ -12,7 +12,7 @@ from ._codes import Code
 class DatasetError(SvyError):
     """
     Raised for dataset catalog, download, and integrity problems: catalog
-    service failures, unknown slugs, hash mismatches, and related issues.
+    service failures, unknown names, hash mismatches, and related issues.
     """
 
     _DEFAULT_CODE: ClassVar[str] = Code.DATASET_ERROR
@@ -90,17 +90,17 @@ class DatasetError(SvyError):
         cls,
         *,
         where: Optional[str],
-        slug: str,
-        hint: Optional[str] = "Call svy.datasets.info() to see available slugs.",
+        name: str,
+        hint: Optional[str] = "Call svy.datasets.info() to see the dataset names.",
         docs_url: Optional[str] = None,
     ) -> "DatasetError":
         return cls.KeyError(
             title="Dataset not found",
-            detail=f"No dataset in the catalog has slug {slug!r}.",
+            detail=f"No dataset in the catalog is named {name!r}.",
             code=Code.DATASET_NOT_FOUND,
             where=where,
             param="name",
-            got=slug,
+            got=name,
             hint=hint,
             docs_url=docs_url,
         )
@@ -112,7 +112,7 @@ class DatasetError(SvyError):
         cls,
         *,
         where: Optional[str],
-        slug: str,
+        name: str,
         url: str,
         reason: str,
         hint: Optional[str] = (
@@ -122,12 +122,12 @@ class DatasetError(SvyError):
     ) -> "DatasetError":
         return cls.OSError(
             title="Dataset download failed",
-            detail=f"Could not download dataset {slug!r} from {url}: {reason}",
+            detail=f"Could not download dataset {name!r} from {url}: {reason}",
             code=Code.DATASET_DOWNLOAD_FAILED,
             where=where,
             hint=hint,
             docs_url=docs_url,
-            extra={"slug": slug, "url": url},
+            extra={"name": name, "url": url},
         )
 
     # ---- Bundled (packaged) data -----------------------------------------
@@ -137,7 +137,7 @@ class DatasetError(SvyError):
         cls,
         *,
         where: Optional[str],
-        slug: str,
+        name: str,
         bundled: "list[str]",
         hint: Optional[str] = None,
         docs_url: Optional[str] = None,
@@ -145,7 +145,7 @@ class DatasetError(SvyError):
         listed = ", ".join(bundled) if bundled else "(none)"
         return cls.KeyError(
             title="Dataset not bundled",
-            detail=(f"Dataset {slug!r} is not available offline as a bundled dataset."),
+            detail=(f"Dataset {name!r} is not available offline as a bundled dataset."),
             code=Code.DATASET_NOT_BUNDLED,
             where=where,
             param="source",
@@ -156,7 +156,7 @@ class DatasetError(SvyError):
                 f"it. Bundled datasets: {listed}."
             ),
             docs_url=docs_url,
-            extra={"slug": slug, "bundled": list(bundled)},
+            extra={"name": name, "bundled": list(bundled)},
         )
 
     @classmethod
@@ -164,7 +164,7 @@ class DatasetError(SvyError):
         cls,
         *,
         where: Optional[str],
-        slug: str,
+        name: str,
         reason: str,
         hint: Optional[str] = (
             "The packaged dataset file is missing or unreadable; reinstalling "
@@ -174,38 +174,38 @@ class DatasetError(SvyError):
     ) -> "DatasetError":
         return cls.FileNotFoundError(
             title="Bundled dataset unavailable",
-            detail=f"The bundled copy of dataset {slug!r} could not be read: {reason}",
+            detail=f"The bundled copy of dataset {name!r} could not be read: {reason}",
             code=Code.BUNDLED_UNAVAILABLE,
             where=where,
             param="source",
             got="bundled",
             hint=hint,
             docs_url=docs_url,
-            extra={"slug": slug},
+            extra={"name": name},
         )
 
     # ---- Integrity --------------------------------------------------------
 
     @classmethod
-    def invalid_slug(
+    def invalid_name(
         cls,
         *,
         where: Optional[str],
-        slug: str,
-        hint: Optional[str] = "Slugs may only contain letters, digits, '.', '_' and '-', "
+        name: str,
+        hint: Optional[str] = "Names may only contain letters, digits, '.', '_' and '-', "
         "and must start with a letter or digit.",
         docs_url: Optional[str] = None,
     ) -> "DatasetError":
         return cls.ValueError(
-            title="Invalid dataset slug",
-            detail=f"Dataset slug {slug!r} contains disallowed characters.",
-            code=Code.DATASET_INVALID_SLUG,
+            title="Invalid dataset name",
+            detail=f"Dataset name {name!r} contains disallowed characters.",
+            code=Code.DATASET_INVALID_NAME,
             where=where,
-            param="slug",
-            got=slug,
+            param="name",
+            got=name,
             hint=hint,
             docs_url=docs_url,
-            extra={"slug": slug},
+            extra={"name": name},
         )
 
     @classmethod
@@ -213,7 +213,7 @@ class DatasetError(SvyError):
         cls,
         *,
         where: Optional[str],
-        slug: str,
+        name: str,
         url: str,
         hint: Optional[str] = "Dataset downloads require https (plain http is allowed "
         "only for localhost).",
@@ -221,7 +221,7 @@ class DatasetError(SvyError):
     ) -> "DatasetError":
         return cls.ValueError(
             title="Insecure dataset download URL",
-            detail=f"Refusing to download dataset {slug!r} over an insecure URL.",
+            detail=f"Refusing to download dataset {name!r} over an insecure URL.",
             code=Code.DATASET_INSECURE_URL,
             where=where,
             param="download_url",
@@ -229,7 +229,7 @@ class DatasetError(SvyError):
             got=url,
             hint=hint,
             docs_url=docs_url,
-            extra={"slug": slug, "url": url},
+            extra={"name": name, "url": url},
         )
 
     @classmethod
@@ -237,15 +237,15 @@ class DatasetError(SvyError):
         cls,
         *,
         where: Optional[str],
-        slug: str,
+        name: str,
         expected: str,
         got: str,
-        hint: Optional[str] = "Re-run with force_download=True, or check SVYLAB_API_URL.",
+        hint: Optional[str] = "Re-run with refresh=True, or check SVYLAB_API_URL.",
         docs_url: Optional[str] = None,
     ) -> "DatasetError":
         return cls.ValueError(
             title="Dataset integrity check failed",
-            detail=f"SHA-256 mismatch for dataset {slug!r}.",
+            detail=f"SHA-256 mismatch for dataset {name!r}.",
             code=Code.DATASET_SHA_MISMATCH,
             where=where,
             param="sha256",
@@ -253,7 +253,7 @@ class DatasetError(SvyError):
             got=got,
             hint=hint,
             docs_url=docs_url,
-            extra={"slug": slug},
+            extra={"name": name},
         )
 
 

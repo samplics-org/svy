@@ -109,9 +109,9 @@ def test_remove_columns_multiple_design_columns_with_force(sample_with_design: S
     assert out._design.wgt is None
 
 
-def test_drop_is_alias_for_remove_columns(sample_basic: Sample):
-    out = sample_basic.wrangling.drop("c")
-    assert "c" not in out._data.columns
+def test_drop_points_to_remove_columns(sample_basic: Sample):
+    with pytest.raises(AttributeError, match="remove_columns"):
+        sample_basic.wrangling.drop
 
 
 # ==================== keep_columns / select ====================
@@ -183,11 +183,9 @@ def test_keep_columns_subset_excluding_non_design(sample_with_design: Sample):
     assert "psu" in out._data.columns
 
 
-def test_select_is_alias_for_keep_columns(sample_basic: Sample):
-    out = sample_basic.wrangling.select(["a", "b"])
-    assert "a" in out._data.columns
-    assert "b" in out._data.columns
-    assert "c" not in out._data.columns
+def test_select_points_to_keep_columns(sample_basic: Sample):
+    with pytest.raises(AttributeError, match="keep_columns"):
+        sample_basic.wrangling.select
 
 
 # ==================== cast ====================

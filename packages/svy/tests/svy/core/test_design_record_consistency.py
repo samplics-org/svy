@@ -150,13 +150,12 @@ def test_no_weight_leaves_replicates_unpaired_until_one_is_set():
     with no_warnings():
         d2 = d.update(wgt="w")
     assert d2.rep_wgts.wgt == "w"
-    assert d.fill_missing(wgt="w").rep_wgts.wgt == "w"
+    assert d._fill_missing(wgt="w").rep_wgts.wgt == "w"
 
 
 def test_received_replicates_pair_with_the_design_weight(small):
     s = Sample(small, Design(wgt="w", rep_wgts=BrrWgts(prefix="r", n_reps=4)))
     assert s.design.rep_wgts.wgt == "w"
-    assert s.rep_wgts.wgt == "w"
 
 
 @pytest.mark.parametrize(
@@ -165,7 +164,7 @@ def test_received_replicates_pair_with_the_design_weight(small):
         lambda s: s.weighting.create_bs_wgts(n_reps=6, rstate=np.random.default_rng(1)),
         lambda s: s.weighting.create_jk_wgts(),
         lambda s: s.weighting.create_brr_wgts(),
-        lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_col="id"),
+        lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_by="id"),
     ],
     ids=["bootstrap", "jackknife", "brr", "sdr"],
 )
@@ -265,7 +264,7 @@ def test_ignore_reps_leaves_the_new_weight_without_replicates(api, api_bs, metho
     # The previous design keeps its replicates and comes back with them.
     assert out.design_history[-2].rep_wgts == rw
     with no_warnings():
-        out.update_design(wgt="pw")
+        out = out.update_design(wgt="pw")
         se_back = _se(out)
     assert out.design.rep_wgts == rw
     assert out.design.wgt_adjustment is None
@@ -289,9 +288,9 @@ def test_update_with_explicit_replicates_repairs_them():
     assert d2.rep_wgts.wgt == "v"
 
 
-def test_clone_with_replicates_pairs_them(small):
+def test_update_design_with_replicates_pairs_them(small):
     s = Sample(small, Design(wgt="w"))
-    c = s.clone(rep_wgts=BrrWgts(prefix="r", n_reps=4, wgt="elsewhere"))
+    c = s.update_design(rep_wgts=BrrWgts(prefix="r", n_reps=4, wgt="elsewhere"))
     assert c.design.rep_wgts.wgt == "w"
 
 
@@ -338,7 +337,7 @@ def test_columns_taylor_order_and_tuples():
         pop_size="fpc",
     )
     assert d.columns() == ["id", "s1", "s2", "w", "pr", "p1", "p2", "u", "fpc"]
-    assert d.columns() == d.specified_fields()
+    assert d.columns() == d._specified_fields()
 
 
 def test_columns_popsize():
@@ -381,8 +380,8 @@ def test_columns_every_record_kind(rec):
     d = Design(psu="p", wgt="w", wgt_adjustment=rec)
     expected = ["w", "p", "w0", *(rec.cells or ()), *(rec.aux or ())]
     assert d.columns() == expected
-    # specified_fields is estimation's selection helper and does not grow.
-    assert d.specified_fields() == ["w", "p"]
+    # The selection helper estimation uses does not grow.
+    assert d._specified_fields() == ["w", "p"]
 
 
 def test_columns_record_column_in_a_design_role():
@@ -432,9 +431,9 @@ def test_set_and_update_design_validate_record_columns(api):
     rec = WgtAdjustment(kind="poststratification", prev_wgt="pw", new_wgt="pw2", cells=("nope",))
     s2 = s.wrangling.mutate({"pw2": pl.col("pw") * 1.0})
     with pytest.raises(ValueError, match="nope"):
-        s2.set_design(Design(wgt="pw2", psu="dnum", wgt_adjustment=rec))
+        s2 = s2.set_design(Design(wgt="pw2", psu="dnum", wgt_adjustment=rec))
     with pytest.raises(ValueError, match="nope"):
-        s2.update_design(wgt="pw2", wgt_adjustment=rec)
+        s2 = s2.update_design(wgt="pw2", wgt_adjustment=rec)
 
 
 # ---------------------------------------------------------------------------
@@ -455,15 +454,14 @@ def test_remove_record_column_needs_force(api, which):
 def test_remove_aux_column_needs_force(api):
     cal = api().weighting.calibrate(controls=GREG_CONTROLS, wgt_name="cal")
     with pytest.raises(DataError) as ei:
-        cal.wrangling.drop(cal.design.wgt_adjustment.aux[1])
+        cal.wrangling.remove_columns(cal.design.wgt_adjustment.aux[1])
     assert ei.value.code == "DROP_PROTECTED_COLUMNS"
 
 
-@pytest.mark.parametrize("op", ["keep_columns", "select"])
-def test_keep_without_record_columns_needs_force(api, op):
+def test_keep_without_record_columns_needs_force(api):
     rk = _rake(api())
     with pytest.raises(DataError) as ei:
-        getattr(rk.wrangling, op)(["api00", "rk", "pw", "dnum", "fpc"])
+        rk.wrangling.keep_columns(["api00", "rk", "pw", "dnum", "fpc"])
     assert ei.value.code == "KEEP_DROPS_PROTECTED"
     assert rk.design.wgt_adjustment.cells[0] in str(ei.value)
 
@@ -622,9 +620,9 @@ def test_same_weight_and_structural_edits_keep_record_and_replicates(api_bs):
     rk = _rake(api_bs())
     rec, rw = rk.design.wgt_adjustment, rk.design.rep_wgts
     with no_warnings():
-        rk.update_design(wgt="rk")
-        rk.update_design(psu="dnum", pop_size="fpc", wr=True)
-        rk.update_design(wr=False, stratum="stype")
+        rk = rk.update_design(wgt="rk")
+        rk = rk.update_design(psu="dnum", pop_size="fpc", wr=True)
+        rk = rk.update_design(wr=False, stratum="stype")
     assert rk.design.wgt_adjustment == rec
     assert rk.design.rep_wgts == rw
 
@@ -632,11 +630,11 @@ def test_same_weight_and_structural_edits_keep_record_and_replicates(api_bs):
 def test_restore_after_trim_brings_back_record_and_replicates(api_bs):
     rk = _rake(api_bs())
     se_rk = _se(rk)
-    rep_se_rk = _se(rk.use_weight("rk"))
+    rep_se_rk = _se(rk.update_design(wgt="rk"))
     tr = rk.weighting.trim(upper=40.0, wgt_name="tr")
     assert tr.design.wgt_adjustment.kind == "trimming"
     with no_warnings():
-        tr.update_design(wgt="rk")
+        tr = tr.update_design(wgt="rk")
         se_back = _se(tr)
     assert tr.design.wgt_adjustment == rk.design.wgt_adjustment
     assert tr.design.rep_wgts == rk.design.rep_wgts
@@ -649,7 +647,7 @@ def test_restore_taylor_se_equals_before_trim(api):
     se_rk, est_rk = _se(rk), _est(rk)
     tr = rk.weighting.trim(upper=40.0, wgt_name="tr")
     with no_warnings():
-        tr.update_design(wgt="rk")
+        tr = tr.update_design(wgt="rk")
         assert_allclose(_se(tr), se_rk)
         assert_allclose(_est(tr), est_rk)
 
@@ -666,7 +664,7 @@ def test_chain_restores_each_earlier_weight_in_turn(api, api_bs, reps):
     active["ps"] = (s.design, _se(s), _se(s, kind="total"))
     with no_warnings():
         for w in ("tr", "rk", "pw", "ps", "rk", "tr", "ps"):
-            s.update_design(wgt=w)
+            s = s.update_design(wgt=w)
             design, se_mean, se_total = active[w]
             assert s.design == design
             assert s.design.wgt_adjustment == design.wgt_adjustment
@@ -680,9 +678,9 @@ def test_chain_restores_each_earlier_weight_in_turn(api, api_bs, reps):
 def test_restore_picks_the_most_recent_design_on_that_weight(api):
     s = api()
     s = s.weighting.poststratify(STYPE_POP, cells="stype", wgt_name="ps")
-    s.update_design(wgt="pw", psu="dnum", wr=True)
-    s.update_design(wgt="ps")
-    s.update_design(wgt="pw")
+    s = s.update_design(wgt="pw", psu="dnum", wr=True)
+    s = s.update_design(wgt="ps")
+    s = s.update_design(wgt="pw")
     assert s.design.wr is True
 
 
@@ -690,7 +688,7 @@ def test_unknown_weight_drops_record_silently_on_taylor(api):
     ps = api().weighting.poststratify(STYPE_POP, cells="stype", wgt_name="ps")
     ps = ps.wrangling.mutate({"mine": pl.col("ps") * 1.0})
     with no_warnings():
-        ps.update_design(wgt="mine")
+        ps = ps.update_design(wgt="mine")
         se = _se(ps)
     assert ps.design.wgt_adjustment is None
     assert_allclose(se, _fixed_weight_se(ps))
@@ -701,7 +699,7 @@ def test_unknown_weight_resets_replicates_with_one_warning(small):
         small, Design(wgt="w", stratum="s", psu="p", rep_wgts=BrrWgts(prefix="r", n_reps=4))
     )
     with pytest.warns(UserWarning, match=r"go with weight 'w', not 'other_w'.*rep_wgts=") as rec:
-        s.update_design(wgt="other_w")
+        s = s.update_design(wgt="other_w")
     assert len(rec) == 1
     assert s.design.rep_wgts is None
     assert s.design.wgt == "other_w"
@@ -713,7 +711,7 @@ def test_unknown_weight_with_replicates_passed_keeps_them(small):
     # No replicate-reset warning; the Taylor-on-replicates finding is recorded
     # and raised once.
     with pytest.warns(SvyWarning) as rec:
-        s.update_design(wgt="other_w", rep_wgts=rw)
+        s = s.update_design(wgt="other_w", rep_wgts=rw)
         _se(s, "y")
     assert [str(r.message).split("]")[0] for r in rec] == ["[TAYLOR_WITHOUT_DESIGN"]
     assert rec[0].filename == __file__
@@ -729,7 +727,7 @@ def test_replicates_only_design_on_padded_columns(small):
     with pytest.raises(DataError):
         s.wrangling.remove_columns("r03")
     with pytest.warns(UserWarning, match="rep_wgts"):
-        s.update_design(wgt="other_w")
+        s = s.update_design(wgt="other_w")
 
 
 def test_explicit_record_and_replicates_win_over_history(api_bs):
@@ -737,12 +735,12 @@ def test_explicit_record_and_replicates_win_over_history(api_bs):
     tr = rk.weighting.trim(upper=40.0, wgt_name="tr")
     own = WgtAdjustment(kind="trimming", prev_wgt="pw", new_wgt="rk")
     with no_warnings():
-        tr.update_design(wgt="rk", wgt_adjustment=own)
+        tr = tr.update_design(wgt="rk", wgt_adjustment=own)
     assert tr.design.wgt_adjustment == own
     assert tr.design.rep_wgts == rk.design.rep_wgts  # still from history
     rw = BootstrapWgts(prefix="pw", n_reps=20)
     with no_warnings():
-        tr.update_design(wgt="tr", rep_wgts=rw)
+        tr = tr.update_design(wgt="tr", rep_wgts=rw)
     assert tr.design.rep_wgts.prefix == "pw"
     assert tr.design.wgt_adjustment.kind == "trimming"  # from history
 
@@ -753,7 +751,7 @@ def test_history_entry_missing_columns_is_not_restored(api_bs):
     # The raking snapshot is not the current design's, so it is not protected.
     tr = tr.wrangling.remove_columns(rk.design.wgt_adjustment.cells[0])
     with pytest.warns(UserWarning, match="rep_wgts="):
-        tr.update_design(wgt="rk")
+        tr = tr.update_design(wgt="rk")
     assert tr.design.wgt_adjustment is None
     assert tr.design.rep_wgts is None
 
@@ -765,11 +763,11 @@ def test_force_remove_then_update_back(api):
         tr = tr.wrangling.remove_columns("rk", force=True)
     assert tr.design.wgt == "tr" and tr.design.wgt_adjustment is None
     with no_warnings():
-        tr.update_design(wgt="pw")
+        tr = tr.update_design(wgt="pw")
         _se(tr)
     assert tr.design.wgt_adjustment is None
     with no_warnings():
-        tr.update_design(wgt="tr")
+        tr = tr.update_design(wgt="tr")
     # The trimming record read 'rk', which is gone.
     assert tr.design.wgt_adjustment is None
 
@@ -781,7 +779,7 @@ def test_rename_carries_into_history(api):
     c1 = rk.design.wgt_adjustment.cells[0]
     with no_warnings():
         tr = tr.wrangling.rename_columns({"rk": "raked", c1: "rake_cell"})
-        tr.update_design(wgt="raked")
+        tr = tr.update_design(wgt="raked")
         se_back = _se(tr)
     rec = tr.design.wgt_adjustment
     assert rec.kind == "raking"
@@ -794,13 +792,13 @@ def test_history_entry_a_rename_cannot_reach_is_not_restored(api_bs):
     s = api_bs()
     s = s.wrangling.mutate({"mine": pl.col("pw") * 1.0})
     with pytest.warns(UserWarning, match="rep_wgts="):
-        s.update_design(wgt="mine")
+        s = s.update_design(wgt="mine")
     assert s.design.rep_wgts is None
     # A partial rename of the earlier design's replicates cannot be carried
     # into history; that entry keeps its old names and is not restored.
     with no_warnings():
         s = s.wrangling.rename_columns({"pw1": "x1"})
-        s.update_design(wgt="pw")
+        s = s.update_design(wgt="pw")
     assert s.design.rep_wgts is None
     assert s.design_history[0].rep_wgts.prefix == "pw"
 
@@ -825,8 +823,8 @@ def test_use_weight_follows_the_history_rule(api):
     se_rk = _se(rk)
     tr = rk.weighting.trim(upper=40.0, wgt_name="tr")
     with no_warnings():
-        back = tr.use_weight("rk")
-        base = tr.use_weight("pw")
+        back = tr.update_design(wgt="rk")
+        base = tr.update_design(wgt="pw")
         assert_allclose(_se(back), se_rk)
         _se(base)
     assert back.design.wgt_adjustment.kind == "raking"
@@ -838,7 +836,7 @@ def test_weighting_on_a_restored_weight(api_bs):
     s = _rake(api_bs())
     s = s.weighting.trim(upper=40.0, wgt_name="tr")
     with no_warnings():
-        s.update_design(wgt="rk")
+        s = s.update_design(wgt="rk")
         s = s.weighting.poststratify(STYPE_POP, cells="stype", wgt_name="ps")
     assert s.design.wgt_adjustment.prev_wgt == "rk"
     assert s.design.rep_wgts.wgt == "ps"
@@ -855,9 +853,9 @@ def test_update_design_between_estimates(api):
     se_ps = _se(ps)
     se_pw = _se(api())
     with no_warnings():
-        ps.update_design(wgt="pw")
+        ps = ps.update_design(wgt="pw")
         assert_allclose(_se(ps), se_pw)
-        ps.update_design(wgt="ps")
+        ps = ps.update_design(wgt="ps")
         assert_allclose(_se(ps), se_ps)
 
 
@@ -921,12 +919,12 @@ def test_record_reset_is_seen_by_the_next_estimate(api):
     """A record dropped between two estimates is not served from a cache."""
     rk = _rake(api())
     se_rk = _se(rk)
-    rk.update_design(wgt_adjustment=None)
+    rk = rk.update_design(wgt_adjustment=None)
     se_fixed = _se(rk)
     assert not np.isclose(se_fixed, se_rk)
     assert_allclose(se_fixed, _fixed_weight_se(rk))
     rec = rk.design_history[-2].wgt_adjustment
-    rk.update_design(wgt_adjustment=rec)
+    rk = rk.update_design(wgt_adjustment=rec)
     assert_allclose(_se(rk), se_rk)
 
 
@@ -940,9 +938,9 @@ def test_replicate_se_after_restore(small):
     se_ps = _se(s2, "y")
     # Each update is a new state, so the Taylor-on-replicates finding is new too.
     with no_warnings(allow="TAYLOR_WITHOUT_DESIGN"):
-        s2.update_design(wgt="w")
+        s2 = s2.update_design(wgt="w")
         assert_allclose(_se(s2, "y"), se_w)
-        s2.update_design(wgt="ps")
+        s2 = s2.update_design(wgt="ps")
         assert_allclose(_se(s2, "y"), se_ps)
     assert s2.design.rep_wgts.prefix == "ps"
     assert s2.warnings.list(code="TAYLOR_WITHOUT_DESIGN")
@@ -982,9 +980,9 @@ def test_rename_record_column_then_restore_under_the_new_name(api):
     se_ps = _se(ps)
     cell = ps.design.wgt_adjustment.cells[0]
     with no_warnings():
-        ps.update_design(wgt="pw")
+        ps = ps.update_design(wgt="pw")
         ps = ps.wrangling.rename_columns({cell: "ps_cells", "ps": "post"})
-        ps.update_design(wgt="post")
+        ps = ps.update_design(wgt="post")
         se_back = _se(ps)
     rec = ps.design.wgt_adjustment
     assert (rec.new_wgt, rec.cells) == ("post", ("ps_cells",))
@@ -997,7 +995,7 @@ def test_remove_history_only_column_then_restore_is_first_time_like(api):
     cells = rk.design.wgt_adjustment.cells
     with no_warnings():
         tr = tr.wrangling.remove_columns(list(cells))
-        tr.update_design(wgt="rk")
+        tr = tr.update_design(wgt="rk")
         se = _se(tr)
     assert tr.design.wgt == "rk"
     assert tr.design.wgt_adjustment is None
@@ -1013,14 +1011,14 @@ def test_force_remove_active_weight_then_update_back(api_bs):
         rk = rk.wrangling.remove_columns("rk", force=True)
     assert rk.design.wgt is None and rk.design.rep_wgts is None
     with no_warnings():
-        rk.update_design(wgt="pw")
+        rk = rk.update_design(wgt="pw")
         se_back = _se(rk)
     assert rk.design.rep_wgts == rw
     assert rk.design.wgt_adjustment is None
     assert_allclose(se_back, se_pw)
     before, n_hist = rk.design, len(rk.design_history)
     with no_warnings(), pytest.raises(ValueError, match="not found in data"):
-        rk.update_design(wgt="rk")
+        rk = rk.update_design(wgt="rk")
     assert rk.design == before and len(rk.design_history) == n_hist
 
 
@@ -1029,9 +1027,9 @@ def test_failed_design_replacement_leaves_the_sample_untouched(api):
     before, data_cols, n_hist = rk.design, rk.data.columns, len(rk.design_history)
     bad = WgtAdjustment(kind="raking", prev_wgt="pw", new_wgt="rk", cells=("nope",))
     with pytest.raises(ValueError, match="nope"):
-        rk.update_design(wgt_adjustment=bad)
+        rk = rk.update_design(wgt_adjustment=bad)
     with pytest.raises((ValueError, KeyError), match="nope"):
-        rk.set_design(Design(wgt="rk", stratum="nope"))
+        rk = rk.set_design(Design(wgt="rk", stratum="nope"))
     assert rk.design == before
     assert rk.data.columns == data_cols
     assert len(rk.design_history) == n_hist
@@ -1094,9 +1092,9 @@ def test_provenance_only_records(api, kind):
         out.wrangling.remove_columns("pw")
     assert ei.value.code == "DROP_PROTECTED_COLUMNS"
     with no_warnings():
-        out.update_design(wgt="pw")
+        out = out.update_design(wgt="pw")
         assert out.design.wgt_adjustment is None
-        out.update_design(wgt="nw")
+        out = out.update_design(wgt="nw")
         assert_allclose(_se(out), se_nw)
     assert out.design.wgt_adjustment == rec
     with pytest.warns(UserWarning, match=f"wgt_adjustment \\({kind}\\)"):
@@ -1111,15 +1109,15 @@ def test_replicates_only_design_unknown_weight(small):
     s = Sample(small, Design(wgt="w", rep_wgts=rw))
     se_w = _se(s, "y")
     with pytest.warns(UserWarning, match="go with weight 'w'") as caught:
-        s.update_design(wgt="other_w")
+        s = s.update_design(wgt="other_w")
     assert len(caught) == 1
     assert s.design.rep_wgts is None
     with no_warnings(allow="TAYLOR_WITHOUT_DESIGN"):
         se_other = _se(s, "y")
-        s.update_design(wgt="w")
+        s = s.update_design(wgt="w")
         assert s.design.rep_wgts.wgt == "w"
         assert_allclose(_se(s, "y"), se_w)
-        s.update_design(wgt="other_w", rep_wgts=rw)
+        s = s.update_design(wgt="other_w", rep_wgts=rw)
         assert s.design.rep_wgts.wgt == "other_w"
     ref = Sample(small, Design(wgt="other_w"))
     assert_allclose(se_other, _se(ref, "y"))
@@ -1150,8 +1148,8 @@ def test_reset_warning_points_at_the_callers_line(small):
     s = Sample(small, d)
     with pytest.warns(UserWarning, match="go with weight") as caught:
         d.update(wgt="other_w")
-        s.update_design(wgt="other_w")
-        Sample(small, d).use_weight("other_w")
+        s = s.update_design(wgt="other_w")
+        Sample(small, d).update_design(wgt="other_w")
     assert len(caught) == 3
     assert all(w.filename == __file__ for w in caught)
 
@@ -1168,5 +1166,5 @@ def test_replicates_do_not_attach_to_a_new_weight_after_their_weight_is_removed(
         rk = _rake(api_bs()).wrangling.remove_columns("rk", force=True)
     rk.wrangling.mutate({"w_new": pl.col("pw") * 2}, inplace=True)
     with no_warnings():
-        rk.update_design(wgt="w_new")
+        rk = rk.update_design(wgt="w_new")
     assert rk.design.rep_wgts is None

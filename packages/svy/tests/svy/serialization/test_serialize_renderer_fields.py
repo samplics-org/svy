@@ -45,7 +45,7 @@ def sample() -> svy.Sample:
     )
     df = df.with_columns(d=(pl.col("y") + (pl.col("sex") == 2) * 3 > 52).cast(int))
     s = svy.Sample(df, svy.Design(stratum="stratum", psu="psu", wgt="w"))
-    s.set_value_labels("sex", {1: "Female", 2: "Male"})
+    s.meta.set_value_labels({"sex": {1: "Female", 2: "Male"}})
     return s
 
 
@@ -78,10 +78,6 @@ class TestTableUnits:
     def test_count_total_is_a_count(self, sample):
         table = sample.categorical.tabulate("region", units="count", count_total=1000)
         assert serialize(table).units == "count"
-
-    def test_survives_update(self, sample):
-        table = sample.categorical.tabulate("region", units="percent")
-        assert table.update(alpha=0.1).units == "percent"
 
     def test_older_payload_decodes_without_units(self, sample):
         raw = json.loads(to_json(sample.categorical.tabulate("region")))
@@ -129,7 +125,7 @@ class TestTTestByDomain:
 
     def test_where_clause_kept(self, sample):
         res = sample.categorical.ttest("y", mean_h0=50, by="region", where=pl.col("age") > 30)
-        assert serialize(res).where_clause == res.where_clause is not None
+        assert serialize(res).where == res.where is not None
 
 
 class TestPairedTTest:

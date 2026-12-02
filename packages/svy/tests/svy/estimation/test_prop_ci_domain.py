@@ -2,7 +2,7 @@
 """
 Domain sample size and degenerate cases in proportion confidence intervals.
 
-`beta`, `korn-graubard` and `wilson` read a respondent count `n` from the
+`korn-graubard` and `wilson` read a respondent count `n` from the
 kernel. It must be the domain count n_d -- rows in the domain (and by-level)
 with a nonzero weight -- whatever way the domain is expressed. Under `where=`
 out-of-domain rows stay in the frame with zero weight, and the kernels used to
@@ -12,7 +12,7 @@ Rules pinned here:
   - n_d counts rows in the domain with weight != 0 (zero-weight rows represent
     no population units; negative calibrated weights do).
   - df <= 0: every method returns NaN bounds.
-  - p = 0 or 1: logit, beta and wilson return NaN bounds and record a
+  - p = 0 or 1: logit and wilson return NaN bounds and record a
     PROP_CI_BOUNDARY finding on the estimate; korn-graubard returns its
     one-sided interval.
   - se = 0 with 0 < p < 1: every method returns [p, p].
@@ -24,6 +24,7 @@ R reference (survey 4.5):
     des <- svydesign(ids=~psu, strata=~stratum, weights=~wgt, data=d, nest=TRUE)
     svyciprop(~I(y==1), subset(des, female==1), method="beta")
     svyciprop(~I(y==1), subset(des, female==1 & stratum==h), method="beta")
+korn-graubard equals R's beta wherever its n_eff cap (n_d) does not bind.
 """
 
 from __future__ import annotations
@@ -42,8 +43,8 @@ from svy.errors import Code
 
 ALPHA = 0.05
 R_TOL = 1e-9
-CI_METHODS = ["logit", "beta", "wilson", "korn-graubard"]
-NAN_AT_BOUNDARY = ["logit", "beta", "wilson"]
+CI_METHODS = ["logit", "wilson", "korn-graubard"]
+NAN_AT_BOUNDARY = ["logit", "wilson"]
 
 _MID = {1: [1, 2, 0, 3], 2: [2, 1, 4, 1]}
 _FLAT = {1: [2, 2, 2, 3], 2: [2, 3, 2, 2]}
@@ -140,11 +141,8 @@ R_BETA = {
         0.138846801273085,
         0.649366612413814,
     ),
-    ("female", "y_flat"): (0.45, 0.037267799624996, 0.359739743149435, 0.542749458006750),
     ("female&stratum1", "y_mid"): (0.3, 0.129099444873581, 0.026912858673537, 0.772658049163753),
     ("female&stratum2", "y_mid"): (0.4, 0.141421356237310, 0.056027190573667, 0.847107899229998),
-    ("female&stratum1", "y_flat"): (0.45, 0.05, 0.297777350798571, 0.609395087641518),
-    ("female&stratum2", "y_flat"): (0.45, 0.05, 0.297777350798571, 0.609395087641518),
 }
 
 
@@ -156,25 +154,28 @@ def _assert_r(e, ref):
     assert e.uci == pytest.approx(uci, abs=R_TOL)
 
 
-@pytest.mark.parametrize("y", ["y_mid", "y_flat"])
-class TestBetaMatchesR:
+# y_flat has deff < 1, where the cap binds: see test_cap_binds_at_domain_n.
+@pytest.mark.parametrize("y", ["y_mid"])
+class TestKornGraubardMatchesRBeta:
     def test_where(self, y):
-        r = _sample().estimation.prop(y, where=col("female") == 1, ci_method="beta")
+        r = _sample().estimation.prop(y, where=col("female") == 1, ci_method="korn-graubard")
         _assert_r(_cells(r)[(None, "1")], R_BETA[("female", y)])
 
     def test_by(self, y):
-        r = _sample().estimation.prop(y, by="female", ci_method="beta")
+        r = _sample().estimation.prop(y, by="female", ci_method="korn-graubard")
         _assert_r(_cells(r)[(("1",), "1")], R_BETA[("female", y)])
 
     def test_where_and_by(self, y):
-        r = _sample().estimation.prop(y, where=col("female") == 1, by="stratum", ci_method="beta")
+        r = _sample().estimation.prop(
+            y, where=col("female") == 1, by="stratum", ci_method="korn-graubard"
+        )
         cells = _cells(r)
         for h in (1, 2):
             _assert_r(cells[((str(h),), "1")], R_BETA[(f"female&stratum{h}", y)])
 
     def test_multi_condition_where(self, y):
         r = _sample().estimation.prop(
-            y, where=[col("female") == 1, col("stratum") == 2], ci_method="beta"
+            y, where=[col("female") == 1, col("stratum") == 2], ci_method="korn-graubard"
         )
         _assert_r(_cells(r)[(None, "1")], R_BETA[("female&stratum2", y)])
 
@@ -368,7 +369,7 @@ class TestReplication:
     def test_boundary_nan_and_finding(self, kind):
         s = _rep_sample(kind)
         r = s.estimation.prop(
-            "y_zero", where=col("female") == 1, ci_method="beta", method="replication"
+            "y_zero", where=col("female") == 1, ci_method="logit", method="replication"
         )
         for e in r.estimates:
             assert math.isnan(e.lci) and math.isnan(e.uci)
@@ -389,9 +390,9 @@ class TestNonzeroWeightCount:
             wgt=pl.when(pl.col("psu") == "2-4").then(0.0).otherwise(pl.col("wgt"))
         )
         s = _sample(f)
-        mid = _cells(s.estimation.prop("y_mid", where=col("female") == 1, ci_method="beta"))[
-            (None, "1")
-        ]
+        mid = _cells(
+            s.estimation.prop("y_mid", where=col("female") == 1, ci_method="korn-graubard")
+        )[(None, "1")]
         assert mid.df == 5
         assert mid.se == pytest.approx(0.1131371, abs=1e-7)  # R: same p and se
         lci, uci = _beta_ci(mid.est, mid.se, 35, 5)
@@ -465,7 +466,7 @@ class TestBoundary:
             )
         )
         s = _sample(f.drop("rid"))
-        cells = _cells(s.estimation.prop("y_zero", by="female", ci_method="beta"))
+        cells = _cells(s.estimation.prop("y_zero", by="female", ci_method="logit"))
         men = cells[(("0",), "1")]
         assert men.se > 0
         assert 0 < men.lci < men.est < men.uci < 1
@@ -478,7 +479,7 @@ class TestBoundary:
 
     def test_no_warning_without_boundary(self):
         s = _sample()
-        s.estimation.prop("y_mid", where=col("female") == 1, ci_method="beta")
+        s.estimation.prop("y_mid", where=col("female") == 1, ci_method="logit")
         assert not _boundary_warnings(s)
 
 

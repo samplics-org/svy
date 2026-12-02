@@ -16,7 +16,7 @@ def test_recode_float64_column_with_int_literals():
     df = pl.DataFrame({"x": [1.0, 7.0, 9.0, 2.0, None]})
     s = Sample(df)
 
-    out = s.wrangling.recode("x", {None: [7, 9]}, replace=True)
+    out = s.wrangling.recode("x", {None: [7, 9]}, into="x")
 
     result = out._data["x"].to_list()
     assert result == [1.0, None, None, 2.0, None]
@@ -27,7 +27,7 @@ def test_recode_int64_column_with_int_literals():
     df = pl.DataFrame({"x": [1, 7, 9, 2, 7]})
     s = Sample(df)
 
-    out = s.wrangling.recode("x", {None: [7, 9]}, replace=True)
+    out = s.wrangling.recode("x", {None: [7, 9]}, into="x")
 
     result = out._data["x"].to_list()
     assert result == [1, None, None, 2, None]
@@ -38,7 +38,7 @@ def test_recode_float64_column_with_float_literals():
     df = pl.DataFrame({"x": [1.0, 7.0, 9.0, 2.0, None]})
     s = Sample(df)
 
-    out = s.wrangling.recode("x", {None: [7.0, 9.0]}, replace=True)
+    out = s.wrangling.recode("x", {None: [7.0, 9.0]}, into="x")
 
     result = out._data["x"].to_list()
     assert result == [1.0, None, None, 2.0, None]
@@ -49,7 +49,7 @@ def test_recode_string_column_with_string_literals():
     df = pl.DataFrame({"cat": ["a", "b", "c", "a", "b"]})
     s = Sample(df)
 
-    out = s.wrangling.recode("cat", {"X": ["a", "b"]}, replace=True)
+    out = s.wrangling.recode("cat", {"X": ["a", "b"]}, into="cat")
 
     result = out._data["cat"].to_list()
     assert result == ["X", "X", "c", "X", "X"]
@@ -64,7 +64,7 @@ def test_recode_float64_column_multiple_new_values():
     df = pl.DataFrame({"x": [1.0, 7.0, 9.0, 2.0, 8.0]})
     s = Sample(df)
 
-    out = s.wrangling.recode("x", {"refused": [7], "unknown": [9]}, replace=True)
+    out = s.wrangling.recode("x", {"refused": [7], "unknown": [9]}, into="x")
 
     result = out._data["x"].to_list()
     assert result == ["1.0", "refused", "unknown", "2.0", "8.0"]
@@ -86,7 +86,7 @@ def test_recode_float64_column_only_none_mapping():
     df = pl.DataFrame({"x": [1.0, None, 9.0, 2.0, None]})
     s = Sample(df)
 
-    out = s.wrangling.recode("x", {-1: [None]}, replace=True)
+    out = s.wrangling.recode("x", {-1: [None]}, into="x")
 
     result = out._data["x"].to_list()
     assert result == [1.0, -1, 9.0, 2.0, -1]

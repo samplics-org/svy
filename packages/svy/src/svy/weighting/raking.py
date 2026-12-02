@@ -2,19 +2,20 @@
 """
 Raking (iterative proportional fitting) weight adjustment.
 
-rake() and controls_margins_template() take a Sample and return a Sample
+rake() and rake_template() take a Sample and return a Sample
 (for chaining). The Weighting class in base.py delegates to these functions.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Mapping, cast
+from typing import TYPE_CHECKING, Literal, Mapping, Sequence, cast
 
 import msgspec
 import numpy as np
 import polars as pl
 
 from svy.errors import Code, WeightingWarning
+from svy.weighting._helpers import check_new_columns
 
 
 try:
@@ -117,27 +118,29 @@ def _fixed_threshold(spec: object) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def controls_margins_template(
+def rake_template(
     sample: Sample,
     *,
-    margins: Mapping[str, str],
+    margins: str | Sequence[str],
     na: Literal["error", "level", "drop"] = "error",
     na_label: str = "__NA__",
 ) -> dict[str, dict[Category, float]]:
     df: pl.DataFrame = sample.data
-    where = "Sample.weighting.controls_margins_template"
+    where = "Sample.weighting.rake_template"
 
     check_na_option(na, where=where)
-    for mname, col in margins.items():
-        if not isinstance(mname, str) or not isinstance(col, str):
+    cols = [margins] if isinstance(margins, str) else margins
+    if not isinstance(cols, Sequence):
+        cols = [cols]
+    for col in cols:
+        if not isinstance(col, str):
             raise WeightingError.invalid_type(
                 where=where,
                 param="margins",
-                got=col if isinstance(mname, str) else mname,
-                expected="dict[str, str]",
-                hint="Both margin keys and values must be strings.",
+                got=col,
+                expected="a column name or a sequence of them",
             )
-    missing = [col for col in margins.values() if col not in df.columns]
+    missing = [col for col in cols if col not in df.columns]
     if missing:
         raise WeightingError.missing_columns(
             where=where,
@@ -148,11 +151,11 @@ def controls_margins_template(
         )
 
     result: dict[str, dict[Category, float]] = {}
-    for mname, col in margins.items():
+    for col in cols:
         levels = template_levels(
             df, [col], na=na, na_label=na_label, where=where, code=Code.MARGIN_NA
         )
-        result[mname] = {lab: np.nan for lab in levels}
+        result[col] = {lab: np.nan for lab in levels}
     return result
 
 
@@ -227,7 +230,6 @@ def _rake_bounded(
     ignore_reps: bool,
     update_design_wgts: bool,
     on_nonconvergence: str,
-    display_iter: bool,
 ) -> Sample:
     """Raking with g held in ``solve``'s bounds: the raking distance on the margins' indicator
     matrix, as R's ``calibrate(calfun="raking", bounds=)``, recorded as that calibration."""
@@ -251,9 +253,6 @@ def _rake_bounded(
 
     raked, achieved, steps = solve_bounded(w0.reshape(-1, 1), X, solve, scale=ones, totals=totals)
     err = not_converged(solve, achieved, steps, where=ctx, method="rake", what="Bounded raking")
-    if display_iter:
-        status = "converged" if err is None else "not converged"
-        print(f"  Bounded raking: {int(steps[0, 0])} steps  [{status}]")
     if err is not None and on_nonconvergence == "error":
         raise err
 
@@ -349,7 +348,6 @@ def rake(
     bounds: tuple[float | None, float | None] | None = None,
     tol: float = 1e-4,
     max_iter: int = 100,
-    display_iter: bool = False,
     update_design_wgts: bool = True,
     on_nonconvergence: str = "error",
     trimming: TrimConfig | None = None,
@@ -373,11 +371,13 @@ def rake(
             hint="Check that the weight column exists in the data.",
         )
 
-    existing_cols = set(df.columns)
-    if wgt_name in existing_cols:
-        raise WeightingError.wgt_name_exists(
-            where=ctx, method="rake", wgt_name=wgt_name, existing=df.columns
-        )
+    check_new_columns(
+        df.columns,
+        wgt_name,
+        None if ignore_reps else design.rep_wgts,
+        where=ctx,
+        method="rake",
+    )
 
     for name, arg in (("controls", controls), ("shares", shares)):
         if arg is not None and not isinstance(arg, Mapping):
@@ -494,7 +494,6 @@ def rake(
             ignore_reps=ignore_reps,
             update_design_wgts=update_design_wgts,
             on_nonconvergence=on_nonconvergence,
-            display_iter=display_iter,
         )
 
     assert rust_rake is not None  # noqa: S101
@@ -531,22 +530,10 @@ def rake(
     rake_converged = _converged(current_w, margin_indices, margin_targets, tol)
     trim_unchanged = True  # trivially true when no trimming
 
-    if trimming is None:
-        if display_iter:
-            margin_err = _max_margin_error(current_w, margin_indices, margin_targets)
-            status = "converged" if rake_converged else "not converged"
-            print(f"  Raking: max margin error = {margin_err:.2e}  [{status}]")
-    else:
-        for cycle in range(trimming.max_iter):
+    if trimming is not None:
+        for _ in range(trimming.max_iter):
             upper_val, lower_val = _bounds(current_w)
             trim_unchanged = _trim_constraints_satisfied(current_w, upper_val, lower_val, tol)
-            if display_iter:
-                margin_err = _max_margin_error(current_w, margin_indices, margin_targets)
-                print(
-                    f"Cycle {cycle + 1:3d} | "
-                    f"rake margin err = {margin_err:.2e} {'✓' if rake_converged else '✗'} | "
-                    f"trim bounds {'✓' if trim_unchanged else '✗'}"
-                )
             if rake_converged and trim_unchanged:
                 break
             (trimmed_w, *_) = rust_trim_weights(
@@ -562,9 +549,6 @@ def rake(
         else:
             upper_val, lower_val = _bounds(current_w)
             trim_unchanged = _trim_constraints_satisfied(current_w, upper_val, lower_val, tol)
-        if display_iter:
-            both_ok = rake_converged and trim_unchanged
-            print(f"  {'Converged' if both_ok else 'Not converged'}")
 
     raked_w = current_w
 

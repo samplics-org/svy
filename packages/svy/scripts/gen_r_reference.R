@@ -1,7 +1,7 @@
 # scripts/gen_r_reference.R
 #
 # Regenerate the R reference values in
-# tests/svy/regression/test_glm_against_rsurvey.py.
+# tests/svy/glm/test_glm_against_rsurvey.py.
 #
 # Every model is run through survey's svyglm at epsilon = 1e-12, maxit = 100 —
 # the same stopping rule the tests give svy — and printed at 17 significant

@@ -220,34 +220,34 @@ def test_allocation_ratio_must_be_positive(goal, alloc_ratio):
     )
 
 
-@pytest.mark.parametrize("two_sides", ["no", 1, None], ids=["str", "int", "None"])
+@pytest.mark.parametrize("alternative", ["no", True, None], ids=["str", "bool", "None"])
 @pytest.mark.parametrize("goal", ["compare_props", "compare_means"])
-def test_two_sides_must_be_a_bool(goal, two_sides):
+def test_alternative_is_one_of_four(goal, alternative):
     args = {"p1": 0.5, "p2": 0.4} if goal == "compare_props" else {"mu1": 1, "mu2": 2, "sigma1": 1}
     _raises(
         SelectionError,
-        TypeError,
-        Code.INVALID_TYPE,
-        lambda: getattr(S(), goal)(**args, two_sides=two_sides),
-        param="two_sides",
+        ValueError,
+        Code.INVALID_CHOICE,
+        lambda: getattr(S(), goal)(**args, alternative=alternative),
+        param="alternative",
     )
 
 
 def test_one_sided_test_needs_fewer_units():
     # z_alpha drops from 1.96 to 1.645: n = ceil((1.645 + 0.8416)^2 * 2 / 1) = 13.
-    assert S().compare_means(mu1=1, mu2=2, sigma1=1, two_sides=False).n == (13.0, 13.0)
+    assert S().compare_means(mu1=1, mu2=2, sigma1=1, alternative="greater").n == (13.0, 13.0)
 
 
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: S().compare_props(p1=0.65, p2=0.85, two_sides=False, delta=0.2001),
-        lambda: S().compare_means(mu1=1, mu2=2, sigma1=1, two_sides=False, delta=1.5),
+        lambda: S().compare_props(p1=0.65, p2=0.85, alternative="greater", delta=0.2001),
+        lambda: S().compare_means(mu1=1, mu2=2, sigma1=1, alternative="greater", delta=1.5),
         lambda: S().compare_means(
             mu1={"x": 1, "y": 1},
             mu2={"x": 2, "y": 2},
             sigma1=1,
-            two_sides=False,
+            alternative="greater",
             delta={"x": 0.5, "y": 1.5},
         ),
     ],
@@ -259,21 +259,21 @@ def test_one_sided_margin_above_the_effect_cannot_be_powered(call):
         ValueError,
         Code.INFEASIBLE_DESIGN,
         call,
-        param="delta",
-        says="does not exceed",
+        param="alternative",
+        says="no sample size reaches the power",
     )
 
 
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: S().compare_props(p1=0.25, p2=0.75, two_sides=False, delta=0.5),
-        lambda: S().compare_means(mu1=1, mu2=2, sigma1=1, two_sides=False, delta=1.0),
+        lambda: S().compare_props(p1=0.25, p2=0.75, alternative="greater", delta=0.5),
+        lambda: S().compare_means(mu1=1, mu2=2, sigma1=1, alternative="greater", delta=1.0),
     ],
     ids=["props", "means"],
 )
-def test_one_sided_margin_equal_to_the_effect_is_unbounded(call):
-    _raises(SelectionError, ValueError, Code.INFEASIBLE_DESIGN, call, says="unbounded")
+def test_one_sided_margin_equal_to_the_effect_cannot_be_powered(call):
+    _raises(SelectionError, ValueError, Code.INFEASIBLE_DESIGN, call, param="alternative")
 
 
 @pytest.mark.parametrize(
@@ -286,11 +286,21 @@ def test_one_sided_margin_equal_to_the_effect_is_unbounded(call):
     ids=["superiority", "non-inferiority"],
 )
 def test_one_sided_margin_below_the_effect(delta, expected):
-    assert S().compare_means(mu1=0, mu2=1, sigma1=1, two_sides=False, delta=delta).n == expected
+    assert (
+        S().compare_means(mu1=0, mu2=1, sigma1=1, alternative="greater", delta=delta).n == expected
+    )
 
 
-def test_one_sided_without_margin_tests_in_the_direction_of_the_effect():
-    assert S().compare_means(mu1=2, mu2=1, sigma1=1, two_sides=False).n == (13.0, 13.0)
+def test_one_sided_test_takes_the_side_it_names():
+    assert S().compare_means(mu1=2, mu2=1, sigma1=1, alternative="less").n == (13, 13)
+    _raises(
+        SelectionError,
+        ValueError,
+        Code.INFEASIBLE_DESIGN,
+        lambda: S().compare_means(mu1=2, mu2=1, sigma1=1, alternative="greater"),
+        param="alternative",
+        says="epsilon=-1",
+    )
 
 
 @pytest.mark.parametrize("labels", [["a", "b", "c"], ["a"], []], ids=["three", "one", "empty"])
@@ -324,12 +334,12 @@ def test_group_labels_reach_the_table():
     assert sorted(table["group"].to_list()) == ["control", "treated"]
 
 
-def test_to_polars_checks_its_own_labels():
+def test_power_checks_its_labels():
     _raises(
         SelectionError,
         ValueError,
         Code.GROUP_LABELS_LENGTH,
-        lambda: S().compare_props(p1=0.5, p2=0.4).to_polars(group_labels=["x"]),
+        lambda: svy.Power().compare_props(p1=0.5, p2=0.4, n=100, group_labels=["x"]),
         param="group_labels",
     )
 

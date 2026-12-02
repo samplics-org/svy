@@ -32,15 +32,15 @@ def _raises(kind, code, call, *, param=None, says=None):
     return e
 
 
-def test_require_a_variable_the_store_lacks(store):
+def test_a_variable_the_sample_lacks(store):
     e = _raises(
         KeyError,
-        Code.LABEL_VARIABLE_UNKNOWN,
-        lambda: store.require("nope"),
+        Code.MISSING_COLUMNS,
+        lambda: store.set_categories("nope", [1, 2]),
         param="var",
-        says="No metadata for variable: 'nope'",
+        says="Missing: 'nope'",
     )
-    assert e.got == "nope"
+    assert e.got == ["nope"]
     assert store.get("nope") is None
 
 
@@ -57,22 +57,26 @@ def test_value_labels_and_a_scheme_together():
 @pytest.mark.parametrize(
     "call, param",
     [
-        (lambda s: s.set_value_labels("g", ["a", "b"]), "labels"),
-        (lambda s: VariableMeta(name="g").with_value_labels(3), "labels"),
+        (lambda s: s.set_value_labels({"g": ["a", "b"]}), "labels['g']"),
+        (lambda s: s.set_value_labels(3), "labels"),
+        (lambda s: s.set_value_labels({"g": {1: 3}}), "labels['g'][1]"),
+        (lambda s: s.set_var_labels({"g": 3}), "labels['g']"),
+        (lambda s: s.set_var_labels("g"), "labels"),
+        (lambda s: s.set_scheme("c"), "schemes"),
         (lambda s: s.set_categories("g", 3), "categories"),
-        (lambda s: VariableMeta(name="g").with_categories("ab"), "categories"),
-        (lambda s: s.rename_variables("y"), "renames"),
-        (lambda s: s.coverage(3), "data"),
+        (lambda s: s.set_categories("g", "ab"), "categories"),
         (lambda s: s.set("g", 3), "meta"),
         (lambda s: MetadataStore().update(3), "other"),
     ],
     ids=[
         "value labels list",
-        "with_value_labels int",
+        "value labels int",
+        "value label int",
+        "var label int",
+        "var labels str",
+        "schemes str",
         "categories int",
         "categories str",
-        "rename str",
-        "coverage int",
         "set int",
         "update int",
     ],
@@ -82,7 +86,8 @@ def test_argument_of_wrong_type(store, call, param):
 
 
 def test_right_types_still_work(store):
-    store.set_value_labels("g", {1: "one", 2: "two"})
-    assert store.require("g").labels == {1: "one", 2: "two"}
-    assert VariableMeta(name="g").with_categories([1, 2]).categories == (1, 2)
-    assert store.coverage(pl.DataFrame({"g": [1]})).height >= 1
+    store.set_value_labels({"g": {1: "one", 2: "two"}})
+    assert store.get("g").labels == {1: "one", 2: "two"}
+    store.set_categories("g", [1, 2])
+    assert store.get("g").categories == (1, 2)
+    assert store.summary("g")["value_labels"].to_list() == ["1=one; 2=two"]

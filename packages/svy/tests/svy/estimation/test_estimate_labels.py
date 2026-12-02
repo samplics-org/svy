@@ -3,6 +3,8 @@
 
 import pytest
 
+import svy
+
 from svy.core.enumerations import PopParam
 from svy.estimation.estimate import Estimate, ParamEst
 from svy.metadata import MetadataStore
@@ -17,13 +19,13 @@ from svy.metadata import MetadataStore
 def metadata_store():
     """MetadataStore with labels for testing."""
     store = MetadataStore()
-    store.set_var_label("region", "Geographic Region")
-    store.set_value_labels("region", {"N": "North", "S": "South", "E": "East", "W": "West"})
-    store.set_var_label("gender", "Sex of Respondent")
-    store.set_value_labels("gender", {1: "Male", 2: "Female"})
-    store.set_var_label("income", "Annual Income ($)")
-    store.set_var_label("employed", "Employment Status")
-    store.set_value_labels("employed", {0: "Unemployed", 1: "Employed"})
+    store.set_var_labels({"region": "Geographic Region"})
+    store.set_value_labels({"region": {"N": "North", "S": "South", "E": "East", "W": "West"}})
+    store.set_var_labels({"gender": "Sex of Respondent"})
+    store.set_value_labels({"gender": {1: "Male", 2: "Female"}})
+    store.set_var_labels({"income": "Annual Income ($)"})
+    store.set_var_labels({"employed": "Employment Status"})
+    store.set_value_labels({"employed": {0: "Unemployed", 1: "Employed"}})
     return store
 
 
@@ -53,7 +55,7 @@ def estimate_no_meta():
             by_level=("S",),
         ),
     ]
-    est.method = "Taylor"
+    est.variance = "Taylor"
     return est
 
 
@@ -83,7 +85,7 @@ def estimate_with_meta(metadata_store):
             by_level=("S",),
         ),
     ]
-    est.method = "Taylor"
+    est.variance = "Taylor"
     return est
 
 
@@ -116,7 +118,7 @@ def prop_estimate_with_meta(metadata_store):
             y_level=1,
         ),
     ]
-    est.method = "Taylor"
+    est.variance = "Taylor"
     return est
 
 
@@ -162,40 +164,28 @@ class TestUseLabelsSetting:
 
     def test_use_labels_can_be_set_false(self, estimate_no_meta):
         """use_labels can be set to False."""
-        estimate_no_meta.use_labels = False
+        estimate_no_meta.style(use_labels=False)
         assert estimate_no_meta.use_labels is False
 
     def test_use_labels_can_be_set_true(self, estimate_no_meta):
         """use_labels can be set to True."""
-        estimate_no_meta.use_labels = False
-        estimate_no_meta.use_labels = True
+        estimate_no_meta.style(use_labels=False)
+        estimate_no_meta.style(use_labels=True)
         assert estimate_no_meta.use_labels is True
 
-    def test_use_labels_none_uses_class_default(self, estimate_no_meta):
-        """use_labels=None falls back to class default."""
-        estimate_no_meta.use_labels = None
-        assert estimate_no_meta.use_labels is True
+    def test_style_none_leaves_use_labels(self, estimate_no_meta):
+        """style(use_labels=None) leaves the setting as it was."""
+        estimate_no_meta.style(use_labels=False)
+        assert estimate_no_meta.style(use_labels=None).use_labels is False
 
-    def test_class_level_use_labels_default(self):
-        """Class-level USE_LABELS can be changed."""
-        original = Estimate.USE_LABELS
+    def test_global_use_labels_default(self):
+        """svy.set_print_options(use_labels=) is the default of every unstyled result."""
         try:
-            Estimate.USE_LABELS = False
-            est = Estimate(PopParam.MEAN)
-            assert est.use_labels is False
+            svy.set_print_options(use_labels=False)
+            assert Estimate(PopParam.MEAN).use_labels is False
         finally:
-            Estimate.USE_LABELS = original
-
-    def test_set_default_use_labels_class_method(self):
-        """set_default_use_labels() changes class default."""
-        original = Estimate.USE_LABELS
-        try:
-            Estimate.set_default_use_labels(False)
-            assert Estimate.USE_LABELS is False
-            Estimate.set_default_use_labels(True)
-            assert Estimate.USE_LABELS is True
-        finally:
-            Estimate.USE_LABELS = original
+            svy.set_print_options(use_labels=None)
+        assert Estimate(PopParam.MEAN).use_labels is True
 
     def test_style_method_sets_use_labels(self, estimate_no_meta):
         """style() method can set use_labels."""
@@ -205,16 +195,16 @@ class TestUseLabelsSetting:
 
 
 # =============================================================================
-# Test to_polars_printable with labels
+# Test _to_polars_printable with labels
 # =============================================================================
 
 
 class TestToPolarsWithLabels:
-    """Tests for to_polars_printable() with label support."""
+    """Tests for _to_polars_printable() with label support."""
 
     def test_printable_without_metadata_shows_raw(self, estimate_no_meta):
         """Without metadata, shows raw values."""
-        df = estimate_no_meta.to_polars_printable()
+        df = estimate_no_meta._to_polars_printable()
         assert "region" in df.columns
         values = df["region"].to_list()
         assert "N" in values
@@ -222,7 +212,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_with_metadata_shows_labels(self, estimate_with_meta):
         """With metadata, shows value labels."""
-        df = estimate_with_meta.to_polars_printable()
+        df = estimate_with_meta._to_polars_printable()
         # Column should use variable label
         assert "Geographic Region" in df.columns
         values = df["Geographic Region"].to_list()
@@ -231,7 +221,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_use_labels_false(self, estimate_with_meta):
         """use_labels=False shows raw values even with metadata."""
-        df = estimate_with_meta.to_polars_printable(use_labels=False)
+        df = estimate_with_meta._to_polars_printable(use_labels=False)
         # Column should use raw name
         assert "region" in df.columns
         values = df["region"].to_list()
@@ -240,14 +230,14 @@ class TestToPolarsWithLabels:
 
     def test_printable_use_labels_override(self, estimate_with_meta):
         """use_labels parameter overrides instance setting."""
-        estimate_with_meta.use_labels = False
+        estimate_with_meta.style(use_labels=False)
         # Override with explicit True
-        df = estimate_with_meta.to_polars_printable(use_labels=True)
+        df = estimate_with_meta._to_polars_printable(use_labels=True)
         assert "Geographic Region" in df.columns
 
     def test_printable_y_level_with_labels(self, prop_estimate_with_meta):
         """y_level values get labels for proportions."""
-        df = prop_estimate_with_meta.to_polars_printable()
+        df = prop_estimate_with_meta._to_polars_printable()
         # Should have y column with label
         assert "Employment Status" in df.columns
         # y_level=1 should show "Employed"
@@ -256,7 +246,7 @@ class TestToPolarsWithLabels:
 
     def test_printable_by_level_integer_keys(self, prop_estimate_with_meta):
         """by_level with integer keys gets labels."""
-        df = prop_estimate_with_meta.to_polars_printable()
+        df = prop_estimate_with_meta._to_polars_printable()
         # gender column should use label
         assert "Sex of Respondent" in df.columns
         values = df["Sex of Respondent"].to_list()
@@ -341,7 +331,7 @@ class TestEdgeCases:
     def test_empty_estimate_with_metadata(self, metadata_store):
         """Empty estimate with metadata doesn't break display."""
         est = Estimate(PopParam.MEAN, metadata=metadata_store)
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         assert df.is_empty()
 
     def test_estimate_no_by_cols(self, metadata_store):
@@ -350,7 +340,7 @@ class TestEdgeCases:
         est.estimates = [
             ParamEst(y="income", est=50000, se=1000, cv=0.02, lci=48000, uci=52000),
         ]
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         assert not df.is_empty()
 
     def test_partial_labels(self, metadata_store):
@@ -378,7 +368,7 @@ class TestEdgeCases:
                 by_level=("X",),
             ),  # No label for "X"
         ]
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         values = df["Geographic Region"].to_list()
         assert "North" in values
         assert "X" in values  # Falls back to raw value
@@ -399,7 +389,7 @@ class TestEdgeCases:
             ),
         ]
         # Should not raise
-        df = est.to_polars_printable()
+        df = est._to_polars_printable()
         assert not df.is_empty()
 
 

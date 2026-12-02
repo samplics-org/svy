@@ -34,6 +34,7 @@ import numpy as np
 import polars as pl
 
 from svy.errors import Code, WeightingWarning
+from svy.weighting._helpers import check_new_columns
 
 
 try:
@@ -94,7 +95,7 @@ if TYPE_CHECKING:
     from svy.core.types import WhereArg
 
 
-def control_aux_template(
+def calibrate_template(
     sample: Sample,
     *,
     x: Sequence[Feature],
@@ -386,7 +387,6 @@ def calibrate(
         wgt_name=wgt_name,
         update_design_wgts=update_design_wgts,
         labels=None,
-        weights_only=False,
         ignore_reps=ignore_reps,
         on_nonconvergence=on_nonconvergence,
         trimming=trimming,
@@ -532,7 +532,6 @@ def calibrate_matrix(
     wgt_name: str = "calib_wgt",
     update_design_wgts: bool = True,
     labels: Sequence[Category] | None = None,
-    weights_only: bool = False,
     bounds: tuple[float | None, float | None] | None = None,
     tol: float = 1e-7,
     max_iter: int = 50,
@@ -568,10 +567,13 @@ def calibrate_matrix(
             available=list(df.columns),
             hint="Design must reference an existing weight column.",
         )
-    if not weights_only and wgt_name in df.columns:
-        raise WeightingError.wgt_name_exists(
-            where=where, method="calibrate", wgt_name=wgt_name, existing=df.columns
-        )
+    check_new_columns(
+        df.columns,
+        wgt_name,
+        None if ignore_reps else design.rep_wgts,
+        where=where,
+        method="calibrate" if _names is not None else "calibrate_matrix",
+    )
     w = df.get_column(wgt_col).to_numpy().astype(np.float64)
 
     X = np.asarray(aux_vars, dtype=float)
@@ -724,7 +726,7 @@ def calibrate_matrix(
     # checks the fit itself; otherwise it is checked here, before anything is
     # written, so raising leaves the sample untouched.
     missed = None
-    if solve is None and (trimming is None or weights_only):
+    if solve is None and trimming is None:
         missed = _controls_missed(
             new_w,
             X,
@@ -735,9 +737,6 @@ def calibrate_matrix(
         )
         if missed is not None and on_nonconvergence == "error":
             raise WeightingError.calibration_not_met(where=where, **missed)
-
-    if weights_only:
-        return new_w
 
     cycle_ok = True
     infeasible = None

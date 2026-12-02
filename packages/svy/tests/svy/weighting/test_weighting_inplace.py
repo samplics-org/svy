@@ -22,7 +22,7 @@ from svy.weighting import Weighting
 
 
 # Methods that transform a Sample, and therefore carry `inplace`. The three
-# that do not -- controls_margins_template, control_aux_template,
+# that do not -- rake_template, calibrate_template,
 # build_aux_matrix -- return templates and matrices, not a Sample.
 TRANSFORMS = [
     "create_brr_wgts",
@@ -39,8 +39,8 @@ TRANSFORMS = [
 ]
 
 NON_TRANSFORMS = [
-    "controls_margins_template",
-    "control_aux_template",
+    "rake_template",
+    "calibrate_template",
     "build_aux_matrix",
 ]
 

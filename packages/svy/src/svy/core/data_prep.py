@@ -114,7 +114,7 @@ def _get_design_codes(sample: Sample, design) -> dict[str, pl.Series] | None:
     return codes
 
 
-# Cache for design.specified_fields() keyed on id(design).
+# Cache for design._specified_fields() keyed on id(design).
 # Stores (design_obj, data_version, fields). The held design_obj reference
 # catches CPython id-reuse (a new design reusing a freed id), and the
 # data_version — globally unique per Sample mutation — catches the case where
@@ -197,7 +197,7 @@ def level_lookup(data: pl.DataFrame | pl.LazyFrame, cols: Sequence[str]) -> dict
     ``cols`` map their joined key to a tuple; a null maps to ``None``.
 
     A response column may also be cast before the kernel sees it -- to
-    Float64 for ``as_factor`` means, to Int64 for proportions of
+    Float64 for ``as_factor`` estimates, to Int64 for proportions of
     integer-valued floats -- so those spellings are mapped too. The plain
     spelling wins wherever two would collide.
 
@@ -513,7 +513,7 @@ def prepare_data(
     data_version = getattr(sample, "_data_version", None)
     cached = _design_fields_cache.get(key)
     if cached is None or cached[0] is not design or cached[1] != data_version:
-        fields = design.specified_fields(data_columns=local_data.columns)
+        fields = design._specified_fields(data_columns=local_data.columns)
         if len(_design_fields_cache) >= _DESIGN_FIELDS_CACHE_MAX:
             _design_fields_cache.clear()
         _design_fields_cache[key] = (design, data_version, fields)

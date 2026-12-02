@@ -118,7 +118,7 @@ def test_title_names_the_denominator(sample):
 
 
 def test_value_labels_still_show(sample):
-    sample.set_value_labels("classe", {1: "A", 2: "B", 3: "C"})
+    sample.meta.set_value_labels({"classe": {1: "A", 2: "B", 3: "C"}})
     out = sample.categorical.tabulate("classe", "internet", share_of="row").__plain_str__()
     assert "\n  A " in out and "\n  C " in out
 

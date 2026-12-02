@@ -42,13 +42,13 @@ TOL = 1e-9
 
 @pytest.fixture(scope="module")
 def dclus1():
-    api = svy.io.read_csv(DATA_DIR / "apiclus1.csv")
+    api = svy.io.read_csv(DATA_DIR / "apiclus1.csv").data
     return Sample(api, Design(psu="dnum", wgt="pw"))
 
 
 @pytest.fixture(scope="module")
 def dstrat():
-    api = svy.io.read_csv(DATA_DIR / "apistrat.csv")
+    api = svy.io.read_csv(DATA_DIR / "apistrat.csv").data
     return Sample(api, Design(stratum="stype", wgt="pw", pop_size="fpc"))
 
 

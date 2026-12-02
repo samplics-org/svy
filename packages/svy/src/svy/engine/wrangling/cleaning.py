@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 import polars as pl
 
 from svy.core.enumerations import CaseStyle, LetterCase
-from svy.errors import DataError
+from svy.errors import Code, DataError
 
 
 if TYPE_CHECKING:
@@ -126,27 +126,23 @@ def _target_name(
     *,
     data: pl.DataFrame,
     src_col: str,
-    replace: bool,
     into_map: Mapping[str, str] | None,
     auto_suffix: str,
+    where: str,
 ) -> str:
-    """
-    Decide the output column name for a transformation on `src_col`.
-    """
-    if replace:
-        return src_col
-
-    if into_map and src_col in into_map and into_map[src_col]:
-        target = into_map[src_col]
-    else:
-        target = f"svy_{src_col}_{auto_suffix}"
-
+    """The output column for `src_col`: its `into` name (the source itself overwrites it)."""
+    target = (into_map or {}).get(src_col) or f"svy_{src_col}_{auto_suffix}"
+    if target == src_col:
+        return target
     if target in data.columns:
-        # prevent silent overwrite of an existing column
-        # Relying on the outer function (e.g., Sample.wrangling) to handle naming if the
-        # collision happens, but raise here if the user specified a colliding name via `into`.
-        raise ValueError(
-            f"Output column {target!r} already exists. Choose a different name via into=."
+        raise DataError.ValueError(
+            title="Output column already exists",
+            detail=f"Writing {src_col!r} into {target!r} would overwrite another column.",
+            code=Code.OUTPUT_COLUMN_EXISTS,
+            where=where,
+            param="into",
+            got=target,
+            hint=f"Pick a new name, or into={src_col!r} to overwrite {src_col!r} itself.",
         )
     return target
 
@@ -160,7 +156,6 @@ def _top_code(
     data: pl.DataFrame,
     top_codes: Mapping[str, float],
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
 ) -> pl.DataFrame:
     """Cap values >= bound at bound."""
@@ -172,7 +167,11 @@ def _top_code(
         if col not in data.columns:
             raise KeyError(f"Column not found for top-code: {col!r}")
         target = _target_name(
-            data=data, src_col=col, replace=replace, into_map=into_map, auto_suffix="top_coded"
+            data=data,
+            src_col=col,
+            into_map=into_map,
+            auto_suffix="top_coded",
+            where="wrangling.top_code",
         )
         exprs.append(
             pl.when(pl.col(col) >= bound).then(bound).otherwise(pl.col(col)).alias(target)
@@ -184,7 +183,6 @@ def _bottom_code(
     data: pl.DataFrame,
     bottom_codes: Mapping[str, float],
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
 ) -> pl.DataFrame:
     """Floor values <= bound at bound."""
@@ -196,7 +194,11 @@ def _bottom_code(
         if col not in data.columns:
             raise KeyError(f"Column not found for bottom-code: {col!r}")
         target = _target_name(
-            data=data, src_col=col, replace=replace, into_map=into_map, auto_suffix="bottom_coded"
+            data=data,
+            src_col=col,
+            into_map=into_map,
+            auto_suffix="bottom_coded",
+            where="wrangling.bottom_code",
         )
         exprs.append(
             pl.when(pl.col(col) <= bound).then(bound).otherwise(pl.col(col)).alias(target)
@@ -208,7 +210,6 @@ def _bottom_and_top_code(
     data: pl.DataFrame,
     bottom_and_top_codes: Mapping[str, tuple[float, float] | list[float]],
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
 ) -> pl.DataFrame:
     """Clamp each column to [bottom, top]."""
@@ -235,9 +236,9 @@ def _bottom_and_top_code(
         target = _target_name(
             data=out,
             src_col=col,
-            replace=replace,
             into_map=into_map,
             auto_suffix="bottom_and_top_coded",
+            where="wrangling.bottom_and_top_code",
         )
         c = pl.col(col)
         clamped = pl.when(c < bottom).then(bottom).otherwise(c)
@@ -265,7 +266,6 @@ def _recode(
     varnames: str | list[str] | None = None,
     recodes: Mapping[Any, Any] = {},
     *,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
     cols: str | list[str] | None = None,
 ) -> pl.DataFrame:
@@ -300,7 +300,11 @@ def _recode(
             raise KeyError(f"Column not found for recode: {col!r}")
 
         target = _target_name(
-            data=out, src_col=col, replace=replace, into_map=into_map, auto_suffix="recoded"
+            data=out,
+            src_col=col,
+            into_map=into_map,
+            auto_suffix="recoded",
+            where="wrangling.recode",
         )
 
         # Build a single chained when/then expression
@@ -345,7 +349,6 @@ def _categorize(
     *,
     labels: Sequence[str] | None = None,
     right: bool = True,
-    replace: bool = False,
     into: str | Mapping[str, str] | None = None,
 ) -> pl.DataFrame:
     """
@@ -363,10 +366,8 @@ def _categorize(
         Labels for bins (n labels for n bins). If None, auto-generate.
     right : bool
         If True, intervals are (left, right]. If False, [left, right).
-    replace : bool
-        If True, replace the source column.
     into : str | Mapping[str, str] | None
-        Output column name(s).
+        Output column name(s); the source's own name overwrites it.
 
     Returns
     -------
@@ -392,7 +393,11 @@ def _categorize(
     # Determine destination column name
     into_map = _normalize_into(into, [varname])
     target = _target_name(
-        data=data, src_col=varname, replace=replace, into_map=into_map, auto_suffix="categorized"
+        data=data,
+        src_col=varname,
+        into_map=into_map,
+        auto_suffix="categorized",
+        where="wrangling.categorize",
     )
 
     col_expr = pl.col(varname)
@@ -469,7 +474,7 @@ def _update_metadata_keys(
     if store is None or not renames:
         return
 
-    store.rename_variables(renames)
+    store._rename_variables(renames)
 
 
 # ----------------------------

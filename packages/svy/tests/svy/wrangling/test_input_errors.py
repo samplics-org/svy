@@ -48,8 +48,8 @@ def _raises(kind, code, call, *, param=None, says=None):
     "call, param",
     [
         (lambda w: w.rename_columns({"nope": "x"}), "renames"),
-        (lambda w: w.remove_columns("nope"), "columns"),
-        (lambda w: w.keep_columns(["y", "nope"]), "columns"),
+        (lambda w: w.remove_columns("nope"), "cols"),
+        (lambda w: w.keep_columns(["y", "nope"]), "cols"),
         (lambda w: w.top_code({"nope": 1.0}), "top_codes"),
         (lambda w: w.bottom_code({"nope": 1.0}), "bottom_codes"),
         (lambda w: w.bottom_and_top_code({"nope": (0.0, 1.0)}), "bottom_and_top_codes"),

@@ -12,12 +12,11 @@ from typing import TYPE_CHECKING, Any, Literal
 from svy.core.types import DomainScalarMap, Number
 from svy.engine.size_and_power.one_sample import effective_n, power_z, terms_prop
 from svy.errors import Code, SelectionError
+from svy.size._alternative import Alternative, check_alternative, check_margin
 from svy.size._normalize import _normalize_one_prop_test_method
 from svy.size.estimation_goals import _as_input, _checked_alpha, _require_positive
 from svy.size.one_sample_goals import (
     _check_margin,
-    _check_mean_method,
-    _check_two_sides,
     _number,
     _open_unit,
     _positive,
@@ -88,17 +87,15 @@ def power_test_mean(
     n: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     deff: Number | DomainScalarMap = 1.0,
     resp_rate: Number | DomainScalarMap = 1.0,
 ) -> Power:
     """Power of the z test of H0: mu = mu0 when the true mean is mu1, given n selected units."""
     where = "Power.test_mean"
-    _check_two_sides(two_sides, where=where)
-    _check_mean_method(method, where=where)
+    two_sides, sign = check_alternative(alternative, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
     args = dict(
@@ -107,8 +104,7 @@ def power_test_mean(
         sigma=_as_input(sigma),
         n=_as_input(n),
         alpha=_as_input(alpha),
-        method=method,
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -136,6 +132,7 @@ def power_test_mean(
             r["sigma"], param="sigma", where=where, hint="sigma must be a positive finite number."
         )
         delta_k = _number(r["delta"], param="delta", where=where)
+        check_margin(alternative, delta_k, where=where)
         n_k, n_eff = _selected_n(r, where=where)
         out.append(
             PowerRow(
@@ -144,8 +141,8 @@ def power_test_mean(
                 n_eff=n_eff,
                 effect=effect,
                 power=power_z(
-                    effect=effect,
-                    delta=delta_k,
+                    effect=sign * effect,
+                    delta=sign * delta_k,
                     s0=sigma_k,
                     s1=sigma_k,
                     two_sides=two_sides,
@@ -164,7 +161,7 @@ def power_test_prop(
     n: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     method: Literal["wald", "score", "arcsine"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
@@ -173,7 +170,7 @@ def power_test_prop(
 ) -> Power:
     """Power of the test of H0: p = p0 when the true proportion is p1, given n selected units."""
     where = "Power.test_prop"
-    _check_two_sides(two_sides, where=where)
+    two_sides, sign = check_alternative(alternative, where=where)
     _method = _normalize_one_prop_test_method(method, where=where)
     alpha = _checked_alpha(alpha, where=where)
     _require_positive(where=where, pop_size=pop_size)
@@ -183,7 +180,7 @@ def power_test_prop(
         n=_as_input(n),
         alpha=_as_input(alpha),
         method=method,
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -207,6 +204,7 @@ def power_test_prop(
         p1_k = _open_unit(r["p1"], param="p1", where=where, hint="p1 is a proportion in (0, 1).")
         delta_k = _number(r["delta"], param="delta", where=where)
         _check_margin(_method, delta_k, where=where)
+        check_margin(alternative, delta_k, where=where)
         n_k, n_eff = _selected_n(r, where=where)
         effect, stat_effect, s0, s1 = terms_prop(p0=p0_k, p1=p1_k, method=_method)
         out.append(
@@ -216,8 +214,8 @@ def power_test_prop(
                 n_eff=n_eff,
                 effect=effect,
                 power=power_z(
-                    effect=stat_effect,
-                    delta=delta_k,
+                    effect=sign * stat_effect,
+                    delta=sign * delta_k,
                     s0=s0,
                     s1=s1,
                     two_sides=two_sides,

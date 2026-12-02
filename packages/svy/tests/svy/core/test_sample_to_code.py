@@ -28,7 +28,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -45,7 +45,7 @@ def _run(script: str, data: pl.DataFrame | None = None) -> svy.Sample:
     return ns["sample"]
 
 
-def _estimates(s: svy.Sample, y: str, by: str | None, cat: str | None, method=None) -> list:
+def _estimates(s: svy.Sample, y: str, by: str | None, cat: str | None, method="taylor") -> list:
     e = s.estimation
     out = []
     results = [e.mean(y, method=method), e.total(y, method=method)]
@@ -142,7 +142,7 @@ def test_output_is_deterministic_and_compiles(base):
 
 def test_no_metadata_in_the_script(api):
     s = svy.Sample(api, svy.Design(wgt="pw", psu="dnum"))
-    s.meta.set_var_label("stype", "School type")
+    s.meta.set_var_labels({"stype": "School type"})
     assert "School type" not in s.to_code()
 
 
@@ -157,7 +157,7 @@ def test_parquet_path_is_read_back(base, tmp_path, kind):
     path = tmp_path / "survey.parquet"
     svy.io.write_parquet(s, path)
     script = s.to_code(data=kind(path))
-    assert f"data = svy.io.read_parquet({str(path)!r})" in script
+    assert f"data = svy.io.read_parquet({str(path)!r}).data" in script
     back = _run(script)
     assert back.design == s.design
     assert _estimates(back, "api00", "sch.wide", "stype") == _estimates(

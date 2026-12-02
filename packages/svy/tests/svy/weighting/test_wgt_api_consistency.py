@@ -265,45 +265,6 @@ def test_calibrate_matrix_controls_by_domain(cal):
 # Renamed parameters: refused, naming the replacement
 # ---------------------------------------------------------------------------
 
-
-def _renamed(call) -> WeightingError:
-    with pytest.raises(WeightingError) as ei:
-        call()
-    err = ei.value
-    assert err.code == "PARAM_RENAMED"
-    json.dumps(err.to_dict())
-    return err
-
-
-@pytest.mark.parametrize(
-    "kwargs, old, shown",
-    [
-        ({"ll_bound": 0.5}, "ll_bound", "bounds=(0.5, None)"),
-        ({"up_bound": 2}, "up_bound", "bounds=(None, 2)"),
-        ({"ll_bound": 0.5, "up_bound": 2.0}, "ll_bound", "bounds=(0.5, 2.0)"),
-        ({"up_bound": None}, "up_bound", "bounds=(None, None)"),
-    ],
-)
-def test_rake_old_bounds_refused(rk, kwargs, old, shown):
-    err = _renamed(lambda: rk.weighting.rake(controls=RK, **kwargs))
-    assert err.param == old and err.expected == "bounds"
-    assert shown in err.hint
-
-
-@pytest.mark.parametrize("name", list(CAL_CALLS))
-@pytest.mark.parametrize("value", [True, False])
-def test_calibrate_bounded_refused(cal, name, value):
-    err = _renamed(lambda: CAL_CALLS[name](cal, bounded=value))
-    assert err.param == "bounded" and err.expected == "bounds"
-    assert "bounds=(0.5, 2.0)" in err.hint
-
-
-def test_calibrate_matrix_control_refused(cal):
-    X = np.ones((12, 1))
-    err = _renamed(lambda: cal.weighting.calibrate_matrix(aux_vars=X, control=[10.0]))
-    assert err.param == "control" and err.expected == "controls"
-
-
 STRICT_CALLS = {
     "poststratify": lambda s, **k: s.weighting.poststratify({"a": 10, "b": 30}, cells="c", **k),
     "rake": lambda s, **k: s.weighting.rake(controls={"c": {"a": 10, "b": 30}}, **k),
@@ -317,24 +278,9 @@ STRICT_CALLS = {
 
 
 @pytest.mark.parametrize("name", list(STRICT_CALLS))
-@pytest.mark.parametrize("value, mode", [(True, "error"), (False, "warn")])
-def test_strict_refused_with_mapping(tight, name, value, mode):
-    err = _renamed(lambda: STRICT_CALLS[name](tight, strict=value))
-    assert err.param == "strict" and err.expected == "on_nonconvergence"
-    assert f'on_nonconvergence="{mode}"' in err.hint
-
-
-@pytest.mark.parametrize("name", list(STRICT_CALLS))
 def test_unknown_kwarg_still_a_type_error(tight, name):
     with pytest.raises(TypeError, match="nope"):
         STRICT_CALLS[name](tight, nope=1)
-
-
-def test_rename_refused_leaves_sample(tight):
-    data, design = tight.data, tight.design
-    with pytest.raises(WeightingError):
-        STRICT_CALLS["rake"](tight, strict=False, inplace=True)
-    assert tight.data.equals(data) and tight.design == design
 
 
 # ---------------------------------------------------------------------------
@@ -557,18 +503,6 @@ def test_converged_run_records_nothing_in_any_mode(rk):
         assert not _found(out, MAXIT)
 
 
-def test_weights_only_ignore_returns_array_quietly(cal):
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        w = cal.weighting.calibrate_matrix(
-            aux_vars=X2, controls=[10.0, 20.0], weights_only=True, on_nonconvergence="ignore"
-        )
-    assert isinstance(w, np.ndarray) and w.shape == (12,)
-    with pytest.raises(WeightingError) as ei:
-        cal.weighting.calibrate_matrix(aux_vars=X2, controls=[10.0, 20.0], weights_only=True)
-    assert ei.value.code == NOTMET
-
-
 def test_ignored_finding_does_not_block_a_later_warn(rk):
     # INFO and WARNING records of one finding are separate entries
     out = rk.weighting.rake(controls=RK, max_iter=3, tol=1e-20, on_nonconvergence="ignore")
@@ -593,9 +527,9 @@ DOCUMENTED = [
     "normalize",
     "poststratify",
     "standardize",
-    "controls_margins_template",
+    "rake_template",
     "rake",
-    "control_aux_template",
+    "calibrate_template",
     "build_aux_matrix",
     "calibrate",
     "calibrate_matrix",
@@ -764,21 +698,31 @@ def test_new_on_nonconvergence_refuses_bad_value(tight_rr, name):
 RAKE_TIGHT = {"c": {"a": 10, "b": 6}}
 
 
-@pytest.mark.parametrize("cycles", [1, 2, 5])
-@pytest.mark.parametrize("max_iter", [1, 2, 3])
-def test_rake_cycles_follow_trimming_max_iter(rk, capsys, cycles, max_iter):
+def _cycle_finding(rk, cycles: int, max_iter: int):
     # Two margins with a few IPF sweeps never meet tol=1e-20, so every allowed
     # cycle runs, however many sweeps each raking pass gets.
-    rk.weighting.rake(
+    out = rk.weighting.rake(
         controls=RK,
         max_iter=max_iter,
         tol=1e-20,
-        trimming=TrimConfig(upper=12.0, max_iter=cycles),
+        trimming=TrimConfig(upper=13.0, max_iter=cycles),
         on_nonconvergence="ignore",
-        display_iter=True,
     )
-    out = capsys.readouterr().out
-    assert len(re.findall(r"^Cycle +\d+ \|", out, flags=re.M)) == cycles
+    (found,) = _found(out, MAXIT)
+    return found
+
+
+@pytest.mark.parametrize("cycles", [1, 2, 5])
+@pytest.mark.parametrize("max_iter", [1, 2, 3])
+def test_rake_cycles_follow_trimming_max_iter(rk, cycles, max_iter):
+    found = _cycle_finding(rk, cycles, max_iter)
+    assert found.got["max_iter"] == cycles
+    assert f"after {cycles} cycles" in found.detail
+
+
+def test_each_rake_cycle_runs(rk):
+    errors = [_cycle_finding(rk, c, 1).got["max_margin_error"] for c in (1, 2, 5)]
+    assert errors[0] > errors[1] > errors[2]
 
 
 def test_rake_trim_cycle_error_reports_trimming_cap(tight):

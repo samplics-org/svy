@@ -10,20 +10,19 @@ from typing import Any, Callable, Literal
 
 import polars as pl
 
-from svy.categorical.table import Table, table_frame
+from svy.categorical.table import table_frame
 from svy.categorical.ttest import ttest_one_group_frame, ttest_two_groups_frame, with_by_labels
 from svy.core.containers import _chisq_frame
 from svy.core.describe import _describe_frame, _flatten_by
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import contrast_frame
 from svy.estimation.estimate import (
-    Estimate,
     VarLabels,
     estimate_frame,
     stack_estimate_frames,
 )
-from svy.regression.glm import glm_frame
-from svy.regression.prediction import glm_pred_frame
+from svy.glm.glm import glm_frame
+from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
     ChiSquareData,
     ContrastData,
@@ -39,6 +38,7 @@ from svy.serialize.structs import (
     TTestTwoGroupsByData,
     TTestTwoGroupsData,
 )
+from svy.ui.options import print_option
 
 
 def _indexed(df: pl.DataFrame, row_index: str | None) -> pl.DataFrame:
@@ -61,7 +61,7 @@ def _estimate(
     tidy: bool = True,
     use_labels: bool | None = None,
 ) -> pl.DataFrame:
-    resolve = use_labels if use_labels is not None else Estimate.USE_LABELS
+    resolve = use_labels if use_labels is not None else print_option("use_labels")
     return estimate_frame(
         d.estimates,
         param=d.param,
@@ -70,7 +70,7 @@ def _estimate(
         labels=_labels(d) if resolve else None,
         row_index=row_index,
         orders=d.level_orders,
-        settings={"param": d.param, "variance": d.method, "alpha": d.alpha},
+        settings={"param": d.param, "variance": d.variance, "alpha": d.alpha},
     )
 
 
@@ -146,14 +146,18 @@ def _table(
     tidy: bool = True,
     use_labels: bool | None = None,
 ) -> pl.DataFrame:
-    resolve = use_labels if use_labels is not None else Table.USE_LABELS
+    resolve = use_labels if use_labels is not None else print_option("use_labels")
     return _indexed(table_frame(d, tidy=tidy, labels=_labels(d) if resolve else None), row_index)
 
 
 def _glm_fit(
-    d: GLMFitData, *, row_index: str | None = None, exponentiate: bool = False
+    d: GLMFitData,
+    *,
+    row_index: str | None = None,
+    component: Literal["coefs", "stats"] = "coefs",
+    exponentiate: bool = False,
 ) -> pl.DataFrame:
-    return _indexed(glm_frame(d, exponentiate=exponentiate), row_index)
+    return _indexed(glm_frame(d, component=component, exponentiate=exponentiate), row_index)
 
 
 def _glm_pred(d: GLMPredData, *, row_index: str | None = None) -> pl.DataFrame:
@@ -208,7 +212,7 @@ def to_polars(data: ResultData, *, row_index: str | None = None, **options: Any)
     **options
         The live ``to_polars()`` options: ``tidy`` (estimate, table,
         t-tests), ``use_labels`` (estimate, estimate list, table, two-group
-        and by-domain t-tests), ``component`` (t-tests) and ``exponentiate``
+        and by-domain t-tests), ``component`` (t-tests, GLM fit) and ``exponentiate``
         (GLM fit). A payload stores the labels of the levels it holds, so its
         ``<var>_label`` columns come back as the live result gives them.
 

@@ -12,6 +12,7 @@ import numpy as np
 import polars as pl
 
 from svy.errors import Code, WeightingWarning
+from svy.weighting._helpers import check_new_columns
 
 
 try:
@@ -340,11 +341,13 @@ def adjust(
             hint="`resp_status` must be a string naming an existing column.",
         )
 
-    existing_cols = set(df.columns)
-    if wgt_name in existing_cols:
-        raise WeightingError.wgt_name_exists(
-            where=ctx, method="adjust", wgt_name=wgt_name, existing=df.columns
-        )
+    check_new_columns(
+        df.columns,
+        wgt_name,
+        None if ignore_reps else design.rep_wgts,
+        where=ctx,
+        method="adjust",
+    )
 
     rep_cols = list(design.rep_wgts.columns) if not ignore_reps and design.rep_wgts else []
     wgt_cols = [wgt, *rep_cols]
@@ -418,13 +421,12 @@ def adjust(
             if rep_cols
             else None
         )
-        sample.update_design(**updates)
+        sample.update_design(**updates, inplace=True)
 
     if respondents_only:
         _filter_records(
             sample,
             pl.lit(pl.Series(keep_mask)),
-            check_singletons=True,
             on_singletons="warn",
             inplace=True,
         )

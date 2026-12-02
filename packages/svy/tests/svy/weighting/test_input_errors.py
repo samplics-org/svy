@@ -9,7 +9,7 @@ import pytest
 
 import svy
 
-from svy.errors import Code, DataError, SvyError, UsageError, WeightingError
+from svy.errors import Code, DataError, SvyError, WeightingError
 
 
 N = 40
@@ -43,35 +43,6 @@ def _raises(area, kind, code, call, *, param=None, says=None):
     if says is not None:
         assert says in e.detail
     return e
-
-
-@pytest.mark.parametrize(
-    "method, kw",
-    [
-        ("normalize", {"facter": 2.0}),
-        ("poststratify", {"cels": "g"}),
-        ("rake", {"max_iters": 10}),
-        ("adjust", {"resp_status": "g", "cels": "g"}),
-    ],
-)
-def test_unknown_argument_suggests_the_right_one(sample, method, kw):
-    typo = list(kw)[-1]
-    e = _raises(
-        UsageError,
-        TypeError,
-        Code.UNKNOWN_ARGUMENT,
-        lambda: getattr(sample.weighting, method)(**kw),
-        says=f"{method}() got an unexpected keyword argument {typo!r}",
-    )
-    assert e.got == [typo] and "self" not in e.expected
-    assert e.hint is not None and e.hint.startswith("Did you mean ")
-
-
-def test_unknown_argument_without_a_close_name(sample):
-    e = _raises(
-        UsageError, TypeError, Code.UNKNOWN_ARGUMENT, lambda: sample.weighting.normalize(zz=1)
-    )
-    assert e.hint is None
 
 
 def test_text_auxiliary_needs_cat(sample):

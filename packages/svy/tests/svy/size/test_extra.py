@@ -10,7 +10,7 @@ Coverage:
   - Identity checks (deff=1, resp_rate=1, large pop)
   - Alpha and power sensitivity
   - alloc_ratio != 1 in compare_props
-  - two_sides=True vs False
+  - alternative="two-sided" vs False
   - Boundary proportions (p=0.1, 0.5, 0.9)
   - Return type and chaining
   - Key mismatch validation
@@ -36,7 +36,7 @@ def test_returns_sample_size_instance():
 
 def test_size_is_size_instance():
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05)
-    assert isinstance(ss.size, Size)
+    assert len(ss.size) == 1 and isinstance(ss.size[0], Size)
 
 
 def test_stratified_size_is_list_of_size():
@@ -49,10 +49,10 @@ def test_stratified_size_is_list_of_size():
     assert len(ss.size) == 2
 
 
-def test_chaining_returns_same_instance():
+def test_a_goal_returns_a_new_instance():
     ss = SampleSize()
     result = ss.estimate_prop(p=0.5, moe=0.05)
-    assert result is ss
+    assert result is not ss and ss.n is None
 
 
 def test_compare_means_basic():
@@ -66,7 +66,7 @@ def test_compare_means_basic():
     """
     ss = SampleSize().compare_means(mu1=10.0, mu2=12.0, sigma1=5.0)
     assert isinstance(ss, SampleSize)
-    assert ss.size.n0 == (99, 99)
+    assert ss.size[0].n0 == (99, 99)
 
 
 # =============================================================================
@@ -115,10 +115,10 @@ def test_compare_means_basic():
 )
 def test_estimate_prop_wald(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().estimate_prop(**args)
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 # =============================================================================
@@ -195,10 +195,10 @@ def test_estimate_prop_wald(args, n0, n_deff, n_fpc, n):
 )
 def test_estimate_prop_fleiss(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().estimate_prop(**args)
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 # =============================================================================
@@ -291,25 +291,25 @@ def test_estimate_prop_mixed_resp_rate_dict_others_scalar():
 def test_estimate_prop_deff_one_identity():
     """deff=1.0 -> n1_deff == n0."""
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05, pop_size=1000, deff=1.0, resp_rate=1.0)
-    assert ss.size.n1_deff == ss.size.n0
+    assert ss.size[0].n1_deff == ss.size[0].n0
 
 
 def test_estimate_prop_resp_rate_one_identity():
     """resp_rate=1.0 -> n == n2_fpc."""
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05, pop_size=1000, deff=1.5, resp_rate=1.0)
-    assert ss.size.n == ss.size.n2_fpc
+    assert ss.size[0].n == ss.size[0].n2_fpc
 
 
 def test_estimate_prop_large_pop_no_fpc():
     """Very large pop_size -> n2_fpc ~= n1_deff."""
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05, pop_size=10_000_000)
-    assert ss.size.n2_fpc == ss.size.n1_deff
+    assert ss.size[0].n2_fpc == ss.size[0].n1_deff
 
 
 def test_estimate_prop_no_pop_size_no_fpc():
     """pop_size=None -> n2_fpc == n1_deff."""
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05)
-    assert ss.size.n2_fpc == ss.size.n1_deff
+    assert ss.size[0].n2_fpc == ss.size[0].n1_deff
 
 
 # =============================================================================
@@ -327,7 +327,7 @@ def test_estimate_prop_no_pop_size_no_fpc():
 )
 def test_estimate_prop_alpha_sensitivity(alpha, expected_n0):
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05, alpha=alpha)
-    assert ss.size.n0 == expected_n0
+    assert ss.size[0].n0 == expected_n0
 
 
 # =============================================================================
@@ -346,14 +346,14 @@ def test_estimate_prop_alpha_sensitivity(alpha, expected_n0):
 def test_estimate_prop_boundary_proportions(p, expected_n0):
     """p=0.1 and p=0.9 are symmetric and produce the same n0."""
     ss = SampleSize().estimate_prop(p=p, moe=0.05)
-    assert ss.size.n0 == expected_n0
+    assert ss.size[0].n0 == expected_n0
 
 
 def test_estimate_prop_symmetry():
     """p and 1-p should produce identical n0."""
     ss1 = SampleSize().estimate_prop(p=0.2, moe=0.05)
     ss2 = SampleSize().estimate_prop(p=0.8, moe=0.05)
-    assert ss1.size.n0 == ss2.size.n0
+    assert ss1.size[0].n0 == ss2.size[0].n0
 
 
 # =============================================================================
@@ -364,25 +364,25 @@ def test_estimate_prop_symmetry():
 def test_estimate_prop_smaller_moe_larger_n():
     ss1 = SampleSize().estimate_prop(p=0.5, moe=0.10)
     ss2 = SampleSize().estimate_prop(p=0.5, moe=0.05)
-    assert ss2.size.n0 > ss1.size.n0
+    assert ss2.size[0].n0 > ss1.size[0].n0
 
 
 def test_estimate_prop_larger_deff_larger_n():
     ss1 = SampleSize().estimate_prop(p=0.5, moe=0.05, deff=1.0)
     ss2 = SampleSize().estimate_prop(p=0.5, moe=0.05, deff=2.0)
-    assert ss2.size.n > ss1.size.n
+    assert ss2.size[0].n > ss1.size[0].n
 
 
 def test_estimate_prop_lower_resp_rate_larger_n():
     ss1 = SampleSize().estimate_prop(p=0.5, moe=0.05, resp_rate=1.0)
     ss2 = SampleSize().estimate_prop(p=0.5, moe=0.05, resp_rate=0.70)
-    assert ss2.size.n > ss1.size.n
+    assert ss2.size[0].n > ss1.size[0].n
 
 
 def test_estimate_prop_finite_pop_smaller_n():
     ss_inf = SampleSize().estimate_prop(p=0.5, moe=0.05)
     ss_fin = SampleSize().estimate_prop(p=0.5, moe=0.05, pop_size=500)
-    assert ss_fin.size.n2_fpc <= ss_inf.size.n0
+    assert ss_fin.size[0].n2_fpc <= ss_inf.size[0].n0
 
 
 # =============================================================================
@@ -431,10 +431,10 @@ def test_estimate_prop_finite_pop_smaller_n():
 )
 def test_estimate_mean_wald(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().estimate_mean(**args)
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 # =============================================================================
@@ -482,24 +482,24 @@ def test_estimate_mean_stratified_strata_count():
 
 def test_estimate_mean_deff_one_identity():
     ss = SampleSize().estimate_mean(sigma=30, moe=5, pop_size=1000, deff=1.0, resp_rate=1.0)
-    assert ss.size.n1_deff == ss.size.n0
+    assert ss.size[0].n1_deff == ss.size[0].n0
 
 
 def test_estimate_mean_resp_rate_one_identity():
     ss = SampleSize().estimate_mean(sigma=30, moe=5, deff=1.5, resp_rate=1.0)
-    assert ss.size.n == ss.size.n2_fpc
+    assert ss.size[0].n == ss.size[0].n2_fpc
 
 
 def test_estimate_mean_larger_sigma_larger_n():
     ss1 = SampleSize().estimate_mean(sigma=10, moe=5)
     ss2 = SampleSize().estimate_mean(sigma=30, moe=5)
-    assert ss2.size.n0 > ss1.size.n0
+    assert ss2.size[0].n0 > ss1.size[0].n0
 
 
 def test_estimate_mean_smaller_moe_larger_n():
     ss1 = SampleSize().estimate_mean(sigma=30, moe=10)
     ss2 = SampleSize().estimate_mean(sigma=30, moe=5)
-    assert ss2.size.n0 > ss1.size.n0
+    assert ss2.size[0].n0 > ss1.size[0].n0
 
 
 # =============================================================================
@@ -516,7 +516,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=None,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.0,
@@ -533,7 +533,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=1000,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.0,
@@ -550,7 +550,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=1000,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.5,
@@ -567,7 +567,7 @@ def test_estimate_mean_smaller_moe_larger_n():
                 p2=0.85,
                 pop_size=1000,
                 delta=-0.10,
-                two_sides=False,
+                alternative="greater",
                 alpha=0.05,
                 power=0.80,
                 deff=1.5,
@@ -588,10 +588,10 @@ def test_estimate_mean_smaller_moe_larger_n():
 )
 def test_compare_props_wald(args, n0, n_deff, n_fpc, n):
     ss = SampleSize().compare_props(**args)
-    assert ss.size.n0 == n0
-    assert ss.size.n1_deff == n_deff
-    assert ss.size.n2_fpc == n_fpc
-    assert ss.size.n == n
+    assert ss.size[0].n0 == n0
+    assert ss.size[0].n1_deff == n_deff
+    assert ss.size[0].n2_fpc == n_fpc
+    assert ss.size[0].n == n
 
 
 # =============================================================================
@@ -601,19 +601,19 @@ def test_compare_props_wald(args, n0, n_deff, n_fpc, n):
 
 def test_compare_props_two_sides_true_larger_than_false():
     """Two-sided test requires larger sample than one-sided."""
-    ss_two = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=True)
-    ss_one = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=False)
-    assert ss_two.size.n0[0] > ss_one.size.n0[0]
+    ss_two = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="two-sided")
+    ss_one = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="greater")
+    assert ss_two.size[0].n0[0] > ss_one.size[0].n0[0]
 
 
 def test_compare_props_two_sides_true_values():
-    ss = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=True)
-    assert ss.size.n0 == (91, 91)
+    ss = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="two-sided")
+    assert ss.size[0].n0 == (91, 91)
 
 
 def test_compare_props_two_sides_false_values():
-    ss = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=False)
-    assert ss.size.n0 == (72, 72)
+    ss = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="greater")
+    assert ss.size[0].n0 == (72, 72)
 
 
 # =============================================================================
@@ -624,12 +624,12 @@ def test_compare_props_two_sides_false_values():
 def test_compare_props_higher_power_larger_n():
     ss1 = SampleSize().compare_props(p1=0.3, p2=0.5, power=0.80)
     ss2 = SampleSize().compare_props(p1=0.3, p2=0.5, power=0.90)
-    assert ss2.size.n0[0] > ss1.size.n0[0]
+    assert ss2.size[0].n0[0] > ss1.size[0].n0[0]
 
 
 def test_compare_props_power_90_values():
     ss = SampleSize().compare_props(p1=0.3, p2=0.5, power=0.90)
-    assert ss.size.n0 == (121, 121)
+    assert ss.size[0].n0 == (121, 121)
 
 
 # =============================================================================
@@ -640,19 +640,19 @@ def test_compare_props_power_90_values():
 def test_compare_props_alloc_ratio_unequal_groups():
     """alloc_ratio=2 -> n2 = 2*n1."""
     ss = SampleSize().compare_props(p1=0.3, p2=0.5, alloc_ratio=2.0)
-    n1, n2 = ss.size.n0
+    n1, n2 = ss.size[0].n0
     assert n2 == 2 * n1
 
 
 def test_compare_props_alloc_ratio_2_values():
     ss = SampleSize().compare_props(p1=0.3, p2=0.5, alloc_ratio=2.0)
-    assert ss.size.n0 == (66, 132)
+    assert ss.size[0].n0 == (66, 132)
 
 
 def test_compare_props_alloc_ratio_one_equal_groups():
     """alloc_ratio=1 -> n1 == n2."""
     ss = SampleSize().compare_props(p1=0.3, p2=0.5, alloc_ratio=1.0)
-    n1, n2 = ss.size.n0
+    n1, n2 = ss.size[0].n0
     assert n1 == n2
 
 
@@ -663,12 +663,12 @@ def test_compare_props_alloc_ratio_one_equal_groups():
 
 def test_compare_props_deff_one_identity():
     ss = SampleSize().compare_props(p1=0.3, p2=0.5, pop_size=1000, deff=1.0, resp_rate=1.0)
-    assert ss.size.n1_deff == ss.size.n0
+    assert ss.size[0].n1_deff == ss.size[0].n0
 
 
 def test_compare_props_resp_rate_one_identity():
     ss = SampleSize().compare_props(p1=0.3, p2=0.5, deff=1.5, resp_rate=1.0)
-    assert ss.size.n == ss.size.n2_fpc
+    assert ss.size[0].n == ss.size[0].n2_fpc
 
 
 # =============================================================================
@@ -714,23 +714,18 @@ def test_invalid_method_raises():
         SampleSize().estimate_prop(p=0.5, moe=0.05, method="invalid")
 
 
-def test_fleiss_mean_raises_method_error():
-    with pytest.raises(SelectionError) as ei:
-        SampleSize().estimate_mean(sigma=30, moe=5, method="fleiss")
-    assert ei.value.code == "INVALID_CHOICE"
-    assert ei.value.where == "SampleSize.estimate_mean"
-    assert ei.value.hint
-
-
-@pytest.mark.parametrize("method", ["miettinen-nurminen", "newcombe", "farrington-manning"])
-def test_compare_props_unavailable_method_raises_method_error(method):
-    with pytest.raises(SelectionError) as ei:
-        SampleSize().compare_props(p1=0.4, p2=0.5, method=method)
-    assert ei.value.code == "INVALID_CHOICE"
-    assert ei.value.where == "SampleSize.compare_props"
-    assert ei.value.param == "method"
-    assert ei.value.expected == ["wald"]
-    assert "var_mode" in ei.value.hint
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: SampleSize().estimate_mean(sigma=30, moe=5, method="wald"),
+        lambda: SampleSize().compare_props(p1=0.4, p2=0.5, method="wald"),
+        lambda: SampleSize().compare_means(mu1=1, mu2=2, sigma1=1, method="wald"),
+    ],
+    ids=["estimate_mean", "compare_props", "compare_means"],
+)
+def test_single_method_goals_take_no_method(call):
+    with pytest.raises(TypeError, match="method"):
+        call()
 
 
 # =============================================================================
@@ -765,7 +760,12 @@ def test_param_none_before_any_call():
 def test_to_polars_unstratified_columns():
     ss = SampleSize().estimate_prop(p=0.5, moe=0.05)
     df = ss.to_polars()
-    assert set(df.columns) == {"n0", "n1_deff", "n2_fpc", "n"}
+    assert df.columns == [
+        "n0", "n1_deff", "n2_fpc", "n", "goal", "p", "moe", "alpha", "method", "pop_size",
+        "deff", "resp_rate",
+    ]  # fmt: skip
+    assert df.row(0) == (385.0, 385.0, 385.0, 385, "estimate_prop", 0.5, 0.05, 0.05, "wald",
+                         None, 1.0, 1.0)  # fmt: skip
 
 
 def test_to_polars_stratified_has_stratum_column():
@@ -805,7 +805,7 @@ def test_compare_props_custom_group_labels():
 
 def test_compare_props_custom_labels_in_ascii():
     ss = SampleSize().compare_props(p1=0.4, p2=0.5, group_labels=["urban", "rural"])
-    table = ss._format_table_ascii()
+    table = ss.__plain_str__()
     assert "urban" in table
     assert "rural" in table
 
@@ -824,14 +824,14 @@ def test_compare_means_custom_group_labels_stored():
     assert ss._group_labels == ["control", "treatment"]
 
 
-def test_to_polars_group_labels_override():
-    """to_polars() group_labels param should override stored labels."""
-    ss = SampleSize().compare_props(p1=0.3, p2=0.5, group_labels=["urban", "rural"])
-    df = ss.to_polars(group_labels=["a", "b"])
-    assert list(df["group"]) == ["a", "b"]
+def test_group_labels_belong_to_the_goal():
+    ss = SampleSize().compare_props(p1=0.3, p2=0.5, group_labels=("urban", "rural"))
+    assert list(ss.to_polars()["group"]) == ["urban", "rural"]
+    with pytest.raises(TypeError, match="group_labels"):
+        ss.to_polars(group_labels=["a", "b"])
 
 
 def test_group_labels_wrong_length_raises():
-    ss = SampleSize().compare_props(p1=0.3, p2=0.5)
-    with pytest.raises(ValueError):
-        ss.to_polars(group_labels=["only_one"])
+    with pytest.raises(SelectionError) as ei:
+        SampleSize().compare_props(p1=0.3, p2=0.5, group_labels=["only_one"])
+    assert ei.value.code == "GROUP_LABELS_LENGTH" and ei.value.param == "group_labels"
