@@ -36,4 +36,4 @@ Prebuilt wheels, so no compiler or Rust toolchain is needed:
 | macOS    | arm64, x86_64   | macOS 11 (arm64), 10.12 (x86_64)                        |
 | Windows  | x86_64          |                                                         |
 
-Python 3.11 or later; one wheel per platform covers every supported Python version. On other platforms (for example older Linux such as RHEL 7, or musl-based Alpine), pip builds from source, which needs Rust 1.91 or later and a C compiler. The test suite runs on Linux for Python 3.11 to 3.14.
+Python 3.12 or later; one wheel per platform covers every supported Python version. On other platforms (for example older Linux such as RHEL 7, or musl-based Alpine), pip builds from source, which needs Rust 1.91 or later and a C compiler. The test suite runs on Linux for Python 3.12 to 3.15.
