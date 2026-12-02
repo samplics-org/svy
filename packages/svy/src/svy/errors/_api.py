@@ -143,16 +143,16 @@ _ALIASES: dict[str, dict[str, str]] = {
         "correlation": "corr",
         "covariance": "cov",
         "freq": "sample.categorical.tabulate",
-        "crosstab": "sample.categorical.tabulate(rowvar, colvar)",
+        "crosstab": "sample.categorical.tabulate(row, col)",
         "regression": "sample.glm.fit",
         "contrast": "the result's contrast: sample.estimation.mean(...).contrast(...)",
     },
     "Categorical": {
-        "crosstab": "tabulate(rowvar, colvar)",
+        "crosstab": "tabulate(row, col)",
         "freq": "tabulate",
         "table": "tabulate",
-        "chisq": "tabulate(rowvar, colvar); its Rao-Scott tests are in .stats",
-        "chi2": "tabulate(rowvar, colvar); its Rao-Scott tests are in .stats",
+        "chisq": "tabulate(row, col); its Rao-Scott tests are in .stats",
+        "chi2": "tabulate(row, col); its Rao-Scott tests are in .stats",
         "t_test": "ttest",
         "wilcoxon": "ranktest",
         "kruskal": "ranktest",
@@ -224,6 +224,14 @@ for _owner in ("Estimate", "GLMFit", "TTestByResult"):
     _ALIASES.setdefault(_owner, {})["where_clause"] = "where"
 for _owner in ("Estimate", "Contrast"):
     _ALIASES.setdefault(_owner, {})["method"] = "variance"
+_TABLE_AXES = {"rowvar": "row", "colvar": "col"}
+_ALIASES.setdefault("CellEst", {}).update(_TABLE_AXES)
+_ALIASES["Table"].update(
+    _TABLE_AXES,
+    rowvals="row_levels",
+    colvals="col_levels",
+    type="col, which is None for a one-way table",
+)
 _ALIASES["GLMFit"]["show"] = "print(fit), or print(fit.style(exponentiate=True)) for ratios"
 
 # Owners that are results: their columns come from to_polars().

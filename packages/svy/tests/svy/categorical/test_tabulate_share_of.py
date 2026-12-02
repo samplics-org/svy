@@ -35,7 +35,7 @@ def sample(frame):
 
 
 def _cells(table):
-    return {(c.rowvar, c.colvar): c for c in table.estimates}
+    return {(c.row, c.col): c for c in table.estimates}
 
 
 def _check_against_prop(cells, est, *, row_is_by, scale=1.0):
@@ -75,7 +75,7 @@ def test_rows_sum_to_one(sample):
     t = sample.categorical.tabulate("classe", "internet", share_of="row")
     totals = {}
     for c in t.estimates:
-        totals[c.rowvar] = totals.get(c.rowvar, 0.0) + c.est
+        totals[c.row] = totals.get(c.row, 0.0) + c.est
     assert all(v == pytest.approx(1.0) for v in totals.values())
 
 
@@ -131,9 +131,9 @@ def test_boundary_note_is_carried(sample):
 @pytest.mark.parametrize(
     "kw",
     [
-        {"colvar": None, "share_of": "row"},
-        {"colvar": "internet", "share_of": "row", "units": "count"},
-        {"colvar": "internet", "share_of": "col", "count_total": 1000},
+        {"col": None, "share_of": "row"},
+        {"col": "internet", "share_of": "row", "units": "count"},
+        {"col": "internet", "share_of": "col", "count_total": 1000},
     ],
 )
 def test_combinations_that_make_no_sense_raise(sample, kw):

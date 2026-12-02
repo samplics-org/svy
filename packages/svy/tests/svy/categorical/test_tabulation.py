@@ -56,7 +56,7 @@ def df_with_nulls():
 
 # def test_table_show_uses_rich(capsys, df_basic, mock_design):
 #     tbl = Sample(data=df_basic, design=mock_design).categorical.tabulate(
-#         rowvar="row", colvar="col", drop_nulls=True
+#         row="row", col="col", drop_nulls=True
 #     )
 #     out = capsys.readouterr().out
 #     assert "Estimate" in out
@@ -74,8 +74,8 @@ def test_plain_fallback_when_rich_missing(monkeypatch, capsys):
     monkeypatch.setattr(builtins, "__import__", fake_import)
 
     tbl = Table(
-        rowvar="r",
-        colvar="c",
+        row="r",
+        col="c",
         estimates=[CellEst("A", "X", 0.1, 0.01, 0.08, 0.05, 0.15)],
     )
 
@@ -87,11 +87,11 @@ def test_plain_fallback_when_rich_missing(monkeypatch, capsys):
 def test_crosstab_prop(df_basic, mock_design):
     # proportions are the default; the call should succeed as-is
     sample = Sample(data=df_basic, design=mock_design)
-    _ = sample.categorical.tabulate(rowvar="row", colvar="col", drop_nulls=True)
+    _ = sample.categorical.tabulate(row="row", col="col", drop_nulls=True)
 
     # Explicit PROPORTION still works
     _ = sample.categorical.tabulate(
-        rowvar="row", colvar="col", drop_nulls=True, units=TableUnits.PROPORTION
+        row="row", col="col", drop_nulls=True, units=TableUnits.PROPORTION
     )
 
 
@@ -113,13 +113,13 @@ def df_basic_count():
 
 def test_crosstab_count(df_basic_count, mock_design):
     sample = Sample(data=df_basic_count, design=mock_design)
-    result = sample.categorical.tabulate(rowvar="row", colvar="col", drop_nulls=True)
+    result = sample.categorical.tabulate(row="row", col="col", drop_nulls=True)
     result
 
 
 def test_tabulate_count(df_basic_count, mock_design):
     sample = Sample(data=df_basic_count, design=mock_design)
-    result = sample.categorical.tabulate(rowvar="row", drop_nulls=True)
+    result = sample.categorical.tabulate(row="row", drop_nulls=True)
     result
 
 
@@ -132,14 +132,14 @@ def _sum_estimates(tbl: Table) -> float:
 
 def test_units_percent_one_way_sums_to_100(df_basic, mock_design):
     sample = Sample(data=df_basic, design=mock_design)
-    tbl = sample.categorical.tabulate(rowvar="row", units=TableUnits.PERCENT, drop_nulls=True)
+    tbl = sample.categorical.tabulate(row="row", units=TableUnits.PERCENT, drop_nulls=True)
     assert math.isclose(_sum_estimates(tbl), 100.0, rel_tol=1e-12, abs_tol=1e-9)
 
 
 def test_units_count_one_way_defaults_to_sum_weight(df_basic, mock_design):
     sample = Sample(data=df_basic, design=mock_design)
     sumw = float(df_basic["weight"].sum())
-    tbl = sample.categorical.tabulate(rowvar="row", units=TableUnits.COUNT, drop_nulls=True)
+    tbl = sample.categorical.tabulate(row="row", units=TableUnits.COUNT, drop_nulls=True)
     assert math.isclose(_sum_estimates(tbl), sumw, rel_tol=1e-12, abs_tol=1e-9)
 
 
@@ -147,7 +147,7 @@ def test_units_count_one_way_custom_total(df_basic, mock_design):
     sample = Sample(data=df_basic, design=mock_design)
     target = 1_000.0
     tbl = sample.categorical.tabulate(
-        rowvar="row", units=TableUnits.COUNT, count_total=target, drop_nulls=True
+        row="row", units=TableUnits.COUNT, count_total=target, drop_nulls=True
     )
     assert math.isclose(_sum_estimates(tbl), target, rel_tol=1e-12, abs_tol=1e-9)
 
@@ -163,17 +163,17 @@ def test_units_count_one_way_custom_total(df_basic, mock_design):
 
 
 def _by_cell(tbl: Table) -> dict[tuple[str | None, str | None], CellEst]:
-    return {(c.rowvar, c.colvar): c for c in (tbl.estimates or [])}
+    return {(c.row, c.col): c for c in (tbl.estimates or [])}
 
 
-@pytest.mark.parametrize("colvar", [None, "col"])
-def test_percent_is_proportion_scaled_by_100(df_basic, mock_design, colvar):
+@pytest.mark.parametrize("col", [None, "col"])
+def test_percent_is_proportion_scaled_by_100(df_basic, mock_design, col):
     sample = Sample(data=df_basic, design=mock_design)
     prop = sample.categorical.tabulate(
-        rowvar="row", colvar=colvar, units=TableUnits.PROPORTION, drop_nulls=True
+        row="row", col=col, units=TableUnits.PROPORTION, drop_nulls=True
     )
     pct = sample.categorical.tabulate(
-        rowvar="row", colvar=colvar, units=TableUnits.PERCENT, drop_nulls=True
+        row="row", col=col, units=TableUnits.PERCENT, drop_nulls=True
     )
     prop_cells, pct_cells = _by_cell(prop), _by_cell(pct)
     assert prop_cells.keys() == pct_cells.keys()
@@ -201,14 +201,12 @@ def test_percent_cell_se_uses_centered_ratio_variance(df_basic, mock_design):
 
     sample = Sample(data=df_basic, design=mock_design)
     pct = sample.categorical.tabulate(
-        rowvar="row", colvar="col", units=TableUnits.PERCENT, drop_nulls=True
+        row="row", col="col", units=TableUnits.PERCENT, drop_nulls=True
     )
     for cell in pct.estimates or []:
         indicator = sample.wrangling.mutate(
             {
-                "__ind__": svy.when(
-                    (svy.col("row") == cell.rowvar) & (svy.col("col") == cell.colvar)
-                )
+                "__ind__": svy.when((svy.col("row") == cell.row) & (svy.col("col") == cell.col))
                 .then(1)
                 .otherwise(0)
             }
@@ -224,11 +222,11 @@ def test_count_total_scaling_uses_centered_variance(df_basic, mock_design, total
     so every cell must equal the proportion cell scaled by N — SE included."""
     sample = Sample(data=df_basic, design=mock_design)
     prop = sample.categorical.tabulate(
-        rowvar="row", colvar="col", units=TableUnits.PROPORTION, drop_nulls=True
+        row="row", col="col", units=TableUnits.PROPORTION, drop_nulls=True
     )
     scaled = sample.categorical.tabulate(
-        rowvar="row",
-        colvar="col",
+        row="row",
+        col="col",
         units=TableUnits.COUNT,
         count_total=total,
         drop_nulls=True,
@@ -251,11 +249,11 @@ def test_count_total_100_matches_percent(df_basic, mock_design):
     must not disagree on the SE."""
     sample = Sample(data=df_basic, design=mock_design)
     pct = sample.categorical.tabulate(
-        rowvar="row", colvar="col", units=TableUnits.PERCENT, drop_nulls=True
+        row="row", col="col", units=TableUnits.PERCENT, drop_nulls=True
     )
     scaled = sample.categorical.tabulate(
-        rowvar="row",
-        colvar="col",
+        row="row",
+        col="col",
         units=TableUnits.COUNT,
         count_total=100,
         drop_nulls=True,
@@ -277,14 +275,12 @@ def test_count_cell_se_unaffected_matches_total(df_basic, mock_design):
 
     sample = Sample(data=df_basic, design=mock_design)
     cnt = sample.categorical.tabulate(
-        rowvar="row", colvar="col", units=TableUnits.COUNT, drop_nulls=True
+        row="row", col="col", units=TableUnits.COUNT, drop_nulls=True
     )
     for cell in cnt.estimates or []:
         indicator = sample.wrangling.mutate(
             {
-                "__ind__": svy.when(
-                    (svy.col("row") == cell.rowvar) & (svy.col("col") == cell.colvar)
-                )
+                "__ind__": svy.when((svy.col("row") == cell.row) & (svy.col("col") == cell.col))
                 .then(1)
                 .otherwise(0)
             }
@@ -321,11 +317,11 @@ def test_tabulate_two_way_with_multikey_stratum_psu(df_multikey):
     design = Design(wgt="weight", stratum=("s1", "s2"), psu=("p1", "p2"))
     sample = _declare(Sample(data=df_multikey, design=design), "skip")
 
-    tbl = sample.categorical.tabulate(rowvar="row", colvar="col", drop_nulls=True)
+    tbl = sample.categorical.tabulate(row="row", col="col", drop_nulls=True)
     assert tbl.estimates is not None
 
     # Basic sanity checks: no exception, right table type, non-empty estimates
-    assert tbl.colvar is not None
+    assert tbl.col is not None
     assert len(tbl.estimates) > 0
 
 
@@ -337,10 +333,10 @@ def test_tabulate_one_way_with_multikey_psu_single_stratum(df_multikey):
     design = Design(wgt="weight", psu=("p1", "p2"))
     sample = Sample(data=df_multikey, design=design)
 
-    tbl = sample.categorical.tabulate(rowvar="row", drop_nulls=True)
+    tbl = sample.categorical.tabulate(row="row", drop_nulls=True)
     assert tbl.estimates is not None
 
-    assert tbl.colvar is None
+    assert tbl.col is None
     assert len(tbl.estimates) > 0
 
 
@@ -352,10 +348,10 @@ def test_tabulate_two_way_with_multikey_stratum_singlekey_psu(df_multikey):
     design = Design(wgt="weight", stratum=("s1", "s2"), psu="p1")
     sample = _declare(Sample(data=df_multikey, design=design), "skip")
 
-    tbl = sample.categorical.tabulate(rowvar="row", colvar="col", drop_nulls=True)
+    tbl = sample.categorical.tabulate(row="row", col="col", drop_nulls=True)
     assert tbl.estimates is not None
 
-    assert tbl.colvar is not None
+    assert tbl.col is not None
     assert len(tbl.estimates) > 0
 
 
@@ -366,7 +362,7 @@ def _sum_estimates(tbl: Table) -> float:
 def test_units_arbitrary_total_scales_proportions(df_basic, mock_design):
     sample = Sample(data=df_basic, design=mock_design)
     tbl = sample.categorical.tabulate(
-        rowvar="row", units=TableUnits.PROPORTION, count_total=100, drop_nulls=True
+        row="row", units=TableUnits.PROPORTION, count_total=100, drop_nulls=True
     )
     # proportions (0–1) scaled to 100
     assert math.isclose(_sum_estimates(tbl), 100.0, rel_tol=1e-12, abs_tol=1e-9)
@@ -376,7 +372,7 @@ def test_units_count_with_custom_total_overrides_sumw(df_basic, mock_design):
     sample = Sample(data=df_basic, design=mock_design)
     custom = 1_000.0
     tbl = sample.categorical.tabulate(
-        rowvar="row", units=TableUnits.COUNT, count_total=custom, drop_nulls=True
+        row="row", units=TableUnits.COUNT, count_total=custom, drop_nulls=True
     )
     assert math.isclose(_sum_estimates(tbl), custom, rel_tol=1e-12, abs_tol=1e-9)
 
@@ -399,7 +395,7 @@ def test_one_way_numeric_levels_int_and_float(mock_design, as_float: bool):
     sample = Sample(data=df, design=mock_design)
 
     tbl = sample.categorical.tabulate(
-        rowvar="bedrooms",
+        row="bedrooms",
         units=TableUnits.COUNT,
         drop_nulls=True,
     )
@@ -409,7 +405,7 @@ def test_one_way_numeric_levels_int_and_float(mock_design, as_float: bool):
     assert math.isclose(_sum_estimates(tbl), float(df["weight"].sum()), rel_tol=1e-12)
 
     # Verify level set (string-compare for robustness)
-    got_levels = {str(e.rowvar) for e in tbl.estimates}
+    got_levels = {str(e.row) for e in tbl.estimates}
     assert got_levels == {"0", "1", "2", "3"}
 
 
@@ -440,8 +436,8 @@ def test_two_way_numeric_levels_int_and_float(mock_design, row_is_float, col_is_
     sample = Sample(data=df, design=mock_design)
 
     tbl = sample.categorical.tabulate(
-        rowvar="x",
-        colvar="y",
+        row="x",
+        col="y",
         units=TableUnits.COUNT,
         drop_nulls=True,
     )
@@ -453,7 +449,7 @@ def test_two_way_numeric_levels_int_and_float(mock_design, row_is_float, col_is_
     # Build {(row, col)->est} and compare to expected raw counts
     got = {}
     for e in tbl.estimates:
-        got[(str(e.rowvar), str(e.colvar))] = float(e.est)
+        got[(str(e.row), str(e.col))] = float(e.est)
 
     expected = {
         ("0", "1"): 1.0,
@@ -467,7 +463,7 @@ def test_two_way_numeric_levels_int_and_float(mock_design, row_is_float, col_is_
         assert math.isclose(got.get(k, 0.0), v, rel_tol=1e-12)
 
     # And table type should be TWO_WAY
-    assert tbl.colvar is not None
+    assert tbl.col is not None
 
 
 def test_one_way_rows_align_natural_numeric_order():
@@ -476,7 +472,7 @@ def test_one_way_rows_align_natural_numeric_order():
         CellEst("2", "", 2.0, 0.1, 0.0, 0, 0),
         CellEst("10", "", 3.0, 0.1, 0.0, 0, 0),
     ]
-    t = Table(rowvar="hhsize", estimates=ests, rowvals=["1", "2", "10"])
+    t = Table(row="hhsize", estimates=ests, row_levels=["1", "2", "10"])
 
     from svy.categorical.table import _rows_for_display
 
@@ -495,7 +491,7 @@ def test_two_way_print_alignment():
         CellEst("10", "1", 5, 0, 0, 0, 0),
         CellEst("10", "2", 6, 0, 0, 0, 0),
     ]
-    t = Table(rowvar="r", colvar="c", estimates=ests, rowvals=["1", "2", "10"], colvals=["1", "2"])
+    t = Table(row="r", col="c", estimates=ests, row_levels=["1", "2", "10"], col_levels=["1", "2"])
     wide = t.crosstab("est")
     assert wide.drop("r").to_numpy().tolist() == [[1, 2], [3, 4], [5, 6]]
 
@@ -510,7 +506,7 @@ def test_units_count_ci_uses_design_df_t(df_basic, mock_design):
     from scipy.stats import t as t_dist
 
     sample = Sample(data=df_basic, design=mock_design)
-    tbl = sample.categorical.tabulate(rowvar="row", units=TableUnits.COUNT, drop_nulls=True)
+    tbl = sample.categorical.tabulate(row="row", units=TableUnits.COUNT, drop_nulls=True)
     t_crit = float(t_dist.ppf(0.975, 2))
     checked = 0
     for cell in tbl.estimates:

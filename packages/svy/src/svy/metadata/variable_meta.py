@@ -432,7 +432,7 @@ class ResolvedLabels(msgspec.Struct, frozen=True):
         #
         #   - SPSS stores value-label keys as strings, so a `.sav` read back
         #     gives {"1": "Yes"} against a Float64 column;
-        #   - a Table's `rowvals` holds stringified codes ("1") while the
+        #   - a Table's `row_levels` holds stringified codes ("1") while the
         #     labels are keyed by the ints they came from ({1: "Yes"}).
         #
         # A literal lookup misses both. `display_series` never showed it

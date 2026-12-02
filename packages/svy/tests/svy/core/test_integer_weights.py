@@ -49,7 +49,7 @@ def test_tabulate_counts(frame, method, cols):
 
     totals = frame.group_by(list(cols)).agg(pl.col("w").sum())
     expected = {tuple(r[:-1]): float(r[-1]) for r in totals.rows()}
-    got = {(c.rowvar,) if len(cols) == 1 else (c.rowvar, c.colvar): c.est for c in tab_i.estimates}
+    got = {(c.row,) if len(cols) == 1 else (c.row, c.col): c.est for c in tab_i.estimates}
     assert got == pytest.approx(expected, abs=1e-9)
     assert [c.se for c in tab_i.estimates] == pytest.approx(
         [c.se for c in tab_f.estimates], abs=1e-12

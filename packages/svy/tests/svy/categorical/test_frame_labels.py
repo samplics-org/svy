@@ -172,7 +172,7 @@ def test_label_column_clash_raises():
 def test_untidy_table_keeps_the_raw_cells(sample):
     df = sample.categorical.tabulate("r", "vi").to_polars(tidy=False)
     assert not [c for c in df.columns if c.endswith("_label")]
-    assert df["rowvar"].to_list()[:2] == ["1", "1"]
+    assert df["row"].to_list()[:2] == ["1", "1"]
 
 
 # ── T-tests and rank tests ───────────────────────────────────────────────

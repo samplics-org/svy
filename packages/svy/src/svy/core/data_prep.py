@@ -431,7 +431,7 @@ def prepare_data(
     where : WhereArg
         Subpopulation filter.
     extra_cols : list[str] | None
-        Additional columns to include (e.g. colvar for tabulate).
+        Additional columns to include (e.g. col for tabulate).
     drop_nulls : bool
         If True, drop rows with missing values. Required — must be explicit.
     cast_y_float : bool

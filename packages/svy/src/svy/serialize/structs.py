@@ -191,8 +191,8 @@ class GroupLevelsData(msgspec.Struct, kw_only=True, frozen=True):
 class CellEstData(msgspec.Struct, kw_only=True, frozen=True):
     """A single cell estimate in a table (mirrors ``svy.categorical.table.CellEst``)."""
 
-    rowvar: str
-    colvar: str
+    row: str = msgspec.field(name="rowvar")  # wire name until 1.0
+    col: str = msgspec.field(name="colvar")  # wire name until 1.0
     est: float
     se: float
     cv: float
@@ -450,14 +450,15 @@ class TableData(msgspec.Struct, kw_only=True, frozen=True):
     kind: Literal["table"] = "table"
     schema_version: str = SCHEMA_VERSION
     type: str
-    rowvar: str
-    colvar: str | None = None
+    row: str = msgspec.field(name="rowvar")  # wire name until 1.0
+    col: str | None = msgspec.field(default=None, name="colvar")  # wire name until 1.0
     alpha: float = 0.05
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     estimates: list[CellEstData] = []
     stats: TableStatsData | None = None
-    rowvals: list[CatValue] | None = None
-    colvals: list[CatValue] | None = None
+    # Wire names until 1.0.
+    row_levels: list[CatValue] | None = msgspec.field(default=None, name="rowvals")
+    col_levels: list[CatValue] | None = msgspec.field(default=None, name="colvals")
     #: What each cell is a share of: "total", "row" or "col".
     share_of: str = "total"
     #: "proportion", "percent" or "count"; None when decoded from an older
