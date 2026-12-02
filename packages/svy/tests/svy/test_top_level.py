@@ -60,7 +60,7 @@ IO = [
 MOVED = {
     **dict.fromkeys(IO, "svy.io"),
     **dict.fromkeys(
-        ["Table", "TableStats", "CellEst", "TTestOneGroup", "TTestTwoGroups", "Categorical"],
+        ["Table", "TableStats", "CellEst", "Categorical"],
         "svy.categorical",
     ),
     **dict.fromkeys(

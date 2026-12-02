@@ -185,8 +185,8 @@ TESTS = {
     "rank_k": lambda s, **kw: s.categorical.ranktest("y", group="k", score="kruskal-wallis", **kw),
 }
 COMPONENTS = {
-    "ttest_two": ["test", "estimates"],
-    "ttest_one": ["test", "estimates"],
+    "ttest_two": ["tests", "estimates"],
+    "ttest_one": ["tests", "estimates"],
     "rank_two": [None],  # rank tests have only the test
     "rank_k": [None],
 }

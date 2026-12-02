@@ -38,21 +38,21 @@ def sample() -> Sample:
 def test_ranktest_two_sample(sample):
     r = sample.categorical.ranktest("y", group="g", score="kruskal-wallis")
     ref = sample.categorical.ranktest("y", group="gs", score="kruskal-wallis")
-    assert r.groups.levels == (2, 10)
-    assert r.diff[0].diff == pytest.approx(ref.diff[0].diff, rel=1e-12)
-    assert r.diff[0].diff > 0
+    assert r.tests[0].levels == (2, 10)
+    assert r.tests[0].diff == pytest.approx(ref.tests[0].diff, rel=1e-12)
+    assert r.tests[0].diff > 0
 
 
 def test_ranktest_by(sample):
     r = sample.categorical.ranktest("y", group="g", by="stratum", score="kruskal-wallis")
     ref = sample.categorical.ranktest("y", group="gs", by="stratum", score="kruskal-wallis")
-    for a, b in zip(r, ref):
-        assert a.groups.levels == (2, 10)
-        assert a.diff[0].diff == pytest.approx(b.diff[0].diff, rel=1e-12)
+    for a, b in zip(r.tests, ref.tests):
+        assert a.levels == (2, 10)
+        assert a.diff == pytest.approx(b.diff, rel=1e-12)
 
 
 def test_ttest_two_sample(sample):
     t = sample.categorical.ttest("y", group="g")
     ref = sample.categorical.ttest("y", group="gs")
     assert t.groups.levels == (2, 10)
-    assert t.diff[0].diff == pytest.approx(ref.diff[0].diff, rel=1e-12)
+    assert t.tests[0].diff == pytest.approx(ref.tests[0].diff, rel=1e-12)

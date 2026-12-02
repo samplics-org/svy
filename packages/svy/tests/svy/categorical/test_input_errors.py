@@ -131,7 +131,7 @@ def test_ttest_group_with_more_than_two_levels(sample):
 
 def test_ttest_domain_with_two_of_the_levels_runs(sample):
     r = sample.categorical.ttest("y", group="g4", where=svy.col("g4").is_in(["a", "b"]))
-    assert 0.0 <= r.stats.p_value <= 1.0
+    assert 0.0 <= r.tests[0].p_value <= 1.0
 
 
 @pytest.mark.parametrize("test", ["ttest", "ranktest"])
@@ -148,9 +148,9 @@ def test_unknown_alternative(sample, test, alternative):
 
 
 def test_one_sided_p_values_still_split_the_two_sided_one(sample):
-    two = sample.categorical.ttest("y", group="g").stats
-    less = sample.categorical.ttest("y", group="g", alternative="less").stats
-    greater = sample.categorical.ttest("y", group="g", alternative="greater").stats
+    two = sample.categorical.ttest("y", group="g").tests[0]
+    less = sample.categorical.ttest("y", group="g", alternative="less").tests[0]
+    greater = sample.categorical.ttest("y", group="g", alternative="greater").tests[0]
     assert less.p_value + greater.p_value == pytest.approx(1.0)
     assert min(less.p_value, greater.p_value) == pytest.approx(two.p_value / 2)
 
@@ -190,7 +190,7 @@ def test_unknown_frame_component(sample, result):
         EstimationError,
         ValueError,
         Code.INVALID_CHOICE,
-        lambda: r.to_polars(component="tests"),
+        lambda: r.to_polars(component="test"),
         param="component",
     )
 

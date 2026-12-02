@@ -209,12 +209,10 @@ def test_two_groups_each_report_their_own_count():
 
 
 def _ttest_got(res) -> dict:
-    results = [res] if hasattr(res, "estimates") else list(res)
     got = {}
-    for r in results:
-        for e in r.estimates:
-            key = tuple(v for v in (e.by_level, e.group_level) if v is not None)
-            got[key[0] if len(key) == 1 else (key or None)] = e.n
+    for e in res.estimates:
+        key = tuple(v for v in (*(e.by_level or ()), e.group_level) if v is not None)
+        got[key[0] if len(key) == 1 else (key or None)] = e.n
     return got
 
 
@@ -276,17 +274,6 @@ def test_n_survives_a_json_round_trip():
 def test_saved_table_matches_the_live_table():
     res = _sample("bootstrap").estimation.ratio("y", "x", by="r", drop_nulls=True)
     assert_frame_equal(to_polars(from_json(to_json(res))), res.to_polars())
-
-
-def test_payload_saved_without_n_still_loads():
-    res = _sample("taylor").estimation.mean("y", by="r", drop_nulls=True)
-    payload = json.loads(to_json(res))
-    payload["schema_version"] = "svy-result/0.4"
-    for row in payload["estimates"]:
-        del row["n"]
-    old = from_json(json.dumps(payload))
-    assert all(e.n is None for e in old.estimates)
-    assert "n" not in to_polars(old).columns
 
 
 # ---------------------------------------------------------------------------

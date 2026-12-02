@@ -140,7 +140,7 @@ def test_struct_round_trip_and_to_dict(design):
 def test_payload_is_tagged_and_versioned():
     raw = json.loads(to_json(DESIGNS["brr_fay"]))
     assert raw["kind"] == "design"
-    assert raw["schema_version"] == DESIGN_SCHEMA_VERSION == "svy-design/0.1"
+    assert raw["schema_version"] == DESIGN_SCHEMA_VERSION == "svy-design/1.0"
     assert raw["rep_wgts"]["method"] == "BRR"
     assert raw["rep_wgts"]["fay_coef"] == 0.3
     assert raw["rep_wgts"]["wgt"] == "w"
@@ -178,7 +178,7 @@ def test_design_fields_are_all_saved():
 
 
 def test_unknown_fields_are_ignored():
-    """A payload from a later 0.x with an added field still loads."""
+    """A payload from a later 1.x with an added field still loads."""
     raw = json.loads(to_json(DESIGNS["weight_only"]))
     raw["added_later"] = {"x": 1}
     assert to_design(from_json(json.dumps(raw).encode())) == DESIGNS["weight_only"]

@@ -41,27 +41,28 @@ def _plain(result) -> str:
 class TestRankTestLevels:
     def test_two_sample_groups(self, sample):
         r = sample.categorical.ranktest("y", group="b", score="kruskal-wallis")
-        assert r.groups.levels == (False, True)
-        assert all(type(v) is bool for v in r.groups.levels)
+        assert r.levels == (False, True)
+        assert all(type(v) is bool for v in r.levels)
         assert "[false vs true]" in _plain(r)
 
     def test_k_sample_groups(self, sample):
         r = sample.categorical.ranktest("y", group="zone", score="kruskal-wallis")
-        assert r.group_levels == [1, 2, 3]
-        assert all(type(v) is int for v in r.group_levels)
+        assert list(r.levels) == [1, 2, 3]
+        assert all(type(v) is int for v in r.levels)
 
     def test_two_sample_by(self, sample):
         r = sample.categorical.ranktest("y", group="b", by="zone", score="kruskal-wallis")
-        assert sorted(r.by_levels) == [1, 2, 3]
-        assert all(type(v) is int for v in r.by_levels)
-        assert [x.diff[0].by_level for x in r] == r.by_levels
-        assert all(x.groups.levels == (False, True) for x in r)
+        by_levels = [x.by_level for x in r.tests]
+        assert sorted(by_levels) == [(1,), (2,), (3,)]
+        assert all(type(v) is int for (v,) in by_levels)
+        assert by_levels == [(v,) for v in r.to_polars()["zone"]]
+        assert all(x.levels == (False, True) for x in r.tests)
         assert r.to_polars()["zone"].dtype == pl.Int64
 
     def test_k_sample_by_bool(self, sample):
         r = sample.categorical.ranktest("y", group="zone", by="b", score="median")
-        assert sorted(r.by_levels) == [False, True]
-        assert all(x.group_levels == [1, 2, 3] for x in r)
+        assert sorted(x.by_level for x in r.tests) == [(False,), (True,)]
+        assert all(list(x.levels) == [1, 2, 3] for x in r.tests)
         text = _plain(r)
         assert "b = false" in text and "b = true" in text
 
@@ -69,17 +70,17 @@ class TestRankTestLevels:
         r = sample.categorical.ranktest(
             "y", group="zone", where=pl.col("zone") != 2, score="kruskal-wallis"
         )
-        assert r.groups.levels == (1, 3)
+        assert r.levels == (1, 3)
 
     def test_custom_score(self, sample):
         r = sample.categorical.ranktest("y", group="b", by="zone", score_fn=lambda rk, n: rk / n)
-        assert sorted(r.by_levels) == [1, 2, 3]
-        assert all(x.groups.levels == (False, True) for x in r)
-        assert all(type(x.diff[0].by_level) is int for x in r)
+        assert sorted(x.by_level for x in r.tests) == [(1,), (2,), (3,)]
+        assert all(x.levels == (False, True) for x in r.tests)
+        assert all(type(x.by_level[0]) is int for x in r.tests)
 
     def test_string_group_unchanged(self, sample):
         r = sample.categorical.ranktest("y", group="g", score="kruskal-wallis")
-        assert r.groups.levels == ("a", "b")
+        assert r.levels == ("a", "b")
         assert "['a' vs 'b']" in _plain(r)
 
 

@@ -51,8 +51,12 @@
   "svy.categorical": {
    "Categorical": "svy.categorical.Categorical",
    "CellEst": "svy.categorical.CellEst",
-   "TTestOneGroup": "svy.categorical.TTestOneGroup",
-   "TTestTwoGroups": "svy.categorical.TTestTwoGroups",
+   "GroupLevels": "svy.categorical.GroupLevels",
+   "RankTest": "svy.categorical.RankTest",
+   "RankTestRow": "svy.categorical.RankTestRow",
+   "TTest": "svy.categorical.TTest",
+   "TTestEst": "svy.categorical.TTestEst",
+   "TTestRow": "svy.categorical.TTestRow",
    "Table": "svy.categorical.Table",
    "TableStats": "svy.categorical.TableStats"
   },
@@ -126,7 +130,6 @@
    "DESIGN_SCHEMA_VERSION": "svy.serialize.DESIGN_SCHEMA_VERSION",
    "DescribeResultData": "svy.serialize.DescribeResultData",
    "DesignData": "svy.serialize.DesignData",
-   "DiffEstData": "svy.serialize.DiffEstData",
    "EstimateData": "svy.serialize.EstimateData",
    "EstimateListData": "svy.serialize.EstimateListData",
    "FDistData": "svy.serialize.FDistData",
@@ -140,21 +143,20 @@
    "LevelLabelData": "svy.serialize.LevelLabelData",
    "ParamEstData": "svy.serialize.ParamEstData",
    "PopSizeData": "svy.serialize.PopSizeData",
+   "RankTestData": "svy.serialize.RankTestData",
+   "RankTestRowData": "svy.serialize.RankTestRowData",
    "RepWgtsData": "svy.serialize.RepWgtsData",
    "ResultData": "svy.serialize.ResultData",
    "SCHEMA_VERSION": "svy.serialize.SCHEMA_VERSION",
    "SdrWgtsData": "svy.serialize.SdrWgtsData",
    "SingletonData": "svy.serialize.SingletonData",
    "TDistData": "svy.serialize.TDistData",
-   "TTestOneGroupByData": "svy.serialize.TTestOneGroupByData",
-   "TTestOneGroupData": "svy.serialize.TTestOneGroupData",
-   "TTestStatsData": "svy.serialize.TTestStatsData",
-   "TTestTwoGroupsByData": "svy.serialize.TTestTwoGroupsByData",
-   "TTestTwoGroupsData": "svy.serialize.TTestTwoGroupsData",
+   "TTestData": "svy.serialize.TTestData",
+   "TTestEstData": "svy.serialize.TTestEstData",
+   "TTestRowData": "svy.serialize.TTestRowData",
    "TableData": "svy.serialize.TableData",
    "TableStatsData": "svy.serialize.TableStatsData",
    "TermData": "svy.serialize.TermData",
-   "TtestEstData": "svy.serialize.TtestEstData",
    "VarLabelsData": "svy.serialize.VarLabelsData",
    "WgtAdjustmentData": "svy.serialize.WgtAdjustmentData",
    "from_dict": "svy.serialize.from_dict",
@@ -4032,7 +4034,7 @@
        "name": "by",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "str | None"
+       "annotation": "str | Sequence[str] | None"
       },
       {
        "name": "where",
@@ -4065,7 +4067,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "RankTestTwoSample | RankTestKSample | RankTestByResult"
+     "returns": "RankTest"
     },
     "tabulate": {
      "kind": "method",
@@ -4156,7 +4158,7 @@
        "name": "by",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "str | None"
+       "annotation": "str | Sequence[str] | None"
       },
       {
        "name": "where",
@@ -4189,7 +4191,7 @@
        "annotation": "bool"
       }
      ],
-     "returns": "TTestOneGroup | TTestTwoGroups | TTestByResult"
+     "returns": "TTest"
     }
    }
   },
@@ -4278,7 +4280,69 @@
     }
    }
   },
-  "svy.categorical.TTestOneGroup": {
+  "svy.categorical.GroupLevels": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "var",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "levels",
+      "kind": "positional_or_keyword",
+      "annotation": "tuple[str | int | float | bool, str | int | float | bool]"
+     },
+     {
+      "name": "labels",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "tuple[str, str] | None"
+     }
+    ]
+   },
+   "attributes": {
+    "label_of": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "level",
+       "kind": "positional_or_keyword",
+       "annotation": "Category | None"
+      }
+     ],
+     "returns": "str | None"
+    },
+    "labelled": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "labels",
+       "kind": "positional_or_keyword",
+       "annotation": "ResolvedLabels | None"
+      }
+     ],
+     "returns": "GroupLevels"
+    },
+    "labels": {
+     "kind": "field",
+     "annotation": "tuple[str, str] | None"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "tuple[Category, Category]"
+    },
+    "var": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.categorical.RankTest": {
    "kind": "class",
    "bases": [
     "msgspec.Struct"
@@ -4289,6 +4353,322 @@
       "name": "y",
       "kind": "keyword_only",
       "annotation": "str"
+     },
+     {
+      "name": "group",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "levels",
+      "kind": "keyword_only",
+      "annotation": "tuple[str | int | float | bool, ...]"
+     },
+     {
+      "name": "level_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "tuple[str, ...] | None"
+     },
+     {
+      "name": "score",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "alternative",
+      "kind": "keyword_only",
+      "default": "'two-sided'",
+      "annotation": "Literal['two-sided', 'less', 'greater']"
+     },
+     {
+      "name": "alpha",
+      "kind": "keyword_only",
+      "default": "0.05",
+      "annotation": "float"
+     },
+     {
+      "name": "variance",
+      "kind": "keyword_only",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "by",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "tuple[str, ...] | None"
+     },
+     {
+      "name": "tests",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.categorical.RankTestRow]"
+     },
+     {
+      "name": "findings",
+      "kind": "keyword_only",
+      "default": "()",
+      "annotation": "tuple[svy.SvyWarning, ...]"
+     },
+     {
+      "name": "_by_labels",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "dict[str, svy.estimation.estimate.VarLabels]"
+     },
+     {
+      "name": "_use_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "bool | None"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "alternative": {
+     "kind": "field",
+     "annotation": "Literal['two-sided', 'less', 'greater']"
+    },
+    "by": {
+     "kind": "field",
+     "annotation": "tuple[str, ...] | None"
+    },
+    "findings": {
+     "kind": "field",
+     "annotation": "tuple[SvyWarning, ...]"
+    },
+    "group": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "level_labels": {
+     "kind": "field",
+     "annotation": "tuple[str, ...] | None"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "tuple[Category, ...]"
+    },
+    "score": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "style": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "use_labels",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      }
+     ],
+     "returns": "RankTest"
+    },
+    "tests": {
+     "kind": "field",
+     "annotation": "list[RankTestRow]"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "tidy",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "use_labels",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      }
+     ],
+     "returns": "pl.DataFrame"
+    },
+    "use_labels": {
+     "kind": "property",
+     "returns": "bool"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.categorical.RankTestRow": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "by_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "tuple[str | int | float | bool, ...] | None"
+     },
+     {
+      "name": "levels",
+      "kind": "keyword_only",
+      "annotation": "tuple[str | int | float | bool, ...]"
+     },
+     {
+      "name": "diff",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "t",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "df",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "f",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "df_num",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "df_den",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "p_value",
+      "kind": "keyword_only",
+      "annotation": "float"
+     }
+    ]
+   },
+   "attributes": {
+    "by_level": {
+     "kind": "field",
+     "annotation": "tuple[Category, ...] | None"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "df_den": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "df_num": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "diff": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "f": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "tuple[Category, ...]"
+    },
+    "p_value": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "t": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "float | None"
+    }
+   }
+  },
+  "svy.categorical.TTest": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "groups",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "svy.categorical.GroupLevels | None"
+     },
+     {
+      "name": "paired",
+      "kind": "keyword_only",
+      "default": "False",
+      "annotation": "bool"
      },
      {
       "name": "pair",
@@ -4309,24 +4689,6 @@
       "annotation": "Literal['two-sided', 'less', 'greater']"
      },
      {
-      "name": "diff",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.categorical.ttest.DiffEst]"
-     },
-     {
-      "name": "estimates",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.categorical.ttest.TtestEst]"
-     },
-     {
-      "name": "stats",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "svy.categorical.ttest.TTestStats | None"
-     },
-     {
       "name": "alpha",
       "kind": "keyword_only",
       "default": "0.05",
@@ -4339,10 +4701,46 @@
       "annotation": "str"
      },
      {
+      "name": "where",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "by",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "tuple[str, ...] | None"
+     },
+     {
+      "name": "estimates",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.categorical.TTestEst]"
+     },
+     {
+      "name": "tests",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.categorical.TTestRow]"
+     },
+     {
       "name": "findings",
       "kind": "keyword_only",
       "default": "()",
       "annotation": "tuple[svy.SvyWarning, ...]"
+     },
+     {
+      "name": "_by_labels",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "dict[str, svy.estimation.estimate.VarLabels]"
+     },
+     {
+      "name": "_use_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "bool | None"
      }
     ]
    },
@@ -4355,17 +4753,21 @@
      "kind": "field",
      "annotation": "Literal['two-sided', 'less', 'greater']"
     },
-    "diff": {
+    "by": {
      "kind": "field",
-     "annotation": "list[DiffEst]"
+     "annotation": "tuple[str, ...] | None"
     },
     "estimates": {
      "kind": "field",
-     "annotation": "list[TtestEst]"
+     "annotation": "list[TTestEst]"
     },
     "findings": {
      "kind": "field",
      "annotation": "tuple[SvyWarning, ...]"
+    },
+    "groups": {
+     "kind": "field",
+     "annotation": "GroupLevels | None"
     },
     "mean_h0": {
      "kind": "field",
@@ -4375,147 +4777,25 @@
      "kind": "field",
      "annotation": "tuple[str, str] | None"
     },
-    "stats": {
-     "kind": "field",
-     "annotation": "TTestStats | None"
-    },
-    "to_polars": {
-     "kind": "method",
-     "params": [
-      {
-       "name": "component",
-       "kind": "positional_or_keyword",
-       "default": "'test'",
-       "annotation": "Literal['test', 'estimates']"
-      },
-      {
-       "name": "tidy",
-       "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
-      }
-     ],
-     "returns": "pl.DataFrame"
-    },
-    "variance": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.categorical.TTestTwoGroups": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "y",
-      "kind": "keyword_only",
-      "annotation": "str"
-     },
-     {
-      "name": "groups",
-      "kind": "keyword_only",
-      "annotation": "svy.categorical.ttest.GroupLevels"
-     },
-     {
-      "name": "paired",
-      "kind": "keyword_only",
-      "default": "False",
-      "annotation": "bool"
-     },
-     {
-      "name": "pair",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "tuple[str, str] | None"
-     },
-     {
-      "name": "alternative",
-      "kind": "keyword_only",
-      "default": "'two-sided'",
-      "annotation": "Literal['two-sided', 'less', 'greater']"
-     },
-     {
-      "name": "diff",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.categorical.ttest.DiffEst]"
-     },
-     {
-      "name": "estimates",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.categorical.ttest.TtestEst]"
-     },
-     {
-      "name": "stats",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "svy.categorical.ttest.TTestStats | None"
-     },
-     {
-      "name": "alpha",
-      "kind": "keyword_only",
-      "default": "0.05",
-      "annotation": "float"
-     },
-     {
-      "name": "variance",
-      "kind": "keyword_only",
-      "default": "'Taylor'",
-      "annotation": "str"
-     },
-     {
-      "name": "findings",
-      "kind": "keyword_only",
-      "default": "()",
-      "annotation": "tuple[svy.SvyWarning, ...]"
-     }
-    ]
-   },
-   "attributes": {
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "alternative": {
-     "kind": "field",
-     "annotation": "Literal['two-sided', 'less', 'greater']"
-    },
-    "diff": {
-     "kind": "field",
-     "annotation": "list[DiffEst]"
-    },
-    "estimates": {
-     "kind": "field",
-     "annotation": "list[TtestEst]"
-    },
-    "findings": {
-     "kind": "field",
-     "annotation": "tuple[SvyWarning, ...]"
-    },
-    "groups": {
-     "kind": "field",
-     "annotation": "GroupLevels"
-    },
-    "pair": {
-     "kind": "field",
-     "annotation": "tuple[str, str] | None"
-    },
     "paired": {
      "kind": "field",
      "annotation": "bool"
     },
-    "stats": {
+    "style": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "use_labels",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      }
+     ],
+     "returns": "TTest"
+    },
+    "tests": {
      "kind": "field",
-     "annotation": "TTestStats | None"
+     "annotation": "list[TTestRow]"
     },
     "to_polars": {
      "kind": "method",
@@ -4523,8 +4803,8 @@
       {
        "name": "component",
        "kind": "positional_or_keyword",
-       "default": "'test'",
-       "annotation": "Literal['test', 'estimates']"
+       "default": "'tests'",
+       "annotation": "Literal['tests', 'estimates']"
       },
       {
        "name": "tidy",
@@ -4535,19 +4815,199 @@
       {
        "name": "use_labels",
        "kind": "keyword_only",
-       "default": "True",
-       "annotation": "bool"
+       "default": "None",
+       "annotation": "bool | None"
       }
      ],
      "returns": "pl.DataFrame"
+    },
+    "use_labels": {
+     "kind": "property",
+     "returns": "bool"
     },
     "variance": {
      "kind": "field",
      "annotation": "str"
     },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
     "y": {
      "kind": "field",
      "annotation": "str"
+    }
+   }
+  },
+  "svy.categorical.TTestEst": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "by_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "tuple[str | int | float | bool, ...] | None"
+     },
+     {
+      "name": "group_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | int | float | bool | None"
+     },
+     {
+      "name": "est",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "cv",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "n",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "int | None"
+     }
+    ]
+   },
+   "attributes": {
+    "by_level": {
+     "kind": "field",
+     "annotation": "tuple[Category, ...] | None"
+    },
+    "cv": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "est": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "group_level": {
+     "kind": "field",
+     "annotation": "Category | None"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "n": {
+     "kind": "field",
+     "annotation": "int | None"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "Number"
+    }
+   }
+  },
+  "svy.categorical.TTestRow": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "by_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "tuple[str | int | float | bool, ...] | None"
+     },
+     {
+      "name": "diff",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "t",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "df",
+      "kind": "keyword_only",
+      "annotation": "int | float"
+     },
+     {
+      "name": "p_value",
+      "kind": "keyword_only",
+      "annotation": "float"
+     }
+    ]
+   },
+   "attributes": {
+    "by_level": {
+     "kind": "field",
+     "annotation": "tuple[Category, ...] | None"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "diff": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "p_value": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "Number"
+    },
+    "t": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "Number"
     }
    }
   },
@@ -24188,7 +24648,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -24278,7 +24738,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -24447,7 +24907,7 @@
   "svy.serialize.DESIGN_SCHEMA_VERSION": {
    "kind": "value",
    "type": "str",
-   "repr": "'svy-design/0.1'"
+   "repr": "'svy-design/1.0'"
   },
   "svy.serialize.DescribeResultData": {
    "kind": "class",
@@ -24465,7 +24925,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -24572,7 +25032,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-design/0.1'",
+      "default": "'svy-design/1.0'",
       "annotation": "str"
      },
      {
@@ -24738,83 +25198,6 @@
     }
    }
   },
-  "svy.serialize.DiffEstData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "y",
-      "kind": "keyword_only",
-      "annotation": "str"
-     },
-     {
-      "name": "diff",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "se",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "lci",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "uci",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "by",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "str | list[str] | None"
-     },
-     {
-      "name": "by_level",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "str | int | float | bool | list[str | int | float | bool] | None"
-     }
-    ]
-   },
-   "attributes": {
-    "by": {
-     "kind": "field",
-     "annotation": "str | list[str] | None"
-    },
-    "by_level": {
-     "kind": "field",
-     "annotation": "CatValue | list[CatValue] | None"
-    },
-    "diff": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "lci": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "se": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "uci": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
   "svy.serialize.EstimateData": {
    "kind": "class",
    "bases": [
@@ -24831,7 +25214,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -25017,7 +25400,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -25281,7 +25664,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -25429,7 +25812,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -26043,18 +26426,306 @@
     }
    }
   },
+  "svy.serialize.RankTestData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'ranktest'",
+      "annotation": "Literal['ranktest']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "y",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "group",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "levels",
+      "kind": "keyword_only",
+      "annotation": "list[str | int | float | bool]"
+     },
+     {
+      "name": "level_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str] | None"
+     },
+     {
+      "name": "score",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "alternative",
+      "kind": "keyword_only",
+      "default": "'two-sided'",
+      "annotation": "str"
+     },
+     {
+      "name": "alpha",
+      "kind": "keyword_only",
+      "default": "0.05",
+      "annotation": "float"
+     },
+     {
+      "name": "variance",
+      "kind": "keyword_only",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "by",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str] | None"
+     },
+     {
+      "name": "tests",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.serialize.RankTestRowData]"
+     },
+     {
+      "name": "findings",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.FindingData] | None"
+     },
+     {
+      "name": "labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.VarLabelsData] | None"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "alternative": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "by": {
+     "kind": "field",
+     "annotation": "list[str] | None"
+    },
+    "findings": {
+     "kind": "field",
+     "annotation": "list[FindingData] | None"
+    },
+    "group": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['ranktest']"
+    },
+    "labels": {
+     "kind": "field",
+     "annotation": "list[VarLabelsData] | None"
+    },
+    "level_labels": {
+     "kind": "field",
+     "annotation": "list[str] | None"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "list[CatValue]"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "score": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "tests": {
+     "kind": "field",
+     "annotation": "list[RankTestRowData]"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.serialize.RankTestRowData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "by_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str | int | float | bool] | None"
+     },
+     {
+      "name": "levels",
+      "kind": "keyword_only",
+      "annotation": "list[str | int | float | bool]"
+     },
+     {
+      "name": "diff",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "t",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "df",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "f",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "df_num",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "df_den",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
+     },
+     {
+      "name": "p_value",
+      "kind": "keyword_only",
+      "annotation": "float"
+     }
+    ]
+   },
+   "attributes": {
+    "by_level": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "df_den": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "df_num": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "diff": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "f": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "list[CatValue]"
+    },
+    "p_value": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "t": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "float | None"
+    }
+   }
+  },
   "svy.serialize.RepWgtsData": {
    "kind": "alias",
    "type": "svy.serialize.BootstrapWgtsData | svy.serialize.JackknifeWgtsData | svy.serialize.BrrWgtsData | svy.serialize.SdrWgtsData"
   },
   "svy.serialize.ResultData": {
    "kind": "alias",
-   "type": "svy.serialize.EstimateData | svy.serialize.EstimateListData | svy.serialize.TTestOneGroupData | svy.serialize.TTestTwoGroupsData | svy.serialize.TTestOneGroupByData | svy.serialize.TTestTwoGroupsByData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData"
+   "type": "svy.serialize.EstimateData | svy.serialize.EstimateListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData"
   },
   "svy.serialize.SCHEMA_VERSION": {
    "kind": "value",
    "type": "str",
-   "repr": "'svy-result/0.13'"
+   "repr": "'svy-result/1.0'"
   },
   "svy.serialize.SdrWgtsData": {
    "kind": "class",
@@ -26306,7 +26977,7 @@
     }
    }
   },
-  "svy.serialize.TTestOneGroupByData": {
+  "svy.serialize.TTestData": {
    "kind": "class",
    "bases": [
     "msgspec.Struct"
@@ -26316,13 +26987,13 @@
      {
       "name": "kind",
       "kind": "keyword_only",
-      "default": "'ttest_one_group_by'",
-      "annotation": "Literal['ttest_one_group_by']"
+      "default": "'ttest'",
+      "annotation": "Literal['ttest']"
      },
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -26331,114 +27002,16 @@
       "annotation": "str"
      },
      {
-      "name": "pair",
+      "name": "groups",
       "kind": "keyword_only",
       "default": "None",
-      "annotation": "list[str] | None"
+      "annotation": "svy.serialize.GroupLevelsData | None"
      },
      {
-      "name": "by",
+      "name": "paired",
       "kind": "keyword_only",
-      "annotation": "str | list[str]"
-     },
-     {
-      "name": "alpha",
-      "kind": "keyword_only",
-      "default": "0.05",
-      "annotation": "float"
-     },
-     {
-      "name": "where",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "str | None"
-     },
-     {
-      "name": "results",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.serialize.TTestOneGroupData]"
-     },
-     {
-      "name": "findings",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "list[svy.serialize.FindingData] | None"
-     },
-     {
-      "name": "labels",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "list[svy.serialize.VarLabelsData] | None"
-     }
-    ]
-   },
-   "attributes": {
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "by": {
-     "kind": "field",
-     "annotation": "str | list[str]"
-    },
-    "findings": {
-     "kind": "field",
-     "annotation": "list[FindingData] | None"
-    },
-    "kind": {
-     "kind": "field",
-     "annotation": "Literal['ttest_one_group_by']"
-    },
-    "labels": {
-     "kind": "field",
-     "annotation": "list[VarLabelsData] | None"
-    },
-    "pair": {
-     "kind": "field",
-     "annotation": "list[str] | None"
-    },
-    "results": {
-     "kind": "field",
-     "annotation": "list[TTestOneGroupData]"
-    },
-    "schema_version": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "where": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.serialize.TTestOneGroupData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "kind",
-      "kind": "keyword_only",
-      "default": "'ttest_one_group'",
-      "annotation": "Literal['ttest_one_group']"
-     },
-     {
-      "name": "schema_version",
-      "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
-      "annotation": "str"
-     },
-     {
-      "name": "y",
-      "kind": "keyword_only",
-      "annotation": "str"
+      "default": "False",
+      "annotation": "bool"
      },
      {
       "name": "pair",
@@ -26467,165 +27040,8 @@
      {
       "name": "variance",
       "kind": "keyword_only",
-      "default": "None",
-      "annotation": "str | None"
-     },
-     {
-      "name": "diff",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.serialize.DiffEstData]"
-     },
-     {
-      "name": "estimates",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.serialize.TtestEstData]"
-     },
-     {
-      "name": "stats",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "svy.serialize.TTestStatsData | None"
-     },
-     {
-      "name": "findings",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "list[svy.serialize.FindingData] | None"
-     }
-    ]
-   },
-   "attributes": {
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "alternative": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "diff": {
-     "kind": "field",
-     "annotation": "list[DiffEstData]"
-    },
-    "estimates": {
-     "kind": "field",
-     "annotation": "list[TtestEstData]"
-    },
-    "findings": {
-     "kind": "field",
-     "annotation": "list[FindingData] | None"
-    },
-    "kind": {
-     "kind": "field",
-     "annotation": "Literal['ttest_one_group']"
-    },
-    "mean_h0": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "pair": {
-     "kind": "field",
-     "annotation": "list[str] | None"
-    },
-    "schema_version": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "stats": {
-     "kind": "field",
-     "annotation": "TTestStatsData | None"
-    },
-    "variance": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.serialize.TTestStatsData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "t",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "df",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "p_value",
-      "kind": "keyword_only",
-      "annotation": "float"
-     }
-    ]
-   },
-   "attributes": {
-    "df": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "p_value": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "t": {
-     "kind": "field",
-     "annotation": "float"
-    }
-   }
-  },
-  "svy.serialize.TTestTwoGroupsByData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "kind",
-      "kind": "keyword_only",
-      "default": "'ttest_two_groups_by'",
-      "annotation": "Literal['ttest_two_groups_by']"
-     },
-     {
-      "name": "schema_version",
-      "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
+      "default": "'Taylor'",
       "annotation": "str"
-     },
-     {
-      "name": "y",
-      "kind": "keyword_only",
-      "annotation": "str"
-     },
-     {
-      "name": "pair",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "list[str] | None"
-     },
-     {
-      "name": "by",
-      "kind": "keyword_only",
-      "annotation": "str | list[str]"
-     },
-     {
-      "name": "alpha",
-      "kind": "keyword_only",
-      "default": "0.05",
-      "annotation": "float"
      },
      {
       "name": "where",
@@ -26634,10 +27050,22 @@
       "annotation": "str | None"
      },
      {
-      "name": "results",
+      "name": "by",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str] | None"
+     },
+     {
+      "name": "estimates",
       "kind": "keyword_only",
       "default": "<factory>",
-      "annotation": "list[svy.serialize.TTestTwoGroupsData]"
+      "annotation": "list[svy.serialize.TTestEstData]"
+     },
+     {
+      "name": "tests",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.serialize.TTestRowData]"
      },
      {
       "name": "findings",
@@ -26658,145 +27086,17 @@
      "kind": "field",
      "annotation": "float"
     },
-    "by": {
-     "kind": "field",
-     "annotation": "str | list[str]"
-    },
-    "findings": {
-     "kind": "field",
-     "annotation": "list[FindingData] | None"
-    },
-    "kind": {
-     "kind": "field",
-     "annotation": "Literal['ttest_two_groups_by']"
-    },
-    "labels": {
-     "kind": "field",
-     "annotation": "list[VarLabelsData] | None"
-    },
-    "pair": {
-     "kind": "field",
-     "annotation": "list[str] | None"
-    },
-    "results": {
-     "kind": "field",
-     "annotation": "list[TTestTwoGroupsData]"
-    },
-    "schema_version": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "where": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
-  "svy.serialize.TTestTwoGroupsData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "kind",
-      "kind": "keyword_only",
-      "default": "'ttest_two_groups'",
-      "annotation": "Literal['ttest_two_groups']"
-     },
-     {
-      "name": "schema_version",
-      "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
-      "annotation": "str"
-     },
-     {
-      "name": "y",
-      "kind": "keyword_only",
-      "annotation": "str"
-     },
-     {
-      "name": "groups",
-      "kind": "keyword_only",
-      "annotation": "svy.serialize.GroupLevelsData"
-     },
-     {
-      "name": "paired",
-      "kind": "keyword_only",
-      "default": "False",
-      "annotation": "bool"
-     },
-     {
-      "name": "pair",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "list[str] | None"
-     },
-     {
-      "name": "alternative",
-      "kind": "keyword_only",
-      "default": "'two-sided'",
-      "annotation": "str"
-     },
-     {
-      "name": "alpha",
-      "kind": "keyword_only",
-      "default": "0.05",
-      "annotation": "float"
-     },
-     {
-      "name": "variance",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "str | None"
-     },
-     {
-      "name": "diff",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.serialize.DiffEstData]"
-     },
-     {
-      "name": "estimates",
-      "kind": "keyword_only",
-      "default": "<factory>",
-      "annotation": "list[svy.serialize.TtestEstData]"
-     },
-     {
-      "name": "stats",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "svy.serialize.TTestStatsData | None"
-     },
-     {
-      "name": "findings",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "list[svy.serialize.FindingData] | None"
-     }
-    ]
-   },
-   "attributes": {
-    "alpha": {
-     "kind": "field",
-     "annotation": "float"
-    },
     "alternative": {
      "kind": "field",
      "annotation": "str"
     },
-    "diff": {
+    "by": {
      "kind": "field",
-     "annotation": "list[DiffEstData]"
+     "annotation": "list[str] | None"
     },
     "estimates": {
      "kind": "field",
-     "annotation": "list[TtestEstData]"
+     "annotation": "list[TTestEstData]"
     },
     "findings": {
      "kind": "field",
@@ -26804,11 +27104,19 @@
     },
     "groups": {
      "kind": "field",
-     "annotation": "GroupLevelsData"
+     "annotation": "GroupLevelsData | None"
     },
     "kind": {
      "kind": "field",
-     "annotation": "Literal['ttest_two_groups']"
+     "annotation": "Literal['ttest']"
+    },
+    "labels": {
+     "kind": "field",
+     "annotation": "list[VarLabelsData] | None"
+    },
+    "mean_h0": {
+     "kind": "field",
+     "annotation": "float"
     },
     "pair": {
      "kind": "field",
@@ -26822,17 +27130,193 @@
      "kind": "field",
      "annotation": "str"
     },
-    "stats": {
+    "tests": {
      "kind": "field",
-     "annotation": "TTestStatsData | None"
+     "annotation": "list[TTestRowData]"
     },
     "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
      "kind": "field",
      "annotation": "str | None"
     },
     "y": {
      "kind": "field",
      "annotation": "str"
+    }
+   }
+  },
+  "svy.serialize.TTestEstData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "by_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str | int | float | bool] | None"
+     },
+     {
+      "name": "group_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | int | float | bool | None"
+     },
+     {
+      "name": "est",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "cv",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "n",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "int | None"
+     }
+    ]
+   },
+   "attributes": {
+    "by_level": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
+    },
+    "cv": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "est": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "group_level": {
+     "kind": "field",
+     "annotation": "CatValue | None"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "n": {
+     "kind": "field",
+     "annotation": "int | None"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "float"
+    }
+   }
+  },
+  "svy.serialize.TTestRowData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "by_level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str | int | float | bool] | None"
+     },
+     {
+      "name": "diff",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "t",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "df",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "p_value",
+      "kind": "keyword_only",
+      "annotation": "float"
+     }
+    ]
+   },
+   "attributes": {
+    "by_level": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "diff": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "p_value": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "t": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "float"
     }
    }
   },
@@ -26852,12 +27336,7 @@
      {
       "name": "schema_version",
       "kind": "keyword_only",
-      "default": "'svy-result/0.13'",
-      "annotation": "str"
-     },
-     {
-      "name": "type",
-      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
       "annotation": "str"
      },
      {
@@ -26982,10 +27461,6 @@
      "kind": "field",
      "annotation": "TableStatsData | None"
     },
-    "type": {
-     "kind": "field",
-     "annotation": "str"
-    },
     "units": {
      "kind": "field",
      "annotation": "str | None"
@@ -27084,127 +27559,6 @@
     "type": {
      "kind": "field",
      "annotation": "Literal['continuous', 'categorical']"
-    }
-   }
-  },
-  "svy.serialize.TtestEstData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "by",
-      "kind": "keyword_only",
-      "annotation": "str | list[str] | None"
-     },
-     {
-      "name": "by_level",
-      "kind": "keyword_only",
-      "annotation": "str | int | float | bool | list[str | int | float | bool] | None"
-     },
-     {
-      "name": "group",
-      "kind": "keyword_only",
-      "annotation": "str | None"
-     },
-     {
-      "name": "group_level",
-      "kind": "keyword_only",
-      "annotation": "str | int | float | bool | None"
-     },
-     {
-      "name": "y",
-      "kind": "keyword_only",
-      "annotation": "str"
-     },
-     {
-      "name": "y_level",
-      "kind": "keyword_only",
-      "annotation": "str | int | float | bool | None"
-     },
-     {
-      "name": "est",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "se",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "cv",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "lci",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "uci",
-      "kind": "keyword_only",
-      "annotation": "float"
-     },
-     {
-      "name": "n",
-      "kind": "keyword_only",
-      "default": "None",
-      "annotation": "int | None"
-     }
-    ]
-   },
-   "attributes": {
-    "by": {
-     "kind": "field",
-     "annotation": "str | list[str] | None"
-    },
-    "by_level": {
-     "kind": "field",
-     "annotation": "CatValue | list[CatValue] | None"
-    },
-    "cv": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "est": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "group": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
-    "group_level": {
-     "kind": "field",
-     "annotation": "CatValue | None"
-    },
-    "lci": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "n": {
-     "kind": "field",
-     "annotation": "int | None"
-    },
-    "se": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "uci": {
-     "kind": "field",
-     "annotation": "float"
-    },
-    "y": {
-     "kind": "field",
-     "annotation": "str"
-    },
-    "y_level": {
-     "kind": "field",
-     "annotation": "CatValue | None"
     }
    }
   },

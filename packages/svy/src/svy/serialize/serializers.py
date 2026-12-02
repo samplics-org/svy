@@ -20,8 +20,9 @@ import msgspec
 import msgspec.inspect as mi
 import numpy as np
 
+from svy.categorical.ranktest import RankTest
 from svy.categorical.table import Table
-from svy.categorical.ttest import TTestByResult, TTestOneGroup, TTestTwoGroups
+from svy.categorical.ttest import TTest
 from svy.core import design_parts as _design_parts
 from svy.core.containers import ChiSquare
 from svy.core.describe import DescribeResult
@@ -43,7 +44,6 @@ from svy.serialize.structs import (
     ContrastEstData,
     DescribeResultData,
     DesignData,
-    DiffEstData,
     EstimateData,
     EstimateListData,
     FDistData,
@@ -56,17 +56,16 @@ from svy.serialize.structs import (
     LevelLabelData,
     ParamEstData,
     PopSizeData,
+    RankTestData,
+    RankTestRowData,
     ResultData,
     TableData,
     TableStatsData,
     TDistData,
     TermData,
-    TtestEstData,
-    TTestOneGroupByData,
-    TTestOneGroupData,
-    TTestStatsData,
-    TTestTwoGroupsByData,
-    TTestTwoGroupsData,
+    TTestData,
+    TTestEstData,
+    TTestRowData,
     VarLabelsData,
 )
 
@@ -149,26 +148,18 @@ def _param_est_to_data(p: Any) -> ParamEstData:
     )
 
 
-def _diff_est_to_data(d: Any) -> DiffEstData:
-    return DiffEstData(
-        y=d.y,
-        diff=_f(d.diff),
-        se=_f(d.se),
-        lci=_f(d.lci),
-        uci=_f(d.uci),
-        by=d.by,
-        by_level=d.by_level,
-    )
+def _opt_f(v: Any) -> float | None:
+    return None if v is None else _f(v)
 
 
-def _ttest_est_to_data(e: Any) -> TtestEstData:
-    return TtestEstData(
-        by=e.by,
-        by_level=e.by_level,
-        group=e.group,
+def _levels(level: Any) -> list | None:
+    return None if level is None else list(level)
+
+
+def _ttest_est_to_data(e: Any) -> TTestEstData:
+    return TTestEstData(
+        by_level=_levels(e.by_level),
         group_level=e.group_level,
-        y=e.y,
-        y_level=e.y_level,
         est=_f(e.est),
         se=_f(e.se),
         cv=_f(e.cv),
@@ -178,11 +169,26 @@ def _ttest_est_to_data(e: Any) -> TtestEstData:
     )
 
 
-def _ttest_stats_to_data(s: Any) -> TTestStatsData:
-    return TTestStatsData(
-        t=_f(s.t),
-        df=_f(s.df),
-        p_value=_f(s.p_value),
+def _ttest_row_to_data(r: Any) -> TTestRowData:
+    return TTestRowData(
+        by_level=_levels(r.by_level),
+        diff=_f(r.diff),
+        se=_f(r.se),
+        lci=_f(r.lci),
+        uci=_f(r.uci),
+        t=_f(r.t),
+        df=_f(r.df),
+        p_value=_f(r.p_value),
+    )
+
+
+def _rank_row_to_data(r: Any) -> RankTestRowData:
+    numbers = ("diff", "se", "lci", "uci", "t", "df", "f", "df_num", "df_den")
+    return RankTestRowData(
+        by_level=_levels(r.by_level),
+        levels=list(r.levels),
+        p_value=_f(r.p_value),
+        **{k: _opt_f(getattr(r, k)) for k in numbers},
     )
 
 
@@ -390,59 +396,45 @@ def _serialize_result_list(result: ResultList) -> EstimateListData:
     return EstimateListData(estimates=[_serialize_estimate(e) for e in result])
 
 
-@_register(TTestOneGroup)
-def _serialize_ttest_one_group(result: TTestOneGroup) -> TTestOneGroupData:
-    """Serialize ``svy.categorical.ttest.TTestOneGroup``."""
-    return TTestOneGroupData(
+@_register(TTest)
+def _serialize_ttest(result: TTest) -> TTestData:
+    """Serialize ``svy.categorical.TTest``."""
+    return TTestData(
         y=result.y,
-        pair=list(result.pair) if result.pair is not None else None,
+        groups=_group_levels_to_data(result.groups) if result.groups is not None else None,
+        paired=result.paired,
+        pair=_list_or_none(result.pair),
         mean_h0=_f(result.mean_h0),
         alternative=result.alternative,
         alpha=_f(result.alpha),
         variance=result.variance,
-        diff=[_diff_est_to_data(d) for d in result.diff],
+        where=result.where,
+        by=_list_or_none(result.by),
         estimates=[_ttest_est_to_data(e) for e in result.estimates],
-        stats=_ttest_stats_to_data(result.stats) if result.stats is not None else None,
+        tests=[_ttest_row_to_data(r) for r in result.tests],
         findings=_findings_to_data(result.findings),
+        labels=_labels_to_data(result._by_labels),
     )
 
 
-@_register(TTestTwoGroups)
-def _serialize_ttest_two_groups(result: TTestTwoGroups) -> TTestTwoGroupsData:
-    """Serialize ``svy.categorical.ttest.TTestTwoGroups``."""
-    return TTestTwoGroupsData(
+@_register(RankTest)
+def _serialize_ranktest(result: RankTest) -> RankTestData:
+    """Serialize ``svy.categorical.RankTest``."""
+    return RankTestData(
         y=result.y,
-        groups=_group_levels_to_data(result.groups),
-        paired=result.paired,
-        pair=list(result.pair) if result.pair is not None else None,
+        group=result.group,
+        levels=list(result.levels),
+        level_labels=_list_or_none(result.level_labels),
+        score=result.score,
         alternative=result.alternative,
         alpha=_f(result.alpha),
         variance=result.variance,
-        diff=[_diff_est_to_data(d) for d in result.diff],
-        estimates=[_ttest_est_to_data(e) for e in result.estimates],
-        stats=_ttest_stats_to_data(result.stats) if result.stats is not None else None,
-        findings=_findings_to_data(result.findings),
-    )
-
-
-@_register(TTestByResult)
-def _serialize_ttest_by(result: TTestByResult) -> TTestOneGroupByData | TTestTwoGroupsByData:
-    """Serialize ``svy.categorical.ttest.TTestByResult``, by the kind of its members."""
-    common: dict[str, Any] = dict(
-        y=result.y,
-        pair=list(result.pair) if result.pair is not None else None,
-        by=result.by,
-        alpha=_f(result.alpha),
         where=result.where,
+        by=_list_or_none(result.by),
+        tests=[_rank_row_to_data(r) for r in result.tests],
         findings=_findings_to_data(result.findings),
-        labels=_labels_to_data(result._labels()),
+        labels=_labels_to_data(result._by_labels),
     )
-    # Every member is one kind: two-group when the call had a group=.
-    if result.groups is not None or any(isinstance(r, TTestTwoGroups) for r in result):
-        return TTestTwoGroupsByData(
-            **common, results=[_serialize_ttest_two_groups(r) for r in result]
-        )
-    return TTestOneGroupByData(**common, results=[_serialize_ttest_one_group(r) for r in result])
 
 
 @_register(ChiSquare)
@@ -455,7 +447,6 @@ def _serialize_chi_square(result: ChiSquare) -> ChiSquareData:
 def _serialize_table(result: Table) -> TableData:
     """Serialize ``svy.categorical.table.Table``."""
     return TableData(
-        type="Two-Way" if result.col is not None else "One-Way",  # wire until 1.0
         row=result.row,
         col=result.col,
         alpha=_f(result.alpha),
@@ -566,8 +557,8 @@ def serialize(result: Any) -> ResultData | DesignData:
     ----------
     result
         A ``Design`` (gives a ``DesignData``; see ``to_design``), or a svy
-        result object: ``Estimate``, ``TTestOneGroup``,
-        ``TTestTwoGroups``, ``TTestByResult``, ``ChiSquare``, ``Table``, ``GLMFit``,
+        result object: ``Estimate``, a ``ResultList`` of them, ``TTest``,
+        ``RankTest``, ``ChiSquare``, ``Table``, ``GLMFit``,
         ``GLMPred`` or ``DescribeResult``.
 
     Returns

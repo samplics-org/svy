@@ -62,7 +62,7 @@ class TestT1OneSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.t == pytest.approx(4.159851352809592, rel=REL)
+        assert r.tests[0].t == pytest.approx(4.159851352809592, rel=REL)
 
     def test_df(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -71,7 +71,7 @@ class TestT1OneSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(55, abs=0)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
 
     def test_p_value(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -80,7 +80,7 @@ class TestT1OneSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.00011262702044984001, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.00011262702044984001, rel=REL)
 
     def test_estimate(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -89,7 +89,7 @@ class TestT1OneSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.diff[0].diff == pytest.approx(1742.8657572740922, rel=REL)
+        assert r.tests[0].diff == pytest.approx(1742.8657572740922, rel=REL)
 
 
 # =============================================================================
@@ -106,7 +106,7 @@ class TestT2OneSampleWgtOnly:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.t == pytest.approx(3.7444087389093976, rel=REL)
+        assert r.tests[0].t == pytest.approx(3.7444087389093976, rel=REL)
 
     def test_df(self, sample_wgt):
         r = sample_wgt.categorical.ttest(
@@ -115,7 +115,7 @@ class TestT2OneSampleWgtOnly:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(459, abs=0)
+        assert r.tests[0].df == pytest.approx(459, abs=0)
 
     def test_p_value(self, sample_wgt):
         r = sample_wgt.categorical.ttest(
@@ -124,7 +124,7 @@ class TestT2OneSampleWgtOnly:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.00020379941233771487, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.00020379941233771487, rel=REL)
 
 
 # =============================================================================
@@ -141,7 +141,7 @@ class TestT3TwoSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.t == pytest.approx(0.19311291393154498, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.19311291393154498, rel=REL)
 
     def test_df(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -150,7 +150,7 @@ class TestT3TwoSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(55, abs=0)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
 
     def test_p_value(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -159,7 +159,7 @@ class TestT3TwoSampleStratClust:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.8475819088741542, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.8475819088741542, rel=REL)
 
 
 # =============================================================================
@@ -176,7 +176,7 @@ class TestT4TwoSampleWgtOnly:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.t == pytest.approx(0.20463328917965304, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.20463328917965304, rel=REL)
 
     def test_df(self, sample_wgt):
         r = sample_wgt.categorical.ttest(
@@ -185,7 +185,7 @@ class TestT4TwoSampleWgtOnly:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.df == pytest.approx(459, abs=0)
+        assert r.tests[0].df == pytest.approx(459, abs=0)
 
     def test_p_value(self, sample_wgt):
         r = sample_wgt.categorical.ttest(
@@ -194,7 +194,7 @@ class TestT4TwoSampleWgtOnly:
             drop_nulls=True,
             where=pl.col("income") > 50000,
         )
-        assert r.stats.p_value == pytest.approx(0.8379493523880314, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.8379493523880314, rel=REL)
 
 
 # =============================================================================
@@ -213,11 +213,11 @@ class TestWhereExternalColumn:
             drop_nulls=True,
             where=pl.col("sex") == 2,
         )
-        assert r.stats.df == pytest.approx(55, abs=0)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
         assert r.estimates[0].est == pytest.approx(50511.94596511162, rel=REL)
         assert r.estimates[0].se == pytest.approx(789.8745198153688, rel=REL)
-        assert r.stats.t == pytest.approx(0.6481358143205905, rel=REL)
-        assert r.stats.p_value == pytest.approx(0.5195938767753234, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.6481358143205905, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.5195938767753234, rel=REL)
 
     def test_where_svy_col(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -227,7 +227,7 @@ class TestWhereExternalColumn:
             where=svy.col("sex") == 2,
         )
         assert r.estimates[0].est == pytest.approx(50511.94596511162, rel=REL)
-        assert r.stats.t == pytest.approx(0.6481358143205905, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.6481358143205905, rel=REL)
 
     def test_where_dict(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -237,7 +237,7 @@ class TestWhereExternalColumn:
             where={"sex": 2},
         )
         assert r.estimates[0].est == pytest.approx(50511.94596511162, rel=REL)
-        assert r.stats.t == pytest.approx(0.6481358143205905, rel=REL)
+        assert r.tests[0].t == pytest.approx(0.6481358143205905, rel=REL)
 
     def test_all_where_forms_agree(self, sample_strat_clust):
         r_pl = sample_strat_clust.categorical.ttest(
@@ -258,8 +258,8 @@ class TestWhereExternalColumn:
             drop_nulls=True,
             where={"sex": 2},
         )
-        assert r_pl.stats.t == pytest.approx(r_svy.stats.t, rel=1e-10)
-        assert r_pl.stats.t == pytest.approx(r_dict.stats.t, rel=1e-10)
+        assert r_pl.tests[0].t == pytest.approx(r_svy.tests[0].t, rel=1e-10)
+        assert r_pl.tests[0].t == pytest.approx(r_dict.tests[0].t, rel=1e-10)
         assert r_pl.estimates[0].est == pytest.approx(r_svy.estimates[0].est, rel=1e-10)
         assert r_pl.estimates[0].est == pytest.approx(r_dict.estimates[0].est, rel=1e-10)
 
@@ -278,11 +278,11 @@ class TestWhereMultipleExternalCols:
             drop_nulls=True,
             where=(pl.col("sex") == 2) & (pl.col("educ") == "Postgraduate"),
         )
-        assert r.stats.df == pytest.approx(45, abs=0)
+        assert r.tests[0].df == pytest.approx(45, abs=0)
         assert r.estimates[0].est == pytest.approx(52282.0724342884, rel=REL)
         assert r.estimates[0].se == pytest.approx(1774.9127842918328, rel=REL)
-        assert r.stats.t == pytest.approx(1.2857377863774393, rel=REL)
-        assert r.stats.p_value == pytest.approx(0.20511173775185076, rel=REL)
+        assert r.tests[0].t == pytest.approx(1.2857377863774393, rel=REL)
+        assert r.tests[0].p_value == pytest.approx(0.20511173775185076, rel=REL)
 
     def test_list_of_exprs(self, sample_strat_clust):
         r = sample_strat_clust.categorical.ttest(
@@ -292,7 +292,7 @@ class TestWhereMultipleExternalCols:
             where=[pl.col("sex") == 2, pl.col("educ") == "Postgraduate"],
         )
         assert r.estimates[0].est == pytest.approx(52282.0724342884, rel=REL)
-        assert r.stats.t == pytest.approx(1.2857377863774393, rel=REL)
+        assert r.tests[0].t == pytest.approx(1.2857377863774393, rel=REL)
 
     def test_compound_and_list_agree(self, sample_strat_clust):
         r_comp = sample_strat_clust.categorical.ttest(
@@ -307,7 +307,7 @@ class TestWhereMultipleExternalCols:
             drop_nulls=True,
             where=[pl.col("sex") == 2, pl.col("educ") == "Postgraduate"],
         )
-        assert r_comp.stats.t == pytest.approx(r_list.stats.t, rel=1e-10)
+        assert r_comp.tests[0].t == pytest.approx(r_list.tests[0].t, rel=1e-10)
         assert r_comp.estimates[0].est == pytest.approx(r_list.estimates[0].est, rel=1e-10)
 
 
@@ -325,10 +325,10 @@ class TestWhereTwoSampleExternal:
             drop_nulls=True,
             where=pl.col("educ") == "Postgraduate",
         )
-        assert r.stats.t == pytest.approx(-0.05955232040889406, rel=REL)
-        assert r.stats.df == pytest.approx(51, abs=0)
-        assert r.stats.p_value == pytest.approx(0.9527449394628185, rel=REL)
-        assert r.diff[0].diff == pytest.approx(-173.76758422795024, rel=REL)
+        assert r.tests[0].t == pytest.approx(-0.05955232040889406, rel=REL)
+        assert r.tests[0].df == pytest.approx(51, abs=0)
+        assert r.tests[0].p_value == pytest.approx(0.9527449394628185, rel=REL)
+        assert r.tests[0].diff == pytest.approx(-173.76758422795024, rel=REL)
 
 
 # =============================================================================
@@ -345,8 +345,8 @@ class TestWhereVsFullSample:
         )
         assert r.estimates[0].est == pytest.approx(50091.248116800365, rel=REL)
         assert r.estimates[0].se == pytest.approx(509.4338766925862, rel=REL)
-        assert r.stats.t == pytest.approx(0.17911670380615077, rel=REL)
-        assert r.stats.df == pytest.approx(55, abs=0)
+        assert r.tests[0].t == pytest.approx(0.17911670380615077, rel=REL)
+        assert r.tests[0].df == pytest.approx(55, abs=0)
 
     def test_where_changes_estimate(self, sample_strat_clust):
         r_full = sample_strat_clust.categorical.ttest(
@@ -382,8 +382,8 @@ class TestWhereNone:
             drop_nulls=True,
             where=None,
         )
-        assert r1.stats.t == pytest.approx(r2.stats.t, rel=1e-10)
-        assert r1.stats.p_value == pytest.approx(r2.stats.p_value, rel=1e-10)
+        assert r1.tests[0].t == pytest.approx(r2.tests[0].t, rel=1e-10)
+        assert r1.tests[0].p_value == pytest.approx(r2.tests[0].p_value, rel=1e-10)
 
 
 # =============================================================================
@@ -402,10 +402,10 @@ class TestWhereWithBy:
             where=pl.col("sex") == 2,
             by="educ",
         )
-        from svy.categorical.ttest import TTestByResult
+        from svy.categorical import TTest
 
-        assert isinstance(results, TTestByResult)
-        assert len(results) == 6
+        assert isinstance(results, TTest)
+        assert len(results.tests) == 6
 
         expected = {
             "High School": dict(
@@ -452,14 +452,15 @@ class TestWhereWithBy:
             ),
         }
 
-        for r in results:
-            by_val = r.diff[0].by_level
+        for r in results.tests:
+            by_val = r.by_level[0]
             exp = expected[by_val]
-            assert r.estimates[0].est == pytest.approx(exp["est"], rel=REL)
-            assert r.estimates[0].se == pytest.approx(exp["se"], rel=REL)
-            assert r.stats.t == pytest.approx(exp["t"], rel=REL)
-            assert r.stats.df == pytest.approx(exp["df"], abs=0)
-            assert r.stats.p_value == pytest.approx(exp["p"], rel=REL)
+            ests = [e for e in results.estimates if e.by_level == r.by_level]
+            assert ests[0].est == pytest.approx(exp["est"], rel=REL)
+            assert ests[0].se == pytest.approx(exp["se"], rel=REL)
+            assert r.t == pytest.approx(exp["t"], rel=REL)
+            assert r.df == pytest.approx(exp["df"], abs=0)
+            assert r.p_value == pytest.approx(exp["p"], rel=REL)
 
     def test_where_educ_postgrad_by_sex(self, sample_strat_clust):
         """where=educ=='Postgraduate', by='sex' — 2 sex levels.
@@ -471,10 +472,10 @@ class TestWhereWithBy:
             where=pl.col("educ") == "Postgraduate",
             by="sex",
         )
-        from svy.categorical.ttest import TTestByResult
+        from svy.categorical import TTest
 
-        assert isinstance(results, TTestByResult)
-        assert len(results) == 2
+        assert isinstance(results, TTest)
+        assert len(results.tests) == 2
 
         expected = {
             1: dict(
@@ -493,14 +494,15 @@ class TestWhereWithBy:
             ),
         }
 
-        for r in results:
-            by_val = r.diff[0].by_level
+        for r in results.tests:
+            by_val = r.by_level[0]
             exp = expected[by_val]
-            assert r.estimates[0].est == pytest.approx(exp["est"], rel=REL)
-            assert r.estimates[0].se == pytest.approx(exp["se"], rel=REL)
-            assert r.stats.t == pytest.approx(exp["t"], rel=REL)
-            assert r.stats.df == pytest.approx(exp["df"], abs=0)
-            assert r.stats.p_value == pytest.approx(exp["p"], rel=REL)
+            ests = [e for e in results.estimates if e.by_level == r.by_level]
+            assert ests[0].est == pytest.approx(exp["est"], rel=REL)
+            assert ests[0].se == pytest.approx(exp["se"], rel=REL)
+            assert r.t == pytest.approx(exp["t"], rel=REL)
+            assert r.df == pytest.approx(exp["df"], abs=0)
+            assert r.p_value == pytest.approx(exp["p"], rel=REL)
 
     def test_where_dict_with_by(self, sample_strat_clust):
         """where={"sex": 2}, by='educ' — dict form matches pl.Expr form."""
@@ -518,10 +520,12 @@ class TestWhereWithBy:
             where=pl.col("sex") == 2,
             by="educ",
         )
-        assert len(r_dict) == len(r_expr)
-        for rd, re in zip(r_dict, r_expr):
-            assert rd.estimates[0].est == pytest.approx(re.estimates[0].est, rel=1e-10)
-            assert rd.stats.t == pytest.approx(re.stats.t, rel=1e-10)
+        assert len(r_dict.tests) == len(r_expr.tests)
+        for rd, re in zip(r_dict.tests, r_expr.tests):
+            ests_d = [e for e in r_dict.estimates if e.by_level == rd.by_level]
+            ests_e = [e for e in r_expr.estimates if e.by_level == re.by_level]
+            assert ests_d[0].est == pytest.approx(ests_e[0].est, rel=1e-10)
+            assert rd.t == pytest.approx(re.t, rel=1e-10)
 
 
 # =============================================================================

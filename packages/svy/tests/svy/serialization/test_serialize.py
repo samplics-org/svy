@@ -21,8 +21,7 @@ import msgspec
 import numpy as np
 import pytest
 
-from svy.categorical import CellEst, Table, TTestOneGroup, TTestTwoGroups
-from svy.categorical.ttest import DiffEst, GroupLevels, TtestEst, TTestStats
+from svy.categorical import CellEst, GroupLevels, RankTest, Table, TTest, TTestEst, TTestRow
 from svy.core import ChiSquare, DescribeResult, FDist
 from svy.core.containers import TDist
 from svy.core.describe import DescribeContinuous
@@ -65,53 +64,31 @@ def _make_estimate() -> Estimate:
     return est
 
 
-def _make_ttest_one_group() -> TTestOneGroup:
-    return TTestOneGroup(
+def _make_ttest_one_group() -> TTest:
+    return TTest(
         y="income",
         mean_h0=45000.0,
         alternative="two-sided",
         alpha=0.05,
-        diff=[
-            DiffEst(y="income", diff=5000.0, se=1000.0, lci=3000.0, uci=7000.0),
-        ],
         estimates=[
-            TtestEst(
-                by=None,
-                by_level=None,
-                group=None,
-                group_level=None,
-                y="income",
-                y_level=None,
-                est=50000.0,
-                se=1000.0,
-                cv=0.02,
-                lci=48000.0,
-                uci=52000.0,
-                n=40,
-            ),
+            TTestEst(est=50000.0, se=1000.0, cv=0.02, lci=48000.0, uci=52000.0, n=40),
         ],
-        stats=TTestStats(t=5.0, df=9.0, p_value=0.001),
+        tests=[
+            TTestRow(diff=5000.0, se=1000.0, lci=3000.0, uci=7000.0, t=5.0, df=9.0, p_value=0.001),
+        ],
     )
 
 
-def _make_ttest_two_groups() -> TTestTwoGroups:
-    return TTestTwoGroups(
+def _make_ttest_two_groups() -> TTest:
+    return TTest(
         y="income",
         groups=GroupLevels(var="urban", levels=("Rural", "Urban")),
         paired=False,
         alternative="two-sided",
         alpha=0.05,
-        diff=[
-            DiffEst(y="income", diff=3000.0, se=800.0, lci=1400.0, uci=4600.0),
-        ],
         estimates=[
-            TtestEst(
-                by=None,
-                by_level=None,
-                group="urban",
+            TTestEst(
                 group_level="Rural",
-                y="income",
-                y_level=None,
                 est=48000.0,
                 se=900.0,
                 cv=0.01875,
@@ -120,7 +97,11 @@ def _make_ttest_two_groups() -> TTestTwoGroups:
                 n=17,
             ),
         ],
-        stats=TTestStats(t=3.75, df=18.0, p_value=0.0015),
+        tests=[
+            TTestRow(
+                diff=3000.0, se=800.0, lci=1400.0, uci=4600.0, t=3.75, df=18.0, p_value=0.0015
+            ),
+        ],
     )
 
 
@@ -234,8 +215,8 @@ def _make_describe_result() -> DescribeResult:
     "factory,expected_kind",
     [
         (_make_estimate, "estimate"),
-        (_make_ttest_one_group, "ttest_one_group"),
-        (_make_ttest_two_groups, "ttest_two_groups"),
+        (_make_ttest_one_group, "ttest"),
+        (_make_ttest_two_groups, "ttest"),
         (_make_chi_square, "chi_square"),
         (_make_table, "table"),
         (_make_glm_fit, "glm_fit"),
@@ -378,35 +359,33 @@ def test_estimate_fields():
 
 
 def test_ttest_one_group_fields():
-    """TTestOneGroup serialization captures stats and estimates."""
+    """A one-group TTest serializes its test and estimates."""
     result = _make_ttest_one_group()
     data = serialize(result)
     assert data.y == "income"
     assert data.mean_h0 == 45000.0
-    assert data.stats is not None
-    assert data.stats.t == 5.0
-    assert data.stats.p_value == 0.001
-    assert len(data.diff) == 1
-    assert data.diff[0].diff == 5000.0
+    assert data.tests[0].t == 5.0
+    assert data.tests[0].p_value == 0.001
+    assert len(data.tests) == 1
+    assert data.tests[0].diff == 5000.0
 
 
 def test_ttest_two_groups_fields():
-    """TTestTwoGroups serialization captures groups and paired flag."""
+    """A two-group TTest serializes its groups and paired flag."""
     result = _make_ttest_two_groups()
     data = serialize(result)
     assert data.y == "income"
     assert data.groups.var == "urban"
     assert data.groups.levels == ["Rural", "Urban"]
     assert data.paired is False
-    assert data.stats is not None
-    assert data.stats.t == 3.75
+    assert data.tests[0].t == 3.75
 
 
 def test_table_fields():
-    """Table serialization captures type, estimates, row_levels/col_levels."""
+    """Table serialization captures estimates, row_levels/col_levels, and no type."""
     result = _make_table()
     data = serialize(result)
-    assert data.type == "Two-Way"
+    assert "type" not in to_dict(result)
     assert data.row == "education"
     assert data.col == "region"
     assert data.alpha == 0.05
@@ -470,8 +449,8 @@ def test_all_result_types_have_serializers():
     """Every public result type must have a registered serializer."""
     public_result_types = {
         Estimate,
-        TTestOneGroup,
-        TTestTwoGroups,
+        TTest,
+        RankTest,
         ChiSquare,
         Table,
         GLMFit,
@@ -526,7 +505,7 @@ def test_to_dict_returns_json_safe():
     # The dict should be JSON-serializable
     json.dumps(d)
     assert d["kind"] == "glm_pred"
-    assert isinstance(d["yhat"], list)
+    assert isinstance(d["est"], list)
 
 
 def test_unregistered_type_raises():

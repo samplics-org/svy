@@ -356,8 +356,8 @@ def format_where_clause(where) -> str | None:
     """Convert a WhereArg to a human-readable display string.
 
     Returns None when where is None, a non-empty string otherwise.
-    Suitable for use in ``Estimate.where``, ``TTestByResult.where``,
-    and ``RankTestByResult.where``.
+    Suitable for use in ``Estimate.where``, ``TTest.where``,
+    and ``RankTest.where``.
     """
     if where is None:
         return None
