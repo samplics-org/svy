@@ -23,20 +23,26 @@ from svy.estimation.estimate import (
     stack_estimate_frames,
 )
 from svy.glm.glm import glm_frame
+from svy.glm.margins import margins_frame, stack_margin_frames
 from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
     ChiSquareData,
     ContrastData,
     DescribeResultData,
     EstimateData,
-    EstimateListData,
     GLMFitData,
+    GLMMarginsData,
     GLMPredData,
+    PowerData,
     RankTestData,
     ResultData,
+    ResultListData,
+    SampleSizeData,
     TableData,
     TTestData,
 )
+from svy.size._frames import frame, sample_size_frame
+from svy.size.power import _COLUMNS as POWER_COLUMNS
 from svy.ui.options import print_option
 
 
@@ -73,18 +79,39 @@ def _estimate(
     )
 
 
-def _estimate_list(
-    d: EstimateListData, *, row_index: str | None = None, use_labels: bool | None = None
+def _result_list(
+    d: ResultListData, *, row_index: str | None = None, **options: Any
 ) -> pl.DataFrame:
-    members, offset = [], 0
-    for m in d.estimates:
-        f = _estimate(m, row_index=row_index, use_labels=use_labels)
+    """The members' frames stacked as the live list stacks them; ``row_index`` counts through them."""
+    frames, offset = [], 0
+    for m in d.members:
+        f = to_polars(m, row_index=row_index, **options)
         if row_index and not f.is_empty():
             f = f.with_columns(pl.col(row_index) + offset)
-        members.append(f)
-        offset += len(m.estimates)
-    df = stack_estimate_frames(members)
+        frames.append(f)
+        offset += f.height
+    if not frames:
+        return pl.DataFrame()
+    stack = _STACKS.get(type(d.members[0]))
+    df = stack(frames) if stack else pl.concat(frames, how="diagonal_relaxed")
     return df.select(row_index, pl.exclude(row_index)) if row_index and not df.is_empty() else df
+
+
+def _glm_margins(d: GLMMarginsData, *, row_index: str | None = None) -> pl.DataFrame:
+    return _indexed(margins_frame(d), row_index)
+
+
+def _sample_size(
+    d: SampleSizeData,
+    *,
+    row_index: str | None = None,
+    component: Literal["sizes", "allocation"] | None = None,
+) -> pl.DataFrame:
+    return _indexed(sample_size_frame(d.sizes, d.allocation, component), row_index)
+
+
+def _power(d: PowerData, *, row_index: str | None = None) -> pl.DataFrame:
+    return _indexed(frame(d.rows, list(POWER_COLUMNS)), row_index)
 
 
 def _use_labels(use_labels: bool | None) -> bool:
@@ -153,7 +180,7 @@ def _contrast(d: ContrastData, *, row_index: str | None = None) -> pl.DataFrame:
 
 _TABLES: dict[type, Callable[..., pl.DataFrame]] = {
     EstimateData: _estimate,
-    EstimateListData: _estimate_list,
+    ResultListData: _result_list,
     TTestData: _ttest,
     RankTestData: _ranktest,
     TableData: _table,
@@ -162,6 +189,15 @@ _TABLES: dict[type, Callable[..., pl.DataFrame]] = {
     ChiSquareData: _chi_square,
     DescribeResultData: _describe,
     ContrastData: _contrast,
+    GLMMarginsData: _glm_margins,
+    SampleSizeData: _sample_size,
+    PowerData: _power,
+}
+
+# How a list stacks its members' frames, by member kind; others stack diagonally.
+_STACKS: dict[type, Callable[[list[pl.DataFrame]], pl.DataFrame]] = {
+    EstimateData: stack_estimate_frames,
+    GLMMarginsData: stack_margin_frames,
 }
 
 
@@ -178,12 +214,12 @@ def to_polars(data: ResultData, *, row_index: str | None = None, **options: Any)
         in the payload's rows: ``estimates`` for an estimate, a table and a
         t-test's ``component="estimates"``, ``tests`` for a t-test's
         ``component="tests"`` and a rank test, ``coefs`` for a GLM fit, the prediction arrays
-        for a GLM prediction, and ``items`` for a describe result. For an estimate list it counts through
-        the members' estimates in order. Estimate tables are sorted for
+        for a GLM prediction, ``items`` for a describe result, and the frame's rows for
+        margins, sizes and power. For a result list it counts through the members' rows in order. Estimate tables are sorted for
         display, so this column is the way back to a payload row.
     **options
         The live ``to_polars()`` options: ``tidy`` (estimate, table,
-        t-test, rank test), ``use_labels`` (estimate, estimate list, table,
+        t-test, rank test), ``use_labels`` (estimate, result list, table,
         t-test, rank test), ``component`` (t-test, GLM fit) and ``exponentiate``
         (GLM fit). A payload stores the labels of the levels it holds, so its
         ``<var>_label`` columns come back as the live result gives them.

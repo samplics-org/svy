@@ -14,8 +14,7 @@ import polars as pl
 
 from svy.core.enumerations import PopParam
 from svy.core.types import DomainScalarMap, Number
-from svy.errors import SelectionError
-from svy.size._frames import check_group_labels, frame, settings, stratum_label
+from svy.size._frames import check_group_labels, sample_size_frame, settings, stratum_label
 from svy.size.allocation_goals import AllocationMethod
 from svy.size.allocation_goals import allocate as _allocate
 from svy.size.comparison_goals import compare_means as _compare_means
@@ -163,27 +162,10 @@ class SampleSize:
         inputs follow, a per-stratum input as that stratum's value. Allocation: ``stratum``,
         ``pop_size``, ``sigma`` (Neyman) and ``n``, then the allocation's settings.
         """
-        if component is None:
-            component = "allocation" if self._allocation is not None else "sizes"
-        if component == "sizes":
-            cols = ["n0", "n1_deff", "n2_fpc", "n"]
-            return frame(self._size_rows(with_settings=True), cols)
-        if component == "allocation":
-            if self._allocation is None:
-                raise SelectionError.not_applicable(
-                    where="SampleSize.to_polars",
-                    method="component='allocation'",
-                    reason="no allocation was computed",
-                    param="component",
-                    hint="Call allocate(...) first.",
-                )
-            return frame(self._allocation_rows(with_settings=True), ["stratum", "pop_size", "n"])
-        raise SelectionError.invalid_choice(
-            where="SampleSize.to_polars",
-            param="component",
-            got=component,
-            allowed=["sizes", "allocation"],
-        )
+        allocation = None
+        if self._allocation is not None:
+            allocation = self._allocation_rows(with_settings=True)
+        return sample_size_frame(self._size_rows(with_settings=True), allocation, component)
 
     # ---------------- printing -------------------
 

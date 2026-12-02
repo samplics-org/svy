@@ -7,10 +7,10 @@ import pytest
 
 import svy
 
-from svy.errors import Code, SerializationError, UnknownNameError
+from svy.errors import UnknownNameError
 from svy.estimation import Estimate, ResultList
 from svy.glm import GLMMargins
-from svy.serialize import to_json
+from svy.serialize import from_json, to_json, to_polars
 
 
 @pytest.fixture
@@ -106,15 +106,15 @@ def test_a_member_still_contrasts(sample):
     assert c.estimates[0].est == pytest.approx(2.0)
 
 
-def test_estimates_save_as_an_estimate_list(sample):
+def test_estimates_save_as_a_result_list(sample):
     payload = json.loads(to_json(sample.estimation.mean(["y", "x"])))
-    assert payload["kind"] == "estimate_list"
-    assert [e["estimates"][0]["est"] for e in payload["estimates"]] == pytest.approx([2.5, 5.25])
+    assert payload["kind"] == "result_list"
+    assert [e["kind"] for e in payload["members"]] == ["estimate", "estimate"]
+    assert [e["estimates"][0]["est"] for e in payload["members"]] == pytest.approx([2.5, 5.25])
 
 
-def test_other_lists_are_refused_when_saved(sample):
+def test_other_lists_save_as_a_result_list(sample):
     res = sample.glm.fit("y", x=["x"]).margins(variables=["x"])
-    with pytest.raises(SerializationError) as e:
-        to_json(res)
-    assert e.value.code == Code.UNSUPPORTED_RESULT_TYPE
-    assert "ResultList[GLMMargins]" in e.value.detail
+    data = from_json(to_json(res))
+    assert (data.kind, [m.kind for m in data.members]) == ("result_list", ["glm_margins"])
+    assert to_polars(data).equals(res.to_polars())

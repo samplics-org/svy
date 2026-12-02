@@ -338,18 +338,18 @@ class EstimateData(msgspec.Struct, kw_only=True, frozen=True):
     covariance_filled: bool | None = None
 
 
-@_kinded("estimate_list")
-class EstimateListData(msgspec.Struct, kw_only=True, frozen=True):
+@_kinded("result_list")
+class ResultListData(msgspec.Struct, kw_only=True, frozen=True):
     """
-    Serialization struct for a ``svy.estimation.ResultList`` of ``Estimate``.
+    Serialization struct for a ``ResultList``: one call's results of one kind.
 
-    A multi-estimate result — several variables, several probabilities, or
-    both. Each member serializes exactly as a standalone ``Estimate`` would.
+    Each member is the saved form of that kind (``EstimateData``, ``GLMMarginsData``, ...),
+    with its own ``kind``.
     """
 
-    kind: Literal["estimate_list"] = "estimate_list"
+    kind: Literal["result_list"] = "result_list"
     schema_version: str = SCHEMA_VERSION
-    estimates: list[EstimateData]
+    members: list[Any] = []
 
 
 @_kinded("ttest")
@@ -499,6 +499,51 @@ class DescribeResultData(msgspec.Struct, kw_only=True, frozen=True):
     generated_at: str
     notes: str | None = None
     items: list[dict[str, Any]] = []
+
+
+@_kinded("glm_margins")
+class GLMMarginsData(msgspec.Struct, kw_only=True, frozen=True):
+    """Serialization struct for ``svy.glm.GLMMargins``."""
+
+    kind: Literal["glm_margins"] = "glm_margins"
+    schema_version: str = SCHEMA_VERSION
+    y: str
+    term: str
+    #: The value each variable was set to, aligned with ``est``; None over the observed values.
+    at: dict[str, list[CatValue]] | None = None
+    contrast: list[str] | None = None
+    est: list[float]
+    se: list[float]
+    lci: list[float]
+    uci: list[float]
+    df: float
+    alpha: float
+    margin_type: str
+    variance: str = "Taylor"
+
+
+@_kinded("sample_size")
+class SampleSizeData(msgspec.Struct, kw_only=True, frozen=True):
+    """
+    Serialization struct for ``svy.size.SampleSize``: the rows of its frames.
+
+    ``sizes`` holds ``to_polars("sizes")`` and ``allocation`` ``to_polars("allocation")``
+    (None without ``allocate()``), a dict per row with the goal's inputs as columns.
+    """
+
+    kind: Literal["sample_size"] = "sample_size"
+    schema_version: str = SCHEMA_VERSION
+    sizes: list[dict[str, Any]] = []
+    allocation: list[dict[str, Any]] | None = None
+
+
+@_kinded("power")
+class PowerData(msgspec.Struct, kw_only=True, frozen=True):
+    """Serialization struct for ``svy.size.Power``: the rows of ``to_polars()``."""
+
+    kind: Literal["power"] = "power"
+    schema_version: str = SCHEMA_VERSION
+    rows: list[dict[str, Any]] = []
 
 
 # ---------------------------------------------------------------------------
@@ -661,7 +706,7 @@ class ContrastData(msgspec.Struct, kw_only=True, frozen=True):
 
 ResultData = (
     EstimateData
-    | EstimateListData
+    | ResultListData
     | TTestData
     | RankTestData
     | ChiSquareData
@@ -670,4 +715,7 @@ ResultData = (
     | GLMPredData
     | DescribeResultData
     | ContrastData
+    | GLMMarginsData
+    | SampleSizeData
+    | PowerData
 )

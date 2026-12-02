@@ -131,11 +131,11 @@
    "DescribeResultData": "svy.serialize.DescribeResultData",
    "DesignData": "svy.serialize.DesignData",
    "EstimateData": "svy.serialize.EstimateData",
-   "EstimateListData": "svy.serialize.EstimateListData",
    "FDistData": "svy.serialize.FDistData",
    "FindingData": "svy.serialize.FindingData",
    "GLMCoefData": "svy.serialize.GLMCoefData",
    "GLMFitData": "svy.serialize.GLMFitData",
+   "GLMMarginsData": "svy.serialize.GLMMarginsData",
    "GLMPredData": "svy.serialize.GLMPredData",
    "GLMStatsData": "svy.serialize.GLMStatsData",
    "GroupLevelsData": "svy.serialize.GroupLevelsData",
@@ -143,11 +143,14 @@
    "LevelLabelData": "svy.serialize.LevelLabelData",
    "ParamEstData": "svy.serialize.ParamEstData",
    "PopSizeData": "svy.serialize.PopSizeData",
+   "PowerData": "svy.serialize.PowerData",
    "RankTestData": "svy.serialize.RankTestData",
    "RankTestRowData": "svy.serialize.RankTestRowData",
    "RepWgtsData": "svy.serialize.RepWgtsData",
    "ResultData": "svy.serialize.ResultData",
+   "ResultListData": "svy.serialize.ResultListData",
    "SCHEMA_VERSION": "svy.serialize.SCHEMA_VERSION",
+   "SampleSizeData": "svy.serialize.SampleSizeData",
    "SdrWgtsData": "svy.serialize.SdrWgtsData",
    "SingletonData": "svy.serialize.SingletonData",
    "TDistData": "svy.serialize.TDistData",
@@ -25384,47 +25387,6 @@
     }
    }
   },
-  "svy.serialize.EstimateListData": {
-   "kind": "class",
-   "bases": [
-    "msgspec.Struct"
-   ],
-   "init": {
-    "params": [
-     {
-      "name": "kind",
-      "kind": "keyword_only",
-      "default": "'estimate_list'",
-      "annotation": "Literal['estimate_list']"
-     },
-     {
-      "name": "schema_version",
-      "kind": "keyword_only",
-      "default": "'svy-result/1.0'",
-      "annotation": "str"
-     },
-     {
-      "name": "estimates",
-      "kind": "keyword_only",
-      "annotation": "list[svy.serialize.EstimateData]"
-     }
-    ]
-   },
-   "attributes": {
-    "estimates": {
-     "kind": "field",
-     "annotation": "list[EstimateData]"
-    },
-    "kind": {
-     "kind": "field",
-     "annotation": "Literal['estimate_list']"
-    },
-    "schema_version": {
-     "kind": "field",
-     "annotation": "str"
-    }
-   }
-  },
   "svy.serialize.FDistData": {
    "kind": "class",
    "bases": [
@@ -25779,6 +25741,149 @@
     "where": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.serialize.GLMMarginsData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'glm_margins'",
+      "annotation": "Literal['glm_margins']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "y",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "term",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "at",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "dict[str, list[str | int | float | bool]] | None"
+     },
+     {
+      "name": "contrast",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str] | None"
+     },
+     {
+      "name": "est",
+      "kind": "keyword_only",
+      "annotation": "list[float]"
+     },
+     {
+      "name": "se",
+      "kind": "keyword_only",
+      "annotation": "list[float]"
+     },
+     {
+      "name": "lci",
+      "kind": "keyword_only",
+      "annotation": "list[float]"
+     },
+     {
+      "name": "uci",
+      "kind": "keyword_only",
+      "annotation": "list[float]"
+     },
+     {
+      "name": "df",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "alpha",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "margin_type",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "variance",
+      "kind": "keyword_only",
+      "default": "'Taylor'",
+      "annotation": "str"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "at": {
+     "kind": "field",
+     "annotation": "dict[str, list[CatValue]] | None"
+    },
+    "contrast": {
+     "kind": "field",
+     "annotation": "list[str] | None"
+    },
+    "df": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "est": {
+     "kind": "field",
+     "annotation": "list[float]"
+    },
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['glm_margins']"
+    },
+    "lci": {
+     "kind": "field",
+     "annotation": "list[float]"
+    },
+    "margin_type": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "se": {
+     "kind": "field",
+     "annotation": "list[float]"
+    },
+    "term": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "uci": {
+     "kind": "field",
+     "annotation": "list[float]"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
     },
     "y": {
      "kind": "field",
@@ -26416,6 +26521,48 @@
     }
    }
   },
+  "svy.serialize.PowerData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'power'",
+      "annotation": "Literal['power']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "rows",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[dict[str, Any]]"
+     }
+    ]
+   },
+   "attributes": {
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['power']"
+    },
+    "rows": {
+     "kind": "field",
+     "annotation": "list[dict[str, Any]]"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
   "svy.serialize.RankTestData": {
    "kind": "class",
    "bases": [
@@ -26710,12 +26857,106 @@
   },
   "svy.serialize.ResultData": {
    "kind": "alias",
-   "type": "svy.serialize.EstimateData | svy.serialize.EstimateListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData"
+   "type": "svy.serialize.EstimateData | svy.serialize.ResultListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData | svy.serialize.GLMMarginsData | svy.serialize.SampleSizeData | svy.serialize.PowerData"
+  },
+  "svy.serialize.ResultListData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'result_list'",
+      "annotation": "Literal['result_list']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "members",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[Any]"
+     }
+    ]
+   },
+   "attributes": {
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['result_list']"
+    },
+    "members": {
+     "kind": "field",
+     "annotation": "list[Any]"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
   },
   "svy.serialize.SCHEMA_VERSION": {
    "kind": "value",
    "type": "str",
    "repr": "'svy-result/1.0'"
+  },
+  "svy.serialize.SampleSizeData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'sample_size'",
+      "annotation": "Literal['sample_size']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "sizes",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[dict[str, Any]]"
+     },
+     {
+      "name": "allocation",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[dict[str, Any]] | None"
+     }
+    ]
+   },
+   "attributes": {
+    "allocation": {
+     "kind": "field",
+     "annotation": "list[dict[str, Any]] | None"
+    },
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['sample_size']"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "sizes": {
+     "kind": "field",
+     "annotation": "list[dict[str, Any]]"
+    }
+   }
   },
   "svy.serialize.SdrWgtsData": {
    "kind": "class",
