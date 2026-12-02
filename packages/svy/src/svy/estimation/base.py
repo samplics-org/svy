@@ -25,6 +25,7 @@ from svy.core.data_prep import (
 from svy.core.enumerations import PopParam
 from svy.core.enumerations import QuantileMethod as _QuantileMethod
 from svy.core.repwgts import RepWgts
+from svy.core.result_list import ResultList
 from svy.core.singleton import (
     domain_singleton_findings,
     domain_singleton_frame,
@@ -39,7 +40,6 @@ from svy.errors._api import guided_getattr
 from svy.errors._findings import Severity, SvyWarning, reports_findings
 from svy.estimation.estimate import (
     Estimate,
-    EstimateList,
     ParamEst,
     as_df,
     label_vars,
@@ -1471,7 +1471,7 @@ class Estimation:
         drop_nulls: bool,
         as_factor: bool = False,
         cast_y_float: bool = True,
-    ) -> EstimateList:
+    ) -> ResultList[Estimate]:
         """Estimate a list of items, sharing one Taylor design build.
 
         Fast path (ungrouped Taylor, no as_factor/drop_nulls/scale double-pass):
@@ -1492,7 +1492,7 @@ class Estimation:
             and not self._scale_singletons_active()
         )
         if not batched:
-            return EstimateList(single_call(it) for it in items)
+            return ResultList(single_call(it) for it in items)
 
         prep = prepare_data(
             self._sample,
@@ -1509,7 +1509,7 @@ class Estimation:
             wc = format_where_clause(where)
             for r in results:
                 r.where = wc
-        return EstimateList(results)
+        return ResultList(results)
 
     @reports_findings
     def mean(
@@ -1522,14 +1522,14 @@ class Estimation:
         deff: Literal["wor", "wr"] | None = None,
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | EstimateList:
+    ) -> Estimate | ResultList[Estimate]:
         """Estimate population mean with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
             A single response column, or a list of columns. With a list, each
-            variable is estimated independently and an ``EstimateList`` is
+            variable is estimated independently and a ``ResultList`` is
             returned (one per variable, in order); a single string returns a
             single ``Estimate``. For ungrouped Taylor means the list form shares
             one design build across variables (faster than a manual loop).
@@ -1645,14 +1645,14 @@ class Estimation:
         as_factor: bool = False,
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | EstimateList:
+    ) -> Estimate | ResultList[Estimate]:
         """Estimate population total with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
             A single response column, or a list of columns. A list returns a
-            ``EstimateList`` (one per variable, in order); ungrouped Taylor
+            ``ResultList`` (one per variable, in order); ungrouped Taylor
             totals share one design build across variables.
         deff : {'wor', 'wr'} | None, default None
             Report the design effect against a simple-random-sample reference.
@@ -1768,14 +1768,14 @@ class Estimation:
         deff: Literal["wor", "wr"] | None = None,
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | EstimateList:
+    ) -> Estimate | ResultList[Estimate]:
         """Estimate population proportion with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
             A single category column, or a list. A list returns a
-            ``EstimateList`` (one multi-row, per-level estimate per variable);
+            ``ResultList`` (one multi-row, per-level estimate per variable);
             ungrouped Taylor proportions share one design build across variables.
         deff : {'wor', 'wr'} | None, default None
             Report the design effect against a simple-random-sample reference.
@@ -1892,14 +1892,14 @@ class Estimation:
         deff: Literal["wor", "wr"] | None = None,
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | EstimateList:
+    ) -> Estimate | ResultList[Estimate]:
         """Estimate population ratio (y/x) with standard errors.
 
         Parameters
         ----------
         y, x : str or sequence of str
             Numerator and denominator columns. If either is a list, the call is
-            batched and returns a ``EstimateList``: numerator/denominator are
+            batched and returns a ``ResultList``: numerator/denominator are
             paired element-wise (a scalar side is broadcast to the other's
             length). Ungrouped Taylor ratios share one design build.
         deff : {'wor', 'wr'} | None, default None
@@ -2254,7 +2254,7 @@ class Estimation:
         quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | EstimateList:
+    ) -> Estimate | ResultList[Estimate]:
         """Estimate population quantiles with standard errors.
 
         Standard errors follow Woodruff (1952): the design-based variance of
@@ -2271,7 +2271,7 @@ class Estimation:
             A single column, or a list. A list returns one result per variable.
         p : float or sequence of float, default (0.25, 0.50, 0.75)
             Target probabilities, each strictly inside (0, 1). A scalar returns
-            a single ``Estimate``; a sequence returns an ``EstimateList`` with
+            a single ``Estimate``; a sequence returns a ``ResultList`` with
             one member per probability, in the order given.
         by : str or sequence of str, optional
             Domain columns. Each result then carries one row per domain.
@@ -2287,10 +2287,10 @@ class Estimation:
 
         Returns
         -------
-        Estimate or EstimateList
+        Estimate or ResultList
             One ``Estimate`` per (variable, probability) pair. Scalar ``y`` and
             scalar ``p`` give a bare ``Estimate``; anything else is an
-            ``EstimateList``.
+            ``ResultList``.
 
         See Also
         --------
@@ -2302,7 +2302,7 @@ class Estimation:
         if not isinstance(y, str):
             # Variables expand across results too; flatten so a list of
             # variables and a list of probabilities compose predictably.
-            out = EstimateList()
+            out: ResultList[Estimate] = ResultList()
             for yy in _names(y, param="y", where="Sample.estimation.quantile"):
                 res = self.quantile(
                     yy,
@@ -2354,7 +2354,7 @@ class Estimation:
             for r in results:
                 r.where = wc
 
-        return results[0] if p_is_scalar else EstimateList(results)
+        return results[0] if p_is_scalar else ResultList(results)
 
     @reports_findings
     def median(
@@ -2367,13 +2367,13 @@ class Estimation:
         quantile_rule: Literal["higher", "lower", "nearest", "linear", "middle"] = "higher",
         alpha: float = 0.05,
         drop_nulls: bool = False,
-    ) -> Estimate | EstimateList:
+    ) -> Estimate | ResultList[Estimate]:
         """Estimate population median with standard errors.
 
         Parameters
         ----------
         y : str or sequence of str
-            A single column, or a list. A list returns a ``EstimateList``.
+            A single column, or a list. A list returns a ``ResultList``.
             Ungrouped Taylor medians run in parallel across variables (median
             amortises no design build; the sort dominates).
         method : {'taylor', 'replication'}, default 'taylor'

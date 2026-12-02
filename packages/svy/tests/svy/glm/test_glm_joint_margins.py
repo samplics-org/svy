@@ -32,7 +32,7 @@ from svy.core.sample import Design, Sample
 from svy.core.terms import Cat, Cross
 from svy.errors._api import UnknownNameError
 from svy.errors._model import ModelError
-from svy.glm import GLMMargins, GLMMarginsList
+from svy.glm import GLMMargins, ResultList
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "test_data"
@@ -294,7 +294,7 @@ class TestGLMMarginsList:
             model.margins(at={"meals": [20], ("awards", "yr_rnd"): None}),
             model.margins(variables=["meals"], at={"yr_rnd": None}),
         ):
-            assert isinstance(res, GLMMarginsList)
+            assert isinstance(res, ResultList)
             assert isinstance(res, list)
             assert all(isinstance(m, GLMMargins) for m in res)
 
@@ -315,7 +315,7 @@ class TestGLMMarginsList:
 
     def test_empty_list_prints_as_a_list(self, model):
         res = model.margins(variables=[])
-        assert isinstance(res, GLMMarginsList)
+        assert isinstance(res, ResultList)
         assert str(res) == "[]"
         assert res.to_polars().is_empty()
 
@@ -369,7 +369,7 @@ class TestGLMMarginsList:
         assert stacked.filter(pl.col("term") == "meals").select(single.columns).equals(single)
 
     def test_unknown_attribute_is_guided(self, model):
-        with pytest.raises(UnknownNameError, match="GLMMarginsList"):
+        with pytest.raises(UnknownNameError, match="ResultList"):
             model.margins().est
 
 

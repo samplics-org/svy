@@ -55,9 +55,6 @@ CALLS = {
     "Estimate.contrast": lambda s, a: s.estimation.mean("y", by="grp").contrast(
         _diff(s.estimation.mean("y", by="grp")), alpha=a
     ),
-    "EstimateList.contrast": lambda s, a: s.estimation.quantile("y", p=[0.25]).contrast(
-        {}, alpha=a
-    ),
     "glm.fit": lambda s, a: s.glm.fit("y", x=["x"], alpha=a),
 }
 GLM_CALLS = {
@@ -117,7 +114,7 @@ def test_glm_wrong_type(fitted, name, alpha):
 GOOD = [0.1, np.float64(0.1), np.float32(0.1), 1e-6, 0.999999]
 
 
-@pytest.mark.parametrize("name", [n for n in CALLS if n != "EstimateList.contrast"])
+@pytest.mark.parametrize("name", list(CALLS))
 @pytest.mark.parametrize("alpha", GOOD, ids=repr)
 def test_valid_alpha_accepted(s, name, alpha):
     CALLS[name](s, alpha)

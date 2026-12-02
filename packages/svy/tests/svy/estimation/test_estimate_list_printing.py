@@ -1,6 +1,6 @@
 # tests/svy/estimation/test_estimate_list_printing.py
 """
-How an EstimateList stacks its members into one table.
+How a ResultList stacks its members into one table.
 
 Each proportion names its level column after its own variable, which reads
 well for a single result but collides when several are stacked: a diagonal
@@ -17,7 +17,7 @@ import polars as pl
 import pytest
 
 from svy.core.sample import Design, Sample
-from svy.estimation import EstimateList
+from svy.estimation import ResultList
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "test_data"
@@ -44,8 +44,8 @@ BINARY = ["hi_api", "hi_ell", "hi_meals"]
 class TestPropListSharesOneLevelColumn:
     def test_one_level_column_not_one_per_variable(self, sample):
         est = sample.estimation.prop(BINARY, drop_nulls=True)
-        assert isinstance(est, EstimateList)
-        cols = est._combined().columns
+        assert isinstance(est, ResultList)
+        cols = est._view()._combined().columns
 
         assert "level" in cols
         for var in BINARY:
@@ -53,7 +53,7 @@ class TestPropListSharesOneLevelColumn:
 
     def test_every_row_is_populated(self, sample):
         """The staircase left each row blank in all but one level column."""
-        df = sample.estimation.prop(BINARY, drop_nulls=True)._combined()
+        df = sample.estimation.prop(BINARY, drop_nulls=True)._view()._combined()
 
         assert df.height == 6  # 3 variables x false/true
         assert df["level"].null_count() == 0
@@ -78,7 +78,7 @@ class TestNeighbouringCasesUnchanged:
     """The level column is shared only where sharing is what was missing."""
 
     def test_mean_over_a_list_is_untouched(self, sample):
-        cols = sample.estimation.mean(["api00", "ell"])._combined().columns
+        cols = sample.estimation.mean(["api00", "ell"])._view()._combined().columns
 
         assert cols[:2] == ["y", "est"]
         assert "level" not in cols
@@ -91,19 +91,21 @@ class TestNeighbouringCasesUnchanged:
         assert "level" not in cols
 
     def test_one_element_list_keeps_the_variable_name(self, sample):
-        cols = sample.estimation.prop(["hi_api"], drop_nulls=True)._combined().columns
+        cols = sample.estimation.prop(["hi_api"], drop_nulls=True)._view()._combined().columns
 
         assert "hi_api" in cols
         assert "level" not in cols
 
     def test_quantile_list_keeps_p(self, sample):
-        cols = sample.estimation.quantile("api00", p=(0.25, 0.75))._combined().columns
+        cols = sample.estimation.quantile("api00", p=(0.25, 0.75))._view()._combined().columns
 
         assert cols[0] == "p"
         assert "level" not in cols
 
     def test_by_column_stays_distinct_from_the_level_column(self, sample):
-        cols = sample.estimation.prop(BINARY, by="stype", drop_nulls=True)._combined().columns
+        cols = (
+            sample.estimation.prop(BINARY, by="stype", drop_nulls=True)._view()._combined().columns
+        )
 
         assert "stype" in cols and "level" in cols
         assert cols.index("stype") < cols.index("level")
@@ -120,6 +122,7 @@ class TestLevelNameCollision:
 
         cols = (
             sample.estimation.prop(["hi_api", "awards"], by="level", drop_nulls=True)
+            ._view()
             ._combined()
             .columns
         )

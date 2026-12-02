@@ -14,6 +14,7 @@ import msgspec
 import numpy as np
 import polars as pl
 
+from svy.core.result_list import ResultList
 from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
@@ -97,6 +98,15 @@ class GLMMargins(msgspec.Struct, frozen=True):
         }
         return with_settings(pl.DataFrame(data), settings, where="GLMMargins.to_polars")
 
+    @staticmethod
+    def _stack_frame(members: Sequence[GLMMargins]) -> pl.DataFrame:
+        """``term``, ``y_var``, each ``at`` variable (null where unset), ``contrast``, the estimates."""
+        df = pl.concat([m.to_polars() for m in members], how="diagonal_relaxed")
+        tail = ("contrast", "est", "se", "lci", "uci", "df", "margin_type", "variance", "alpha")
+        tail = tuple(c for c in tail if c in df.columns)
+        head = ("term", "y_var")
+        return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
+
     def __len__(self) -> int:
         return len(self.est)
 
@@ -157,57 +167,6 @@ class GLMMargins(msgspec.Struct, frozen=True):
 
         title = f"GLM Margins: [bold]{self.term}[/bold] ({self.margin_type}, {conf_pct}% CI)"
         yield make_panel([table], title=title, obj=self, kind="estimate")
-
-
-class GLMMarginsList(list):
-    """
-    A list of :class:`GLMMargins` that prints every table and stacks into
-    one frame.
-
-    A plain ``list`` subclass: indexing, iteration, ``len()`` and
-    ``isinstance(result, list)`` behave as before.
-    """
-
-    __getattr__ = guided_getattr("GLMMarginsList", "GLMMarginsList")
-
-    __slots__ = ()
-
-    def _members(self) -> list[GLMMargins]:
-        return [m for m in self if isinstance(m, GLMMargins)]
-
-    def to_polars(self) -> pl.DataFrame:
-        """
-        Stack the members, one row per margin: ``term``, ``y_var``, one column per
-        ``at`` variable (null where a member does not set it), ``contrast``,
-        then the estimates.
-        """
-        frames = [m.to_polars() for m in self._members()]
-        if not frames:
-            return pl.DataFrame()
-        df = pl.concat(frames, how="diagonal_relaxed")
-        tail = ("contrast", "est", "se", "lci", "uci", "df", "margin_type", "variance", "alpha")
-        tail = tuple(c for c in tail if c in df.columns)
-        head = ("term", "y_var")
-        return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
-
-    def __plain_str__(self) -> str:
-        """Plain-text fallback when rich is not installed. Never calls str(self)."""
-        return "\n\n".join(m.__plain_str__() for m in self._members())
-
-    def __str__(self) -> str:
-        members = self._members()
-        if not members:
-            return super().__repr__()
-        try:
-            return render_rich_to_str(self, width=resolve_width(members[0]))
-        except Exception:
-            return self.__plain_str__()
-
-    # print([...]) and the REPL both reach for a list's repr.
-    __repr__ = __str__
-
-    def __rich_console__(self, console, options):
-        yield from self._members()
 
 
 def _fmt_value(v: object) -> str:
@@ -794,7 +753,7 @@ def compute_average_marginal_effects(
     fit: GLMFit,
     variables: list[str] | None = None,
     alpha: float = 0.05,
-) -> GLMMarginsList:
+) -> ResultList[GLMMargins]:
     """
     Compute average marginal effects: a derivative for a continuous
     predictor, a contrast per non-reference level for a categorical one.
@@ -829,7 +788,7 @@ def compute_average_marginal_effects(
         results.append(
             _with_ci(fit, var, m, s, df=df, alpha=alpha, margin_type="ame", contrast=contrast)
         )
-    return GLMMarginsList(results)
+    return ResultList(results)
 
 
 def compute_conditional_effects(
@@ -837,7 +796,7 @@ def compute_conditional_effects(
     variables: list[str],
     specs: list[_AtSpec],
     alpha: float = 0.05,
-) -> GLMMarginsList:
+) -> ResultList[GLMMargins]:
     """
     Average marginal effects with the `at` variables set to each cell on
     every fitted row: one result per (variable, at key), one row per cell
@@ -903,7 +862,7 @@ def compute_conditional_effects(
                     },
                 )
             )
-    return GLMMarginsList(results)
+    return ResultList(results)
 
 
 # =============================================================================
@@ -917,7 +876,7 @@ def margins(
     variables: str | Sequence[str] | None = None,
     *,
     alpha: float,
-) -> GLMMargins | GLMMarginsList:
+) -> GLMMargins | ResultList[GLMMargins]:
     """
     Compute marginal effects or predictive margins.
 
@@ -940,7 +899,7 @@ def margins(
 
     Returns
     -------
-    GLMMargins or GLMMarginsList
+    GLMMargins or ResultList
         One ``GLMMargins`` when the call names one term: ``variables`` a
         string, or one ``at`` key without ``variables``. Otherwise a list,
         one per (variable, ``at`` key); ``variables=None`` without ``at``
@@ -969,11 +928,11 @@ def margins(
         ]
     if one_term:
         return _with_variance(results[0], fit.variance)
-    return _with_variance(GLMMarginsList(results), fit.variance)
+    return _with_variance(ResultList(results), fit.variance)
 
 
 def _with_variance(result: Any, variance: str) -> Any:
     """``result``, or each margin of a list, naming the fit's variance method."""
-    if isinstance(result, GLMMarginsList):
-        return GLMMarginsList(msgspec.structs.replace(m, variance=variance) for m in result)
+    if isinstance(result, ResultList):
+        return ResultList(msgspec.structs.replace(m, variance=variance) for m in result)
     return msgspec.structs.replace(result, variance=variance)

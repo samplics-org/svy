@@ -122,7 +122,6 @@ _MOVED: dict[str, str] = {
     **dict.fromkeys(
         [
             "Estimate",
-            "EstimateList",
             "ParamEst",
             "Contrast",
             "ContrastEst",

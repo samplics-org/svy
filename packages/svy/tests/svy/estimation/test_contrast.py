@@ -336,11 +336,6 @@ class TestContrastGuards:
         with pytest.raises(EstimationError, match="independently"):
             rs[0].contrast(estd("E") - estd("H"))
 
-    def test_estimate_list_single_member_delegates(self, dclus1):
-        lst = svy.estimation.EstimateList([dclus1.estimation.mean("api00", by="stype")])
-        c = lst.contrast(estd("E") - estd("H"))
-        assert c.estimates[0].est == pytest.approx(30.2966269841261, rel=TOL)
-
     def test_na_propagation(self, dclus1):
         r = dclus1.estimation.mean("api00", by="stype")
         # Poison one estimate: contrasts touching it go NA, others survive.

@@ -17,7 +17,7 @@ import pytest
 import svy
 
 from svy.enums import QuantileMethod
-from svy.estimation import EstimateList
+from svy.estimation import ResultList
 from svy.serialize import from_json, to_json
 
 
@@ -134,7 +134,7 @@ class TestEveryCombination:
             method=self._method(variance),
             **SHAPES[shape],
         )
-        assert isinstance(res, EstimateList)
+        assert isinstance(res, ResultList)
         assert len(res) == 6
         _assert_reported(res, Q_METHODS[q_method])
         head = res.__plain_str__().splitlines()[0]
@@ -267,14 +267,14 @@ class TestPrintingAndSerialization:
         assert "deff=" in head and "quantile_rule" not in head
 
     def test_list_mixing_params(self, sample):
-        mixed = EstimateList(
+        mixed = ResultList(
             [sample.estimation.mean("y"), sample.estimation.median("y", quantile_rule="lower")]
         )
         head = mixed.__plain_str__().splitlines()[0]
         assert "MIXED" in head and "quantile_rule=lower" in head
 
     def test_list_mixing_rules(self, sample):
-        mixed = EstimateList(
+        mixed = ResultList(
             [
                 sample.estimation.median("y", quantile_rule="higher"),
                 sample.estimation.median("y", quantile_rule="lower"),
@@ -283,7 +283,7 @@ class TestPrintingAndSerialization:
         assert "quantile_rule=mixed" in mixed.__plain_str__().splitlines()[0]
 
     def test_list_without_quantiles_has_no_rule(self, sample):
-        res = EstimateList([sample.estimation.mean("y"), sample.estimation.total("y")])
+        res = ResultList([sample.estimation.mean("y"), sample.estimation.total("y")])
         assert "quantile_rule" not in res.__plain_str__()
 
     @pytest.mark.parametrize("q_method", sorted(Q_METHODS))
@@ -347,7 +347,7 @@ class TestNonQuantileHasNoRule:
         assert res.where is not None
 
     def test_list_mixing_median_and_mean(self, sample):
-        mixed = EstimateList(
+        mixed = ResultList(
             [
                 sample.estimation.mean("y"),
                 sample.estimation.median("y", quantile_rule="nearest"),

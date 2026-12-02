@@ -337,7 +337,7 @@ class EstimateData(msgspec.Struct, kw_only=True, frozen=True):
 @_kinded("estimate_list")
 class EstimateListData(msgspec.Struct, kw_only=True, frozen=True):
     """
-    Serialization struct for ``svy.estimation.estimate.EstimateList``.
+    Serialization struct for a ``svy.estimation.ResultList`` of ``Estimate``.
 
     A multi-estimate result — several variables, several probabilities, or
     both. Each member serializes exactly as a standalone ``Estimate`` would.
