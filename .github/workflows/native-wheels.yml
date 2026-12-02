@@ -1,6 +1,6 @@
 name: Native wheels
 # Builds the svy-rs and svy-io extension wheels once per run for the test
-# workflows. Both are abi3 (cp311), so one wheel serves every Python in the
+# workflows. Both are abi3 (cp312), so one wheel serves every Python in the
 # matrix. Each wheel is cached on its own sources: a Python-only change skips
 # the Rust compile entirely.
 on:
@@ -28,7 +28,7 @@ jobs:
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "latest"
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Build svy-rs
         if: steps.svy-rs.outputs.cache-hit != 'true'
         run: uv build --package svy-rs --wheel --out-dir wheels/svy-rs

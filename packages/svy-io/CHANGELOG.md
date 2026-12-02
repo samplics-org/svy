@@ -4,6 +4,10 @@ All notable changes to **svy-io**, high-speed reading and writing of survey file
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: svy-io needs Python 3.12 or later,** as svy does; its wheels are built for the stable ABI from 3.12 (`abi3-py312`).
+
 ### Security
 
 - **The bundled zlib is 1.4** (`libz-sys` 1.1.33), up from 1.3.2, which has CVE-2026-85091. svy-io was not exposed: ReadStat does not use the affected `gz*` write path.

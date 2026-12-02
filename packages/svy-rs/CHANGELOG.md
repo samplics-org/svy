@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: svy-rs needs Python 3.12 or later,** as svy does; its wheels are built for the stable ABI from 3.12 (`abi3-py312`).
+
 ### Fixed
 
 - A rank test by domain whose domains compare different numbers of groups (two in one, three in another) returns a row per domain, each with the columns of both tests, null where one does not apply. It raised a shape error from stacking the rows.
