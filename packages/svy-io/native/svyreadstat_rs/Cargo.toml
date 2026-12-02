@@ -14,11 +14,11 @@ name = "svyreadstat_rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# ABI-stable for CPython ≥3.13. `extension-module` is enabled only through
+# ABI-stable for CPython ≥3.12. `extension-module` is enabled only through
 # this crate's feature of the same name (passed by maturin via pyproject.toml),
 # so `cargo test` links a normal binary against libpython instead of failing
 # on undefined Python symbols.
-pyo3 = { version = "0.30", features = ["abi3-py313"] }
+pyo3 = { version = "0.30", features = ["abi3-py312"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 arrow = "60"

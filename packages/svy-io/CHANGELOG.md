@@ -6,7 +6,7 @@ All notable changes to **svy-io**, high-speed reading and writing of survey file
 
 ### Changed
 
-- **Breaking: svy-io needs Python 3.13 or later,** following the Scientific Python ecosystem's SPEC 0; its wheels are built for the stable ABI from 3.13 (`abi3-py313`).
+- **Breaking: svy-io needs Python 3.12 or later,** as svy does; its wheels are built for the stable ABI from 3.12 (`abi3-py312`).
 
 ### Security
 

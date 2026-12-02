@@ -6,7 +6,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ### Changed
 
-- **Breaking: svy-rs needs Python 3.13 or later,** following the Scientific Python ecosystem's SPEC 0; its wheels are built for the stable ABI from 3.13 (`abi3-py313`).
+- **Breaking: svy-rs needs Python 3.12 or later,** as svy does; its wheels are built for the stable ABI from 3.12 (`abi3-py312`).
 
 ### Fixed
 
