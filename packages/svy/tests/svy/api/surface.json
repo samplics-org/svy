@@ -3521,7 +3521,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -3586,7 +3586,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -8354,7 +8354,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -8419,7 +8419,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -9514,7 +9514,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -9617,7 +9617,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -10430,7 +10430,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -10495,7 +10495,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -11308,7 +11308,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -11373,7 +11373,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -12525,7 +12525,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -12590,7 +12590,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -13476,7 +13476,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -13636,7 +13636,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -14505,7 +14505,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -14570,7 +14570,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -15383,7 +15383,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -15448,7 +15448,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -16318,7 +16318,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -16454,7 +16454,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -17165,7 +17165,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -17230,7 +17230,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -18123,7 +18123,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -18235,7 +18235,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -18866,7 +18866,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -18952,7 +18952,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }
@@ -20328,7 +20328,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "list[str]"
       }
@@ -20697,7 +20697,7 @@
        "annotation": "Optional[str]"
       },
       {
-       "name": "columns",
+       "name": "cols",
        "kind": "keyword_only",
        "annotation": "dict[str, str]"
       }

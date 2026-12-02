@@ -1026,7 +1026,7 @@ class Sample:
         """Refuse user columns named like svy's bookkeeping; ``error`` is the caller's area."""
         taken = [c for c in columns if c in BOOKKEEPING_COLUMNS]
         if taken:
-            raise error.reserved_columns(where=where, columns=taken)
+            raise error.reserved_columns(where=where, cols=taken)
 
     @staticmethod
     def _without_bookkeeping(data: pl.DataFrame) -> pl.DataFrame:
@@ -1329,7 +1329,7 @@ class Sample:
             if c in data.columns and not _unchanged(old.get_column(c), data.get_column(c))
         }
         if bad:
-            raise DesignError.weight_overwrite(where=where, columns=bad)
+            raise DesignError.weight_overwrite(where=where, cols=bad)
 
     def _install_data(self, data: pl.DataFrame, *, where: str, align: bool) -> None:
         """Checks run before anything is rebound; a later failure restores the
