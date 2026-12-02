@@ -5,7 +5,7 @@
 [tool.uv.workspace]
 members = [
   "packages/svy",
-  # "packages/svy-sae",
+  "packages/svy-sae",
   "packages/svy-io",
   "packages/svy-rs",
 ]

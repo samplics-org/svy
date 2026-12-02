@@ -1,0 +1,257 @@
+"""Monte Carlo simulation and area indicators for the EBP."""
+
+from functools import partial
+from typing import Callable, Sequence
+
+import jax
+import jax.numpy as jnp
+
+from svy_sae.kernels.unit.boxcox import inverse_transform
+
+
+def calc_mean(y, mask, N_i, threshold=None):
+    """Mean over each area's units."""
+    return jnp.sum(y * mask, axis=1) / jnp.maximum(N_i, 1.0)
+
+
+def calc_median(y, mask, N_i, threshold=None):
+    """Median of the valid units; even counts average the two middle values."""
+    y_safe = jnp.where(mask > 0, y, jnp.inf)
+    y_sorted = jnp.sort(y_safe, axis=1)
+    n = jnp.maximum(N_i, 1.0).astype(jnp.int32)
+    lo = jnp.take_along_axis(y_sorted, ((n - 1) // 2)[:, None], axis=1)[:, 0]
+    hi = jnp.take_along_axis(y_sorted, (n // 2)[:, None], axis=1)[:, 0]
+    return jnp.where(N_i > 0, 0.5 * (lo + hi), 0.0)
+
+
+def calc_headcount(y, mask, N_i, threshold):
+    """Poverty Headcount (FGT0)."""
+    is_poor = (y < threshold) * mask
+    return jnp.sum(is_poor, axis=1) / jnp.maximum(N_i, 1.0)
+
+
+def calc_poverty_gap(y, mask, N_i, threshold):
+    """Poverty Gap (FGT1)."""
+    gap = jnp.clip(1.0 - y / threshold, 0.0, None) * mask
+    return jnp.sum(gap, axis=1) / jnp.maximum(N_i, 1.0)
+
+
+def calc_poverty_severity(y, mask, N_i, threshold):
+    """Poverty Severity (FGT2)."""
+    gap = jnp.clip(1.0 - y / threshold, 0.0, None)
+    gap_sq = gap * gap * mask
+    return jnp.sum(gap_sq, axis=1) / jnp.maximum(N_i, 1.0)
+
+
+def calc_gini(y, mask, N_i, threshold=None):
+    """Gini coefficient of each area's units."""
+    y_safe = jnp.where(mask > 0, y, jnp.inf)
+    y_sorted = jnp.sort(y_safe, axis=1)
+
+    max_N = y.shape[1]
+
+    ranks = jnp.arange(1, max_N + 1, dtype=jnp.float32)
+    valid_rank_mask = ranks[None, :] <= N_i[:, None]
+
+    y_s = jnp.where(valid_rank_mask, y_sorted, 0.0)
+
+    weighted_sum = jnp.sum(ranks[None, :] * y_s, axis=1)
+    total_sum = jnp.sum(y_s, axis=1)
+
+    numerator = 2.0 * weighted_sum
+    denominator = N_i * total_sum
+
+    gini = jnp.where(denominator > 1e-10, numerator / denominator - (N_i + 1.0) / N_i, 0.0)
+
+    return gini
+
+
+def calc_qsr(y, mask, N_i, threshold=None):
+    """Quintile share ratio (S80/S20) of each area's units."""
+    y_safe = jnp.where(mask > 0, y, jnp.inf)
+    y_sorted = jnp.sort(y_safe, axis=1)
+
+    max_N = y.shape[1]
+    ranks = jnp.arange(1, max_N + 1, dtype=jnp.float32)
+    valid_rank_mask = ranks[None, :] <= N_i[:, None]
+    y_s = jnp.where(valid_rank_mask, y_sorted, 0.0)
+
+    cut_20 = (0.2 * N_i).astype(jnp.int32)
+    cut_80 = (0.8 * N_i).astype(jnp.int32)
+
+    r_broad = ranks[None, :]
+
+    mask_bot = r_broad <= cut_20[:, None]
+    mask_top = (r_broad > cut_80[:, None]) & (r_broad <= N_i[:, None])
+
+    sum_bot = jnp.sum(y_s * mask_bot, axis=1)
+    sum_top = jnp.sum(y_s * mask_top, axis=1)
+
+    return jnp.where(sum_bot > 1e-6, sum_top / sum_bot, 0.0)
+
+
+def _generate_synthetic_population(
+    k1_areas,
+    k2_areas,
+    X_pop_padded,
+    beta,
+    u_eblup,
+    sigma_u_cond,
+    sigma_e,
+    lmbda,
+    shift,
+    max_N,
+    transformation,
+):
+    """Simulate one population from per-area keys, so draws do not depend on bucketing.
+
+    `max_N` may differ between buckets: `normal(k, (n,))` is a prefix of `normal(k, (m,))`.
+    """
+
+    def generate_area(k_u, k_e, X_i, u_i, u_cond_scale):
+        # Draw in the design's dtype (float32; see simulate_ebp_padded).
+        u_sim = u_i + jax.random.normal(k_u, dtype=X_i.dtype) * u_cond_scale
+        e_sim = jax.random.normal(k_e, (max_N,), dtype=X_i.dtype) * sigma_e
+
+        term_fixed = X_i @ beta
+        y_star = term_fixed + u_sim + e_sim
+
+        y_trans = inverse_transform(y_star, lmbda, transformation)
+        y_out = y_trans - shift
+        # A draw past the Box-Cox pole maps to 0, so one unit cannot make its area's
+        # indicator non-finite. Never fires for lambda >= 0, log or none.
+        return jnp.where(jnp.isfinite(y_out), y_out, 0.0)
+
+    return jax.vmap(generate_area)(k1_areas, k2_areas, X_pop_padded, u_eblup, sigma_u_cond)
+
+
+#: Bytes per batch of simulated draws. Batch size barely affects speed, while peak
+#: memory (about ten times this) tracks it, so it is kept low.
+_SIM_BYTES_BUDGET = 64 * 1024 * 1024
+
+
+def _mc_batch_size(n_areas: int, max_N: int, n_mc: int) -> int:
+    """Monte Carlo draws to hold at once; 4 bytes per cell, as the simulation is float32."""
+    per_draw = max(n_areas * max_N * 4, 1)
+    cap = int(min(n_mc, max(1, _SIM_BYTES_BUDGET // per_draw)))
+    if cap >= n_mc:
+        return cap
+    # Even batches: the scan pads the last one with draws it simulates and discards.
+    n_batches = -(-n_mc // cap)
+    return -(-n_mc // n_batches)
+
+
+@partial(
+    jax.jit,
+    static_argnames=["n_mc", "indicator_fns", "transformation", "n_areas_total"],
+)
+def simulate_ebp_padded(
+    rng_key,
+    n_mc: int,
+    X_pop_padded: jnp.ndarray,
+    mask_pop: jnp.ndarray,
+    beta: jnp.ndarray,
+    u_eblup: jnp.ndarray,
+    gamma: jnp.ndarray,
+    sigma_u: float,
+    sigma_e: float,
+    lmbda: float,
+    shift: float,
+    threshold: float,
+    indicator_fns: Sequence[Callable],
+    transformation: str = "boxcox",
+    area_idx=None,
+    n_areas_total: int | None = None,
+    y_obs=None,  # observed outcomes on the original scale, in the population layout
+    obs_mask=None,  # 1 where y_obs replaces the draw
+):
+    """EBP Monte Carlo simulation, batched so memory does not grow with n_mc.
+
+    Padded keys in the last batch get weight 0, so they stay out of the average.
+    """
+    n_areas, max_N, _ = X_pop_padded.shape
+
+    # Draws run in float32 (Monte Carlo error dwarfs its rounding). Every input is cast,
+    # scalars too, since one float64 operand promotes the draw back under x64.
+    f32 = jnp.float32
+    X_pop_padded = X_pop_padded.astype(f32)
+    mask_pop = mask_pop.astype(f32)
+    beta = beta.astype(f32)
+    u_eblup = u_eblup.astype(f32)
+    gamma = gamma.astype(f32)
+    sigma_u = jnp.asarray(sigma_u, f32)
+    sigma_e = jnp.asarray(sigma_e, f32)
+    lmbda = jnp.asarray(lmbda, f32)
+    shift = jnp.asarray(shift, f32)
+    threshold = jnp.asarray(threshold, f32)
+    if obs_mask is not None:
+        y_obs = y_obs.astype(f32)
+        obs_mask = obs_mask.astype(f32)
+
+    N_i = jnp.sum(mask_pop, axis=1)
+    sigma_u_cond = jnp.sqrt(sigma_u**2 * (1.0 - gamma))
+
+    keys = jax.random.split(rng_key, n_mc)
+
+    # Split keys over every area, then index, so an area's draws ignore its bucket.
+    n_split = n_areas_total if n_areas_total is not None else n_areas
+
+    def _area_keys(k):
+        keys_all = jax.random.split(k, n_split)
+        return keys_all if area_idx is None else keys_all[area_idx]
+
+    def single_iteration(key):
+        k1, k2 = jax.random.split(key, 2)
+        y_sim = _generate_synthetic_population(
+            _area_keys(k1),
+            _area_keys(k2),
+            X_pop_padded,
+            beta,
+            u_eblup,
+            sigma_u_cond,
+            sigma_e,
+            lmbda,
+            shift,
+            max_N,
+            transformation,
+        )
+        if obs_mask is not None:
+            # Sampled units keep their draws but discard them, so every other unit
+            # draws the same numbers as when the whole census is simulated.
+            y_sim = jnp.where(obs_mask > 0, y_obs, y_sim)
+        return tuple(fn(y_sim, mask_pop, N_i, threshold) for fn in indicator_fns)
+
+    batch = _mc_batch_size(n_areas, max_N, n_mc)
+    if batch >= n_mc:
+        # Small enough to do in one pass; keep the direct vmap. The mean over
+        # draws is taken in float64, like the scan accumulator below.
+        results_batch = jax.vmap(single_iteration)(keys)
+        return tuple(jnp.mean(res.astype(jnp.float64), axis=0) for res in results_batch)
+
+    n_batches = -(-n_mc // batch)  # ceil
+    pad = n_batches * batch - n_mc
+    keys_padded = jnp.concatenate([keys, jnp.zeros((pad, 2), dtype=keys.dtype)], axis=0)
+    weights = jnp.concatenate([jnp.ones(n_mc), jnp.zeros(pad)]).reshape(n_batches, batch)
+    keys_batched = keys_padded.reshape(n_batches, batch, 2)
+
+    def scan_step(carry, xs):
+        batch_keys, batch_weights = xs
+        res = jax.vmap(single_iteration)(batch_keys)
+        sums = tuple(jnp.sum(r * batch_weights[:, None], axis=0) for r in res)
+        return tuple(c + t for c, t in zip(carry, sums)), None
+
+    init = tuple(jnp.zeros(n_areas) for _ in indicator_fns)
+    totals, _ = jax.lax.scan(scan_step, init, (keys_batched, weights))
+    return tuple(t / n_mc for t in totals)
+
+
+# Keys are the names results report; callers map user spellings onto them.
+INDICATOR_REGISTRY = {
+    "Mean": calc_mean,
+    "Median": calc_median,
+    "Poverty Headcount": calc_headcount,
+    "Poverty Gap": calc_poverty_gap,
+    "Poverty Severity": calc_poverty_severity,
+    "Gini Coefficient": calc_gini,
+    "Quintile Share Ratio": calc_qsr,
+}

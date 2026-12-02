@@ -1,0 +1,74 @@
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from svy_sae import AreaLevel, UnitLevel
+from svy_sae.kernels import _progress
+
+
+DATA_DIR = Path(__file__).parent / "data"
+N_REPS = 7
+
+
+def _fh(n_reps):
+    smp = pl.read_csv(DATA_DIR / "eusilcA_smpAgg.csv")
+    AreaLevel(smp).fh(
+        y="Mean",
+        x=["Cash"],
+        area="Domain",
+        variance="Var_Mean",
+        mse="bootstrap",
+        n_reps=n_reps,
+        rstate=1,
+    )
+
+
+def _bhf(n_reps):
+    smp = pl.read_csv(DATA_DIR / "cornsoybean.csv")
+    pop = pl.read_csv(DATA_DIR / "cornsoybeanmeans.csv")
+    UnitLevel(smp).eblup(
+        y="CornHec",
+        x=["CornPix", "SoyBeansPix"],
+        area="County",
+        pop_data=pop,
+        pop_size="PopnSegments",
+        mse="bootstrap",
+        n_reps=n_reps,
+        rstate=1,
+    )
+
+
+def _ebp(n_reps):
+    smp = pl.read_csv(DATA_DIR / "sae_sample_20251230.csv")
+    pop = pl.read_csv(DATA_DIR / "sae_census_20251230.csv")
+    UnitLevel(smp).ebp(
+        y="income",
+        x=["age", "education"],
+        area="county_id",
+        pop_data=pop,
+        threshold=30000.0,
+        transformation="none",
+        n_mc=5,
+        n_reps=n_reps,
+        rstate=1,
+    )
+
+
+FITS = {"FH": _fh, "BHF": _bhf, "EBP": _ebp}
+
+
+@pytest.mark.parametrize("name", FITS)
+def test_bootstrap_counts_every_replicate(name, monkeypatch, capsys):
+    monkeypatch.setattr(_progress, "_DELAY", 0.0)
+    FITS[name](N_REPS)
+    err = capsys.readouterr().err
+    assert f"{name} bootstrap" in err
+    assert f"{N_REPS}/{N_REPS}" in err
+
+
+@pytest.mark.parametrize("name", FITS)
+def test_bootstrap_shorter_than_the_delay_prints_nothing(name, monkeypatch, capsys):
+    monkeypatch.setattr(_progress, "_DELAY", 600.0)
+    FITS[name](N_REPS)
+    assert capsys.readouterr().err == ""

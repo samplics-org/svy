@@ -6,6 +6,7 @@ PYTHON     := uv run python
 PKG_SVY    := packages/svy
 PKG_SVY_IO := packages/svy-io
 PKG_SVY_RS := packages/svy-rs
+PKG_SVY_SAE := packages/svy-sae
 
 # ====== helpers ======
 .PHONY: help
@@ -28,10 +29,16 @@ help:
 	@echo "  bench-record        - re-record the perf baseline (commit the result)"
 	@echo "  readme-svy          - re-run the README snippets and refresh their outputs"
 	@echo ""
-	@echo "Release Targets (PKG=svy|svy-io|svy-rs):"
+	@echo "Release Targets (PKG=svy|svy-sae|svy-io|svy-rs):"
 	@echo "  release-notes       - preview the notes CI will publish for the current version"
 	@echo "  release-check       - pre-flight a release BEFORE tagging (safe, read-only)"
 	@echo "  release-tag         - run release-check, then create and push the tag"
+	@echo ""
+	@echo "svy-sae Targets:"
+	@echo "  build-svy-sae       - build sdist + wheel for svy-sae"
+	@echo "  test-svy-sae        - run tests for svy-sae"
+	@echo "  test-svy-sae-slow   - run svy-sae's slow reference tests"
+	@echo "  lint-svy-sae        - lint svy-sae"
 	@echo ""
 	@echo "svy-io Targets (local dev only — published separately):"
 	@echo "  build-svy-io        - build svy-io native extension locally"
@@ -50,14 +57,18 @@ deps:
 	@echo "Deps installed."
 
 # ====== Linting ======
-.PHONY: lint lint-fix fmt fmt-fix lint-svy lint-svy-io lint-svy-rs
+.PHONY: lint lint-fix fmt fmt-fix lint-svy lint-svy-sae lint-svy-io lint-svy-rs
 
-lint: lint-svy lint-svy-io lint-svy-rs
+lint: lint-svy lint-svy-sae lint-svy-io lint-svy-rs
 	@echo "All lint checks passed."
 
 lint-svy:
 	@echo "▶ Linting svy..."
 	uv run ruff check $(PKG_SVY)/src $(PKG_SVY)/tests
+
+lint-svy-sae:
+	@echo "▶ Linting svy-sae..."
+	uv run ruff check $(PKG_SVY_SAE)/src $(PKG_SVY_SAE)/tests
 
 lint-svy-io:
 	@echo "▶ Linting svy-io..."
@@ -69,24 +80,27 @@ lint-svy-rs:
 
 lint-fix:
 	uv run ruff check --fix $(PKG_SVY)/src $(PKG_SVY)/tests
+	uv run ruff check --fix $(PKG_SVY_SAE)/src $(PKG_SVY_SAE)/tests
 	uv run ruff check --fix $(PKG_SVY_IO)/python $(PKG_SVY_IO)/tests
 	uv run ruff check --fix $(PKG_SVY_RS)/tests
 
 fmt:
 	@echo "▶ Checking formatting..."
 	uv run ruff format --check $(PKG_SVY)/src $(PKG_SVY)/tests
+	uv run ruff format --check $(PKG_SVY_SAE)/src $(PKG_SVY_SAE)/tests
 	uv run ruff format --check $(PKG_SVY_IO)/python $(PKG_SVY_IO)/tests
 	uv run ruff format --check $(PKG_SVY_RS)/tests
 
 fmt-fix:
 	uv run ruff format $(PKG_SVY)/src $(PKG_SVY)/tests
+	uv run ruff format $(PKG_SVY_SAE)/src $(PKG_SVY_SAE)/tests
 	uv run ruff format $(PKG_SVY_IO)/python $(PKG_SVY_IO)/tests
 	uv run ruff format $(PKG_SVY_RS)/tests
 
 # ====== Testing ======
-.PHONY: test-all test-svy test-svy-io test-svy-rs
+.PHONY: test-all test-svy test-svy-sae test-svy-sae-slow test-svy-io test-svy-rs
 
-test-all: test-svy test-svy-io test-svy-rs
+test-all: test-svy test-svy-sae test-svy-io test-svy-rs
 	@echo "All tests passed."
 
 test-svy:
@@ -96,6 +110,14 @@ test-svy:
 readme-svy:
 	@echo "▶ Refreshing README outputs..."
 	cd $(PKG_SVY) && uv run python scripts/render_readme.py
+
+test-svy-sae:
+	@echo "▶ Testing svy-sae..."
+	cd $(PKG_SVY_SAE) && uv run pytest
+
+test-svy-sae-slow:
+	@echo "▶ Testing svy-sae (slow reference runs)..."
+	cd $(PKG_SVY_SAE) && uv run pytest -m slow
 
 test-svy-io:
 	@echo "▶ Testing svy-io..."
@@ -148,6 +170,12 @@ bench-record:
 build-svy:
 	@echo "▶ Building svy..."
 	cd $(PKG_SVY) && uv build
+
+# ====== svy-sae (pure Python) ======
+.PHONY: build-svy-sae
+build-svy-sae:
+	@echo "▶ Building svy-sae..."
+	uv build --package svy-sae
 
 # ====== svy-io (local dev convenience) ======
 

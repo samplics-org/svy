@@ -1,0 +1,286 @@
+"""Specs passed to the estimators: transforms, benchmarks, area-effect structures, indicators.
+
+- Each spec carries only its own options, so invalid combinations cannot be written.
+- Suffixed transform names leave `Log`/`Logit` free for link functions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum, unique
+from typing import TYPE_CHECKING, ClassVar, Literal
+
+
+if TYPE_CHECKING:
+    import polars as pl
+
+    from svy_sae.proximity import Prox
+
+
+def _backtransform(kind: str, value: str, allowed: tuple[str, ...]) -> str:
+    v = str(value).strip().lower()
+    if v not in allowed:
+        raise ValueError(
+            f"backtransform={value!r} is not available for the {kind} transformation; "
+            f"expected one of {list(allowed)}."
+        )
+    return v
+
+
+@dataclass(frozen=True)
+class LogTransform:
+    """Log of positive direct estimates; sampling variance by the delta method.
+
+    Parameters
+    ----------
+    backtransform
+        "bc", the Slud-Maiti correction, is the mean of the exponentiated area value
+        given the data; "crude" adds half the log-scale MSE before exponentiating,
+        and needs the analytical MSE; "naive" exponentiates the estimate.
+    """
+
+    backtransform: Literal["bc", "crude", "naive"] = "bc"
+    kind: ClassVar[str] = "log"
+
+    def __post_init__(self):
+        object.__setattr__(
+            self,
+            "backtransform",
+            _backtransform(self.kind, self.backtransform, ("bc", "crude", "naive")),
+        )
+
+
+@dataclass(frozen=True)
+class ArcsinTransform:
+    """arcsin(sqrt(p)) of proportions in [0, 1].
+
+    Parameters
+    ----------
+    backtransform
+        "bc" is the mean of the back-transformed area value given the data;
+        "naive" inverts the transformation at the estimate.
+    eff_size
+        Column of effective sample sizes, giving the variance 1/(4n). None uses the
+        delta method, which cannot take p = 0 or 1.
+    """
+
+    backtransform: Literal["bc", "naive"] = "bc"
+    eff_size: str | None = None
+    kind: ClassVar[str] = "arcsin"
+
+    def __post_init__(self):
+        object.__setattr__(
+            self, "backtransform", _backtransform(self.kind, self.backtransform, ("bc", "naive"))
+        )
+
+
+@dataclass(frozen=True)
+class LogitTransform:
+    """log(p / (1 - p)) of proportions in (0, 1); sampling variance by the delta method.
+
+    Parameters
+    ----------
+    backtransform
+        "bc" is the mean of the back-transformed area value given the data;
+        "naive" inverts the transformation at the estimate.
+    """
+
+    backtransform: Literal["bc", "naive"] = "bc"
+    kind: ClassVar[str] = "logit"
+
+    def __post_init__(self):
+        object.__setattr__(
+            self, "backtransform", _backtransform(self.kind, self.backtransform, ("bc", "naive"))
+        )
+
+
+FHTransform = LogTransform | ArcsinTransform | LogitTransform
+
+_BY_NAME: dict[str, type] = {
+    "log": LogTransform,
+    "arcsin": ArcsinTransform,
+    "arcsine": ArcsinTransform,
+    "asin": ArcsinTransform,
+    "logit": LogitTransform,
+}
+
+
+def resolve_fh_transform(value: str | FHTransform | None) -> FHTransform | None:
+    """None for no transformation; a name gives that transformation with its defaults."""
+    if value is None:
+        return None
+    if isinstance(value, (LogTransform, ArcsinTransform, LogitTransform)):
+        return value
+    if isinstance(value, str):
+        key = value.strip().lower()
+        if key in ("none", "identity", "no"):
+            return None
+        if key in _BY_NAME:
+            return _BY_NAME[key]()
+        raise ValueError(
+            f"transformation={value!r} is not recognised. Expected one of "
+            "['none', 'log', 'arcsin', 'logit'] (case-insensitive) or a "
+            "LogTransform, ArcsinTransform or LogitTransform."
+        )
+    raise TypeError(
+        "transformation must be a name or a LogTransform, ArcsinTransform or "
+        f"LogitTransform; got {type(value).__name__}."
+    )
+
+
+_METHODS = ("ratio", "raking")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Benchmark:
+    """Adjust estimates so each group's size-weighted mean equals its target.
+
+    Parameters
+    ----------
+    method
+        "ratio" scales a group's estimates by target / weighted mean; "raking"
+        shifts them by target - weighted mean.
+    targets
+        A number benchmarks all areas together; a frame has one row per group.
+    sizes
+        One row per area: the area key, its population size and, with grouped
+        targets, its group. Sizes are normalised within each group.
+    area
+        Column of area keys in `sizes`.
+    size
+        Column of population sizes in `sizes`.
+    group
+        Column of groups in `sizes` and `targets`; needed with a frame of targets.
+    target
+        Column of target values in `targets`.
+    direct_weight
+        Column in `sizes`: each area's weight in its group's direct estimate, when
+        the targets are direct estimates from the same survey. The bootstrap then
+        re-estimates them in each replicate; without it they are known totals.
+    """
+
+    method: Literal["ratio", "raking"]
+    targets: float | pl.DataFrame
+    sizes: pl.DataFrame
+    area: str
+    size: str
+    group: str | None = None
+    target: str = "target"
+    direct_weight: str | None = None
+
+    def __post_init__(self):
+        # Imported here so the transforms above stay free of svy's slow import.
+        import polars as pl
+
+        from svy.errors import UsageError
+
+        method = str(self.method).strip().lower()
+        if method not in _METHODS:
+            raise ValueError(
+                f"method={self.method!r} is not recognised. Expected one of {list(_METHODS)}."
+            )
+        object.__setattr__(self, "method", method)
+
+        grouped = isinstance(self.targets, pl.DataFrame)
+        if grouped != (self.group is not None):
+            raise UsageError(
+                title="Targets and groups do not match",
+                detail=(
+                    "A frame of targets needs group= to name the group column; a single "
+                    "number benchmarks all areas together and takes no group."
+                ),
+                param="group",
+                got=self.group,
+                hint="Pass group='region' with a targets frame, or a number without group=.",
+            )
+        needed = [self.area, self.size] + ([self.group] if grouped else [])
+        needed += [self.direct_weight] if self.direct_weight else []
+        _require_columns(self.sizes, needed, "sizes")
+        if grouped:
+            _require_columns(self.targets, [self.group, self.target], "targets")
+
+
+@dataclass(frozen=True)
+class Independent:
+    """Independent area effects: the standard Fay-Herriot model."""
+
+
+@dataclass(frozen=True)
+class AR1:
+    """Area effect plus an AR(1) area-by-time effect (Rao-Yu); needs fh(time=...).
+
+    Periods are taken in sorted order and treated as equally spaced.
+    """
+
+
+@dataclass(frozen=True)
+class SAR:
+    """Simultaneous autoregressive area effects, u = rho W u + v.
+
+    W, the proximity matrix, is row-standardised at fit time so rho lies in (-1, 1).
+    Every fitted area needs a neighbour.
+
+    Parameters
+    ----------
+    proximity
+        How W is built: `ContiguityProx`, `NearestProx`, `DistanceProx` or
+        `PairsProx`.
+    """
+
+    proximity: Prox
+
+    def __post_init__(self):
+        from svy.errors import UsageError
+        from svy_sae.proximity import _TYPES
+
+        if not isinstance(self.proximity, _TYPES):
+            raise UsageError(
+                title="SAR needs a proximity",
+                detail=f"Got {type(self.proximity).__name__}.",
+                param="proximity",
+                hint=(
+                    "SAR(ContiguityProx(rule='rook')), SAR(NearestProx(x='lon', y='lat', k=5)), "
+                    "or SAR(PairsProx(neighbors=pairs, area='a', neighbor='b'))."
+                ),
+            )
+
+
+def _require_columns(frame: pl.DataFrame, cols: list[str], name: str) -> None:
+    import polars as pl
+
+    from svy.errors import UsageError
+
+    if not isinstance(frame, pl.DataFrame):
+        raise UsageError(
+            title=f"{name} must be a DataFrame",
+            detail=f"{name} is {type(frame).__name__}.",
+            param=name,
+        )
+    missing = [c for c in cols if c not in frame.columns]
+    if missing:
+        raise UsageError(
+            title=f"Missing columns in {name}",
+            detail=f"{name} has no column {missing}.",
+            param=name,
+            got=frame.columns,
+            expected=cols,
+        )
+
+
+@unique
+class Indicator(StrEnum):
+    """Built-in indicators for `UnitLevel.ebp`."""
+
+    MEAN = "Mean"
+    MEDIAN = "Median"
+
+    # Foster-Greer-Thorbecke (FGT) indices
+    POVERTY_HEADCOUNT = "Poverty Headcount"  # FGT0: Proportion of poor
+    POVERTY_GAP = "Poverty Gap"  # FGT1: Average normalized gap
+    POVERTY_SEVERITY = "Poverty Severity"  # FGT2: Squared gap
+
+    GINI = "Gini Coefficient"
+    QSR = "Quintile Share Ratio"  # S80/S20
+
+    def __str__(self):
+        return self.value

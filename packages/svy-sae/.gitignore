@@ -1,0 +1,6 @@
+# The root ignores these folders repo-wide; svy-sae tracks its own.
+!examples/
+!benchmarks/*
+!tests/svy_sae/data/
+# Derived from the local census fixtures under data/, which stay untracked.
+benchmarks/.cache/

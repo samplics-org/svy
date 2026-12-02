@@ -1,0 +1,215 @@
+"""Neighbour pairs behind the proximity types: from points, or from polygons."""
+
+from __future__ import annotations
+
+import numpy as np
+
+
+EARTH_RADIUS_KM = 6371.0088  # mean radius (IUGG)
+
+
+def coordinate_pairs(frame, area, x, y, k, distance, by, power, lonlat):
+    import polars as pl
+
+    from scipy.spatial import cKDTree
+
+    from svy.errors import UsageError
+    from svy_sae.specs import _require_columns
+
+    _require_columns(frame, [area, x, y], "frame")
+    keys = frame[area]
+    n = frame.height
+    if keys.null_count() or keys.is_duplicated().any():
+        raise UsageError(
+            title="Area keys must be unique and non-null",
+            detail=f"{area!r} identifies one point per area.",
+            param="area",
+        )
+    xy = frame.select(pl.col(x, y).cast(pl.Float64)).to_numpy()
+    if not np.isfinite(xy).all():
+        raise UsageError(
+            title="Missing coordinates",
+            detail=f"{x!r} and {y!r} must be finite for every area.",
+            param="frame",
+        )
+    if k is not None and k >= n:
+        raise UsageError(
+            title="Invalid k",
+            detail=f"k must be below the number of areas ({n}), got {k}.",
+            param="k",
+        )
+
+    if lonlat:
+        if np.abs(xy[:, 1]).max() > 90 or np.abs(xy[:, 0]).max() > 360:
+            raise UsageError(
+                title="Not longitude/latitude",
+                detail=f"With lonlat=True, {x!r} is longitude and {y!r} latitude, in degrees.",
+                param="lonlat",
+            )
+        lon, lat = np.radians(xy[:, 0]), np.radians(xy[:, 1])
+        # Points on the unit sphere: straight-line (chord) order is great-circle order.
+        pts = np.column_stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+    else:
+        pts = xy
+    tree = cKDTree(pts)
+
+    if k is not None:
+        _, idx = tree.query(pts, k=k + 1)
+        # Each point's own index is dropped; with coincident points it need not come first.
+        rows = [[j for j in idx[i] if j != i][:k] for i in range(n)]
+        i_idx = np.repeat(np.arange(n), k)
+        j_idx = np.concatenate(rows)
+    else:
+        r = 2 * np.sin(distance / (2 * EARTH_RADIUS_KM)) if lonlat else distance
+        pairs = np.array(sorted(tree.query_pairs(r)), dtype=int).reshape(-1, 2)
+        i_idx = np.concatenate([pairs[:, 0], pairs[:, 1]])
+        j_idx = np.concatenate([pairs[:, 1], pairs[:, 0]])
+        alone = np.setdiff1d(np.arange(n), i_idx)
+        if alone.size:
+            raise UsageError(
+                title="Areas without neighbours",
+                detail=(
+                    f"{keys.gather(alone[:10]).to_list()} have no other area within "
+                    f"{distance}{' km' if lonlat else ''}."
+                ),
+                param="distance",
+                hint="Raise distance, or use k= so every area has neighbours.",
+            )
+
+    chord = np.linalg.norm(pts[i_idx] - pts[j_idx], axis=1)
+    dist = 2 * EARTH_RADIUS_KM * np.arcsin(np.clip(chord / 2, 0, 1)) if lonlat else chord
+    if by is None:
+        w = np.ones(len(dist))
+    else:
+        if (dist == 0).any():
+            raise UsageError(
+                title="Coincident coordinates",
+                detail="Two neighbouring areas share a point, so 1 / distance is infinite.",
+                param="by",
+                hint="Use by=None, or separate the points.",
+            )
+        w = dist ** (-float(power))
+
+    order = np.lexsort((dist, i_idx))
+    return pl.DataFrame(
+        {
+            "area": keys.gather(i_idx[order]),
+            "neighbor": keys.gather(j_idx[order]),
+            "distance": dist[order],
+            "proximity": w[order],
+        }
+    )
+
+
+def polygon_pairs(frame, area, geometry, rule, by, islands):
+    import polars as pl
+
+    from svy.errors import UsageError
+    from svy_sae.specs import _require_columns
+
+    try:
+        import polars_st as st
+    except ImportError:
+        raise ImportError(
+            "ContiguityProx needs polars-st: pip install 'svy-sae[spatial]'."
+        ) from None
+
+    _require_columns(frame, [area, geometry], "frame")
+    keys = frame[area]
+    if keys.null_count() or keys.is_duplicated().any():
+        raise UsageError(
+            title="Area keys must be unique and non-null",
+            detail=f"{area!r} identifies one polygon per area; merge an area's parts first.",
+            param="area",
+        )
+    geom = st.geom(geometry)
+    shapes = frame.select(
+        pl.col(geometry).is_null().alias("missing"),
+        geom.st.geometry_type().cast(pl.Utf8).alias("type"),
+        geom.st.is_valid_reason().alias("reason"),
+    )
+    if shapes["missing"].any():
+        raise UsageError(
+            title="Missing polygons",
+            detail=f"{keys.filter(shapes['missing']).to_list()[:10]} have no geometry.",
+            param="frame",
+        )
+    not_polygon = ~shapes["type"].is_in(["Polygon", "MultiPolygon"])
+    if not_polygon.any():
+        raise UsageError(
+            title="Not polygons",
+            detail=(
+                f"{keys.filter(not_polygon).to_list()[:10]} are "
+                f"{shapes['type'].filter(not_polygon).unique().sort().to_list()}."
+            ),
+            param="frame",
+            hint="Use NearestProx or DistanceProx for one point per area.",
+        )
+    invalid = shapes["reason"] != "Valid Geometry"
+    if invalid.any():
+        raise UsageError(
+            title="Invalid polygons",
+            detail=f"{dict(zip(keys.filter(invalid).to_list()[:5], shapes['reason'].filter(invalid)))}",
+            param="frame",
+            hint=f"Repair them first: frame.with_columns(st.geom({geometry!r}).st.make_valid()).",
+        )
+
+    g = (
+        frame.select(pl.col(area).alias("area"), geom.alias("geometry"))
+        .with_row_index("i")
+        .with_columns(
+            st.geom("geometry").st.bounds().arr.to_struct(["x0", "y0", "x1", "y1"]).alias("box")
+        )
+        .unnest("box")
+    )
+    # Bounding boxes that overlap are the only candidates; GEOS then tests the shapes.
+    pairs = (
+        g.join_where(
+            g,
+            pl.col("i") < pl.col("i_nb"),
+            pl.col("x0") <= pl.col("x1_nb"),
+            pl.col("x0_nb") <= pl.col("x1"),
+            pl.col("y0") <= pl.col("y1_nb"),
+            pl.col("y0_nb") <= pl.col("y1"),
+            suffix="_nb",
+        )
+        .filter(st.geom("geometry").st.intersects(st.geom("geometry_nb")))
+        .select(
+            "area",
+            "area_nb",
+            border=st.geom("geometry")
+            .st.boundary()
+            .st.intersection(st.geom("geometry_nb").st.boundary())
+            .st.length(),
+        )
+    )
+    if rule == "rook":
+        pairs = pairs.filter(pl.col("border") > 0)
+    both = pl.concat(
+        [
+            pairs.select("area", neighbor="area_nb", border="border"),
+            pairs.select(area="area_nb", neighbor="area", border="border"),
+        ]
+    )
+    w = pl.lit(1.0) if by is None else pl.col("border")
+    both = both.with_columns(proximity=w)
+    if islands == "nearest":
+        both = pl.concat([both, _nearest_to_islands(g, both, st)])
+    return both.sort("area", "neighbor")
+
+
+def _nearest_to_islands(g, pairs, st):
+    import polars as pl
+
+    shapes = g.select("i", "area", "geometry")
+    return (
+        shapes.filter(~pl.col("area").is_in(pairs["area"].unique().implode()))
+        .join(shapes, how="cross", suffix="_nb")
+        .filter(pl.col("i") != pl.col("i_nb"))
+        .with_columns(gap=st.geom("geometry").st.distance(st.geom("geometry_nb")))
+        .sort("gap", "area_nb")
+        .group_by("i", maintain_order=True)
+        .first()
+        # The island's only link is all of its row once W is row-standardised.
+        .select("area", neighbor="area_nb", border=pl.lit(0.0), proximity=pl.lit(1.0))
+    )

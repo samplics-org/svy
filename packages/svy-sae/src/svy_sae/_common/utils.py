@@ -1,0 +1,182 @@
+from typing import List, Sequence, Tuple, Union
+
+import numpy as np
+import polars as pl
+
+from svy.core.terms import Cat, Feature
+from svy.errors import ModelError
+
+
+def resolve_model_features(
+    x: Union[str, Feature, Sequence[Union[str, Feature]]], df_lazy: pl.LazyFrame
+) -> Tuple[List[pl.Expr], List[str]]:
+    """Expressions and column names for `x`, expanding each Cat into dummies."""
+    if isinstance(x, (str, Cat)):
+        x = [x]
+    elif not isinstance(x, (list, tuple)):
+        x = [x]
+
+    feature_specs = list(x) if x else []
+    feature_exprs = []
+    feature_names = []
+
+    for feat in feature_specs:
+        if isinstance(feat, str):
+            feature_names.append(feat)
+            feature_exprs.append(pl.col(feat))
+        elif hasattr(feat, "name"):
+            if isinstance(feat, Cat):
+                try:
+                    unique_vals_df = df_lazy.select(feat.name).unique().collect()
+                    levels = sorted(unique_vals_df.get_column(feat.name).drop_nulls().to_list())
+                except Exception as e:
+                    raise ModelError(title="Categorical Resolution Error", detail=str(e))
+
+                if len(levels) < 2:
+                    continue
+
+                ref_val = feat.ref
+                if ref_val is not None and ref_val in levels:
+                    levels = [ref_val] + [v for v in levels if v != ref_val]
+
+                for level in levels[1:]:
+                    dummy_name = f"{feat.name}_{level}"
+                    expr = (pl.col(feat.name) == level).cast(pl.Float64).alias(dummy_name)
+                    feature_exprs.append(expr)
+                    feature_names.append(dummy_name)
+            else:
+                feature_names.append(feat.name)
+                feature_exprs.append(pl.col(feat.name))
+        else:
+            feature_names.append(str(feat))
+            feature_exprs.append(pl.col(str(feat)))
+
+    return feature_exprs, feature_names
+
+
+def covariate_matrix(df: pl.DataFrame, names: Sequence[str]) -> np.ndarray:
+    """Columns `names` of `df` as an (n, len(names)) array."""
+    # A frame with no columns has height 0, so select([]) alone would lose the rows.
+    return df.select(names).to_numpy().reshape(df.height, len(names))
+
+
+def check_identified(X: np.ndarray, names: Sequence[str]) -> None:
+    """Raise if a column of the design is zero or a combination of the columns before it."""
+    m, p = X.shape
+    norms = np.linalg.norm(X, axis=0)
+    # Unit-norm columns, so the tolerance does not depend on the covariates' units; zero rows
+    # make R square without changing which columns depend on earlier ones.
+    Xn = np.vstack((X / np.where(norms > 0, norms, 1.0), np.zeros((max(p - m, 0), p))))
+    r_jj = np.abs(np.diag(np.linalg.qr(Xn, mode="r")))
+    redundant = [name for name, r in zip(names, r_jj) if r <= max(m, p) * np.finfo(float).eps]
+    if redundant:
+        raise ModelError(
+            title="Collinear covariates",
+            detail=(
+                f"{redundant} are zero, constant, or a linear combination of the columns "
+                f"before them in {list(names)}, so the fixed effects are not identified. "
+                "Drop them; a constant covariate duplicates the intercept."
+            ),
+        )
+
+
+def optimization_failed() -> ModelError:
+    """The error an area-level fit raises when its optimizer does not converge."""
+    return ModelError(
+        title="Optimization failed",
+        detail="The optimizer did not converge, so the variance components are unreliable.",
+        hint="Raise max_iter, rescale the outcome, or drop collinear covariates.",
+    )
+
+
+def sort_predictions(predictions):
+    """Predictions by area, numerically when every label is a number, then by indicator.
+
+    Input order can vary run to run (`group_by` does not keep it), so output order must not.
+    """
+    preds = list(predictions)
+    try:
+        numeric = {p.area: float(p.area) for p in preds}
+    except (TypeError, ValueError):
+        numeric = None
+
+    def key(pred):
+        indicator = getattr(pred, "indicator", "") or ""
+        if numeric is None:
+            return (str(pred.area), indicator)
+        return (numeric[pred.area], indicator)
+
+    return sorted(preds, key=key)
+
+
+def data_key(keys: Sequence, *columns: np.ndarray) -> str:
+    """Hash of the rows the likelihood was evaluated on, independent of their order."""
+    import hashlib
+
+    labels, codes = np.unique(np.array([str(k) for k in keys], dtype=object), return_inverse=True)
+    values = [np.ascontiguousarray(c, dtype=float) for c in columns]
+    order = np.lexsort((*reversed(values), codes))
+    digest = hashlib.blake2b(digest_size=16)
+    digest.update("\x1f".join(labels).encode())
+    digest.update(codes[order].astype(np.int64).tobytes())
+    for v in values:
+        digest.update(b"\x1e" + v[order].tobytes())
+    return digest.hexdigest()
+
+
+def size_buckets(counts, n_buckets):
+    """Index arrays, largest areas first, grouping areas into the fewest padded cells.
+
+    - Equal-count groups pad heavily when a few large areas sit among many small ones.
+    - Ties keep fewer groups: each group is another compiled shape.
+    """
+    from collections import deque
+
+    counts = np.asarray(counts)
+    if counts.size == 0:
+        return []
+    order = np.argsort(-counts, kind="stable")
+    s = [int(c) for c in counts[order]]  # Python ints: the hull's cross-products pass 2**53
+    n = len(s)
+    # best[j]: fewest cells covering the j largest areas. A group [i, j) costs
+    # (j - i) * s[i], a line in j with slope s[i], so each layer is a lower
+    # envelope query, linear in n because slopes fall while queries rise.
+    best = [0] + [None] * n
+    starts = []
+    for _ in range(max(1, min(int(n_buckets), n))):
+        new, start = list(best), list(range(n + 1))
+        hull = deque()  # (slope, intercept, i)
+        for j in range(1, n + 1):
+            i = j - 1
+            if best[i] is not None:
+                _push(hull, (s[i], best[i] - i * s[i], i))
+            while len(hull) >= 2 and _at(hull[1], j) <= _at(hull[0], j):
+                hull.popleft()
+            if hull and (new[j] is None or _at(hull[0], j) < new[j]):
+                new[j], start[j] = _at(hull[0], j), hull[0][2]
+        starts.append(start)
+        best = new
+    groups, j = [], n
+    for start in reversed(starts):
+        if start[j] != j:
+            groups.append(order[start[j] : j])
+            j = start[j]
+    return groups[::-1]
+
+
+def _at(line, x):
+    return line[0] * x + line[1]
+
+
+def _push(hull, line):
+    if hull and hull[-1][0] == line[0]:
+        if hull[-1][1] <= line[1]:
+            return
+        hull.pop()
+    # The last line is never lowest once the new, shallower one is in.
+    while len(hull) >= 2:
+        (a0, a1, _), (b0, b1, _) = hull[-2], hull[-1]
+        if (line[1] - a1) * (a0 - b0) > (b1 - a1) * (a0 - line[0]):
+            break
+        hull.pop()
+    hull.append(line)

@@ -1,0 +1,139 @@
+import importlib.util
+import os
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+
+# Set through the environment rather than `jax.config` so that importing svy_sae does not
+# import JAX (public names resolve lazily); JAX reads them when it is first imported.
+_CACHE_DIR = Path.home() / ".cache" / "svy_sae" / "jax_cache"
+_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+os.environ.setdefault("JAX_ENABLE_X64", "1")
+os.environ.setdefault("JAX_COMPILATION_CACHE_DIR", str(_CACHE_DIR))
+
+# JAX caches only computations slower to compile than this (default 1 s); our kernels
+# are many and small, so the default would cache none of them.
+os.environ.setdefault("JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS", "0.0")
+
+# Without filelock, a size limit makes JAX silently disable the cache, not leave it unbounded.
+if importlib.util.find_spec("filelock") is not None:
+    os.environ.setdefault("JAX_COMPILATION_CACHE_MAX_SIZE", str(512 * 1024 * 1024))
+
+
+if TYPE_CHECKING:
+    from .area import AreaLevel
+    from .proximity import (
+        ContiguityProx,
+        DistanceProx,
+        NearestProx,
+        PairsProx,
+        Prox,
+        Proximity,
+    )
+    from .results import (
+        AreaMatch,
+        BenchmarkReport,
+        FixedEffect,
+        SAEPred,
+        SAEResults,
+        SAEStats,
+        Selection,
+        VarianceComponent,
+        compare,
+    )
+    from .smoothing import smooth_variance
+    from .specs import (
+        AR1,
+        SAR,
+        ArcsinTransform,
+        Benchmark,
+        Independent,
+        Indicator,
+        LogitTransform,
+        LogTransform,
+    )
+    from .unit import UnitLevel
+    from .warmup import warmup
+
+
+# Public name -> defining submodule, imported on first use: `.area` and `.unit` pull in JAX.
+_LAZY_NAMES = {
+    "AreaLevel": ".area",
+    "UnitLevel": ".unit",
+    "smooth_variance": ".smoothing",
+    "warmup": ".warmup",
+    "Benchmark": ".specs",
+    "LogTransform": ".specs",
+    "ArcsinTransform": ".specs",
+    "LogitTransform": ".specs",
+    "Indicator": ".specs",
+    "Independent": ".specs",
+    "AR1": ".specs",
+    "SAR": ".specs",
+    "ContiguityProx": ".proximity",
+    "NearestProx": ".proximity",
+    "DistanceProx": ".proximity",
+    "PairsProx": ".proximity",
+    "Proximity": ".proximity",
+    "Prox": ".proximity",
+    "SAEResults": ".results",
+    "SAEStats": ".results",
+    "SAEPred": ".results",
+    "AreaMatch": ".results",
+    "BenchmarkReport": ".results",
+    "FixedEffect": ".results",
+    "VarianceComponent": ".results",
+    "Selection": ".results",
+    "compare": ".results",
+}
+
+
+def __getattr__(name: str):
+    module = _LAZY_NAMES.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+    from importlib import import_module
+
+    value = getattr(import_module(module, __name__), name)
+    globals()[name] = value  # cache so later lookups skip __getattr__
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(__all__)
+
+
+__all__ = [
+    "AreaLevel",
+    "UnitLevel",
+    "smooth_variance",
+    "Benchmark",
+    "LogTransform",
+    "ArcsinTransform",
+    "LogitTransform",
+    "Indicator",
+    "Independent",
+    "AR1",
+    "SAR",
+    "ContiguityProx",
+    "NearestProx",
+    "DistanceProx",
+    "PairsProx",
+    "Proximity",
+    "Prox",
+    "SAEStats",
+    "SAEPred",
+    "AreaMatch",
+    "BenchmarkReport",
+    "FixedEffect",
+    "VarianceComponent",
+    "Selection",
+    "SAEResults",
+    "compare",
+    "warmup",
+]
+
+__version__ = "0.7.2"
