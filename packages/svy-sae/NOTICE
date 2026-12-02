@@ -1,0 +1,8 @@
+svy-sae is MIT licensed (see LICENSE). The test suite carries datasets from other
+projects under their own licences; none of them ship in the wheel or sdist.
+
+tests/svy_sae/data:
+- cornsoybean.csv, cornsoybeanmeans.csv, grapes.csv, grapes_W.csv (from grapesprox),
+  incomedata.csv and milk.csv: datasets from the R package sae, GPL-2.
+- eusilcA_popAgg.csv and eusilcA_smpAgg.csv: datasets from the R package emdi, GPL-2.
+- nc_counties.gpkg: the North Carolina counties from the R package sf, GPL-2 or MIT.

@@ -1,0 +1,853 @@
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import msgspec
+import numpy as np
+import polars as pl
+
+from rich import box
+from rich.console import Group
+from rich.table import Table
+from rich.text import Text
+
+
+# Mirrors svy.core.types.Number without importing svy, which is slow; it must stay a
+# runtime binding because msgspec resolves field annotations when decoding.
+Number = int | float
+
+
+class FixedEffect(msgspec.Struct, frozen=True):
+    """A single row in the fixed effects table."""
+
+    term: str
+    est: Number
+    se: Number
+    t_score: Number
+    p_value: Number
+    lci: Number
+    uci: Number
+    indicator: str | None = None  # multivariate: the outcome this coefficient belongs to
+    time: Any = None
+
+    def __str__(self) -> str:
+        return (
+            f"FixedEffect(term={self.term!r}, "
+            f"est={self.est:.4f}, se={self.se:.4f}, "
+            f"z={self.t_score:.2f}, p={self.p_value:.4g})"
+        )
+
+
+class VarianceComponent(msgspec.Struct, frozen=True):
+    """One variance parameter: a variance, covariance or correlation of the random effects."""
+
+    name: str  # e.g. area, residual, rho_spatial
+    kind: Literal["variance", "covariance", "correlation"]
+    est: Number
+    se: Number | None = None  # None where the fit does not estimate it
+    indicator: str | None = None
+    time: Any = None
+
+    def __str__(self) -> str:
+        se = "" if self.se is None else f", se={self.se:.6g}"
+        return f"VarianceComponent(name={self.name!r}, kind={self.kind}, est={self.est:.6g}{se})"
+
+
+class SAEStats(msgspec.Struct, frozen=True):
+    """Model-level statistics."""
+
+    method: str
+    n_obs: int
+    n_areas: int
+    log_likelihood: Number
+    aic: Number
+    bic: Number
+    kic: Number
+    # Hash of the response and sampling variances on the model scale, by area; equal
+    # keys mean the likelihoods were evaluated on the same data.
+    data_key: str | None = None
+
+    def __str__(self) -> str:
+        return (
+            f"SAEStats(method={self.method}, "
+            f"n_areas={self.n_areas}, n_obs={self.n_obs}, "
+            f"logLik={self.log_likelihood:.4f})"
+        )
+
+
+class SAEPred(msgspec.Struct, frozen=True):
+    """One area's prediction, with its MSE, CV and interval."""
+
+    area: Any  # the caller's area id, in its own type
+    pred: Number
+    mse: Number
+    cv: Number  # defined as sqrt(mse)/pred
+    lci: Number
+    uci: Number
+    indicator: str = "mean"
+    in_sample: bool = True  # False: synthetic estimate, the area has no sample
+    time: Any = None
+
+    def __str__(self) -> str:
+        return (
+            f"SAEPred(area={self.area!r}, "
+            f"pred={self.pred:.4f}, mse={self.mse:.4f}, "
+            f"cv={self.cv:.4f})"
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        return {f: getattr(self, f) for f in self.__struct_fields__}
+
+
+class AreaMatch(msgspec.Struct, frozen=True):
+    """How the area keys of `data` and `pop_data` matched, and where covariates came from."""
+
+    keys: list[str]
+    n_data: int
+    n_pop: int
+    n_both: int
+    n_out_of_sample: int
+    from_data: list[str]
+    from_pop: list[str]
+    # In both frames; the `data` copy is the one used for sampled areas.
+    shadowed: list[str]
+
+    def __str__(self) -> str:
+        lines = [
+            f"Area keys ({', '.join(self.keys)}): data {self.n_data} rows, "
+            f"pop_data {self.n_pop} rows, in both {self.n_both}, "
+            f"out-of-sample {self.n_out_of_sample}",
+        ]
+        if self.from_pop:
+            lines.append(
+                f"Covariates from data: {', '.join(self.from_data) or '-'}; "
+                f"from pop_data: {', '.join(self.from_pop)}"
+            )
+        if self.shadowed:
+            lines.append(
+                f"In both frames, data used for sampled areas: {', '.join(self.shadowed)}"
+            )
+        return "\n".join(lines)
+
+
+class SelectionStep(msgspec.Struct, frozen=True):
+    step: int
+    change: str  # "+term" or "-term"; "" for the starting model
+    criterion: float
+
+
+class Selection(msgspec.Struct, frozen=True):
+    """Covariates chosen by AreaLevel.stepwise; pass `terms` to fh(x=...)."""
+
+    terms: list[Any]  # as given in x: column names or Features
+    criterion: Literal["aic", "bic", "kic"]
+    value: float
+    start: list[str]
+    path: list[SelectionStep]
+    n_areas: int
+
+    def to_polars(self) -> pl.DataFrame:
+        return pl.DataFrame(
+            msgspec.to_builtins(self.path),
+            schema={"step": pl.Int64, "change": pl.Utf8, "criterion": pl.Float64},
+        )
+
+    def __str__(self) -> str:
+        names = [t if isinstance(t, str) else getattr(t, "name", str(t)) for t in self.terms]
+        return (
+            f"Selected {names} by {self.criterion.upper()} = {self.value:.4f} "
+            f"in {len(self.path) - 1} steps, {self.n_areas} areas"
+        )
+
+
+class BenchmarkReport(msgspec.Struct, frozen=True):
+    """Each group's size-weighted mean before benchmarking, against its target."""
+
+    method: str
+    groups: list[Any]
+    targets: list[Number]
+    before: list[Number]
+
+    def __str__(self) -> str:
+        rel = [abs(t / b - 1) if b else float("inf") for t, b in zip(self.targets, self.before)]
+        i = int(np.argmax(rel))
+        return (
+            f"Benchmarked ({self.method}) to {len(self.groups)} group target"
+            f"{'s' if len(self.groups) != 1 else ''}; largest change {rel[i]:.1%} "
+            f"(group {self.groups[i]!r})"
+        )
+
+
+class DiagTest(msgspec.Struct, frozen=True):
+    """One model-level check; `statistic` alone when there is no test."""
+
+    name: str
+    applies_to: str  # residuals | area_effects | model
+    statistic: Number | None
+    df: Number | None = None
+    p_value: Number | None = None
+    indicator: str | None = None
+    time: Any = None
+
+
+class Finding(msgspec.Struct, frozen=True):
+    """A rule a fit failed, with svy's warning fields."""
+
+    code: str
+    level: str
+    title: str
+    detail: str
+    hint: str | None = None
+    indicator: str | None = None
+    time: Any = None
+
+
+class FitSettings(msgspec.Struct, frozen=True):
+    method: str
+    mse: str
+    n_reps: int | None = None
+    seed: int | None = None
+    transformation: str | None = None
+    backtransform: str | None = None
+    eff_size: str | None = None
+    benchmark: str | None = None
+
+
+class Diagnostics(msgspec.Struct):
+    """Everything the checks and plots of one fit read; nothing refers back to the data."""
+
+    table: dict[str, list[Any]]  # one row per predicted area
+    tests: list[DiagTest]
+    settings: FitSettings
+    n_params: int
+    benchmark: BenchmarkReport | None = None
+    units: dict[str, list[Any]] | None = None  # unit level: one row per sampled unit
+    level: Literal["area", "unit"] = "area"
+
+    def findings(
+        self,
+        *,
+        alpha: float = 0.05,
+        cv_max: float = 0.3,
+        boundary_tol: float = 1e-3,
+        cooks_max: float | None = None,  # None: 4 / number of sampled areas
+        shift_max: float = 0.1,
+        vif_max: float = 10.0,
+    ) -> list[Finding]:
+        """Rules applied to the stored statistics; thresholds are the caller's."""
+        if self.level == "unit":
+            from svy_sae.unit._diagnostics import apply_unit_rules
+
+            return apply_unit_rules(
+                self,
+                alpha=alpha,
+                cooks_max=cooks_max,
+                boundary_tol=boundary_tol,
+                vif_max=vif_max,
+            )
+        from svy_sae.area._diagnostics import apply_rules
+
+        return apply_rules(
+            self,
+            alpha=alpha,
+            cv_max=cv_max,
+            boundary_tol=boundary_tol,
+            cooks_max=cooks_max,
+            shift_max=shift_max,
+            vif_max=vif_max,
+        )
+
+    def calibration(
+        self,
+        *,
+        targets: float | pl.DataFrame,
+        sizes: pl.DataFrame,
+        area: str,
+        size: str,
+        group: str | None = None,
+        target: str = "target",
+    ) -> pl.DataFrame:
+        """Size-weighted mean of the estimates in each group against its target; adjusts nothing.
+
+        Arguments as for `Benchmark`. `difference` is aggregate / target - 1.
+        """
+        from svy_sae.area._diagnostics import calibration
+
+        return calibration(
+            self, targets=targets, sizes=sizes, area=area, size=size, group=group, target=target
+        )
+
+    def test(self, name: str) -> DiagTest | None:
+        return next((t for t in self.tests if t.name == name), None)
+
+
+def enc_hook(obj: Any) -> Any:
+    if isinstance(obj, (np.float32, np.float64)):
+        return float(obj)
+    if isinstance(obj, (np.int32, np.int64)):
+        return int(obj)
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, pl.DataType):
+        return str(obj)
+    raise TypeError(f"Encoding objects of type {type(obj)} is unsupported")
+
+
+# dict=True: the call kept for refit() is an attribute outside the fields, so it is never encoded.
+class SAEResults(msgspec.Struct, dict=True):
+    """A fitted model: estimates, predictions and diagnostics."""
+
+    level: Literal["Area Level", "Unit Level"]
+    y: str
+    model_type: str
+    stats: SAEStats
+    fixed_effects: list[FixedEffect]
+    variance_components: list[VarianceComponent]
+    prediction: list[SAEPred]
+    area_match: AreaMatch | None = None
+    benchmark: BenchmarkReport | None = None
+    diagnostics: Diagnostics | None = None
+    neighbors: dict[str, list[Any]] | None = None  # spatial fits: the W pairs used
+
+    _print_width: int | None = None
+    PRINT_WIDTH: int | None = None
+    _area_dtype: Any = None  # restored on the area column by to_polars
+
+    def component(
+        self, name: str, *, indicator: str | None = None, time: Any = None
+    ) -> VarianceComponent | None:
+        """The variance component with this name (and indicator and time, when keyed).
+
+        Parameters
+        ----------
+        name
+            E.g. "area", "residual" or "rho_spatial".
+        indicator, time
+            The indicator and period of the component, for fits keyed by them.
+        """
+        return next(
+            (
+                c
+                for c in self.variance_components
+                if c.name == name and c.indicator == indicator and c.time == time
+            ),
+            None,
+        )
+
+    def findings(
+        self,
+        *,
+        alpha: float = 0.05,
+        cv_max: float = 0.3,
+        boundary_tol: float = 1e-3,
+        cooks_max: float | None = None,
+        shift_max: float = 0.1,
+        vif_max: float = 10.0,
+    ) -> pl.DataFrame:
+        """Rules the fit fails at these thresholds, one row each.
+
+        Parameters
+        ----------
+        alpha
+            Significance level of the tests: normality, bias against the direct
+            estimates, residual patterns.
+        cv_max
+            CV above which an area is flagged; area level only.
+        boundary_tol
+            The area variance is at the boundary when below this: as a ratio to the
+            median sampling variance at area level, as the intraclass correlation
+            at unit level.
+        cooks_max
+            Cook's distance above which an area is influential. None takes
+            4 / number of sampled areas.
+        shift_max
+            Relative change by benchmarking above which a group is flagged.
+        vif_max
+            Variance inflation factor above which a covariate is flagged.
+        """
+        found = self._require_diagnostics().findings(
+            alpha=alpha,
+            cv_max=cv_max,
+            boundary_tol=boundary_tol,
+            cooks_max=cooks_max,
+            shift_max=shift_max,
+            vif_max=vif_max,
+        )
+        schema = {f: pl.Utf8 for f in ("code", "level", "title", "detail", "hint")}
+        return _frame(msgspec.to_builtins(found, enc_hook=enc_hook), schema)
+
+    def refit(self, **changes: Any) -> SAEResults:
+        """The same fit with some of its arguments changed, e.g. refit(mse="bootstrap").
+
+        Parameters
+        ----------
+        **changes
+            Arguments of the `fh`, `eblup` or `ebp` call that made these results.
+        """
+        call = getattr(self, "_call", None)
+        if call is None:
+            from svy.errors import UsageError
+
+            raise UsageError(
+                title="Nothing to refit",
+                detail=(
+                    "Only results returned by fh(), eblup() or ebp() in this session keep "
+                    "the call that made them; decoded or copied results do not."
+                ),
+                hint="Call the estimator again with the arguments you want.",
+            )
+        return call.rerun(changes)
+
+    @property
+    def plots(self):
+        """Plots of the stored diagnostics."""
+        from svy_sae.plots import ResultsPlots
+
+        return ResultsPlots(self)
+
+    def to_dict(self) -> dict[str, Any]:
+        # msgspec.to_builtins has no `exclude` parameter; drop the display-only
+        # fields from the result instead.
+        data = msgspec.to_builtins(self, enc_hook=enc_hook)
+        data.pop("_print_width", None)
+        data.pop("PRINT_WIDTH", None)
+        data.pop("_area_dtype", None)
+        return data
+
+    def to_polars(
+        self,
+        component: Literal[
+            "fixed",
+            "components",
+            "predictions",
+            "diagnostics",
+            "units",
+            "tests",
+            "findings",
+            "benchmark",
+            "neighbors",
+        ] = "fixed",
+    ) -> pl.DataFrame:
+        """One part of the results as a table.
+
+        Parameters
+        ----------
+        component
+            "fixed", the coefficients; "predictions", one row per area (and
+            indicator, period); "components", the variance components;
+            "diagnostics", one row per area with residuals, shrinkage and
+            influence; "units", at unit level, one row per sampled unit with
+            residuals and influence; "tests", model-level checks; "findings", rules
+            failed at the default thresholds; "benchmark", each group's target and
+            the change made; "neighbors", for spatial fits, the pairs behind W.
+        """
+        if component in ("diagnostics", "units", "tests", "findings"):
+            return self._diagnostics_frame(component)
+        if component == "benchmark":
+            if self.benchmark is None:
+                raise ValueError("These results were not benchmarked.")
+            b = self.benchmark
+            return pl.DataFrame(
+                {"group": b.groups, "target": b.targets, "before": b.before}
+            ).with_columns(change=pl.col("target") / pl.col("before") - 1)
+        if component == "neighbors":
+            if self.neighbors is None:
+                raise ValueError("Only spatial fits have neighbours.")
+            df = pl.DataFrame(self.neighbors)
+            if self._area_dtype is not None:
+                df = df.with_columns(pl.col("area", "neighbor").cast(self._area_dtype))
+            return df
+        if component == "fixed":
+            return _keyed(pl.DataFrame(msgspec.to_builtins(self.fixed_effects, enc_hook=enc_hook)))
+        elif component == "predictions":
+            df = pl.DataFrame(msgspec.to_builtins(self.prediction, enc_hook=enc_hook))
+            if self._area_dtype is not None:
+                df = df.with_columns(pl.col("area").cast(self._area_dtype))
+            return _keyed(df, ("time",))
+        elif component == "components":
+            return _keyed(
+                pl.DataFrame(msgspec.to_builtins(self.variance_components, enc_hook=enc_hook))
+            )
+        else:
+            valid = [
+                "fixed",
+                "predictions",
+                "components",
+                "diagnostics",
+                "tests",
+                "findings",
+                "benchmark",
+                "units",
+                "neighbors",
+            ]
+            raise ValueError(f"Invalid component '{component}'. Expected one of {valid}.")
+
+    def _require_diagnostics(self) -> Diagnostics:
+        if self.diagnostics is None:
+            raise ValueError(f"No diagnostics for this fit ({self.level}).")
+        return self.diagnostics
+
+    def _diagnostics_frame(self, component: str) -> pl.DataFrame:
+        d = self._require_diagnostics()
+        if component == "tests":
+            schema = {"name": pl.Utf8, "applies_to": pl.Utf8, "statistic": pl.Float64}
+            schema |= {"df": pl.Float64, "p_value": pl.Float64}
+            return _frame(msgspec.to_builtins(d.tests, enc_hook=enc_hook), schema)
+        if component == "findings":
+            return self.findings()
+        if component == "units":
+            if d.units is None:
+                raise ValueError("Unit tables exist for unit-level fits only.")
+            df = pl.DataFrame(d.units)
+        else:
+            df = pl.DataFrame(d.table)
+        if self._area_dtype is not None:
+            df = df.with_columns(pl.col("area").cast(self._area_dtype))
+        return df
+
+    def set_print_width(self, width: int | None) -> "SAEResults":
+        """Set the width of this result's printed summary.
+
+        Parameters
+        ----------
+        width
+            Characters, more than 20. None uses the class default.
+        """
+        if width is None:
+            self._print_width = None
+            return self
+        try:
+            w = int(width)
+        except Exception as ex:
+            raise TypeError(f"print width must be int or None; got {width!r}") from ex
+        if w <= 20:
+            raise ValueError("print width must be > 20 characters.")
+        self._print_width = w
+        return self
+
+    @classmethod
+    def set_default_print_width(cls, width: int | None) -> None:
+        """Set the printed width of every result without its own.
+
+        Parameters
+        ----------
+        width
+            Characters, more than 20. None uses the SVY_PRINT_WIDTH environment
+            variable, else svy's default.
+        """
+        if width is None:
+            cls.PRINT_WIDTH = None
+            return
+        try:
+            w = int(width)
+        except Exception as ex:
+            raise TypeError(f"class print width must be int or None; got {width!r}") from ex
+        if w <= 20:
+            raise ValueError("class print width must be > 20 characters.")
+        cls.PRINT_WIDTH = w
+
+    def __str__(self) -> str:
+        try:
+            from svy.ui.printing import render_rich_to_str, resolve_width
+
+            w = resolve_width(self)
+            return render_rich_to_str(self, width=w)
+        except Exception:
+            return repr(self)
+
+    def __rich_console__(self, console, options):
+        st = self.stats
+        stats_rows = [
+            ("Method", st.method, "Log Likelihood", f"{st.log_likelihood:.4f}"),
+            ("No. Areas", str(st.n_areas), "AIC", f"{st.aic:.4f}"),
+            ("No. Obs", str(st.n_obs), "BIC", f"{st.bic:.4f}"),
+            ("", "", "KIC", f"{st.kic:.4f}"),
+        ]
+
+        stats_grid = Table.grid(padding=(0, 2))
+        stats_grid.add_column(style="bold")
+        stats_grid.add_column(justify="right")
+        stats_grid.add_column(style="bold")
+        stats_grid.add_column(justify="right")
+
+        for r in stats_rows:
+            stats_grid.add_row(*r)
+
+        fe_table = Table(
+            show_header=True,
+            header_style="bold",
+            box=box.SIMPLE_HEAVY,
+            show_edge=True,
+            show_lines=False,
+            pad_edge=False,
+            expand=False,
+        )
+        fe_table.add_column("Term", justify="left")
+        fe_table.add_column("Estimate", justify="right")
+        fe_table.add_column("Std.Err", justify="right")
+        fe_table.add_column("z", justify="right")
+        fe_table.add_column("p-value", justify="right")
+        fe_table.add_column("[0.025", justify="right")
+        fe_table.add_column("0.975]", justify="right")
+
+        for fe in self.fixed_effects:
+            p_style = "bold red" if fe.p_value < 0.05 else ""
+            fe_table.add_row(
+                fe.term,
+                _cell(fe.est, ".4f"),
+                _cell(fe.se, ".4f"),
+                _cell(fe.t_score, ".2f"),
+                Text(_cell(fe.p_value, ".4f"), style=p_style),
+                _cell(fe.lci, ".4f"),
+                _cell(fe.uci, ".4f"),
+            )
+
+        lines = []
+        for c in self.variance_components:
+            keys = ", ".join(str(k) for k in (c.indicator, c.time) if k is not None)
+            label = f"{c.name} [{keys}]" if keys else c.name
+            se = f" (se {c.se:.4g})" if c.se is not None else ""
+            lines.append(f"{label} {c.kind}: {c.est:.6g}{se}")
+        re_text = Text.assemble(("Variance components: ", "bold"), "; ".join(lines))
+
+        parts = [stats_grid, Text(""), fe_table, Text(""), re_text]
+        if self.area_match is not None:
+            parts += [Text(""), Text(str(self.area_match))]
+        if self.benchmark is not None:
+            parts += [Text(""), Text(str(self.benchmark))]
+        if self.diagnostics is not None:
+            found = self.diagnostics.findings()
+            lines = [f"- {f.title}" for f in found[:5]]
+            if len(found) > 5:
+                lines.append(f"- and {len(found) - 5} more (to_polars('findings'))")
+            text = (
+                "Findings:\n" + "\n".join(lines)
+                if found
+                else "No findings under the default rules."
+            )
+            parts += [Text(""), Text(text)]
+        content = Group(*parts)
+        title = f"SAE: [bold]{self.model_type}[/bold] - {self.level}"
+        from svy.ui.printing import make_panel
+
+        yield make_panel([content], title=title, obj=self, kind="estimate")
+
+
+def _cell(value: float, spec: str) -> str:
+    return "—" if np.isnan(value) else format(value, spec)
+
+
+def _keyed(df: pl.DataFrame, keys: tuple[str, ...] = ("indicator", "time")) -> pl.DataFrame:
+    """Drop key columns no row uses."""
+    unused = [k for k in keys if k in df.columns and df[k].null_count() == df.height]
+    return df.drop(unused)
+
+
+def _frame(rows: list[dict], schema: dict) -> pl.DataFrame:
+    """Rows to a frame with `schema`'s columns typed; key columns are inferred, then pruned."""
+    if not rows:
+        return pl.DataFrame(schema=schema)
+    return _keyed(pl.DataFrame(rows).cast(schema))
+
+
+_CRITERIA = ("log_likelihood", "aic", "bic", "kic")
+_R2 = ("fh_r2", "adj_r2", "r2_marginal", "r2_conditional")
+
+
+def compare(
+    *fits: SAEResults,
+    labels: list[str] | None = None,
+    by: Literal["fit", "area"] = "fit",
+    cv_max: float = 0.3,
+) -> pl.DataFrame:
+    """Fits side by side: one row per fit (and indicator), or by="area" their estimates.
+
+    Information criteria are given only when the likelihoods are comparable: the same
+    data on the same scale, the same method and, under REML, the same fixed effects.
+    CVs are in absolute value.
+
+    Parameters
+    ----------
+    *fits
+        Results of `fh`, `eblup` or `ebp`.
+    labels
+        One unique label per fit. None labels each by its model, numbering repeats.
+    by
+        "fit" gives one row per fit; "area" gives each fit's prediction, MSE and CV
+        side by side for every area any fit predicts.
+    cv_max
+        CV threshold of n_cv_above and of the findings counted.
+    """
+    from svy.errors import UsageError
+
+    if not fits:
+        raise UsageError(title="Nothing to compare", detail="compare() needs at least one fit.")
+    for f in fits:
+        if not isinstance(f, SAEResults):
+            raise TypeError(f"compare() takes SAEResults, got {type(f).__name__}.")
+    if by not in ("fit", "area"):
+        raise UsageError(
+            title="Unknown by",
+            detail=f"by={by!r} is not available.",
+            param="by",
+            got=by,
+            expected=["fit", "area"],
+        )
+    labels = _labels(fits, labels)
+    multi = any(len({p.indicator for p in f.prediction}) > 1 for f in fits)
+    if by == "area":
+        return _compare_areas(fits, labels, multi)
+    return _compare_fits(fits, labels, multi, cv_max)
+
+
+def _labels(fits, labels) -> list[str]:
+    from svy.errors import UsageError
+
+    if labels is None:
+        seen: dict[str, int] = {}
+        out = []
+        for f in fits:
+            seen[f.model_type] = seen.get(f.model_type, 0) + 1
+            n = seen[f.model_type]
+            out.append(f.model_type if n == 1 else f"{f.model_type} ({n})")
+        return out
+    labels = list(labels)
+    if len(labels) != len(fits):
+        raise UsageError(
+            title="One label per fit",
+            detail=f"{len(fits)} fits but {len(labels)} labels.",
+            param="labels",
+        )
+    repeated = sorted({lb for lb in labels if labels.count(lb) > 1})
+    if repeated:
+        raise UsageError(
+            title="Labels must be unique",
+            detail=f"Repeated labels: {repeated}.",
+            param="labels",
+            got=labels,
+        )
+    return labels
+
+
+def _not_comparable(fits) -> tuple[str, str] | None:
+    """Why the likelihoods of these fits cannot be compared, with what to do about it."""
+    if len(fits) < 2:
+        return None
+    keys = [f.stats.data_key for f in fits]
+    if None in keys:
+        return (
+            "Some fits do not record the data they were fitted on",
+            "Refit them with this version of svy-sae.",
+        )
+    if len(set(keys)) > 1:
+        return (
+            "The fits use different data, sampling variances or scales",
+            "Compare criteria only between fits of the same data on the same scale.",
+        )
+    if len({f.stats.method.upper() for f in fits}) > 1:
+        return ("The fits mix REML and ML", "Fit all of them with the same method.")
+    terms = {frozenset((fe.term, fe.indicator, fe.time) for fe in f.fixed_effects) for f in fits}
+    if fits[0].stats.method.upper() == "REML" and len(terms) > 1:
+        return (
+            "REML likelihoods of models with different fixed effects are not comparable",
+            "Refit with method='ml' to compare covariates.",
+        )
+    return None
+
+
+def _compare_fits(fits, labels, multi, cv_max) -> pl.DataFrame:
+    import warnings
+
+    reason = _not_comparable(fits)
+    if reason is not None:
+        from svy.errors import ModelWarning
+
+        warnings.warn(
+            ModelWarning(
+                title="Information criteria not comparable",
+                detail=f"{reason[0]}; log_likelihood, aic, bic and kic are null.",
+                hint=reason[1],
+            ),
+            stacklevel=3,
+        )
+    rows = []
+    for f, label in zip(fits, labels):
+        tests = {} if f.diagnostics is None else {t.name: t.statistic for t in f.diagnostics.tests}
+        n_findings = None if f.diagnostics is None else len(f.diagnostics.findings(cv_max=cv_max))
+        indicators = dict.fromkeys(p.indicator for p in f.prediction)
+        for indicator in indicators:
+            preds = [p for p in f.prediction if p.indicator == indicator]
+            cvs = np.abs([p.cv for p in preds])
+            cvs = cvs[np.isfinite(cvs)]
+            row: dict[str, Any] = {
+                "label": label,
+                "model": f.model_type,
+                "level": f.level,
+                "method": f.stats.method.upper(),
+                "n_obs": f.stats.n_obs,
+                "n_areas": f.stats.n_areas,
+                "n_predicted": len({p.area for p in preds}),
+            }
+            if multi:
+                row["indicator"] = indicator
+            for c in _CRITERIA:
+                row[c] = None if reason else float(getattr(f.stats, c))
+            for vc in f.variance_components:
+                prefix = {"variance": "var_", "covariance": "cov_"}.get(vc.kind, "")
+                row[prefix + vc.name] = float(vc.est)
+            for name in _R2:
+                if tests.get(name) is not None:
+                    row[name] = tests[name]
+            row["mean_cv"] = float(cvs.mean()) if cvs.size else None
+            row["max_cv"] = float(cvs.max()) if cvs.size else None
+            row["n_cv_above"] = int((cvs > cv_max).sum())
+            row["n_findings"] = n_findings
+            rows.append(row)
+    columns = list(dict.fromkeys(k for r in rows for k in r))
+    tail = ["mean_cv", "max_cv", "n_cv_above", "n_findings"]
+    columns = [c for c in columns if c not in tail] + tail
+    text = {"label", "model", "level", "method", "indicator"}
+    counts = {"n_obs", "n_areas", "n_predicted", "n_cv_above", "n_findings"}
+    schema = {
+        c: pl.Utf8 if c in text else pl.Int64 if c in counts else pl.Float64 for c in columns
+    }
+    return pl.DataFrame({c: [r.get(c) for r in rows] for c in columns}, schema=schema)
+
+
+def _compare_areas(fits, labels, multi) -> pl.DataFrame:
+    from svy.errors import UsageError
+
+    frames = []
+    for f, label in zip(fits, labels):
+        df = f.to_polars("predictions")
+        time = ["time"] if "time" in df.columns else []
+        keys = ["area", *time, *(["indicator"] if multi else [])]
+        frames.append(
+            df.select(
+                *keys,
+                pl.col("pred").alias(f"pred_{label}"),
+                pl.col("mse").alias(f"mse_{label}"),
+                pl.col("cv").alias(f"cv_{label}"),
+            )
+        )
+    key_sets = {
+        tuple(c for c in df.columns if c in ("area", "time", "indicator")) for df in frames
+    }
+    if len(key_sets) > 1:
+        raise UsageError(
+            title="Fits keyed differently",
+            detail="Some fits have periods (time) and others do not.",
+            hint="Compare panel fits with panel fits.",
+        )
+    keys = list(key_sets.pop())
+    dtypes = {tuple(df.schema[k] for k in keys) for df in frames}
+    if len(dtypes) > 1:
+        raise UsageError(
+            title="Area ids of different types",
+            detail=f"The fits' {', '.join(keys)} columns have types {sorted(map(str, dtypes))}.",
+            hint="Use the same area id column, with the same type, in every fit.",
+        )
+    out = frames[0]
+    for df in frames[1:]:
+        out = out.join(df, on=keys, how="full", coalesce=True, nulls_equal=True)
+    return out.sort(keys, nulls_last=True)

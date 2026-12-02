@@ -1,0 +1,223 @@
+"""Stepwise covariate selection for the Fay-Herriot model by an information criterion."""
+
+from __future__ import annotations
+
+import jax.numpy as jnp
+import numpy as np
+import polars as pl
+
+from polars.exceptions import ColumnNotFoundError
+
+from svy.errors import ModelError, UsageError
+from svy_sae._common.utils import optimization_failed, resolve_model_features
+from svy_sae.area._data import _assemble_frames, _raw_columns
+from svy_sae.area._diagnostics import _vif
+from svy_sae.area._scale import _to_model_scale
+from svy_sae.area._spatial import neighbour_matrix, neighbour_pairs
+from svy_sae.kernels.area.fit import fit_fay_herriot_ml
+from svy_sae.kernels.area.spatial import fit_sar
+from svy_sae.results import Selection, SelectionStep
+from svy_sae.specs import SAR, Independent, resolve_fh_transform
+
+
+_CRITERIA = ("aic", "bic", "kic")
+_DIRECTIONS = ("both", "forward", "backward")
+
+
+def stepwise(
+    df_lazy,
+    *,
+    y,
+    x,
+    area,
+    variance,
+    pop_data,
+    transformation,
+    random,
+    direction,
+    criterion,
+    start,
+    vif_max,
+    drop_nulls,
+    tol,
+    max_iter,
+    max_steps,
+) -> Selection:
+    direction = _choice(direction, _DIRECTIONS, "direction")
+    criterion = _choice(criterion, _CRITERIA, "criterion")
+    if not isinstance(random, (Independent, SAR)):
+        raise UsageError(
+            title="Stepwise selection takes independent or SAR area effects",
+            detail=f"Got random={type(random).__name__}.",
+            param="random",
+            expected=["Independent()", "SAR(...)"],
+        )
+    terms = [x] if isinstance(x, str) or not isinstance(x, (list, tuple)) else list(x)
+    labels = [_label(t) for t in terms]
+    if len(set(labels)) < len(labels):
+        raise UsageError(title="Repeated covariates", detail=f"x has {labels}.", param="x")
+    if start is None:
+        start = [] if direction == "forward" else labels
+    if vif_max is not None and vif_max < 1:
+        raise UsageError(
+            title="VIF cap below 1",
+            detail=f"vif_max={vif_max}; a variance inflation factor is at least 1.",
+            param="vif_max",
+        )
+    start = [_label(t) for t in ([start] if isinstance(start, str) else start)]
+    unknown = [s for s in start if s not in labels]
+    if unknown:
+        raise UsageError(
+            title="Start terms outside the candidates",
+            detail=f"{unknown} are not in x.",
+            param="start",
+            hint="The search moves among the terms of x; add them there.",
+        )
+
+    area_col = area.name if hasattr(area, "name") else str(area)
+    spec = resolve_fh_transform(transformation)
+    eff_cols = [spec.eff_size] if getattr(spec, "eff_size", None) else []
+    raw_cols = _raw_columns(terms)
+    try:
+        df_in, _, _ = _assemble_frames(
+            df_lazy, pop_data, [area_col], [y, variance] + eff_cols, raw_cols, drop_nulls
+        )
+    except ColumnNotFoundError as e:
+        raise ModelError(title="Missing columns", detail=str(e), code="MISSING_COLUMN")
+
+    columns, exprs = {}, []
+    for term, label in zip(terms, labels):
+        term_exprs, names = resolve_model_features(term, df_in.select(raw_cols).lazy())
+        columns[label] = names
+        exprs += term_exprs
+    frame = df_in.select(area_col, y, variance, *eff_cols, *exprs)
+    # Every candidate model is fitted on the same areas, or the criteria do not compare.
+    if drop_nulls:
+        frame = frame.drop_nulls()
+    elif frame.select(pl.any_horizontal(pl.all().is_null()).any()).item():
+        raise ModelError(
+            title="Nulls in the candidate covariates",
+            detail="Some areas have a null outcome, variance or candidate covariate.",
+            hint="Fill them, or pass drop_nulls=True to leave those areas out of every model.",
+        )
+    y_vec, D_vec = frame[y].to_numpy(), frame[variance].to_numpy()
+    if spec is not None:
+        eff_vec = frame[eff_cols[0]].to_numpy() if eff_cols else None
+        y_vec, D_vec = _to_model_scale(spec, y_vec, D_vec, eff_vec, frame[area_col].to_list())
+    W = None
+    if isinstance(random, SAR):
+        fitted = df_lazy.join(frame.lazy().select(area_col), on=area_col, how="semi")
+        pairs = neighbour_pairs(random.proximity, fitted, area_col)
+        W = neighbour_matrix(pairs, frame[area_col].to_list(), frame.schema[area_col])
+
+    def design(selected: list[str]) -> np.ndarray:
+        cols = [c for label in labels if label in selected for c in columns[label]]
+        return np.column_stack([np.ones(frame.height), *(frame[c].to_numpy() for c in cols)])
+
+    def admissible(selected: list[str]) -> bool:
+        if vif_max is None:
+            return True
+        X = design(selected)
+        vifs = [t.statistic for t in _vif(X, [(j, "") for j in range(1, X.shape[1])])]
+        return all(v is None or v <= vif_max for v in vifs)
+
+    def score(selected: list[str]) -> float:
+        X = design(selected)
+        if W is None:
+            loglik, k = _ml_loglik(X, y_vec, D_vec, tol, max_iter), X.shape[1] + 1
+        else:
+            loglik, k = _sar_ml_loglik(X, y_vec, D_vec, W, tol, max_iter), X.shape[1] + 2
+        m = frame.height
+        penalty = {"aic": 2 * k, "bic": k * np.log(m), "kic": 3 * k}[criterion]
+        return float(-2 * loglik + penalty)
+
+    current, value = list(start), score(start)
+    path = [SelectionStep(step=0, change="", criterion=value)]
+    backward, forward = direction != "forward", direction != "backward"
+    for step in range(1, max_steps + 1):
+        moves = [("-", t) for t in current] if backward else []
+        # Only additions are capped: dropping a term never raises another's VIF.
+        if forward:
+            moves += [
+                ("+", t)
+                for t in labels
+                if t not in current and admissible(_apply(current, ("+", t), labels))
+            ]
+        scored = [(score(_apply(current, move, labels)), move) for move in moves]
+        if not scored:
+            break
+        best, move = min(scored, key=lambda s: s[0])
+        # A tie keeps the current model.
+        if best >= value:
+            break
+        current, value = _apply(current, move, labels), best
+        path.append(SelectionStep(step=step, change="".join(move), criterion=value))
+    return Selection(
+        terms=[t for t, label in zip(terms, labels) if label in current],
+        criterion=criterion,
+        value=value,
+        start=start,
+        path=path,
+        n_areas=frame.height,
+    )
+
+
+def _apply(current: list[str], move: tuple[str, str], labels: list[str]) -> list[str]:
+    sign, term = move
+    kept = set(current) - {term} if sign == "-" else set(current) | {term}
+    return [t for t in labels if t in kept]
+
+
+def _ml_loglik(X, y, D, tol, max_iter) -> float:
+    """ML log-likelihood of the Fay-Herriot model, scaled for the optimizer as in fh."""
+    y_scale = float(np.std(y)) or 1.0
+    X_scales = np.ones(X.shape[1])
+    X_scales[1:] = np.where(X[:, 1:].std(axis=0) > 1e-8, X[:, 1:].std(axis=0), 1.0)
+    opt = fit_fay_herriot_ml(
+        jnp.zeros(X.shape[1] + 1),
+        jnp.array(X / X_scales),
+        jnp.array(y / y_scale),
+        jnp.array(D / y_scale**2),
+        tol=tol,
+        max_iter=max_iter,
+    )
+    if not opt.success:
+        raise optimization_failed()
+    beta = np.asarray(opt.params[:-1]) / X_scales * y_scale
+    sigma_u2 = (float(np.exp(opt.params[-1])) * y_scale) ** 2
+    V = sigma_u2 + D
+    r = y - X @ beta
+    return float(-0.5 * np.sum(np.log(2 * np.pi * V) + r**2 / V))
+
+
+def _sar_ml_loglik(X, y, D, W, tol, max_iter) -> float:
+    """ML log-likelihood with SAR area effects, scaled for the optimizer as in fh."""
+    y_scale = float(np.std(y)) or 1.0
+    X_scales = np.ones(X.shape[1])
+    X_scales[1:] = np.where(X[:, 1:].std(axis=0) > 1e-8, X[:, 1:].std(axis=0), 1.0)
+    fit = fit_sar(X / X_scales, y / y_scale, D / y_scale**2, W, "ML", tol=tol, max_iter=max_iter)
+    if not fit["converged"]:
+        raise optimization_failed()
+    beta = fit["beta"] / X_scales * y_scale
+    B = np.eye(len(y)) - fit["rho"] * W
+    V = fit["sigma_u2"] * y_scale**2 * np.linalg.inv(B.T @ B) + np.diag(D)
+    r = y - X @ beta
+    return float(
+        -0.5 * (len(y) * np.log(2 * np.pi) + np.linalg.slogdet(V)[1] + r @ np.linalg.solve(V, r))
+    )
+
+
+def _label(term) -> str:
+    return term if isinstance(term, str) else getattr(term, "name", str(term))
+
+
+def _choice(value: str, allowed: tuple[str, ...], param: str) -> str:
+    v = str(value).strip().lower()
+    if v not in allowed:
+        raise UsageError(
+            title=f"Unknown {param}",
+            detail=f"{param}={value!r}.",
+            param=param,
+            expected=list(allowed),
+        )
+    return v

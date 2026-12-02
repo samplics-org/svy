@@ -1,0 +1,73 @@
+{
+  "machine": "Darwin arm64 / py3.14.6",
+  "note": "0.4.0: EBP simulation in float32 (fit stays f64) \u2014 ebp rows drop accordingly, most at higher n_mc; other rows unchanged. Recorded idle; a loaded machine reads 10-15% high across the board. fh-sar and fh-rao-yu rows added at 0.6 on synthetic data (py3.14.8, same machine); existing rows untouched. fh-rao-yu re-recorded after the Rao-Yu MSE contraction fix; T10 joins the default plan. fh-sar re-recorded after the Woodbury likelihood and sequential bootstrap.",
+  "results": {
+    "eblup/ea cold": {
+      "250000": 7395.77
+    },
+    "eblup/ea warm": {
+      "250000": 2130.99
+    },
+    "eblup/geo2 bootstrap-500 cold": {
+      "250000": 8736.38
+    },
+    "eblup/geo2 bootstrap-500 warm": {
+      "250000": 2499.41
+    },
+    "eblup/geo2 cold": {
+      "1000000": 7583.38,
+      "250000": 7147.75
+    },
+    "eblup/geo2 warm": {
+      "1000000": 2228.07,
+      "250000": 2066.67
+    },
+    "ebp/geo2 mc-50 cold": {
+      "250000": 10172.25
+    },
+    "ebp/geo2 mc-50 warm": {
+      "250000": 3262.56
+    },
+    "fh-rao-yu/T10 cold": {
+      "3000": 1436.18
+    },
+    "fh-rao-yu/T10 warm": {
+      "3000": 647.43
+    },
+    "fh-rao-yu/T5 cold": {
+      "300": 1190.09,
+      "3000": 1349.88
+    },
+    "fh-rao-yu/T5 warm": {
+      "300": 421.26,
+      "3000": 576.56
+    },
+    "fh-sar/grid bootstrap-200 cold": {
+      "225": 5638.54
+    },
+    "fh-sar/grid bootstrap-200 warm": {
+      "225": 3292.52
+    },
+    "fh-sar/grid cold": {
+      "400": 1896.95,
+      "900": 3561.73
+    },
+    "fh-sar/grid warm": {
+      "400": 860.74,
+      "900": 2518.6
+    },
+    "fh/geo2 cold": {
+      "0": 4719.2
+    },
+    "fh/geo2 warm": {
+      "0": 1590.34
+    },
+    "import/first-fit-access boot": {
+      "0": 372.79
+    },
+    "import/package boot": {
+      "0": 1.82
+    }
+  },
+  "svy_sae_version": "0.3.0"
+}

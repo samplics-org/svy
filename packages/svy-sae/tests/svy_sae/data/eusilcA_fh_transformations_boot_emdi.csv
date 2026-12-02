@@ -1,0 +1,189 @@
+"case","Domain","out_of_sample","mse","B"
+"arcsin_naive","Amstetten",TRUE,0.0247645911333673,4000
+"arcsin_naive","Baden",FALSE,0.00397591053477366,4000
+"arcsin_naive","Bludenz",FALSE,0.00611794914012105,4000
+"arcsin_naive","Braunau am Inn",FALSE,0.00469947125047426,4000
+"arcsin_naive","Bregenz",FALSE,0.00521812085116433,4000
+"arcsin_naive","Bruck an der Leitha",FALSE,0.00512333341472091,4000
+"arcsin_naive","Bruck-Mürzzuschlag",FALSE,0.00600098101542391,4000
+"arcsin_naive","Deutschlandsberg",FALSE,0.00809469685353773,4000
+"arcsin_naive","Dornbirn",FALSE,0.00663058618072214,4000
+"arcsin_naive","Eferding",TRUE,0.0222643624870856,4000
+"arcsin_naive","Eisenstadt (Stadt)",FALSE,0.0532995900706961,4000
+"arcsin_naive","Eisenstadt-Umgebung",FALSE,0.00746263093794145,4000
+"arcsin_naive","Feldkirch",FALSE,0.00596582114543308,4000
+"arcsin_naive","Feldkirchen",FALSE,0.0122124109480637,4000
+"arcsin_naive","Freistadt",FALSE,0.00832579184517577,4000
+"arcsin_naive","Gmunden",FALSE,0.00574511515660832,4000
+"arcsin_naive","Gmünd",FALSE,0.00985504445397074,4000
+"arcsin_naive","Graz (Stadt)",FALSE,0.00272055308039434,4000
+"arcsin_naive","Graz-Umgebung",TRUE,0.0138883825247428,4000
+"arcsin_naive","Grieskirchen",FALSE,0.00774708590606506,4000
+"arcsin_naive","Gänserndorf",FALSE,0.00598241671757726,4000
+"arcsin_naive","Güssing",FALSE,0.0123859824248929,4000
+"arcsin_naive","Hallein",FALSE,0.00624916589696933,4000
+"arcsin_naive","Hartberg-Fürstenfeld",FALSE,0.00512600060368069,4000
+"arcsin_naive","Hermagor",FALSE,0.0117483606060015,4000
+"arcsin_naive","Hollabrunn",FALSE,0.00739455381863371,4000
+"arcsin_naive","Horn",FALSE,0.011062964951093,4000
+"arcsin_naive","Imst",TRUE,0.0205981611835517,4000
+"arcsin_naive","Innsbruck (Land)",FALSE,0.00362378102943638,4000
+"arcsin_naive","Innsbruck (Stadt)",FALSE,0.00548623837518771,4000
+"arcsin_naive","Jennersdorf",FALSE,0.00936474873314324,4000
+"arcsin_naive","Kirchdorf an der Krems",FALSE,0.00838661528196638,4000
+"arcsin_naive","Kitzbühel",FALSE,0.00624932430531605,4000
+"arcsin_naive","Klagenfurt (Land)",FALSE,0.00757448167751503,4000
+"arcsin_naive","Klagenfurt (Stadt)",FALSE,0.00531804681382798,4000
+"arcsin_naive","Korneuburg",FALSE,0.00347553705707346,4000
+"arcsin_naive","Krems (Land)",TRUE,0.0252079090426611,4000
+"arcsin_naive","Krems an der Donau (Stadt)",FALSE,0.0121512747620928,4000
+"arcsin_naive","Kufstein",FALSE,0.00599380052857296,4000
+"arcsin_naive","Landeck",FALSE,0.0103324687147375,4000
+"arcsin_naive","Leibnitz",FALSE,0.00557594511359146,4000
+"arcsin_naive","Leoben",FALSE,0.00815811643408304,4000
+"arcsin_naive","Lienz",FALSE,0.00831738369304876,4000
+"arcsin_naive","Liezen",FALSE,0.00518841741733263,4000
+"arcsin_naive","Lilienfeld",FALSE,0.00883145620409122,4000
+"arcsin_naive","Linz (Stadt)",TRUE,0.0257805562188917,4000
+"arcsin_naive","Linz-Land",FALSE,0.00427415060157969,4000
+"arcsin_naive","Mattersburg",FALSE,0.00933380996185988,4000
+"arcsin_naive","Melk",FALSE,0.00669632625454528,4000
+"arcsin_naive","Mistelbach",FALSE,0.0076092323334617,4000
+"arcsin_naive","Murau",FALSE,0.00625957073035455,4000
+"arcsin_naive","Murtal",FALSE,0.00780749079814632,4000
+"arcsin_naive","Mödling",FALSE,0.00117839934995792,4000
+"arcsin_naive","Neunkirchen",FALSE,0.00626804806382563,4000
+"arcsin_naive","Neusiedl am See",TRUE,0.0266727256055813,4000
+"arcsin_naive","Oberpullendorf",FALSE,0.0094770479688009,4000
+"arcsin_naive","Oberwart",FALSE,0.00864345922001241,4000
+"arcsin_naive","Perg",FALSE,0.00709306465526459,4000
+"arcsin_naive","Reutte",FALSE,0.01072226332082,4000
+"arcsin_naive","Ried im Innkreis",FALSE,0.00696039567085953,4000
+"arcsin_naive","Rohrbach",FALSE,0.00793873812124066,4000
+"arcsin_naive","Rust (Stadt)",FALSE,0.0135143119846042,4000
+"arcsin_naive","Salzburg (Stadt)",FALSE,0.00391442382493071,4000
+"arcsin_naive","Salzburg-Umgebung",TRUE,0.0250035248731863,4000
+"arcsin_naive","Sankt Johann im Pongau",FALSE,0.00655275611850018,4000
+"arcsin_naive","Sankt Pölten (Land)",FALSE,0.00448633847363096,4000
+"arcsin_naive","Sankt Pölten (Stadt)",FALSE,0.0095203979175917,4000
+"arcsin_naive","Sankt Veit an der Glan",FALSE,0.00803379766376594,4000
+"arcsin_naive","Scheibbs",FALSE,0.00884310407994067,4000
+"arcsin_naive","Schwaz",FALSE,0.00724111550608998,4000
+"arcsin_naive","Schärding",FALSE,0.00526948392689406,4000
+"arcsin_naive","Spittal an der Drau",FALSE,0.00621370769103695,4000
+"arcsin_naive","Steyr (Stadt)",TRUE,0.0234887009807336,4000
+"arcsin_naive","Steyr-Land",FALSE,0.00881497959098858,4000
+"arcsin_naive","Südoststeiermark",FALSE,0.00578444851341385,4000
+"arcsin_naive","Tamsweg",FALSE,0.0111048731708636,4000
+"arcsin_naive","Tulln",FALSE,0.00622766264867591,4000
+"arcsin_naive","Urfahr-Umgebung",FALSE,0.00303589340222158,4000
+"arcsin_naive","Villach (Stadt)",FALSE,0.0080673818206164,4000
+"arcsin_naive","Villach Land",FALSE,0.00742240553281685,4000
+"arcsin_naive","Voitsberg",FALSE,0.00657277102917688,4000
+"arcsin_naive","Vöcklabruck",TRUE,0.0216575393010354,4000
+"arcsin_naive","Völkermarkt",FALSE,0.00968391747163832,4000
+"arcsin_naive","Waidhofen an der Thaya",FALSE,0.00603597718928447,4000
+"arcsin_naive","Waidhofen an der Ybbs (Stadt)",FALSE,0.00835854066052156,4000
+"arcsin_naive","Weiz",FALSE,0.00567940431435636,4000
+"arcsin_naive","Wels (Stadt)",FALSE,0.00854257046856119,4000
+"arcsin_naive","Wels-Land",FALSE,0.00742913455261415,4000
+"arcsin_naive","Wien",FALSE,0.00100717379317657,4000
+"arcsin_naive","Wiener Neustadt (Land)",FALSE,0.00733919505251342,4000
+"arcsin_naive","Wiener Neustadt (Stadt)",FALSE,0.00972756934044457,4000
+"arcsin_naive","Wolfsberg",FALSE,0.00805349016391373,4000
+"arcsin_naive","Zell am See",FALSE,0.00442165301931621,4000
+"arcsin_naive","Zwettl",FALSE,0.00724350192973399,4000
+"logit_naive","Amstetten",TRUE,0.0240036396520451,4000
+"logit_naive","Baden",FALSE,0.000507808565729525,4000
+"logit_naive","Bludenz",FALSE,0.00169622761947505,4000
+"logit_naive","Braunau am Inn",FALSE,0.00110372357969271,4000
+"logit_naive","Bregenz",FALSE,0.000999399655539545,4000
+"logit_naive","Bruck an der Leitha",FALSE,0.00077562954991482,4000
+"logit_naive","Bruck-Mürzzuschlag",FALSE,0.000931738119546768,4000
+"logit_naive","Deutschlandsberg",FALSE,0.00120237383890117,4000
+"logit_naive","Dornbirn",FALSE,0.000914935093117136,4000
+"logit_naive","Eferding",TRUE,0.0213287226378109,4000
+"logit_naive","Eisenstadt (Stadt)",TRUE,1.66478921601183e-10,4000
+"logit_naive","Eisenstadt-Umgebung",FALSE,0.00135231283506384,4000
+"logit_naive","Feldkirch",FALSE,0.000710199086536837,4000
+"logit_naive","Feldkirchen",FALSE,0.00646063983842731,4000
+"logit_naive","Freistadt",FALSE,0.00101550858256161,4000
+"logit_naive","Gmunden",FALSE,0.000711747545383861,4000
+"logit_naive","Gmünd",FALSE,0.00301483921365944,4000
+"logit_naive","Graz (Stadt)",FALSE,0.000251528807056048,4000
+"logit_naive","Graz-Umgebung",TRUE,0.000759283021339409,4000
+"logit_naive","Grieskirchen",FALSE,0.00120053156961192,4000
+"logit_naive","Gänserndorf",FALSE,0.000657179079715317,4000
+"logit_naive","Güssing",FALSE,0.00262808498760467,4000
+"logit_naive","Hallein",FALSE,0.000762199684306602,4000
+"logit_naive","Hartberg-Fürstenfeld",FALSE,0.000862330394361057,4000
+"logit_naive","Hermagor",FALSE,0.0099307434781956,4000
+"logit_naive","Hollabrunn",FALSE,0.000943917527290452,4000
+"logit_naive","Horn",FALSE,0.00245256094232232,4000
+"logit_naive","Imst",TRUE,0.0188515409950954,4000
+"logit_naive","Innsbruck (Land)",FALSE,0.000346660142228589,4000
+"logit_naive","Innsbruck (Stadt)",FALSE,0.000587437581090117,4000
+"logit_naive","Jennersdorf",FALSE,0.00816083920153008,4000
+"logit_naive","Kirchdorf an der Krems",FALSE,0.00124915372655094,4000
+"logit_naive","Kitzbühel",FALSE,0.0009364634033507,4000
+"logit_naive","Klagenfurt (Land)",FALSE,0.00129825573206632,4000
+"logit_naive","Klagenfurt (Stadt)",FALSE,0.00117821506351719,4000
+"logit_naive","Korneuburg",FALSE,0.000834846037727498,4000
+"logit_naive","Krems (Land)",TRUE,0.0225895685811621,4000
+"logit_naive","Krems an der Donau (Stadt)",FALSE,0.00275589220277064,4000
+"logit_naive","Kufstein",FALSE,0.000757893426288248,4000
+"logit_naive","Landeck",FALSE,0.00395463591071416,4000
+"logit_naive","Leibnitz",FALSE,0.000739500177287421,4000
+"logit_naive","Leoben",FALSE,0.00137922425940467,4000
+"logit_naive","Lienz",FALSE,0.00171169176945738,4000
+"logit_naive","Liezen",FALSE,0.00147699467769059,4000
+"logit_naive","Lilienfeld",FALSE,0.00237371128545641,4000
+"logit_naive","Linz (Stadt)",TRUE,0.0279366513143003,4000
+"logit_naive","Linz-Land",FALSE,0.000962710033920928,4000
+"logit_naive","Mattersburg",FALSE,0.00124701376644857,4000
+"logit_naive","Melk",FALSE,0.00139963950526958,4000
+"logit_naive","Mistelbach",FALSE,0.000894669316093085,4000
+"logit_naive","Murau",FALSE,0.00471096430751587,4000
+"logit_naive","Murtal",FALSE,0.000923304951337639,4000
+"logit_naive","Mödling",FALSE,3.94218046548174e-06,4000
+"logit_naive","Neunkirchen",FALSE,0.000708891418234131,4000
+"logit_naive","Neusiedl am See",TRUE,0.0285318868553926,4000
+"logit_naive","Oberpullendorf",FALSE,0.00111722332479716,4000
+"logit_naive","Oberwart",FALSE,0.00146915142312293,4000
+"logit_naive","Perg",FALSE,0.000994345637971479,4000
+"logit_naive","Reutte",FALSE,0.00169123323949415,4000
+"logit_naive","Ried im Innkreis",FALSE,0.000850767904522314,4000
+"logit_naive","Rohrbach",FALSE,0.00177281495815108,4000
+"logit_naive","Rust (Stadt)",TRUE,0.0146525294430299,4000
+"logit_naive","Salzburg (Stadt)",FALSE,0.000445650589370339,4000
+"logit_naive","Salzburg-Umgebung",TRUE,0.0109085090919746,4000
+"logit_naive","Sankt Johann im Pongau",FALSE,0.000837297891483094,4000
+"logit_naive","Sankt Pölten (Land)",FALSE,0.000486268192007135,4000
+"logit_naive","Sankt Pölten (Stadt)",FALSE,0.00145769009187453,4000
+"logit_naive","Sankt Veit an der Glan",FALSE,0.00112678597319604,4000
+"logit_naive","Scheibbs",FALSE,0.00252633039813183,4000
+"logit_naive","Schwaz",FALSE,0.00100290322557306,4000
+"logit_naive","Schärding",FALSE,0.00208608645071156,4000
+"logit_naive","Spittal an der Drau",FALSE,0.00111088418334061,4000
+"logit_naive","Steyr (Stadt)",TRUE,0.0280871602417796,4000
+"logit_naive","Steyr-Land",FALSE,0.00153830903686219,4000
+"logit_naive","Südoststeiermark",FALSE,0.000886563849793436,4000
+"logit_naive","Tamsweg",FALSE,0.00269181965061085,4000
+"logit_naive","Tulln",FALSE,0.000743735442877823,4000
+"logit_naive","Urfahr-Umgebung",FALSE,4.61583077813268e-07,4000
+"logit_naive","Villach (Stadt)",FALSE,0.00112861138581918,4000
+"logit_naive","Villach Land",FALSE,0.000729263845456276,4000
+"logit_naive","Voitsberg",FALSE,0.000810426911289284,4000
+"logit_naive","Vöcklabruck",TRUE,0.0197609940129376,4000
+"logit_naive","Völkermarkt",FALSE,0.00137239231243583,4000
+"logit_naive","Waidhofen an der Thaya",FALSE,0.00260175132965359,4000
+"logit_naive","Waidhofen an der Ybbs (Stadt)",FALSE,0.00215444589345331,4000
+"logit_naive","Weiz",FALSE,0.000697073576173369,4000
+"logit_naive","Wels (Stadt)",FALSE,0.00124764785743852,4000
+"logit_naive","Wels-Land",FALSE,0.000982845650728655,4000
+"logit_naive","Wien",FALSE,3.27690952911835e-05,4000
+"logit_naive","Wiener Neustadt (Land)",FALSE,0.000890237595111314,4000
+"logit_naive","Wiener Neustadt (Stadt)",FALSE,0.00134030783894131,4000
+"logit_naive","Wolfsberg",FALSE,0.00107810268392377,4000
+"logit_naive","Zell am See",FALSE,0.000618206204476929,4000
+"logit_naive","Zwettl",FALSE,0.00377742690033386,4000

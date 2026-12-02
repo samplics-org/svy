@@ -1,0 +1,143 @@
+[project]
+name = "svy-sae"
+version = "0.7.2"
+description = "Scalable Small Area Estimation with JAX"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Samplics LLC", email = "msdiallo@samplics.org" }]
+keywords = ["sampling", "sample", "weighting", "estimation", "survey"]
+classifiers = [
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Development Status :: 4 - Beta",
+  "Operating System :: OS Independent",
+  "Topic :: Scientific/Engineering",
+]
+
+
+requires-python = ">=3.12,<3.16"
+dependencies = [
+    "jax>=0.11.1",
+    "jaxlib>=0.11.1",
+    "matplotlib>=3.9",
+    "scipy>=1.15.0",
+    "svy[report]>=0.37.0,<0.38.0",
+    "tqdm>=4.70.0",
+]
+
+
+[project.urls]
+Homepage = "https://svylab.com/docs/svy-sae/"
+Documentation = "https://svylab.com/docs/svy-sae/"
+Changelog = "https://github.com/samplics-org/svy/blob/main/packages/svy-sae/CHANGELOG.md"
+Source = "https://github.com/samplics-org/svy"
+Issues = "https://github.com/samplics-org/svy/issues"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.16.2",
+    "ty",  # the workspace pins it in svy
+    "pytest >= 9.1",
+    "mypy>=2.3.0",
+    "polars-st>=0.11.0",
+    "pytest-xdist>=3.8.0",
+    "filelock>=4.3.2",
+]
+
+[tool.uv.sources]
+svy = { workspace = true }
+
+
+[project.scripts]
+svy-sae = "svy_sae.__main__:main"
+
+[project.optional-dependencies]
+spatial = [
+    "polars-st>=0.11.0",
+]
+
+[tool.black]
+exclude = '''
+/(
+    \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | _build
+  | buck-out
+  | build
+  | dist
+)/
+'''
+# line-length = 99
+# target-version = ["py312", "py313"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -m 'not slow' -n auto"
+testpaths = ["tests"]
+markers = [
+    "optional: mark test as optional (e.g. requires extra dependencies like rich)",
+    "slow: long reference runs, skipped by default; run with -m slow",
+]
+
+# testpaths = ["tests"]
+
+
+[tool.ruff]
+line-length = 99
+target-version = "py312"
+src = ["src", "tests"]
+exclude = [".venv", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["D", "E", "F", "W", "I001"]
+ignore = ["D", "E501"]                # for development we can ignore the docs
+
+# Exclude a variety of commonly ignored directories.
+exclude = [".venv", "tests"]
+
+
+[tool.ruff.lint.pycodestyle]
+ignore-overlong-task-comments = true
+[tool.ruff.lint.mccabe]
+# Unlike Flake8, default to a complexity level of 10.
+max-complexity = 10
+
+[tool.ruff.lint.isort]
+known-first-party = ["svy"]
+known-third-party = [
+  "matplotlib",
+  "numpy",
+  "pandas",
+  "polars",
+  "pydantic",
+  "scipy",
+  "statsmodels",
+]
+lines-after-imports = 2
+lines-between-types = 1
+
+
+[tool.ty.rules]
+unused-ignore-comment = "ignore"
+division-by-zero = "error"
+
+[tool.ty.environment]
+# root = "./src"
+python = "./.venv"
+
+
+
+
+[build-system]
+requires = ["uv_build>=0.8.4,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+source-include = ["src/**", "README.md", "pyproject.toml", "LICENSE"]
+source-exclude = ["tests/**", "examples/**", "benchmarks/**", "data/**", "**/*.bin"]
