@@ -56,3 +56,32 @@ def frame(rows: list[dict[str, Any]], columns: list[str]) -> pl.DataFrame:
         return pl.DataFrame({c: [] for c in columns})
     # A setting can be an int in one stratum and a float in another.
     return pl.DataFrame(rows, strict=False, infer_schema_length=None)
+
+
+_SIZE_STEPS = ["n0", "n1_deff", "n2_fpc", "n"]
+
+
+def sample_size_frame(
+    sizes: list[dict[str, Any]], allocation: list[dict[str, Any]] | None, component: str | None
+) -> pl.DataFrame:
+    """The sizes or the allocation of a ``SampleSize`` or its saved form, from their rows."""
+    if component is None:
+        component = "allocation" if allocation is not None else "sizes"
+    if component == "sizes":
+        return frame(sizes, _SIZE_STEPS)
+    if component == "allocation":
+        if allocation is None:
+            raise SelectionError.not_applicable(
+                where="SampleSize.to_polars",
+                method="component='allocation'",
+                reason="no allocation was computed",
+                param="component",
+                hint="Call allocate(...) first.",
+            )
+        return frame(allocation, ["stratum", "pop_size", "n"])
+    raise SelectionError.invalid_choice(
+        where="SampleSize.to_polars",
+        param="component",
+        got=component,
+        allowed=["sizes", "allocation"],
+    )

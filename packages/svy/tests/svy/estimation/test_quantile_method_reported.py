@@ -298,7 +298,7 @@ class TestPrintingAndSerialization:
                 )
             )
         )
-        assert [e.quantile_rule for e in many.estimates] == [expected] * 4
+        assert [e.quantile_rule for e in many.members] == [expected] * 4
 
 
 # ---------------------------------------------------------------------------
@@ -356,9 +356,9 @@ class TestNonQuantileHasNoRule:
         )
         assert [m.quantile_rule for m in mixed] == [None, QuantileMethod.NEAREST, None]
         payload = json.loads(to_json(mixed))
-        assert [e["quantile_rule"] for e in payload["estimates"]] == [None, "Nearest", None]
+        assert [e["quantile_rule"] for e in payload["members"]] == [None, "Nearest", None]
         back = from_json(to_json(mixed))
-        assert [e.quantile_rule for e in back.estimates] == [None, "Nearest", None]
+        assert [e.quantile_rule for e in back.members] == [None, "Nearest", None]
         assert "quantile_rule=nearest" in mixed.__plain_str__().splitlines()[0]
 
     def test_old_payload_with_linear_still_decodes(self, sample):

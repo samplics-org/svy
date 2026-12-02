@@ -32,6 +32,7 @@ from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, as_df
 from svy.glm.glm import GLMFit
+from svy.glm.margins import GLMMargins
 from svy.glm.prediction import GLMPred
 from svy.serialize.structs import (
     _KIND_TO_STRUCT,
@@ -45,20 +46,23 @@ from svy.serialize.structs import (
     DescribeResultData,
     DesignData,
     EstimateData,
-    EstimateListData,
     FDistData,
     FindingData,
     GLMCoefData,
     GLMFitData,
+    GLMMarginsData,
     GLMPredData,
     GLMStatsData,
     GroupLevelsData,
     LevelLabelData,
     ParamEstData,
     PopSizeData,
+    PowerData,
     RankTestData,
     RankTestRowData,
     ResultData,
+    ResultListData,
+    SampleSizeData,
     TableData,
     TableStatsData,
     TDistData,
@@ -68,6 +72,8 @@ from svy.serialize.structs import (
     TTestRowData,
     VarLabelsData,
 )
+from svy.size.base import SampleSize
+from svy.size.power import Power
 
 
 # ---------------------------------------------------------------------------
@@ -384,16 +390,43 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
 
 
 @_register(ResultList)
-def _serialize_result_list(result: ResultList) -> EstimateListData:
-    """Serialize a ``ResultList`` of estimates."""
-    kinds = {type(m) for m in result}
-    if kinds - {Estimate}:
-        raise SerializationError.unsupported_type(
-            got_type=f"ResultList[{', '.join(sorted(k.__name__ for k in kinds))}]",
-            registered=["ResultList[Estimate]"],
-            hint="Of the lists, only a list of estimates can be serialized.",
-        )
-    return EstimateListData(estimates=[_serialize_estimate(e) for e in result])
+def _serialize_result_list(result: ResultList) -> ResultListData:
+    """Serialize a ``ResultList``: each member as its kind saves."""
+    return ResultListData(members=[serialize(m) for m in result])
+
+
+@_register(GLMMargins)
+def _serialize_glm_margins(result: GLMMargins) -> GLMMarginsData:
+    """Serialize ``svy.glm.GLMMargins``."""
+    return GLMMarginsData(
+        y=result.y,
+        term=result.term,
+        at=None if result.at is None else {k: _list_or_none(v) for k, v in result.at.items()},
+        contrast=None if result.contrast is None else _list_or_none(result.contrast),
+        est=_list_or_none(result.est),
+        se=_list_or_none(result.se),
+        lci=_list_or_none(result.lci),
+        uci=_list_or_none(result.uci),
+        df=_f(result.df),
+        alpha=_f(result.alpha),
+        margin_type=result.margin_type,
+        variance=result.variance,
+    )
+
+
+@_register(SampleSize)
+def _serialize_sample_size(result: SampleSize) -> SampleSizeData:
+    """Serialize ``svy.size.SampleSize`` as the rows of its frames."""
+    allocation = None
+    if result.allocation is not None:
+        allocation = result._allocation_rows(with_settings=True)
+    return SampleSizeData(sizes=result._size_rows(with_settings=True), allocation=allocation)
+
+
+@_register(Power)
+def _serialize_power(result: Power) -> PowerData:
+    """Serialize ``svy.size.Power`` as the rows of its frame."""
+    return PowerData(rows=result._row_dicts(with_settings=True))
 
 
 @_register(TTest)
@@ -557,9 +590,9 @@ def serialize(result: Any) -> ResultData | DesignData:
     ----------
     result
         A ``Design`` (gives a ``DesignData``; see ``to_design``), or a svy
-        result object: ``Estimate``, a ``ResultList`` of them, ``TTest``,
-        ``RankTest``, ``ChiSquare``, ``Table``, ``GLMFit``,
-        ``GLMPred`` or ``DescribeResult``.
+        result object: ``Estimate``, ``ResultList``, ``TTest``, ``RankTest``,
+        ``ChiSquare``, ``Table``, ``GLMFit``, ``GLMPred``, ``GLMMargins``,
+        ``Contrast``, ``DescribeResult``, ``SampleSize`` or ``Power``.
 
     Returns
     -------
@@ -817,6 +850,9 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
     _put_special(raw, raw.pop(NONFINITE_FIELD, None) or {}, lambda tag, _: float(tag))
     temporal = raw.pop(TEMPORAL_FIELD, None) or {}
     data = msgspec.convert(_null_to_nan(raw, mi.type_info(cls)), type=cls)
+    if isinstance(data, ResultListData):
+        members = [_decode(m, where=where) for m in data.members]
+        msgspec.structs.force_setattr(data, "members", members)
     # After decoding: level fields are typed str | int | float | bool, and
     # msgspec allows no date beside str in a union, so the ISO strings decode
     # as str and are converted here.

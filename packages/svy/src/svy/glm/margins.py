@@ -83,29 +83,12 @@ class GLMMargins(msgspec.Struct, frozen=True):
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
 
     def to_polars(self) -> pl.DataFrame:
-        """Convert margins to DataFrame."""
-        data: dict = {"term": [self.term] * len(self.est), "y_var": [self.y] * len(self.est)}
-        for var, col in (self.at or {}).items():
-            data[var] = col
-        if self.contrast is not None:
-            data["contrast"] = self.contrast
-        data.update(est=self.est, se=self.se, lci=self.lci, uci=self.uci)
-        settings = {
-            "df": float(self.df),
-            "margin_type": self.margin_type,
-            "variance": self.variance,
-            "alpha": float(self.alpha),
-        }
-        return with_settings(pl.DataFrame(data), settings, where="GLMMargins.to_polars")
+        """One row per margin: ``term``, ``y_var``, the ``at`` values, ``contrast``, the estimates."""
+        return margins_frame(self)
 
     @staticmethod
     def _stack_frame(members: Sequence[GLMMargins]) -> pl.DataFrame:
-        """``term``, ``y_var``, each ``at`` variable (null where unset), ``contrast``, the estimates."""
-        df = pl.concat([m.to_polars() for m in members], how="diagonal_relaxed")
-        tail = ("contrast", "est", "se", "lci", "uci", "df", "margin_type", "variance", "alpha")
-        tail = tuple(c for c in tail if c in df.columns)
-        head = ("term", "y_var")
-        return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
+        return stack_margin_frames([m.to_polars() for m in members])
 
     def __len__(self) -> int:
         return len(self.est)
@@ -167,6 +150,33 @@ class GLMMargins(msgspec.Struct, frozen=True):
 
         title = f"GLM Margins: [bold]{self.term}[/bold] ({self.margin_type}, {conf_pct}% CI)"
         yield make_panel([table], title=title, obj=self, kind="estimate")
+
+
+def margins_frame(r: Any) -> pl.DataFrame:
+    """The frame of a ``GLMMargins`` or its saved form, which has the same field names."""
+    n = len(r.est)
+    data: dict = {"term": [r.term] * n, "y_var": [r.y] * n}
+    for var, col in (r.at or {}).items():
+        data[var] = col
+    if r.contrast is not None:
+        data["contrast"] = r.contrast
+    data.update(est=r.est, se=r.se, lci=r.lci, uci=r.uci)
+    settings = {
+        "df": float(r.df),
+        "margin_type": r.margin_type,
+        "variance": r.variance,
+        "alpha": float(r.alpha),
+    }
+    return with_settings(pl.DataFrame(data), settings, where="GLMMargins.to_polars")
+
+
+def stack_margin_frames(frames: Sequence[pl.DataFrame]) -> pl.DataFrame:
+    """``term``, ``y_var``, each ``at`` variable (null where unset), ``contrast``, the estimates."""
+    df = pl.concat(frames, how="diagonal_relaxed")
+    tail = ("contrast", "est", "se", "lci", "uci", "df", "margin_type", "variance", "alpha")
+    tail = tuple(c for c in tail if c in df.columns)
+    head = ("term", "y_var")
+    return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
 
 
 def _fmt_value(v: object) -> str:
