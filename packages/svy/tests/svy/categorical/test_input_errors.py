@@ -53,12 +53,12 @@ def _raises(area, kind, code, call, *, param=None, says=None):
 @pytest.mark.parametrize(
     "kw, param",
     [
-        ({"rowvar": "nope"}, "rowvar"),
-        ({"rowvar": "c", "colvar": "nope"}, "colvar"),
-        ({"rowvar": "c", "where": svy.col("nope") > 1}, "where"),
-        ({"rowvar": "c", "where": {"nope": 1}}, "where"),
+        ({"row": "nope"}, "row"),
+        ({"row": "c", "col": "nope"}, "col"),
+        ({"row": "c", "where": svy.col("nope") > 1}, "where"),
+        ({"row": "c", "where": {"nope": 1}}, "where"),
     ],
-    ids=["rowvar", "colvar", "where expr", "where dict"],
+    ids=["row", "col", "where expr", "where dict"],
 )
 def test_tabulate_missing_column(sample, kw, param):
     e = _raises(
@@ -74,8 +74,8 @@ def test_tabulate_missing_column(sample, kw, param):
 
 @pytest.mark.parametrize(
     "kw, param",
-    [({"rowvar": 3}, "rowvar"), ({"rowvar": "c", "colvar": ["g"]}, "colvar")],
-    ids=["rowvar int", "colvar list"],
+    [({"row": 3}, "row"), ({"row": "c", "col": ["g"]}, "col")],
+    ids=["row int", "col list"],
 )
 def test_tabulate_variable_that_is_not_a_name(sample, kw, param):
     _raises(
@@ -227,10 +227,10 @@ def test_table_decimals(table, call, kind, code):
     "call, says",
     [
         (lambda t: setattr(t, "units", "count"), "cannot set 'units'"),
-        (lambda t: delattr(t, "rowvar"), "cannot delete 'rowvar'"),
+        (lambda t: delattr(t, "row"), "cannot delete 'row'"),
     ],
     ids=["set", "delete"],
 )
 def test_table_is_frozen(table, call, says):
     _raises(EstimationError, AttributeError, Code.TABLE_FROZEN, lambda: call(table), says=says)
-    assert table.rowvar == "c"
+    assert table.row == "c"

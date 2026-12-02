@@ -195,8 +195,8 @@ def _group_levels_to_data(g: Any) -> GroupLevelsData:
 
 def _cell_est_to_data(c: Any) -> CellEstData:
     return CellEstData(
-        rowvar=c.rowvar,
-        colvar=c.colvar,
+        row=c.row,
+        col=c.col,
         est=_f(c.est),
         se=_f(c.se),
         cv=_f(c.cv),
@@ -447,14 +447,14 @@ def _serialize_chi_square(result: ChiSquare) -> ChiSquareData:
 def _serialize_table(result: Table) -> TableData:
     """Serialize ``svy.categorical.table.Table``."""
     return TableData(
-        type="Two-Way" if result.colvar is not None else "One-Way",  # wire until 1.0
-        rowvar=result.rowvar,
-        colvar=result.colvar,
+        type="Two-Way" if result.col is not None else "One-Way",  # wire until 1.0
+        row=result.row,
+        col=result.col,
         alpha=_f(result.alpha),
         estimates=[_cell_est_to_data(c) for c in (result.estimates or [])],
         stats=_table_stats_to_data(result.stats) if result.stats is not None else None,
-        rowvals=_list_or_none(result.rowvals),
-        colvals=_list_or_none(result.colvals),
+        row_levels=_list_or_none(result.row_levels),
+        col_levels=_list_or_none(result.col_levels),
         share_of=result.share_of,
         units=result.units,
         variance=result.variance,

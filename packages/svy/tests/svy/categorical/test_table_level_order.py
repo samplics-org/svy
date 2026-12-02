@@ -48,19 +48,19 @@ def sample() -> Sample:
 
 
 def _cells(t) -> list:
-    return [(c.rowvar, c.colvar) if t.colvar else c.rowvar for c in t.estimates]
+    return [(c.row, c.col) if t.col else c.row for c in t.estimates]
 
 
 def test_one_way_enum(sample):
     t = sample.categorical.tabulate("quarter")
-    assert t.rowvals == Q_ORDER
+    assert t.row_levels == Q_ORDER
     assert _cells(t) == Q_ORDER
     assert t.to_polars()["quarter"].to_list() == Q_ORDER
 
 
 def test_two_way_enums(sample):
     t = sample.categorical.tabulate("quarter", "status")
-    assert (t.rowvals, t.colvals) == (Q_ORDER, S_ORDER)
+    assert (t.row_levels, t.col_levels) == (Q_ORDER, S_ORDER)
     assert _cells(t) == list(itertools.product(Q_ORDER, S_ORDER))
     assert t.to_polars().select("quarter", "status").rows() == _cells(t)
 
@@ -72,7 +72,7 @@ def test_enum_beside_plain(sample):
 
 def test_numbers_sort_numerically(sample):
     t = sample.categorical.tabulate("k", "status")
-    assert t.rowvals == [1, 2, 10]
+    assert t.row_levels == [1, 2, 10]
     assert _cells(t) == list(itertools.product(["1", "2", "10"], S_ORDER))
 
 

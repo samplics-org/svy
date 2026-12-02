@@ -17,7 +17,7 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 
 | Method | Purpose |
 | ------ | ------- |
-| `tabulate(rowvar, colvar=None)` | one-way distribution or two-way table, with Rao-Scott tests |
+| `tabulate(row, col=None)` | one-way distribution or two-way table, with Rao-Scott tests |
 | `ttest(y, mean_h0=)`, `ttest(y, group=)`, `ttest(y, y_pair=)` | one-sample, two-group and paired t-tests |
 | `ranktest(y, group=, score=)` | design-based rank tests (Wilcoxon, Kruskal-Wallis, van der Waerden, median) |
 

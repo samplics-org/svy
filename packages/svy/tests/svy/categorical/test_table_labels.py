@@ -44,12 +44,12 @@ def metadata_store():
 def one_way_table():
     """Basic one-way table without metadata."""
     return Table(
-        rowvar="gender",
+        row="gender",
         estimates=[
-            CellEst(rowvar="1", colvar="", est=0.48, se=0.02, cv=0.04, lci=0.44, uci=0.52),
-            CellEst(rowvar="2", colvar="", est=0.52, se=0.02, cv=0.04, lci=0.48, uci=0.56),
+            CellEst(row="1", col="", est=0.48, se=0.02, cv=0.04, lci=0.44, uci=0.52),
+            CellEst(row="2", col="", est=0.52, se=0.02, cv=0.04, lci=0.48, uci=0.56),
         ],
-        rowvals=[1, 2],
+        row_levels=[1, 2],
     )
 
 
@@ -57,16 +57,16 @@ def one_way_table():
 def two_way_table():
     """Basic two-way table without metadata."""
     return Table(
-        rowvar="gender",
-        colvar="region",
+        row="gender",
+        col="region",
         estimates=[
-            CellEst(rowvar="1", colvar="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
-            CellEst(rowvar="1", colvar="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
-            CellEst(rowvar="2", colvar="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
-            CellEst(rowvar="2", colvar="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="1", col="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="1", col="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="2", col="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="2", col="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
         ],
-        rowvals=[1, 2],
-        colvals=["N", "S"],
+        row_levels=[1, 2],
+        col_levels=["N", "S"],
     )
 
 
@@ -74,12 +74,12 @@ def two_way_table():
 def one_way_table_with_meta(metadata_store):
     """One-way table with metadata."""
     return Table(
-        rowvar="gender",
+        row="gender",
         estimates=[
-            CellEst(rowvar="1", colvar="", est=0.48, se=0.02, cv=0.04, lci=0.44, uci=0.52),
-            CellEst(rowvar="2", colvar="", est=0.52, se=0.02, cv=0.04, lci=0.48, uci=0.56),
+            CellEst(row="1", col="", est=0.48, se=0.02, cv=0.04, lci=0.44, uci=0.52),
+            CellEst(row="2", col="", est=0.52, se=0.02, cv=0.04, lci=0.48, uci=0.56),
         ],
-        rowvals=[1, 2],
+        row_levels=[1, 2],
         metadata=metadata_store,
     )
 
@@ -88,16 +88,16 @@ def one_way_table_with_meta(metadata_store):
 def two_way_table_with_meta(metadata_store):
     """Two-way table with metadata."""
     return Table(
-        rowvar="gender",
-        colvar="region",
+        row="gender",
+        col="region",
         estimates=[
-            CellEst(rowvar="1", colvar="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
-            CellEst(rowvar="1", colvar="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
-            CellEst(rowvar="2", colvar="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
-            CellEst(rowvar="2", colvar="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="1", col="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="1", col="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="2", col="N", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
+            CellEst(row="2", col="S", est=0.25, se=0.02, cv=0.08, lci=0.21, uci=0.29),
         ],
-        rowvals=[1, 2],
-        colvals=["N", "S"],
+        row_levels=[1, 2],
+        col_levels=["N", "S"],
         metadata=metadata_store,
     )
 
@@ -106,16 +106,16 @@ def two_way_table_with_meta(metadata_store):
 def two_way_table_unlabelled_col(metadata_store):
     """Labelled row variable crossed with a column variable that has no labels."""
     return Table(
-        rowvar="gender",
-        colvar="internet",
+        row="gender",
+        col="internet",
         estimates=[
-            CellEst(rowvar="1", colvar="0", est=0.2, se=0.02, cv=0.1, lci=0.16, uci=0.24),
-            CellEst(rowvar="1", colvar="1", est=0.3, se=0.02, cv=0.07, lci=0.26, uci=0.34),
-            CellEst(rowvar="2", colvar="0", est=0.2, se=0.02, cv=0.1, lci=0.16, uci=0.24),
-            CellEst(rowvar="2", colvar="1", est=0.3, se=0.02, cv=0.07, lci=0.26, uci=0.34),
+            CellEst(row="1", col="0", est=0.2, se=0.02, cv=0.1, lci=0.16, uci=0.24),
+            CellEst(row="1", col="1", est=0.3, se=0.02, cv=0.07, lci=0.26, uci=0.34),
+            CellEst(row="2", col="0", est=0.2, se=0.02, cv=0.1, lci=0.16, uci=0.24),
+            CellEst(row="2", col="1", est=0.3, se=0.02, cv=0.07, lci=0.26, uci=0.34),
         ],
-        rowvals=[1, 2],
-        colvals=[0, 1],
+        row_levels=[1, 2],
+        col_levels=[0, 1],
         metadata=metadata_store,
     )
 
@@ -131,7 +131,7 @@ class TestTableConstruction:
     def test_table_accepts_metadata_parameter(self, metadata_store):
         """Table can be constructed with metadata."""
         tbl = Table(
-            rowvar="gender",
+            row="gender",
             estimates=[],
             metadata=metadata_store,
         )
@@ -139,17 +139,17 @@ class TestTableConstruction:
 
     def test_table_metadata_defaults_to_none(self):
         """Table metadata defaults to None."""
-        tbl = Table(rowvar="gender", estimates=[])
+        tbl = Table(row="gender", estimates=[])
         assert tbl._metadata is None
 
     def test_one_way_factory_accepts_metadata(self, metadata_store):
         """Table() accepts metadata parameter."""
-        tbl = Table(rowvar="gender", metadata=metadata_store)
+        tbl = Table(row="gender", metadata=metadata_store)
         assert tbl._metadata is metadata_store
 
     def test_two_way_factory_accepts_metadata(self, metadata_store):
         """Table() accepts metadata parameter."""
-        tbl = Table(rowvar="gender", colvar="region", metadata=metadata_store)
+        tbl = Table(row="gender", col="region", metadata=metadata_store)
         assert tbl._metadata is metadata_store
 
 
@@ -185,10 +185,10 @@ class TestUseLabelsSetting:
         """svy.set_print_options(use_labels=) is the default of every unstyled result."""
         try:
             svy.set_print_options(use_labels=False)
-            assert Table(rowvar="test").use_labels is False
+            assert Table(row="test").use_labels is False
         finally:
             svy.set_print_options(use_labels=None)
-        assert Table(rowvar="test").use_labels is True
+        assert Table(row="test").use_labels is True
 
     def test_style_method_sets_use_labels(self, one_way_table):
         """style() method can set use_labels."""
@@ -253,8 +253,8 @@ class TestHeadersWithLabels:
 
     def test_one_way_keeps_header_of_variable_named_col(self):
         tbl = Table(
-            rowvar="Col",
-            estimates=[CellEst(rowvar="a", colvar="", est=1.0, se=0.0, cv=0.0, lci=1.0, uci=1.0)],
+            row="Col",
+            estimates=[CellEst(row="a", col="", est=1.0, se=0.0, cv=0.0, lci=1.0, uci=1.0)],
         )
         assert _headers_for_display(tbl)[0] == "Col"
         assert "Col" in str(tbl).splitlines()[2]
@@ -438,7 +438,7 @@ class TestEdgeCases:
 
     def test_empty_table_with_metadata(self, metadata_store):
         """Empty table with metadata doesn't break display."""
-        tbl = Table(rowvar="gender", estimates=[], metadata=metadata_store)
+        tbl = Table(row="gender", estimates=[], metadata=metadata_store)
         result = str(tbl)
         assert isinstance(result, str)
 
@@ -446,15 +446,15 @@ class TestEdgeCases:
         """Table handles partial label coverage."""
         # Add estimate with value not in labels
         tbl = Table(
-            rowvar="gender",
+            row="gender",
             estimates=[
-                CellEst(rowvar="1", colvar="", est=0.33, se=0.02, cv=0.06, lci=0.29, uci=0.37),
-                CellEst(rowvar="2", colvar="", est=0.33, se=0.02, cv=0.06, lci=0.29, uci=0.37),
+                CellEst(row="1", col="", est=0.33, se=0.02, cv=0.06, lci=0.29, uci=0.37),
+                CellEst(row="2", col="", est=0.33, se=0.02, cv=0.06, lci=0.29, uci=0.37),
                 CellEst(
-                    rowvar="3", colvar="", est=0.34, se=0.02, cv=0.06, lci=0.30, uci=0.38
+                    row="3", col="", est=0.34, se=0.02, cv=0.06, lci=0.30, uci=0.38
                 ),  # No label for 3
             ],
-            rowvals=[1, 2, 3],
+            row_levels=[1, 2, 3],
             metadata=metadata_store,
         )
         rows = list(_rows_for_display(tbl))
@@ -466,9 +466,9 @@ class TestEdgeCases:
     def test_none_value_in_estimates(self, metadata_store):
         """Table handles None values in estimates."""
         tbl = Table(
-            rowvar="gender",
+            row="gender",
             estimates=[
-                CellEst(rowvar="1", colvar="", est=0.5, se=None, cv=None, lci=0.4, uci=0.6),
+                CellEst(row="1", col="", est=0.5, se=None, cv=None, lci=0.4, uci=0.6),
             ],
             metadata=metadata_store,
         )
@@ -482,9 +482,9 @@ class TestEdgeCases:
         store.set_var_labels({"other_var": "Other Variable"})  # Different variable
 
         tbl = Table(
-            rowvar="gender",
+            row="gender",
             estimates=[
-                CellEst(rowvar="1", colvar="", est=0.5, se=0.02, cv=0.04, lci=0.46, uci=0.54),
+                CellEst(row="1", col="", est=0.5, se=0.02, cv=0.04, lci=0.46, uci=0.54),
             ],
             metadata=store,
         )

@@ -130,13 +130,13 @@ def _make_chi_square() -> ChiSquare:
 
 def _make_table() -> Table:
     return Table(
-        rowvar="education",
-        colvar="region",
+        row="education",
+        col="region",
         alpha=0.05,
         estimates=[
             CellEst(
-                rowvar="education",
-                colvar="region",
+                row="education",
+                col="region",
                 est=0.35,
                 se=0.02,
                 cv=0.057,
@@ -146,8 +146,8 @@ def _make_table() -> Table:
             ),
         ],
         stats=None,
-        rowvals=["Low", "Med", "High"],
-        colvals=["North", "South"],
+        row_levels=["Low", "Med", "High"],
+        col_levels=["North", "South"],
     )
 
 
@@ -403,17 +403,17 @@ def test_ttest_two_groups_fields():
 
 
 def test_table_fields():
-    """Table serialization captures type, estimates, rowvals/colvals."""
+    """Table serialization captures type, estimates, row_levels/col_levels."""
     result = _make_table()
     data = serialize(result)
     assert data.type == "Two-Way"
-    assert data.rowvar == "education"
-    assert data.colvar == "region"
+    assert data.row == "education"
+    assert data.col == "region"
     assert data.alpha == 0.05
     assert len(data.estimates) == 1
     assert data.estimates[0].est == 0.35
-    assert data.rowvals == ["Low", "Med", "High"]
-    assert data.colvals == ["North", "South"]
+    assert data.row_levels == ["Low", "Med", "High"]
+    assert data.col_levels == ["North", "South"]
 
 
 def test_glm_fit_fields():

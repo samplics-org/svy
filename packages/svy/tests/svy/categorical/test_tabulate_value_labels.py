@@ -60,7 +60,7 @@ def test_one_way_shows_labels(sample, method, var):
     for label in labels.values():
         assert label in text
     # 3 of every 4 rows hold the level of the first value.
-    shares = {t._get_row_display(c.rowvar): c.est for c in t.estimates}
+    shares = {t._get_row_display(c.row): c.est for c in t.estimates}
     major = labels[values[0]]
     (minor,) = set(labels.values()) - {major}
     assert shares == pytest.approx({major: 0.75, minor: 0.25})
@@ -69,7 +69,7 @@ def test_one_way_shows_labels(sample, method, var):
 @pytest.mark.parametrize("method", METHODS)
 @pytest.mark.parametrize("var", list(LEVELS))
 def test_two_way_shows_labels_on_the_column(sample, method, var):
-    t = sample.categorical.tabulate(rowvar="g", colvar=var, method=method)
+    t = sample.categorical.tabulate(row="g", col=var, method=method)
     assert t.crosstab().columns == ["g", *LEVELS[var][1].values()]
     for label in LEVELS[var][1].values():
         assert label in t.__plain_str__()
@@ -77,7 +77,7 @@ def test_two_way_shows_labels_on_the_column(sample, method, var):
 
 @pytest.mark.parametrize("method", METHODS)
 def test_two_way_shows_labels_on_the_row(sample, method):
-    t = sample.categorical.tabulate(rowvar="flag", colvar="g", method=method)
+    t = sample.categorical.tabulate(row="flag", col="g", method=method)
     assert t.crosstab()["flag"].to_list() == ["No", "Yes"]
 
 
@@ -86,17 +86,17 @@ def test_two_way_shows_labels_on_the_row(sample, method):
     [("flag", [False, True]), ("code", [1, 2]), ("fcode", [1.0, 2.0]), ("word", ["a", "b"])],
 )
 def test_levels_keep_the_column_s_values(sample, var, levels):
-    t = sample.categorical.tabulate(rowvar="g", colvar=var)
-    assert t.colvals == levels
-    assert [type(v) for v in t.colvals] == [type(v) for v in levels]
-    assert t.rowvals == ["x", "y"]
+    t = sample.categorical.tabulate(row="g", col=var)
+    assert t.col_levels == levels
+    assert [type(v) for v in t.col_levels] == [type(v) for v in levels]
+    assert t.row_levels == ["x", "y"]
 
 
 @pytest.mark.parametrize("method", METHODS)
 def test_without_labels_levels_print_as_their_cells_spell_them(sample, method):
     t = sample.categorical.tabulate("flag", method=method)
     t.style(use_labels=False)
-    assert {t._get_row_display(c.rowvar) for c in t.estimates} == {"false", "true"}
+    assert {t._get_row_display(c.row) for c in t.estimates} == {"false", "true"}
     assert t.crosstab(use_labels=False)["flag"].to_list() == ["false", "true"]
 
 
@@ -112,12 +112,12 @@ def test_a_level_without_a_label_prints_as_its_text():
     s = svy.Sample(df, svy.Design(stratum="s", psu="p", wgt="w"))
     s.meta.set_value_labels({"flag": {True: "Yes"}})
     t = s.categorical.tabulate("flag")
-    assert {t._get_row_display(c.rowvar) for c in t.estimates} == {"false", "Yes"}
+    assert {t._get_row_display(c.row) for c in t.estimates} == {"false", "Yes"}
 
 
 @pytest.mark.parametrize("var", list(LEVELS))
 def test_saved_levels_keep_their_type(sample, var):
-    t = sample.categorical.tabulate(rowvar="g", colvar=var)
+    t = sample.categorical.tabulate(row="g", col=var)
     payload = json.loads(to_json(t))
-    assert payload["colvals"] == t.colvals
-    assert from_json(to_json(t)).colvals == t.colvals
+    assert payload["colvals"] == t.col_levels
+    assert from_json(to_json(t)).col_levels == t.col_levels

@@ -294,10 +294,10 @@ def test_payload_saved_without_n_still_loads():
 # ---------------------------------------------------------------------------
 
 TABLES = {
-    "one_way": ({"rowvar": "c"}, ["c"], None),
-    "two_way": ({"rowvar": "c", "colvar": "r"}, ["c", "r"], None),
-    "one_way_where": ({"rowvar": "c", "where": IN_M}, ["c"], IN_M),
-    "two_way_where": ({"rowvar": "c", "colvar": "r", "where": IN_M}, ["c", "r"], IN_M),
+    "one_way": ({"row": "c"}, ["c"], None),
+    "two_way": ({"row": "c", "col": "r"}, ["c", "r"], None),
+    "one_way_where": ({"row": "c", "where": IN_M}, ["c"], IN_M),
+    "two_way_where": ({"row": "c", "col": "r", "where": IN_M}, ["c", "r"], IN_M),
 }
 
 
@@ -312,14 +312,14 @@ def test_table_cells_carry_the_table_count(kind, shape):
 
 
 def test_table_n_survives_a_json_round_trip():
-    table = _sample("taylor").categorical.tabulate(rowvar="c", colvar="r", drop_nulls=True)
+    table = _sample("taylor").categorical.tabulate(row="c", col="r", drop_nulls=True)
     back = from_json(to_json(table))
     assert [c.n for c in back.estimates] == [c.n for c in table.estimates]
     assert_frame_equal(to_polars(back), table.to_polars())
 
 
 def test_table_saved_without_n_still_loads():
-    table = _sample("taylor").categorical.tabulate(rowvar="c", drop_nulls=True)
+    table = _sample("taylor").categorical.tabulate(row="c", drop_nulls=True)
     payload = json.loads(to_json(table))
     for cell in payload["estimates"]:
         del cell["n"]

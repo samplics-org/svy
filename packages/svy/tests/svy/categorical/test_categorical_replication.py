@@ -99,7 +99,7 @@ def test_tabulate_matches_r(frame, rep, key):
     counts = cat.tabulate(*args, units="count", method="replication", **kw)
     r = R[rep][key]
 
-    pos = {(c.rowvar, c.colvar): i for i, c in enumerate(props.estimates)}
+    pos = {(c.row, c.col): i for i, c in enumerate(props.estimates)}
     order = [pos[k] for k in _r_cell_keys(r["names"], len(args) == 2)]
     assert len(order) == len(props.estimates)
     _close([props.estimates[i].est for i in order], r["prop"])

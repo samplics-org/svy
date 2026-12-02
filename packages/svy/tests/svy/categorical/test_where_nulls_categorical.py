@@ -107,15 +107,15 @@ class TestRankTest:
 
 class TestTabulate:
     def test_counts(self, sample):
-        t = sample.categorical.tabulate(rowvar="cat", colvar="g", units="count", where=W)
-        got = {(c.rowvar, c.colvar): (c.est, c.se) for c in t.estimates}
+        t = sample.categorical.tabulate(row="cat", col="g", units="count", where=W)
+        got = {(c.row, c.col): (c.est, c.se) for c in t.estimates}
         assert set(got) == set(COUNTS)
         for key, ref in COUNTS.items():
             assert got[key] == pytest.approx(ref, rel=REL)
 
     def test_one_way_equals_drop_nulls_path(self, sample):
-        a = sample.categorical.tabulate(rowvar="cat", where=W)
-        b = sample.categorical.tabulate(rowvar="cat", where=W, drop_nulls=True)
-        assert [(c.rowvar, c.est, c.se) for c in a.estimates] == [
-            (c.rowvar, c.est, c.se) for c in b.estimates
+        a = sample.categorical.tabulate(row="cat", where=W)
+        b = sample.categorical.tabulate(row="cat", where=W, drop_nulls=True)
+        assert [(c.row, c.est, c.se) for c in a.estimates] == [
+            (c.row, c.est, c.se) for c in b.estimates
         ]

@@ -301,8 +301,8 @@ class Categorical:
     @reports_findings
     def tabulate(
         self,
-        rowvar: str,
-        colvar: str | None = None,
+        row: str,
+        col: str | None = None,
         *,
         units: Literal["proportion", "percent", "count"] = "proportion",
         share_of: Literal["total", "row", "col"] = "total",
@@ -317,9 +317,9 @@ class Categorical:
 
         Parameters
         ----------
-        rowvar : str
+        row : str
             Variable for table rows.
-        colvar : str | None
+        col : str | None
             Variable for table columns (creates two-way table). Default None.
         where : WhereArg
             Subpopulation (domain) filter, R's ``subset()`` on a design: rows
@@ -331,8 +331,8 @@ class Categorical:
             Output units: ``'proportion'``, ``'percent'``, or ``'count'``. Default ``'proportion'``.
         share_of : {"total", "row", "col"}
             What each cell is a share of: the table total (the default), its
-            row, or its column. Row shares are ``estimation.prop(colvar,
-            by=rowvar)`` (column shares the reverse), with the same estimates,
+            row, or its column. Row shares are ``estimation.prop(col,
+            by=row)`` (column shares the reverse), with the same estimates,
             SEs and intervals, and a level absent from a row shows as 0. The
             Rao-Scott test does not depend on it. Two-way tables only; not
             with ``units="count"`` or ``count_total``.
@@ -368,13 +368,13 @@ class Categorical:
         """
         alpha = validate_alpha(alpha, where="Sample.categorical.tabulate")
         rep_kw = self._replication(method, where="Sample.categorical.tabulate")
-        _check_share_of(share_of, colvar=colvar, units=units, count_total=count_total)
+        _check_share_of(share_of, col=col, units=units, count_total=count_total)
         from scipy.stats import t as t_dist
 
         local_data: pl.DataFrame = self._sample._data
         design = self._sample._design
 
-        for param, value in (("rowvar", rowvar), ("colvar", colvar)):
+        for param, value in (("row", row), ("col", col)):
             if value is not None and not isinstance(value, str):
                 raise EstimationError.invalid_type(
                     where="Sample.categorical.tabulate",
@@ -384,13 +384,13 @@ class Categorical:
                 )
         check_columns(
             local_data.columns,
-            rowvar=[rowvar],
-            colvar=[colvar],
+            row=[row],
+            col=[col],
             where=extract_where_cols(where),
         )
 
         # required columns
-        key_cols = [rowvar] + ([colvar] if colvar else [])
+        key_cols = [row] + ([col] if col else [])
         cols = key_cols + design._specified_fields()
         cols = self._sample._dedup_preserve_order(cols)
         # Carried through selection but deliberately out of `cols`, so the
@@ -550,11 +550,11 @@ class Categorical:
         # Levels are ordered on the columns' own values (an Enum's categories in
         # its order, numbers numerically), which the cast below loses.
         _level_data = concat_data.select(
-            [rowvar] + ([colvar] if colvar else []) + ([domain_col] if domain_col else [])
+            [row] + ([col] if col else []) + ([domain_col] if domain_col else [])
         )
 
         # Cast all design columns to String in a single with_columns call
-        _cast_cols = [rowvar] + ([colvar] if colvar else [])
+        _cast_cols = [row] + ([col] if col else [])
         for _c in [strata_col, psu_col, ssu_col]:
             if _c and _c in concat_data.columns:
                 _cast_cols.append(_c)
@@ -572,9 +572,9 @@ class Categorical:
             # ratio, and a bare count is the replicate total.
             cells_df, stats_df = rs.tabulate_rs(
                 concat_data,
-                rowvar_col=rowvar,
+                rowvar_col=row,
                 weight_col="__svy_scaled_wgt__",
-                colvar_col=colvar,
+                colvar_col=col,
                 compute_totals=compute_totals,
                 domain_col=domain_col,
                 **rep_kw,
@@ -600,9 +600,9 @@ class Categorical:
 
             cells_df, stats_df = rs.tabulate_rs(
                 concat_data,
-                rowvar_col=rowvar,
+                rowvar_col=row,
                 weight_col="__svy_scaled_wgt__",
-                colvar_col=colvar,
+                colvar_col=col,
                 strata_col=strata_col,
                 psu_col=psu_col,
                 ssu_col=ssu_col,
@@ -637,8 +637,8 @@ class Categorical:
         est_arr = cells_df["est"].to_numpy()
         se_arr = cells_df["se"].to_numpy()
         cv_arr = cells_df["cv"].to_numpy()
-        rowvar_arr = cells_df["rowvar"].to_list()
-        colvar_arr = cells_df["colvar"].to_list()
+        row_arr = cells_df["rowvar"].to_list()
+        col_arr = cells_df["colvar"].to_list()
 
         if compute_totals:
             # Wald CI with design-df t, matching estimation.total and the
@@ -677,8 +677,8 @@ class Categorical:
         n_list = row_counts(cells_df)
         cell_rows = [
             CellEst(
-                rowvar=_norm_label(rowvar_arr[i]),
-                colvar=_norm_label(colvar_arr[i]),
+                row=_norm_label(row_arr[i]),
+                col=_norm_label(col_arr[i]),
                 est=float(est_arr[i]),
                 se=float(se_arr[i]),
                 cv=float(cv_arr[i]),
@@ -691,7 +691,7 @@ class Categorical:
 
         # Unpack stats DataFrame into TableStats (two-way only)
         tbl_stats = None
-        if colvar is not None and stats_df.height > 0:
+        if col is not None and stats_df.height > 0:
             cs = stats_df.filter(pl.col("stat") == "chisq").row(0, named=True)
             fs = stats_df.filter(pl.col("stat") == "f").row(0, named=True)
 
@@ -711,8 +711,8 @@ class Categorical:
 
         if share_of != "total":
             cell_rows, share_findings = self._conditional_cells(
-                rowvar,
-                cast(str, colvar),
+                row,
+                cast(str, col),
                 share_of=share_of,
                 scale=_display_scale,
                 where=where,
@@ -727,33 +727,33 @@ class Categorical:
         # levels for display
         _dom_data = _level_data.filter(pl.col(domain_col)) if domain_col else _level_data
 
-        def _levels(col: str) -> tuple[list, list[str]]:
+        def _levels(var: str) -> tuple[list, list[str]]:
             """The levels as the column holds them, and as text, the form cells carry."""
-            s = _dom_data[col].unique().sort()
+            s = _dom_data[var].unique().sort()
             return s.to_list(), s.cast(pl.String).to_list()
 
-        rowvals, row_text = _levels(rowvar)
-        colvals, col_text = _levels(colvar) if colvar else (None, [])
+        row_levels, row_text = _levels(row)
+        col_levels, col_text = _levels(col) if col else (None, [])
 
         # Cells come back in the kernel's order; list them by row, then column level.
         row_pos = {_norm_label(str(v)): i for i, v in enumerate(row_text)}
         col_pos = {_norm_label(str(v)): i for i, v in enumerate(col_text)}
         cell_rows.sort(
             key=lambda c: (
-                row_pos.get(c.rowvar, len(row_pos)),
-                col_pos.get(c.colvar, len(col_pos)),
+                row_pos.get(c.row, len(row_pos)),
+                col_pos.get(c.col, len(col_pos)),
             )
         )
 
         metadata = getattr(self._sample, "_metadata", None)
 
         table = Table(
-            rowvar=rowvar,
-            colvar=colvar,
+            row=row,
+            col=col,
             estimates=cell_rows,
             stats=tbl_stats,
-            rowvals=rowvals,
-            colvals=colvals,
+            row_levels=row_levels,
+            col_levels=col_levels,
             alpha=alpha,
             metadata=metadata,
             findings=findings,
@@ -766,16 +766,16 @@ class Categorical:
 
     def _conditional_cells(
         self,
-        rowvar: str,
-        colvar: str,
+        row: str,
+        col: str,
         *,
         share_of: str,
         scale: float,
         norm: Callable[[str], str],
         **prop_kw: Any,
     ) -> tuple[list[CellEst], tuple]:
-        """Row (or column) shares as ``prop(colvar, by=rowvar)`` (or the reverse) estimates."""
-        y, by = (colvar, rowvar) if share_of == "row" else (rowvar, colvar)
+        """Row (or column) shares as ``prop(col, by=row)`` (or the reverse) estimates."""
+        y, by = (col, row) if share_of == "row" else (row, col)
         est = self._sample.estimation.prop(y, by=by, **prop_kw)
         params = list(cast("Estimate", est).estimates)
 
@@ -787,8 +787,8 @@ class Categorical:
         rows, cols = (by_text, y_text) if share_of == "row" else (y_text, by_text)
         cells = [
             CellEst(
-                rowvar=r,
-                colvar=c,
+                row=r,
+                col=c,
                 est=float(p.est) * scale,
                 se=float(p.se) * scale,
                 cv=float(p.cv),
@@ -1694,7 +1694,7 @@ def _label_rank_result(result: Any, group_labels: Any, by_labels: dict) -> Any:
     return relabel(result)
 
 
-def _check_share_of(share_of: Any, *, colvar: str | None, units: Any, count_total: Any) -> None:
+def _check_share_of(share_of: Any, *, col: str | None, units: Any, count_total: Any) -> None:
     where = "Sample.categorical.tabulate"
     if share_of not in ("total", "row", "col"):
         raise EstimationError.invalid_choice(
@@ -1702,13 +1702,13 @@ def _check_share_of(share_of: Any, *, colvar: str | None, units: Any, count_tota
         )
     if share_of == "total":
         return
-    if colvar is None:
+    if col is None:
         raise EstimationError.not_applicable(
             where=where,
             method=f"share_of={share_of!r}",
             reason="row and column shares need a two-way table",
             param="share_of",
-            hint="Pass colvar=, or use share_of='total'.",
+            hint="Pass col=, or use share_of='total'.",
         )
     if _normalize_units(units) is _TableUnits.COUNT or count_total is not None:
         raise EstimationError.not_applicable(

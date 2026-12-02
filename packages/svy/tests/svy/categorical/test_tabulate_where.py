@@ -53,7 +53,7 @@ def dstrat():
 
 
 def _cells(table):
-    return {(c.rowvar, c.colvar): c for c in table.estimates}
+    return {(c.row, c.col): c for c in table.estimates}
 
 
 R_ONE_WAY_PROP = {
@@ -199,7 +199,7 @@ def test_where_forms_and_empty_domain(dclus1):
     a = dclus1.categorical.tabulate("stype", where={"comp.imp": "Yes"})
     b = dclus1.categorical.tabulate("stype", where=col("comp.imp") == "Yes")
     assert [c.est for c in a.estimates] == [c.est for c in b.estimates]
-    assert a.rowvals == ["E", "H", "M"]
+    assert a.row_levels == ["E", "H", "M"]
     with pytest.raises(Exception, match="in scope"):
         dclus1.categorical.tabulate("stype", where=col("api00") > 10_000)
 

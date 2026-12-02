@@ -4071,12 +4071,12 @@
      "kind": "method",
      "params": [
       {
-       "name": "rowvar",
+       "name": "row",
        "kind": "positional_or_keyword",
        "annotation": "str"
       },
       {
-       "name": "colvar",
+       "name": "col",
        "kind": "positional_or_keyword",
        "default": "None",
        "annotation": "str | None"
@@ -4201,12 +4201,12 @@
    "init": {
     "params": [
      {
-      "name": "rowvar",
+      "name": "row",
       "kind": "positional_or_keyword",
       "annotation": "str"
      },
      {
-      "name": "colvar",
+      "name": "col",
       "kind": "positional_or_keyword",
       "annotation": "str"
      },
@@ -4244,7 +4244,7 @@
     ]
    },
    "attributes": {
-    "colvar": {
+    "col": {
      "kind": "field",
      "annotation": "str"
     },
@@ -4264,7 +4264,7 @@
      "kind": "field",
      "annotation": "int | None"
     },
-    "rowvar": {
+    "row": {
      "kind": "field",
      "annotation": "str"
     },
@@ -4557,12 +4557,12 @@
    "init": {
     "params": [
      {
-      "name": "rowvar",
+      "name": "row",
       "kind": "keyword_only",
       "annotation": "str"
      },
      {
-      "name": "colvar",
+      "name": "col",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -4580,13 +4580,13 @@
       "annotation": "TableStats | None"
      },
      {
-      "name": "rowvals",
+      "name": "row_levels",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "Sequence[Category] | None"
      },
      {
-      "name": "colvals",
+      "name": "col_levels",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "Sequence[Category] | None"
@@ -4635,13 +4635,13 @@
      "kind": "field",
      "annotation": "float"
     },
-    "colvals": {
-     "kind": "field",
-     "annotation": "Sequence[Category] | None"
-    },
-    "colvar": {
+    "col": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "col_levels": {
+     "kind": "field",
+     "annotation": "Sequence[Category] | None"
     },
     "crosstab": {
      "kind": "method",
@@ -4712,13 +4712,13 @@
      "kind": "property",
      "returns": "int | None"
     },
-    "rowvals": {
-     "kind": "field",
-     "annotation": "Sequence[Category] | None"
-    },
-    "rowvar": {
+    "row": {
      "kind": "field",
      "annotation": "str"
+    },
+    "row_levels": {
+     "kind": "field",
+     "annotation": "Sequence[Category] | None"
     },
     "share_of": {
      "kind": "field",
@@ -4769,9 +4769,6 @@
       }
      ],
      "returns": "pl.DataFrame"
-    },
-    "type": {
-     "kind": "field"
     },
     "units": {
      "kind": "field",
@@ -24139,12 +24136,12 @@
    "init": {
     "params": [
      {
-      "name": "rowvar",
+      "name": "row",
       "kind": "keyword_only",
       "annotation": "str"
      },
      {
-      "name": "colvar",
+      "name": "col",
       "kind": "keyword_only",
       "annotation": "str"
      },
@@ -24182,7 +24179,7 @@
     ]
    },
    "attributes": {
-    "colvar": {
+    "col": {
      "kind": "field",
      "annotation": "str"
     },
@@ -24202,7 +24199,7 @@
      "kind": "field",
      "annotation": "int | None"
     },
-    "rowvar": {
+    "row": {
      "kind": "field",
      "annotation": "str"
     },
@@ -26905,12 +26902,12 @@
       "annotation": "str"
      },
      {
-      "name": "rowvar",
+      "name": "row",
       "kind": "keyword_only",
       "annotation": "str"
      },
      {
-      "name": "colvar",
+      "name": "col",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "str | None"
@@ -26940,13 +26937,13 @@
       "annotation": "svy.serialize.TableStatsData | None"
      },
      {
-      "name": "rowvals",
+      "name": "row_levels",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "list[str | int | float | bool] | None"
      },
      {
-      "name": "colvals",
+      "name": "col_levels",
       "kind": "keyword_only",
       "default": "None",
       "annotation": "list[str | int | float | bool] | None"
@@ -26982,13 +26979,13 @@
      "kind": "field",
      "annotation": "float"
     },
-    "colvals": {
-     "kind": "field",
-     "annotation": "list[CatValue] | None"
-    },
-    "colvar": {
+    "col": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "col_levels": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
     },
     "estimates": {
      "kind": "field",
@@ -27006,13 +27003,13 @@
      "kind": "field",
      "annotation": "list[VarLabelsData] | None"
     },
-    "rowvals": {
-     "kind": "field",
-     "annotation": "list[CatValue] | None"
-    },
-    "rowvar": {
+    "row": {
      "kind": "field",
      "annotation": "str"
+    },
+    "row_levels": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
     },
     "schema_version": {
      "kind": "field",

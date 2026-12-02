@@ -110,7 +110,7 @@ def test_display_bridges_a_code_type_mismatch_in_both_directions():
     """A code stored one way and looked up another still finds its label.
 
     Both directions occur in practice: SPSS writes string keys against a
-    numeric column, and a Table's `rowvals` holds stringified codes against
+    numeric column, and a Table's `row_levels` holds stringified codes against
     int-keyed labels. A literal lookup missed both, and `display` returned the
     bare value — the one thing labels exist to prevent.
     """
@@ -133,7 +133,7 @@ def test_display_bridges_a_code_type_mismatch_in_both_directions():
 def test_a_labelled_crosstab_keeps_its_estimates_and_its_order():
     """`crosstab` returned all-null estimates whenever labels were applied.
 
-    `rowvals` holds stringified codes while the labels are int-keyed, so the
+    `row_levels` holds stringified codes while the labels are int-keyed, so the
     label lookup missed, the row skeleton stayed as codes while the frame held
     labels, and the left join matched nothing. Order comes from the codes, so
     labels that sort differently from their codes must not reorder the table.

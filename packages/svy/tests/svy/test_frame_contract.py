@@ -251,17 +251,13 @@ def test_empty_estimate_keeps_its_columns():
     )
 
 
-@pytest.mark.parametrize("colvar", [None, "b"])
-def test_empty_table_keeps_its_columns(colvar):
+@pytest.mark.parametrize("col", [None, "b"])
+def test_empty_table_keeps_its_columns(col):
     from svy.categorical.table import Table
 
-    table = (
-        Table(rowvar="a", estimates=[])
-        if colvar is None
-        else Table(rowvar="a", colvar=colvar, estimates=[])
-    )
+    table = Table(row="a", estimates=[]) if col is None else Table(row="a", col=col, estimates=[])
     df = table.to_polars()
-    levels = ["a"] if colvar is None else ["a", "b"]
+    levels = ["a"] if col is None else ["a", "b"]
     assert df.height == 0
     assert df.columns == [*levels, *EMPTY_TAIL, "n", "share_of", "units", "variance", "alpha"]
     assert df.select(EMPTY_TAIL).schema == pl.Schema(dict.fromkeys(EMPTY_TAIL, pl.Float64))
