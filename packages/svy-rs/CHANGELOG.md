@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Fixed
+
+- The calibration sweep with `pins_total=false` adds `prev_w_i · Σx / Σprev_w` over in-scope rows after the fixed-total sweep, for every `SweepKind`; `sweep_shares` is gone. `Raking` no longer ignores `pins_total`. Thanks to @soodoku.
+
 ## [0.21.0] — 2026-11-09
 
 ### Added
