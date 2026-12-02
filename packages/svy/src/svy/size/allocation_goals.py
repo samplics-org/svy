@@ -38,9 +38,9 @@ def _engine_error(ex: ValueError) -> SelectionError:
 
 def _n_from_previous_goal(ss: SampleSize) -> tuple[int, str | None, Number]:
     """The overall n of the goal ``ss`` holds, rounded up, for ``allocate()`` without n."""
-    if ss._allocation is not None and ss._target is not None:
-        return ss._target.n, None, ss._target.n
-    sizes = ss._iter_sizes()
+    if ss._allocation_target is not None:
+        return ss._allocation_target.n, None, ss._allocation_target.n
+    sizes = ss._sizes()
     goal = getattr(ss._param, "name", None)
     if not sizes:
         raise SelectionError.not_applicable(
@@ -77,7 +77,7 @@ def allocate(
     pop_size: Mapping[object, Number],
     method: AllocationMethod = "proportional",
     sigma: Number | Mapping[object, Number] | None = None,
-    power: Number = 1.0,
+    exponent: Number = 1.0,
     min_n: int = 1,
     cap_at_population: bool = True,
 ) -> SampleSize:
@@ -114,12 +114,12 @@ def allocate(
             hint="Allocation splits n across strata, so pop_size names them: "
             "{'North': 52_000, 'South': 31_000}.",
         )
-    if power != 1.0 and method != "proportional":
+    if exponent != 1.0 and method != "proportional":
         raise SelectionError.not_applicable(
             where=_WHERE,
             method=f"allocate(method={method!r})",
-            reason="power= applies to proportional allocation (n_h ~ N_h ** power)",
-            param="power",
+            reason="exponent= applies to proportional allocation (n_h ~ N_h ** exponent)",
+            param="exponent",
         )
     if method == "neyman":
         if sigma is None:
@@ -181,7 +181,7 @@ def allocate(
     try:
         if method == "proportional":
             out = _proportional_allocation(
-                sizes, n, power=power, min_n=min_n, cap_at_population=cap_at_population
+                sizes, n, exponent=exponent, min_n=min_n, cap_at_population=cap_at_population
             )
         elif method == "neyman":
             assert isinstance(sigma, Mapping)  # noqa: S101
@@ -194,11 +194,15 @@ def allocate(
     except ValueError as ex:
         raise _engine_error(ex) from ex
 
-    ss._param = None
-    ss._target = TargetAllocation(
-        n=n, method=method, power=power, from_goal=from_goal, from_n=from_n
+    ss._allocation_target = TargetAllocation(
+        n=n,
+        method=method,
+        exponent=exponent,
+        min_n=min_n,
+        cap_at_population=cap_at_population,
+        from_goal=from_goal,
+        from_n=from_n,
     )
-    ss._size = None
     ss._allocation = [
         Allocation(
             stratum=k,

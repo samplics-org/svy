@@ -189,14 +189,14 @@ def test_rep_reset_recorded_via_update_design_and_raised_via_bare_design():
     rw = svy.BrrWgts(prefix="r", n_reps=2)
     s = Sample(df, Design(wgt="w", rep_wgts=rw))
     with pytest.warns(SvyWarning, match=r"\[REP_WGTS_RESET\]") as rec:
-        s.update_design(wgt="v")
+        s = s.update_design(wgt="v")
     assert rec[0].filename == __file__
     assert s.warnings.list(code="REP_WGTS_RESET")
     with pytest.warns(SvyWarning, match=r"\[REP_WGTS_RESET\]") as rec:
         Design(wgt="w", rep_wgts=rw).update(wgt="v")
     assert rec[0].filename == __file__
     with pytest.warns(SvyWarning, match=r"\[REP_WGTS_RESET\]"):
-        t = Sample(df, Design(wgt="w", rep_wgts=rw)).use_weight("v")
+        t = Sample(df, Design(wgt="w", rep_wgts=rw)).update_design(wgt="v")
     assert t.warnings.list(code="REP_WGTS_RESET")
 
 
@@ -225,7 +225,7 @@ def test_with_replacement_repeats_are_recorded_not_raised():
     frame = Sample(pl.DataFrame({"id": list(range(5)), "g": ["a"] * 3 + ["b"] * 2}), Design())
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = frame.sampling.srs(4, by="g", wr=True, rstate=1)
+        out = frame.sampling.srs(4, by="g", wr=True, rng=1)
     found = out.warnings.list(code="SELECTION_N_EXCEEDS_GROUP")
     assert [f.got["group"] for f in found] == ["a", "b"]  # both groups hold fewer than 4
     assert all(f.level == Severity.INFO for f in found)
@@ -234,7 +234,7 @@ def test_with_replacement_repeats_are_recorded_not_raised():
 def test_without_replacement_too_large_n_is_still_an_error():
     frame = Sample(pl.DataFrame({"id": list(range(5)), "g": ["a"] * 3 + ["b"] * 2}), Design())
     with pytest.raises(ValueError, match="exceeds the available population"):
-        frame.sampling.srs(4, by="g", rstate=1)
+        frame.sampling.srs(4, by="g", rng=1)
 
 
 def test_allocation_without_a_sample_is_raised_only():
@@ -295,8 +295,8 @@ def test_same_finding_on_an_unchanged_sample_once():
 @pytest.mark.parametrize(
     "change",
     [
-        lambda s: s.set_design(s.design),
-        lambda s: s.update_design(wgt="w"),
+        lambda s: s.set_design(s.design, inplace=True),
+        lambda s: s.update_design(wgt="w", inplace=True),
         lambda s: s.wrangling.mutate({"z": pl.lit(1)}, inplace=True),
     ],
     ids=["set_design", "update_design", "data"],
@@ -327,7 +327,7 @@ def test_per_code_cap_spans_states():
     n = 0
     for _ in range(4):
         n += len(_raised(lambda: s.warn(SvyWarning(**_KW))))
-        s.set_design(s.design)
+        s = s.set_design(s.design)
     assert n == 2 and len(s.warnings.list(code="X_STATE")) == 2
 
 
@@ -338,7 +338,7 @@ def test_estimation_finding_once_per_state():
     s = Sample(df, Design(wgt="w", rep_wgts=svy.BrrWgts(prefix="r", n_reps=2)))
     msgs = _raised(lambda: [s.estimation.mean("y", method="taylor") for _ in range(3)])
     assert [m.split("]")[0] for m in msgs] == ["[TAYLOR_WITHOUT_DESIGN"]
-    s.set_design(s.design)
+    s = s.set_design(s.design)
     assert len(_raised(lambda: s.estimation.mean("y", method="taylor"))) == 1
 
 

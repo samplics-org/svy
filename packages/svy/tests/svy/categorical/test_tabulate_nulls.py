@@ -42,7 +42,7 @@ def sample() -> Sample:
 
 
 def _cells(tbl) -> dict:
-    return {(e.rowvar, e.colvar): e for e in tbl.estimates}
+    return {(e.row, e.col): e for e in tbl.estimates}
 
 
 # R: des <- svydesign(ids=~psu, strata=~stratum, weights=~w, data=d)
@@ -84,7 +84,7 @@ def test_one_way_counts_and_df_match_r(sample):
     tbl = sample.categorical.tabulate("a", units="count", drop_nulls=True)
     t_crit = t_dist.ppf(0.975, R_DF_A)
     for cell in tbl.estimates:
-        est, se = R_TOTAL_A[cell.rowvar]
+        est, se = R_TOTAL_A[cell.row]
         assert cell.est == pytest.approx(est, rel=REL)
         assert cell.se == pytest.approx(se, rel=REL)
         assert (cell.uci - cell.est) / cell.se == pytest.approx(t_crit, rel=REL)
@@ -104,7 +104,7 @@ def test_two_way_cells_and_rao_scott_f_match_r(sample):
 @pytest.mark.parametrize("replicate", [False, True])
 def test_agrees_with_where_and_prop(sample, replicate):
     s = sample.weighting.create_jk_wgts() if replicate else sample
-    method = "replication" if replicate else None
+    method = "replication" if replicate else "taylor"
     plain = _cells(s.categorical.tabulate("a", method=method, drop_nulls=True))
     scoped = _cells(
         s.categorical.tabulate("a", where=pl.col("w") > 0, method=method, drop_nulls=True)
@@ -170,5 +170,5 @@ def test_nan_in_a_float_table_variable_leaves_the_domain(sample):
     s = Sample(df, Design(stratum="stratum", psu="psu", wgt="w"))
     cells = s.categorical.tabulate("a_num", drop_nulls=True).estimates
     assert len(cells) == 3
-    for cell, level in zip(sorted(cells, key=lambda c: float(c.rowvar)), "xyz"):
+    for cell, level in zip(sorted(cells, key=lambda c: float(c.row)), "xyz"):
         assert (cell.est, cell.se) == pytest.approx(R_PROP_A[level], rel=REL)

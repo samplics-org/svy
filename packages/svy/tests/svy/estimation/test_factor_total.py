@@ -51,7 +51,7 @@ TOL = 1e-10
 
 @pytest.fixture(scope="module")
 def apiclus1():
-    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
 
 
 @pytest.fixture(scope="module")
@@ -61,7 +61,7 @@ def dclus1(apiclus1):
 
 @pytest.fixture(scope="module")
 def dstrat():
-    data = svy.io.read_csv(BASE_DIR / "test_data/apistrat.csv").with_columns(
+    data = svy.io.read_csv(BASE_DIR / "test_data/apistrat.csv").data.with_columns(
         tier=pl.when(pl.col("api00") < 600)
         .then(1)
         .when(pl.col("api00") < 750)
@@ -254,9 +254,7 @@ class TestReplicationFactor:
             .then(2)
             .otherwise(10)
         )
-        rep = Sample(data, Design(psu="dnum", wgt="pw")).weighting.create_bs_wgts(
-            n_reps=20, rstate=7
-        )
+        rep = Sample(data, Design(psu="dnum", wgt="pw")).weighting.create_bs_wgts(n_reps=20, rng=7)
         for r in (
             rep.estimation.prop("tier", method="replication"),
             rep.estimation.total("tier", as_factor=True, method="replication"),

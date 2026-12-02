@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from svy.core.sample import Sample
 
 
-def normalize_variance_method(method: str | None) -> Literal["taylor", "replication"] | None:
+def normalize_variance_method(method: str) -> Literal["taylor", "replication"]:
     """
     Normalize user-facing method string to canonical form.
 
@@ -25,18 +25,13 @@ def normalize_variance_method(method: str | None) -> Literal["taylor", "replicat
       - Taylor: "taylor", "Taylor", "TAYLOR", "linearization", "lin"
       - Replication: "replication", "replicate", "rep",
         "bootstrap", "brr", "jackknife", "jk", "sdr"
-      - None: the default (Taylor)
-
-    Returns "taylor", "replication", or None.
     """
-    if method is None:
-        return None
     if not isinstance(method, str):
         raise UsageError.invalid_type(
             where=None,
             param="method",
             got=method,
-            expected="a string or None",
+            expected="'taylor' or 'replication'",
             hint="Use method='taylor' or method='replication'.",
         )
     m = method.strip().lower()
@@ -55,21 +50,13 @@ def normalize_variance_method(method: str | None) -> Literal["taylor", "replicat
     )
 
 
-def resolve_variance_method(sample: Sample, method: str | None, *, where: str) -> RepWgts | None:
+def resolve_variance_method(sample: Sample, method: str, *, where: str) -> RepWgts | None:
     """Resolve to the replicate-weight variant, or None for Taylor.
 
-    Replication is never selected implicitly. ``method=None`` means Taylor,
-    which is what the signature ``Literal["taylor", "replication"] | None``
-    already implies -- ``None`` is the unstated default, not a third mode.
-
-    It used to be a third mode: ``None`` resolved to replication whenever
-    the design carried replicate weights and no ``stratum``/``psu``. That
-    made the *estimator* depend on inputs the estimator never reads --
-    replication consumes the replicate columns and ``coefficients()``,
-    nothing else -- so declaring a single design column silently moved the
-    standard error. It was worst for JKn, where ``stratum`` and ``psu`` are
-    exactly what svy needs to derive ``(n_h-1)/n_h``: the one action that
-    makes JKn usable was the action that switched JKn off.
+    Replication is never selected implicitly: the estimator must not depend
+    on which design columns happen to be declared (JKn needs stratum and psu
+    to derive its coefficients, so inferring the method from them would turn
+    it off exactly when it becomes usable).
     """
     normalized = normalize_variance_method(method)
     design = sample._design
@@ -87,16 +74,13 @@ def resolve_variance_method(sample: Sample, method: str | None, *, where: str) -
             )
         return design.rep_wgts
 
-    # Taylor, for an explicit "taylor" and for the None default alike.
-    #
     # Linearization needs design structure. Without stratum or psu every
     # row is its own PSU in a single stratum, so the variance is SRS-like
     # and df is n-1 rather than n_reps-1 -- on a 200-row file with 8
     # replicates, df=199 against a true 7. Replicate weights sitting on the
     # design is strong evidence that is not the intended estimator, but
     # choosing one is the caller's to make, so this warns and proceeds
-    # rather than switching. Warned for the explicit spelling too: the
-    # hazard is in the number, not in who asked for it.
+    # rather than switching.
     if design.rep_wgts is not None and design.stratum is None and design.variance_psu is None:
         sample.warn(
             DesignWarning(

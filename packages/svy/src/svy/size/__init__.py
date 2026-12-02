@@ -5,6 +5,7 @@ from .power import Power
 from .types import (
     Allocation,
     PowerRow,
+    Size,
     Target,
     TargetAllocation,
     TargetMean,
@@ -21,6 +22,7 @@ __all__ = [
     "SampleSize",
     "Power",
     "PowerRow",
+    "Size",
     "Allocation",
     "Target",
     "TargetAllocation",

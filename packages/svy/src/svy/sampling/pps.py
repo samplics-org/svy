@@ -57,10 +57,10 @@ from svy.sampling.srs import (
 from svy.utils.checks import assert_no_missing, drop_missing
 from svy.utils.helpers import _colspec_to_list
 from svy.utils.random_state import (
-    RandomState,
+    RNGLike,
     advance_generator,
-    resolve_random_state,
-    seed_from_random_state,
+    resolve_rng,
+    seed_from_rng,
 )
 
 
@@ -140,7 +140,7 @@ def _refuse_units_at_one(method: PPSMethod, n, mos: np.ndarray, stratum: pl.Seri
         )
 
 
-def _select_pps(*, method, frame, n, mos, stratum, certainty_threshold, rstate):
+def _select_pps(*, method, frame, n, mos, stratum, certainty_threshold, rng):
     """One PPS draw from the Rust kernel."""
     args = _pps_kernel_args(
         method=method,
@@ -151,7 +151,7 @@ def _select_pps(*, method, frame, n, mos, stratum, certainty_threshold, rstate):
         certainty_threshold=certainty_threshold,
     )
     try:
-        return _pps_arrays(*_select_pps_rs(**args, seed=seed_from_random_state(rstate)))
+        return _pps_arrays(*_select_pps_rs(**args, seed=seed_from_rng(rng)))
     except ValueError as e:
         raise _kernel_error(method, e) from None
 
@@ -199,7 +199,7 @@ def pps_sys(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -217,7 +217,7 @@ def pps_sys(
         prob_name=prob_name,
         wgt_name=wgt_name,
         hit_name=hit_name,
-        rstate=rstate,
+        rng=rng,
         drop_nulls=drop_nulls,
         n_draws=n_draws,
     )
@@ -233,7 +233,7 @@ def pps_wr(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -251,7 +251,7 @@ def pps_wr(
         prob_name=prob_name,
         wgt_name=wgt_name,
         hit_name=hit_name,
-        rstate=rstate,
+        rng=rng,
         drop_nulls=drop_nulls,
         n_draws=n_draws,
     )
@@ -267,7 +267,7 @@ def pps_brewer(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -285,7 +285,7 @@ def pps_brewer(
         prob_name=prob_name,
         wgt_name=wgt_name,
         hit_name=hit_name,
-        rstate=rstate,
+        rng=rng,
         drop_nulls=drop_nulls,
         n_draws=n_draws,
     )
@@ -301,7 +301,7 @@ def pps_murphy(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -319,7 +319,7 @@ def pps_murphy(
         prob_name=prob_name,
         wgt_name=wgt_name,
         hit_name=hit_name,
-        rstate=rstate,
+        rng=rng,
         drop_nulls=drop_nulls,
         n_draws=n_draws,
     )
@@ -335,7 +335,7 @@ def pps_rs(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -353,7 +353,7 @@ def pps_rs(
         prob_name=prob_name,
         wgt_name=wgt_name,
         hit_name=hit_name,
-        rstate=rstate,
+        rng=rng,
         drop_nulls=drop_nulls,
         n_draws=n_draws,
     )
@@ -378,7 +378,7 @@ def _pps(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -407,16 +407,16 @@ def _pps(
             method=method,
             n_draws=n_draws,
             order_type=order_type,
-            rstate=rstate,
+            rng=rng,
             **kwargs,
         )
-    rstate = advance_generator(rstate)
+    rng = advance_generator(rng)
     prep = _pps_prepare(
         sample,
         n,
         method=method,
         order_type=order_type,
-        seed=seed_from_random_state(rstate),
+        seed=seed_from_rng(rng),
         **kwargs,
     )
     sel_idx, hits, probs, certainty = _select_pps(
@@ -426,7 +426,7 @@ def _pps(
         mos=prep.mos,
         stratum=prep.stratum,
         certainty_threshold=certainty_threshold,
-        rstate=resolve_random_state(rstate),
+        rng=resolve_rng(rng),
     )
     return _pps_writeback(
         sample,
@@ -504,7 +504,7 @@ def _pps_prepare(
         where="Sample.sampling.pps",
     )
 
-    cols = [SVY_ROW_INDEX, *design.specified_fields()]
+    cols = [SVY_ROW_INDEX, *design._specified_fields()]
     cols += _colspec_to_list(by)
     cols += _colspec_to_list(
         [
@@ -571,23 +571,23 @@ def _pps_draws(
     method: PPSMethod,
     n_draws: int,
     order_type: Literal["ascending", "descending", "random"],
-    rstate: RandomState,
+    rng: RNGLike,
     **kwargs: Any,
 ) -> "list[Sample]":
     """``n_draws`` samples; the input is left as it was."""
-    children = _child_seeds(rstate, n_draws, where=f"Sample.sampling.pps_{_PPS_METHOD[method]}")
+    children = _child_seeds(rng, n_draws, where=f"Sample.sampling.pps_{_PPS_METHOD[method]}")
     if order_type == "random":
         # The shuffle depends on the seed, so each draw prepares its own frame.
         return [
             cast(
                 "Sample",
-                _pps(sample._fork(), n, method=method, order_type=order_type, rstate=c, **kwargs),
+                _pps(sample._fork(), n, method=method, order_type=order_type, rng=c, **kwargs),
             )
             for c in children
         ]
     base = sample._fork()
     prep = _pps_prepare(base, n, method=method, order_type=order_type, seed=None, **kwargs)
-    seeds = [seed_from_random_state(resolve_random_state(c)) for c in children]
+    seeds = [seed_from_rng(resolve_rng(c)) for c in children]
     draws = _select_pps_draws(
         method=method,
         frame=prep.frame,

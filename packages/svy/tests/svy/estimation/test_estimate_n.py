@@ -63,7 +63,7 @@ def _sample(kind: str) -> svy.Sample:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if kind == "bootstrap":
-            return s.weighting.create_bs_wgts(n_reps=20, rstate=1)
+            return s.weighting.create_bs_wgts(n_reps=20, rng=1)
         if kind == "jackknife":
             return s.weighting.create_jk_wgts()
     return s
@@ -209,12 +209,10 @@ def test_two_groups_each_report_their_own_count():
 
 
 def _ttest_got(res) -> dict:
-    results = [res] if hasattr(res, "estimates") else list(res)
     got = {}
-    for r in results:
-        for e in r.estimates:
-            key = tuple(v for v in (e.by_level, e.group_level) if v is not None)
-            got[key[0] if len(key) == 1 else (key or None)] = e.n
+    for e in res.estimates:
+        key = tuple(v for v in (*(e.by_level or ()), e.group_level) if v is not None)
+        got[key[0] if len(key) == 1 else (key or None)] = e.n
     return got
 
 
@@ -278,26 +276,15 @@ def test_saved_table_matches_the_live_table():
     assert_frame_equal(to_polars(from_json(to_json(res))), res.to_polars())
 
 
-def test_payload_saved_without_n_still_loads():
-    res = _sample("taylor").estimation.mean("y", by="r", drop_nulls=True)
-    payload = json.loads(to_json(res))
-    payload["schema_version"] = "svy-result/0.4"
-    for row in payload["estimates"]:
-        del row["n"]
-    old = from_json(json.dumps(payload))
-    assert all(e.n is None for e in old.estimates)
-    assert "n" not in to_polars(old).columns
-
-
 # ---------------------------------------------------------------------------
 # Tables and GLM fits
 # ---------------------------------------------------------------------------
 
 TABLES = {
-    "one_way": ({"rowvar": "c"}, ["c"], None),
-    "two_way": ({"rowvar": "c", "colvar": "r"}, ["c", "r"], None),
-    "one_way_where": ({"rowvar": "c", "where": IN_M}, ["c"], IN_M),
-    "two_way_where": ({"rowvar": "c", "colvar": "r", "where": IN_M}, ["c", "r"], IN_M),
+    "one_way": ({"row": "c"}, ["c"], None),
+    "two_way": ({"row": "c", "col": "r"}, ["c", "r"], None),
+    "one_way_where": ({"row": "c", "where": IN_M}, ["c"], IN_M),
+    "two_way_where": ({"row": "c", "col": "r", "where": IN_M}, ["c", "r"], IN_M),
 }
 
 
@@ -312,14 +299,14 @@ def test_table_cells_carry_the_table_count(kind, shape):
 
 
 def test_table_n_survives_a_json_round_trip():
-    table = _sample("taylor").categorical.tabulate(rowvar="c", colvar="r", drop_nulls=True)
+    table = _sample("taylor").categorical.tabulate(row="c", col="r", drop_nulls=True)
     back = from_json(to_json(table))
     assert [c.n for c in back.estimates] == [c.n for c in table.estimates]
     assert_frame_equal(to_polars(back), table.to_polars())
 
 
 def test_table_saved_without_n_still_loads():
-    table = _sample("taylor").categorical.tabulate(rowvar="c", drop_nulls=True)
+    table = _sample("taylor").categorical.tabulate(row="c", drop_nulls=True)
     payload = json.loads(to_json(table))
     for cell in payload["estimates"]:
         del cell["n"]

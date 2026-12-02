@@ -16,8 +16,7 @@ Public API::
     js     = to_json(sample.design)        # a design, too
     design = to_design(from_json(js))      # -> the live Design back
 
-See ``DESIGN.md`` in this directory for the full design rationale and
-struct reference.
+A payload records ``schema_version``; reading refuses one from another major version.
 """
 
 from svy.serialize.serializers import (
@@ -40,13 +39,12 @@ from svy.serialize.structs import (
     ContrastEstData,
     DescribeResultData,
     DesignData,
-    DiffEstData,
     EstimateData,
-    EstimateListData,
     FDistData,
     FindingData,
     GLMCoefData,
     GLMFitData,
+    GLMMarginsData,
     GLMPredData,
     GLMStatsData,
     GroupLevelsData,
@@ -54,20 +52,22 @@ from svy.serialize.structs import (
     LevelLabelData,
     ParamEstData,
     PopSizeData,
+    PowerData,
+    RankTestData,
+    RankTestRowData,
     RepWgtsData,
     ResultData,
+    ResultListData,
+    SampleSizeData,
     SdrWgtsData,
     SingletonData,
     TableData,
     TableStatsData,
     TDistData,
     TermData,
-    TtestEstData,
-    TTestOneGroupByData,
-    TTestOneGroupData,
-    TTestStatsData,
-    TTestTwoGroupsByData,
-    TTestTwoGroupsData,
+    TTestData,
+    TTestEstData,
+    TTestRowData,
     VarLabelsData,
     WgtAdjustmentData,
 )
@@ -98,11 +98,12 @@ __all__ = [
     # Top-level structs (kind-tagged)
     "ResultData",
     "EstimateData",
-    "EstimateListData",
-    "TTestOneGroupData",
-    "TTestTwoGroupsData",
-    "TTestOneGroupByData",
-    "TTestTwoGroupsByData",
+    "ResultListData",
+    "GLMMarginsData",
+    "SampleSizeData",
+    "PowerData",
+    "TTestData",
+    "RankTestData",
     "ChiSquareData",
     "TableData",
     "FindingData",
@@ -113,9 +114,9 @@ __all__ = [
     "DescribeResultData",
     # Sub-structs
     "ParamEstData",
-    "DiffEstData",
-    "TtestEstData",
-    "TTestStatsData",
+    "TTestEstData",
+    "TTestRowData",
+    "RankTestRowData",
     "GroupLevelsData",
     "CellEstData",
     "TableStatsData",

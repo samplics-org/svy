@@ -10,6 +10,7 @@ import sys
 from typing import Any, Iterable, Mapping, Sequence
 
 from svy.core.constants import SVY_DEFAULT_PRINT_WIDTH, SVY_TEXT_PRINT_WIDTH
+from svy.ui.options import print_option
 from svy.ui.theme import THEME
 
 
@@ -27,8 +28,8 @@ def resolve_width(
     """
     Resolve print width strictly.
     Hierarchy:
-      1. Instance override (obj._print_width)
-      2. Class override (Class.PRINT_WIDTH)
+      1. Instance override (obj._print_width, set by style())
+      2. svy.set_print_options(width=)
       3. SVY_PRINT_WIDTH env var
       4. Default (usually 90-100)
 
@@ -48,11 +49,11 @@ def resolve_width(
     if isinstance(w, int) and w > 20:
         return w
 
-    # 2. Class / Module hints
+    # 2. Global option, then module hint
+    gw = print_option("width")
+    if gw is not None:
+        return gw
     if obj is not None:
-        cw = getattr(type(obj), "PRINT_WIDTH", None)
-        if isinstance(cw, int) and cw > 20:
-            return cw
         try:
             mod = sys.modules.get(obj.__class__.__module__)
             if mod is not None and hasattr(mod, "SVY_PRINT_WIDTH"):
@@ -355,8 +356,8 @@ def format_where_clause(where) -> str | None:
     """Convert a WhereArg to a human-readable display string.
 
     Returns None when where is None, a non-empty string otherwise.
-    Suitable for use in ``Estimate.where_clause``, ``TTestByResult.where_clause``,
-    and ``RankTestByResult.where_clause``.
+    Suitable for use in ``Estimate.where``, ``TTest.where``,
+    and ``RankTest.where``.
     """
     if where is None:
         return None

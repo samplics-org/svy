@@ -142,7 +142,7 @@ class TestTables:
     def test_printable_keeps_enum_order_under_labels(self, data):
         s = Sample(data, Design(stratum="stratum", psu="psu", wgt="w"))
         # Labels whose text sorts in the opposite order.
-        s.meta.set_value_labels("quarter", dict(zip(Q_ORDER, ["d", "c", "b", "a"])))
+        s.meta.set_value_labels({"quarter": dict(zip(Q_ORDER, ["d", "c", "b", "a"]))})
         r = s.estimation.mean("y", by="quarter")
         assert r.to_polars()["quarter"].to_list() == Q_ORDER
         assert r.to_polars()["quarter_label"].to_list() == ["d", "c", "b", "a"]

@@ -25,7 +25,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -582,10 +582,10 @@ def test_verify_singleton_rule_in_every_analysis(center_domain, method):
     cat, r = sample.categorical, R_ANALYSES[method]
     g1, g2, g3 = (svy.col("dom") == g for g in ("g1", "g2", "g3"))
 
-    assert cat.ttest("y", mean_h0=4).stats.t == pytest.approx(r["ttest1"])
-    assert cat.ttest("y", mean_h0=4, where=g1).stats.t == pytest.approx(r["ttest1_g1"])
-    assert cat.ttest("y", group="reg").stats.t == pytest.approx(r["ttest2"])
-    assert cat.ttest("y", group="reg", where=g2).stats.t == pytest.approx(r["ttest2_g2"])
+    assert cat.ttest("y", mean_h0=4).tests[0].t == pytest.approx(r["ttest1"])
+    assert cat.ttest("y", mean_h0=4, where=g1).tests[0].t == pytest.approx(r["ttest1_g1"])
+    assert cat.ttest("y", group="reg").tests[0].t == pytest.approx(r["ttest2"])
+    assert cat.ttest("y", group="reg", where=g2).tests[0].t == pytest.approx(r["ttest2_g2"])
 
     assert [e.se for e in cat.tabulate("cat").estimates] == pytest.approx(r["tab1"])
     assert [e.se for e in cat.tabulate("cat", where=g1).estimates] == pytest.approx(r["tab1_g1"])
@@ -604,7 +604,7 @@ def test_verify_singleton_rule_in_every_analysis(center_domain, method):
     assert [c.se for c in logit.coefs] == pytest.approx(r["logit"], rel=2e-6)
 
     rank = cat.ranktest("y", group="reg", score="kruskal-wallis")
-    assert rank.stats.value == pytest.approx(r["rank"])
+    assert rank.tests[0].t == pytest.approx(r["rank"])
 
 
 @pytest.mark.parametrize(
@@ -657,7 +657,7 @@ def test_verify_scale_calibrated_counts_every_stratum(center_domain):
     assert [mean[k] for k in g] == pytest.approx([0.6800421585, 1.2859366357, 0.6648057037])
     g3 = svy.col("dom") == "g3"
     assert ps.estimation.total("y", where=g3).estimates[0].se == pytest.approx(257.9743863549)
-    assert ps.categorical.ttest("y", mean_h0=4, where=g3).stats.t == pytest.approx(0.0225441528)
+    assert ps.categorical.ttest("y", mean_h0=4, where=g3).tests[0].t == pytest.approx(0.0225441528)
 
 
 @pytest.mark.parametrize(

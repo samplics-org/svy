@@ -56,7 +56,7 @@ def test_unknown_names_keep_hasattr_false(sample):
         ("estimation", "tabulate", "It is sample.categorical.tabulate."),
         ("estimation", "fit", "It is sample.glm.fit."),
         ("categorical", "mean", "It is sample.estimation.mean."),
-        ("categorical", "crosstab", "Use tabulate(rowvar, colvar)."),
+        ("categorical", "crosstab", "Use tabulate(row, col)."),
         ("weighting", "calibration", "Use calibrate."),
         ("wrangling", "filter", "where="),
         ("sampling", "pps", "pps_sys"),

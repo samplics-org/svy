@@ -8,10 +8,9 @@ for the method-vs-function test and the per-subpackage functions.py convention.
 
 from __future__ import annotations
 
-import inspect
 import logging
 
-from typing import Any, Literal, Mapping, Sequence
+from typing import Literal, Mapping, Sequence
 
 import msgspec
 import polars as pl
@@ -27,7 +26,7 @@ from svy.core.panel import (
 )
 from svy.core.sample import Sample
 from svy.core.types import Category
-from svy.errors import Code, DesignError, DesignWarning, LabelWarning, UsageError
+from svy.errors import Code, DesignError, DesignWarning, LabelWarning
 from svy.errors._findings import check_on_finding, finding_level
 from svy.metadata.variable_meta import VariableMeta
 
@@ -293,7 +292,7 @@ def _merge_metadata(combined: Sample, samples: Sequence[Sample]) -> None:
     for name, patch in patches.items():
         existing = combined.meta.get(name)
         if existing is not None and patch:
-            combined.meta.set(name, existing.clone(**patch))
+            combined.meta.set(name, existing._clone(**patch))
 
     catalogs: list = []
     for s in samples:
@@ -308,9 +307,9 @@ def _merge_metadata(combined: Sample, samples: Sequence[Sample]) -> None:
             if meta is not None and meta.scheme_ref is not None:
                 known = resolved.get(name)
                 if known and name not in conflicted:
-                    combined.meta.set(name, meta.with_value_labels(known))
+                    combined.meta.set(name, meta._with_value_labels(known))
                 else:
-                    combined.meta.set(name, meta.clone(scheme_ref=None))
+                    combined.meta.set(name, meta._clone(scheme_ref=None))
         combined.warn(
             LabelWarning(
                 code=Code.COMBINE_CATALOGS_RESOLVED,
@@ -583,7 +582,6 @@ def combine_samples(
     case_id: str | Sequence[str] | None = None,
     on_mixed_design: Literal["error", "warn", "ignore"] = "error",
     wgt_name: str = "combined_wgt",
-    **_legacy: Any,
 ) -> Sample:
     """Combine repeated cross-sections or panel waves into one long Sample.
 
@@ -669,7 +667,6 @@ def combine_samples(
     """
     # Findings wait for the combined sample, so they are recorded on it.
     found: list[DesignWarning] = []
-    _reject_legacy_kwargs(_legacy)
     wave_labels: list[str] | None = None
     if isinstance(samples, Mapping):
         bad = [key for key in samples if not isinstance(key, str) or not key]
@@ -974,47 +971,14 @@ def combine_samples(
                 ),
                 hint="Pass a list to keep the existing labels, or relabel before combining.",
             )
-        combined.meta.set_value_labels(wave_name, label_map)
+        combined.meta.set_value_labels({wave_name: label_map})
         _warn_if_numeric_labels_unordered(wave_labels, combined)
     elif created:
         combined.meta.set_value_labels(
-            wave_name, {c: f"wave {i}" for i, c in enumerate(codes, start=1)}
+            {wave_name: {c: f"wave {i}" for i, c in enumerate(codes, start=1)}}
         )
 
     return combined
-
-
-# Removed parameters, kept only to make the break legible: the call still fails.
-_LEGACY_HINTS = {
-    "adjust": (
-        "average_wgts",
-        'adjust="average" is average_wgts=True, adjust="none" is average_wgts=False; '
-        "leave it unset for the default.",
-    ),
-    "wave_labels": (
-        "samples",
-        'Pass the samples as a mapping keyed by label: {"2015-16": s1, "2017-18": s2}.',
-    ),
-}
-
-
-def _reject_legacy_kwargs(kwargs: dict[str, Any]) -> None:
-    if not kwargs:
-        return
-    for old, (new, hint) in _LEGACY_HINTS.items():
-        if old in kwargs:
-            raise DesignError.TypeError(
-                title="Parameter removed",
-                detail=f"`{old}=` was removed from combine_samples; use `{new}=`.",
-                code=Code.PARAM_RENAMED,
-                where=_CTX,
-                param=old,
-                expected=new,
-                got=old,
-                hint=hint,
-            )
-    known = [n for n in inspect.signature(combine_samples).parameters if n not in ("_legacy",)]
-    raise UsageError.unknown_arguments(where="combine_samples", unknown=kwargs, known=known)
 
 
 def _warn_if_numeric_labels_unordered(wave_labels: Sequence[str], combined: Sample) -> None:

@@ -16,6 +16,7 @@ from svy.errors._api import guided_getattr
 from svy.errors._findings import merge_findings
 
 # Import central UI helpers
+from svy.ui.options import print_option
 from svy.ui.printing import (
     finding_notes,
     make_panel,
@@ -43,11 +44,11 @@ def checked_print_width(width: Any, *, where: str) -> int:
         w = int(width)
     except Exception as ex:
         raise EstimationError.invalid_type(
-            where=where, param="width", got=width, expected="int or None"
+            where=where, param="print_width", got=width, expected="int or None"
         ) from ex
     if w <= 20:
         raise EstimationError.invalid_range(
-            where=where, param="width", got=width, hint="Use more than 20 characters."
+            where=where, param="print_width", got=width, hint="Use more than 20 characters."
         )
     return w
 
@@ -466,10 +467,6 @@ class Estimate:
 
     __getattr__ = guided_getattr("Estimate", "Estimate")
 
-    DECIMALS: int | dict[str, int] | None = None
-    PRINT_WIDTH: int | None = None
-    USE_LABELS: bool = True
-
     __slots__ = (
         "param",
         "quantile_rule",
@@ -480,13 +477,13 @@ class Estimate:
         "strata",
         "singletons",
         "domains",
-        "method",
+        "variance",
         "deff_ref",
         "n_strata",
         "n_psus",
         "as_factor",
         "level_orders",
-        "where_clause",
+        "where",
         "design_df",
         "findings",
         "_cov_filled",
@@ -511,7 +508,7 @@ class Estimate:
         self.strata: Sequence[Category] = []
         self.singletons: Sequence[Category] = []
         self.domains: Sequence[Category] = []
-        self.method: str = "Taylor"
+        self.variance: str = "Taylor"
         #: Which SRS reference the design effect was measured against, or None
         #: when no design effect was requested. Recorded because a deff is
         #: ambiguous without it: the two references differ by 1 - n/N.
@@ -528,7 +525,7 @@ class Estimate:
         #: "wilson" for proportions, "fisher" for correlations, "woodruff" for
         #: Taylor quantiles, "wald" (est ± t·se) otherwise.
         self.ci_method: str | None = None
-        self.where_clause: str | None = None
+        self.where: str | None = None
         #: Full design degrees of freedom (R's ``degf``), as opposed to the
         #: per-row domain-aware df. Cross-domain contrasts are referred to
         #: this value.
@@ -553,10 +550,10 @@ class Estimate:
     # =========================================================================
 
     def _resolve_use_labels(self) -> bool:
-        """Resolve whether to use labels: instance -> class -> True."""
+        """Resolve whether to use labels: style() -> svy.set_print_options."""
         if self._use_labels is not None:
             return self._use_labels
-        return getattr(type(self), "USE_LABELS", True)
+        return print_option("use_labels")
 
     def _get_var_label(self, var: str, use_labels: bool | None = None) -> str:
         """Get variable label or fall back to variable name."""
@@ -592,11 +589,6 @@ class Estimate:
         """Whether to display labels (True) or raw codes (False)."""
         return self._resolve_use_labels()
 
-    @use_labels.setter
-    def use_labels(self, value: bool | None) -> None:
-        """Set per-instance label usage preference."""
-        self._use_labels = value
-
     def _context(self) -> str:
         """Variance method, plus the quantile rule and design-effect reference when they apply.
 
@@ -604,17 +596,12 @@ class Estimate:
         ambiguous without it, since the two references differ by 1 - n/N, but
         `to_polars` deliberately carries no provenance at all.
         """
-        parts = [self.method.upper()]
+        parts = [self.variance.upper()]
         if self.param in _QUANTILE_PARAMS and self.quantile_rule is not None:
             parts.append(f"quantile_rule={self.quantile_rule.value.lower()}")
         if self.deff_ref:
             parts.append(f"deff={self.deff_ref}")
         return ", ".join(parts)
-
-    @classmethod
-    def set_default_use_labels(cls, use: bool) -> None:
-        """Set the default label usage for all Estimate instances."""
-        cls.USE_LABELS = bool(use)
 
     @property
     def metadata(self) -> "MetadataStore | None":
@@ -626,37 +613,20 @@ class Estimate:
         """Set the metadata store."""
         self._metadata = value
 
-    # --- Configuration ---
-
-    def set_print_width(self, width: int | None) -> "Estimate":
-        if width is None:
-            self._print_width = None
-            return self
-        self._print_width = checked_print_width(width, where="Estimate.set_print_width")
-        return self
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        cls.PRINT_WIDTH = checked_print_width(width, where="Estimate.set_default_print_width")
-
     # --- Properties ---
 
     @property
     def decimals(self) -> int | dict[str, int] | None:
         return self._decimals
 
-    @decimals.setter
-    def decimals(self, value: int | dict[str, int] | None) -> None:
+    def _set_decimals(self, value: int | dict[str, int] | None) -> None:
         if value is None or isinstance(value, int):
             self._decimals = value
         elif isinstance(value, dict):
             unknown = [k for k in value if k not in _DECIMAL_KEYS]
             if unknown:
                 raise EstimationError.invalid_choice(
-                    where="Estimate.decimals",
+                    where="Estimate.style",
                     param="decimals",
                     got=unknown,
                     allowed=_DECIMAL_KEYS,
@@ -664,7 +634,7 @@ class Estimate:
             self._decimals = dict(value)
         else:
             raise EstimationError.invalid_type(
-                where="Estimate.decimals",
+                where="Estimate.style",
                 param="decimals",
                 got=value,
                 expected="int | dict[str, int] | None",
@@ -674,19 +644,14 @@ class Estimate:
     def print_width(self) -> int | None:
         return self._print_width
 
-    @print_width.setter
-    def print_width(self, value: int | None) -> None:
-        self.set_print_width(value)
-
     @property
     def layout(self) -> Literal["auto", "horizontal", "vertical"]:
         return self._layout
 
-    @layout.setter
-    def layout(self, value: Literal["auto", "horizontal", "vertical"]) -> None:
+    def _set_layout(self, value: Literal["auto", "horizontal", "vertical"]) -> None:
         if value not in ("auto", "horizontal", "vertical"):
             raise EstimationError.invalid_choice(
-                where="Estimate.layout",
+                where="Estimate.style",
                 param="layout",
                 got=value,
                 allowed=("auto", "horizontal", "vertical"),
@@ -728,7 +693,7 @@ class Estimate:
             orders=self.level_orders,
             settings={
                 "param": str(self.param),
-                "variance": self.method,
+                "variance": self.variance,
                 "alpha": float(self.alpha),
             },
         )
@@ -791,7 +756,7 @@ class Estimate:
 
         Proportions (and ``as_factor`` totals) put the level in a column named
         after the variable itself, which reads well alone but collides when
-        several are stacked -- see ``EstimateList._combined``.
+        several are stacked -- see ``_EstimateStack._combined``.
         """
         if not self.estimates:
             return None
@@ -821,8 +786,8 @@ class Estimate:
         estimand = self._estimand_line()
         if estimand is not None:
             lines.append(estimand)
-        if self.where_clause:
-            lines.append(("where", self.where_clause))
+        if self.where:
+            lines.append(("where", self.where))
         return lines
 
     # --- Contrasts & covariance ---
@@ -1009,7 +974,7 @@ class Estimate:
             contrasts,
             df=float(df),
             alpha=alpha if alpha is not None else self.alpha,
-            method=self.method,
+            variance=self.variance,
             aliases=[
                 *self._string_level_aliases(),
                 *self._label_aliases().items(),
@@ -1038,7 +1003,7 @@ class Estimate:
     # --- Formatting ---
 
     def _get_precision(self, col: str) -> int:
-        conf = self._decimals or self.DECIMALS
+        conf = self._decimals if self._decimals is not None else print_option("decimals")
         defaults = {"cv": 2, "est": 4, "se": 4, "lci": 4, "uci": 4, "deff": 4}
         if conf is None:
             return defaults.get(col, 4)
@@ -1169,76 +1134,41 @@ class Estimate:
             Self for method chaining.
         """
         if decimals is not None:
-            self.decimals = decimals
+            self._set_decimals(decimals)
         if print_width is not None:
-            self.print_width = print_width
+            self._print_width = checked_print_width(print_width, where="Estimate.style")
         if use_labels is not None:
-            self.use_labels = use_labels
+            self._use_labels = use_labels
         if layout is not None:
-            self.layout = layout
+            self._set_layout(layout)
         return self
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         self.findings = list(merge_findings(self.findings, found))
         return self
 
+    @staticmethod
+    def _stack_frame(
+        members: Sequence[Estimate], *, use_labels: bool | None = None
+    ) -> pl.DataFrame:
+        frames = [m.to_polars(use_labels=use_labels) for m in members if m.estimates]
+        return stack_estimate_frames(frames)
 
-class EstimateList(list):
-    """A list of :class:`Estimate` results that prints as one table.
+    @staticmethod
+    def _stack_view(members: Sequence[Estimate]) -> _EstimateStack:
+        return _EstimateStack(members)
 
-    Returned wherever a call estimates several things at once — a sequence of
-    variables (``mean(["a", "b"])``) or a sequence of probabilities
-    (``quantile("x", p=(0.25, 0.75))``).
 
-    This is a plain ``list`` subclass, so indexing, iteration, ``len()``, and
-    ``isinstance(result, list)`` all behave exactly as before; the only addition
-    is rendering. Printing stacks the members into a single table with a leading
-    column for whatever differs between them (``y``, ``p``, or both), because
-    a bare list would otherwise print object reprs.
-    """
+class _EstimateStack:
+    """Estimates printed as one table, with a column for whatever differs between them."""
 
-    __getattr__ = guided_getattr("EstimateList", "EstimateList")
+    __slots__ = ("_items",)
 
-    __slots__ = ()
+    def __init__(self, items: Sequence[Estimate]) -> None:
+        self._items = items
 
-    def _members(self) -> list["Estimate"]:
-        return [e for e in self if isinstance(e, Estimate) and e.estimates]
-
-    def contrast(
-        self,
-        contrasts: "Mapping[Any, Any] | ContrastExpr",
-        *,
-        alpha: float | None = None,
-    ) -> "Contrast":
-        """Contrast the single member of this list; raise otherwise.
-
-        Covariance exists only within one estimation (batched variables are
-        computed independently), so a multi-member list has no joint
-        covariance to contrast over — index the member instead.
-        """
-        from svy.utils.checks import validate_alpha
-
-        if alpha is not None:
-            alpha = validate_alpha(alpha, where="EstimateList.contrast")
-        members = self._members()
-        if len(members) == 1:
-            return members[0].contrast(contrasts, alpha=alpha)
-        from svy.errors import EstimationError
-
-        raise EstimationError.ValueError(
-            title="contrast() needs a single result",
-            detail=(
-                f"This list holds {len(members)} results, estimated "
-                "independently — there is no covariance between them. "
-                "Contrast one member, e.g. result[0].contrast(...)."
-            ),
-            code=Code.CONTRAST_LIST_AMBIGUOUS,
-            where="EstimateList.contrast",
-        )
-
-    def to_polars(self, *, use_labels: bool | None = None) -> pl.DataFrame:
-        """The members' frames stacked, one row per estimate; ``y_var`` names each row's variable."""
-        return stack_estimate_frames([m.to_polars(use_labels=use_labels) for m in self._members()])
+    def _members(self) -> list[Estimate]:
+        return [e for e in self._items if e.estimates]
 
     def _combined(self, *, use_labels: bool | None = None) -> pl.DataFrame:
         """The printable frame, with ``y`` and ``x`` columns added when they differ.
@@ -1302,7 +1232,7 @@ class EstimateList(list):
         if not members:
             return "Estimates"
         params = {m.param.name for m in members}
-        methods = {m.method.upper() for m in members}
+        methods = {m.variance.upper() for m in members}
         param = params.pop() if len(params) == 1 else "MIXED"
         method = methods.pop() if len(methods) == 1 else "MIXED"
         quantile_rules = {
@@ -1334,7 +1264,7 @@ class EstimateList(list):
             estimand = ("x", first._get_var_label(xs.pop()))
 
         lines = [estimand] if estimand is not None else []
-        wheres = {m.where_clause for m in members if m.where_clause}
+        wheres = {m.where for m in members if m.where}
         if len(wheres) == 1:
             lines.append(("where", wheres.pop()))
         return lines
@@ -1359,18 +1289,6 @@ class EstimateList(list):
         lines.append(render_plain_table(headers, rows))
         lines.extend(finding_notes(f for m in members for f in m.findings))
         return "\n".join(lines)
-
-    def __str__(self) -> str:
-        if not self._members():
-            return super().__repr__()
-        try:
-            return render_rich_to_str(self, width=resolve_width(self))
-        except Exception:
-            return self.__plain_str__()
-
-    # A list's repr is what `print([...])` and the REPL both reach for, so the
-    # table has to be the repr, not only __str__.
-    __repr__ = __str__
 
     def __rich_console__(self, console, options):
         from rich import box
@@ -1408,8 +1326,3 @@ class EstimateList(list):
         content.extend(Text(n, style="dim") for n in notes)
 
         yield make_panel(content, title=self._title(), obj=self, kind="estimate")
-
-    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
-        for member in self._members():
-            member._add_findings(found)
-        return self

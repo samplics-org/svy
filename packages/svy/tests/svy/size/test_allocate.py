@@ -148,40 +148,40 @@ def test_neyman_exact_sum(n):
 
 
 @pytest.mark.parametrize("n", [7, 50, 333])
-def test_power_exact_sum(n):
+def test_exponent_exact_sum(n):
     sizes = {"a": 1000, "b": 2000, "c": 3000, "d": 4000}
-    assert sum(alloc(n, sizes, power=0.5).values()) == n
+    assert sum(alloc(n, sizes, exponent=0.5).values()) == n
 
 
 # =============================================================================
-# power=
+# exponent=
 # =============================================================================
 
 
-def test_proportional_power_one_is_unchanged():
+def test_proportional_exponent_one_is_unchanged():
     sizes = {"a": 120, "b": 300, "c": 580}
-    assert alloc(100, sizes) == alloc(100, sizes, power=1.0) == {"a": 12, "b": 30, "c": 58}
+    assert alloc(100, sizes) == alloc(100, sizes, exponent=1.0) == {"a": 12, "b": 30, "c": 58}
 
 
 def test_proportional_square_root():
-    assert alloc(60, {"a": 100, "b": 400, "c": 900}, power=0.5) == {"a": 10, "b": 20, "c": 30}
+    assert alloc(60, {"a": 100, "b": 400, "c": 900}, exponent=0.5) == {"a": 10, "b": 20, "c": 30}
 
 
-def test_proportional_power_zero_is_equal_split():
-    out = alloc(60, {"a": 100, "b": 400, "c": 900, "d": 0}, power=0.0)
+def test_proportional_exponent_zero_is_equal_split():
+    out = alloc(60, {"a": 100, "b": 400, "c": 900, "d": 0}, exponent=0.0)
     assert out == {"a": 20, "b": 20, "c": 20, "d": 0}
 
 
 @pytest.mark.parametrize("bad", [-0.5, float("nan"), float("inf")])
-def test_invalid_power_raises(bad):
-    with pytest.raises(SelectionError, match="power must be"):
-        alloc(5, {"a": 10, "b": 20}, power=bad)
+def test_invalid_exponent_raises(bad):
+    with pytest.raises(SelectionError, match="exponent must be"):
+        alloc(5, {"a": 10, "b": 20}, exponent=bad)
 
 
 @pytest.mark.parametrize("kwargs", [{"method": "neyman", "sigma": 1.0}, {"method": "equal"}])
-def test_power_only_for_proportional(kwargs):
-    with pytest.raises(SelectionError, match="power="):
-        alloc(5, {"a": 10}, power=0.5, **kwargs)
+def test_exponent_only_for_proportional(kwargs):
+    with pytest.raises(SelectionError, match="exponent="):
+        alloc(5, {"a": 10}, exponent=0.5, **kwargs)
 
 
 # =============================================================================
@@ -192,7 +192,7 @@ def test_power_only_for_proportional(kwargs):
 def test_size_totals_drive_the_split():
     households = {"a": 1000.0, "b": 3000.0}
     assert alloc(40, households) == {"a": 10, "b": 30}
-    assert alloc(60, {"a": 100.0, "b": 400.0, "c": 900.0}, power=0.5) == {
+    assert alloc(60, {"a": 100.0, "b": 400.0, "c": 900.0}, exponent=0.5) == {
         "a": 10,
         "b": 20,
         "c": 30,
@@ -245,7 +245,17 @@ def test_tuple_strata_and_result():
     assert ss.n == {("N", "u"): 10, ("N", "r"): 20, ("S", "u"): 5}
     assert [a.stratum for a in ss.allocation] == list(pop)
     df = ss.to_polars()
-    assert df.columns == ["stratum", "pop_size", "n"]
+    assert df.columns == [
+        "stratum",
+        "pop_size",
+        "n",
+        "method",
+        "exponent",
+        "min_n",
+        "cap_at_population",
+        "from_goal",
+        "from_n",
+    ]
     assert df["stratum"].to_list() == ["N, u", "N, r", "S, u"]
     assert repr(ss) == "SampleSize(allocation, strata=3, n=35)"
     assert "pop_size" in str(ss)
@@ -253,14 +263,27 @@ def test_tuple_strata_and_result():
 
 def test_neyman_result_shows_sigma():
     ss = svy.SampleSize().allocate(30, pop_size={"a": 100, "b": 200}, method="neyman", sigma=2.0)
-    assert ss.to_polars().columns == ["stratum", "pop_size", "sigma", "n"]
+    df = ss.to_polars()
+    assert df.columns == [
+        "stratum",
+        "pop_size",
+        "sigma",
+        "n",
+        "method",
+        "exponent",
+        "min_n",
+        "cap_at_population",
+        "from_goal",
+        "from_n",
+    ]
+    assert df["method"].to_list() == ["neyman", "neyman"]
 
 
-def test_another_goal_replaces_the_allocation():
+def test_another_goal_is_a_new_sample_size():
     ss = svy.SampleSize().allocate(30, pop_size={"a": 100, "b": 200})
-    ss.estimate_prop(p=0.5, moe=0.05)
-    assert ss.allocation is None
-    assert isinstance(ss.n, float)
+    out = ss.estimate_prop(p=0.5, moe=0.05)
+    assert out.allocation is None and out.n == 385
+    assert ss.n == {"a": 10, "b": 20}
 
 
 def test_allocation_feeds_selection():
@@ -275,6 +298,6 @@ def test_allocation_feeds_selection():
         .allocate(30, pop_size={("N", "u"): 50, ("N", "r"): 50, ("S", "u"): 100, ("S", "r"): 100})
         .n
     )
-    drawn = frame.sampling.srs(n, rstate=1)
+    drawn = frame.sampling.srs(n, rng=1)
     counts = drawn.data.group_by(["reg", "urb"]).len().sort(["reg", "urb"])["len"].to_list()
     assert counts == [5, 5, 10, 10]

@@ -114,9 +114,8 @@ def _write_stata(
     store: MetadataStore,
     path: str | Path,
     *,
-    version: int | None = None,
-    encoding: str | None = None,
-    **kwargs,
+    version: int = 15,
+    label: str | None = None,
 ) -> None:
     """
     Write a Stata file.
@@ -129,17 +128,14 @@ def _write_stata(
         The metadata store with labels.
     path : str | Path
         Output file path.
-    version : int | None
-        Stata version (default 15).
-    encoding : str | None
-        File encoding (ignored for Stata).
+    version : int
+        Stata file version.
+    label : str | None
+        The file's label.
     """
     meta = build_metadata_for_export(df, store)
     df = _stata_temporals(df)
     table = to_writer_table(df)
-
-    if encoding is not None:
-        log.warning("Stata engine does not support 'encoding'. It will be ignored.")
 
     # Stata labels integer codes of numeric variables only, below its missing-value
     # codes; SPSS also labels text and fractional codes, so a converted file can carry
@@ -171,6 +167,6 @@ def _write_stata(
         str(path),
         var_labels=meta["var_labels"] or None,
         value_labels=meta["value_labels"] or None,
-        version=version if version is not None else 15,
-        **kwargs,
+        version=version,
+        file_label=label,
     )

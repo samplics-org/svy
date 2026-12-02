@@ -8,7 +8,6 @@ authors = [{ name = "Samplics LLC", email = "msdiallo@samplics.org" }]
 keywords = ["sampling", "sample", "weighting", "estimation", "survey"]
 classifiers = [
   "Programming Language :: Python :: Implementation :: CPython",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
@@ -19,16 +18,16 @@ classifiers = [
 ]
 
 
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-  "numpy>=2.0",
+  "numpy>=2.3",
   # 0.21 is the first release where structs.replace runs __post_init__.
   # Below it, every clone silently skipped the normalization that keeps
   # value labels as ValueLabel pairs (see CHANGELOG, value-label clone fix).
   "msgspec>=0.21.0",
   # The lock and CI test 2.x only.
   "polars[pyarrow]>=2.0.0",
-  "scipy>=1.13",
+  "scipy>=1.15",
   "svy-io>=0.9.0,<0.10.0",
   "svy-rs>=0.21.0,<0.22.0",
 ]
@@ -101,7 +100,7 @@ filterwarnings = [
 
 [tool.ruff]
 line-length = 99
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 exclude = [".venv", "build", "dist"]
 

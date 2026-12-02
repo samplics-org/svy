@@ -1,5 +1,3 @@
-import json
-
 import numpy as np
 import polars as pl
 import pytest
@@ -35,7 +33,7 @@ def sample(frame):
 
 
 def _cells(table):
-    return {(c.rowvar, c.colvar): c for c in table.estimates}
+    return {(c.row, c.col): c for c in table.estimates}
 
 
 def _check_against_prop(cells, est, *, row_is_by, scale=1.0):
@@ -75,7 +73,7 @@ def test_rows_sum_to_one(sample):
     t = sample.categorical.tabulate("classe", "internet", share_of="row")
     totals = {}
     for c in t.estimates:
-        totals[c.rowvar] = totals.get(c.rowvar, 0.0) + c.est
+        totals[c.row] = totals.get(c.row, 0.0) + c.est
     assert all(v == pytest.approx(1.0) for v in totals.values())
 
 
@@ -118,7 +116,7 @@ def test_title_names_the_denominator(sample):
 
 
 def test_value_labels_still_show(sample):
-    sample.set_value_labels("classe", {1: "A", 2: "B", 3: "C"})
+    sample.meta.set_value_labels({"classe": {1: "A", 2: "B", 3: "C"}})
     out = sample.categorical.tabulate("classe", "internet", share_of="row").__plain_str__()
     assert "\n  A " in out and "\n  C " in out
 
@@ -131,9 +129,9 @@ def test_boundary_note_is_carried(sample):
 @pytest.mark.parametrize(
     "kw",
     [
-        {"colvar": None, "share_of": "row"},
-        {"colvar": "internet", "share_of": "row", "units": "count"},
-        {"colvar": "internet", "share_of": "col", "count_total": 1000},
+        {"col": None, "share_of": "row"},
+        {"col": "internet", "share_of": "row", "units": "count"},
+        {"col": "internet", "share_of": "col", "count_total": 1000},
     ],
 )
 def test_combinations_that_make_no_sense_raise(sample, kw):
@@ -152,11 +150,3 @@ def test_saved_table_keeps_share_of(sample):
     t = sample.categorical.tabulate("classe", "internet", share_of="row")
     back = svy.serialize.from_json(svy.serialize.to_json(t))
     assert back.share_of == "row"
-
-
-def test_older_payload_reads_as_total(sample):
-    raw = json.loads(svy.serialize.to_json(sample.categorical.tabulate("classe", "internet")))
-    raw.pop("share_of")
-    raw["schema_version"] = "svy-result/0.7"
-    back = svy.serialize.from_json(json.dumps(raw).encode())
-    assert back.share_of == "total"

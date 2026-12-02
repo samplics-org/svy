@@ -30,6 +30,7 @@ from svy.estimation.estimate import (
 )
 
 # Import central UI helpers (consistent with estimate.py and ttest.py)
+from svy.ui.options import print_option
 from svy.ui.printing import (
     finding_notes,
     level_index_key,
@@ -66,7 +67,7 @@ class TableStats(msgspec.Struct):
     f: FDist | None
 
 
-_CELL_FIELDS = ("rowvar", "colvar", "est", "se", "cv", "lci", "uci", "n")
+_CELL_FIELDS = ("row", "col", "est", "se", "cv", "lci", "uci", "n")
 
 
 def _level_text(value: object) -> str:
@@ -79,8 +80,10 @@ def _level_text(value: object) -> str:
 
 
 class CellEst(msgspec.Struct):
-    rowvar: str
-    colvar: str
+    __getattr__ = guided_getattr("CellEst", "CellEst")
+
+    row: str
+    col: str
     est: Number
     se: Number
     cv: Number
@@ -111,14 +114,13 @@ def _norm_label(x: object) -> str:
 _DECIMAL_KEYS: tuple[str, ...] = ("est", "se", "cv", "lci", "uci")
 
 _TBL_SLOTS: tuple[str, ...] = (
-    "type",
-    "rowvar",
-    "colvar",
+    "row",
+    "col",
     "estimates",
     "stats",
     "alpha",
-    "rowvals",
-    "colvals",
+    "row_levels",
+    "col_levels",
     "findings",
     "share_of",
     "units",
@@ -137,20 +139,13 @@ class Table:
     __getattr__ = guided_getattr("Table", "Table")
     __slots__ = _TBL_SLOTS
 
-    # class-level width override (honored by resolve_width)
-    PRINT_WIDTH: int | None = None
-    # class-level decimals: None → module defaults; int → apply to all; dict → per column
-    DECIMALS: int | dict[str, int] | None = None
-    # class-level default for using labels
-    USE_LABELS: bool = True
-
-    rowvar: str
-    colvar: str | None
+    row: str
+    col: str | None
     estimates: Sequence[CellEst] | None
     stats: TableStats | None
     alpha: float
-    rowvals: Sequence[Category] | None
-    colvals: Sequence[Category] | None
+    row_levels: Sequence[Category] | None
+    col_levels: Sequence[Category] | None
     share_of: Literal["total", "row", "col"]  # what each cell is a share of
     units: Literal["proportion", "percent", "count"]
     variance: str  # "Taylor", or the replicate method
@@ -163,12 +158,12 @@ class Table:
     def __init__(
         self,
         *,
-        rowvar: str,
-        colvar: str | None = None,
+        row: str,
+        col: str | None = None,
         estimates: Sequence[CellEst] | None = None,
         stats: TableStats | None = None,
-        rowvals: Sequence[Category] | None = None,
-        colvals: Sequence[Category] | None = None,
+        row_levels: Sequence[Category] | None = None,
+        col_levels: Sequence[Category] | None = None,
         alpha: float = 0.05,
         metadata: "MetadataStore | None" = None,
         findings: Sequence[SvyWarning] = (),
@@ -187,13 +182,17 @@ class Table:
             )
 
         object.__setattr__(self, "_frozen", False)
-        object.__setattr__(self, "rowvar", rowvar)
-        object.__setattr__(self, "colvar", colvar)
+        object.__setattr__(self, "row", row)
+        object.__setattr__(self, "col", col)
         object.__setattr__(self, "estimates", list(estimates) if estimates is not None else [])
         object.__setattr__(self, "stats", stats)
         object.__setattr__(self, "alpha", float(alpha))
-        object.__setattr__(self, "rowvals", list(rowvals) if rowvals is not None else None)
-        object.__setattr__(self, "colvals", list(colvals) if colvals is not None else None)
+        object.__setattr__(
+            self, "row_levels", list(row_levels) if row_levels is not None else None
+        )
+        object.__setattr__(
+            self, "col_levels", list(col_levels) if col_levels is not None else None
+        )
         # What the call found that bears on the table (e.g. DOMAIN_SINGLETON_PSU).
         object.__setattr__(self, "findings", tuple(findings))
         object.__setattr__(self, "share_of", share_of)
@@ -212,10 +211,10 @@ class Table:
     # =========================================================================
 
     def _resolve_use_labels(self) -> bool:
-        """Resolve whether to use labels: instance -> class -> True."""
+        """Resolve whether to use labels: style() -> svy.set_print_options."""
         if self._use_labels is not None:
             return self._use_labels
-        return getattr(type(self), "USE_LABELS", True)
+        return print_option("use_labels")
 
     def _get_var_label(self, var: str) -> str:
         """Get variable label or fall back to variable name."""
@@ -226,7 +225,7 @@ class Table:
 
     def _source_value(self, var: str, text: str) -> Category:
         """The level a cell's text stands for, as the column holds it."""
-        levels = self.rowvals if var == self.rowvar else self.colvals
+        levels = self.row_levels if var == self.row else self.col_levels
         return {_level_text(v): v for v in levels or ()}.get(text, text)
 
     def _get_value_label(self, var: str, value: Category) -> str:
@@ -263,7 +262,7 @@ class Table:
         if self._metadata is None:
             return {}
         out: dict[str, VarLabels] = {}
-        for var, levels in ((self.rowvar, self.rowvals), (self.colvar, self.colvals)):
+        for var, levels in ((self.row, self.row_levels), (self.col, self.col_levels)):
             if var is None:
                 continue
             resolved = self._metadata._resolve(var)
@@ -276,13 +275,13 @@ class Table:
 
     def _get_row_display(self, value: Category) -> str:
         """Get display string for a row value."""
-        return self._get_value_label(self.rowvar, value)
+        return self._get_value_label(self.row, value)
 
     def _get_col_display(self, value: Category) -> str:
         """Get display string for a column value."""
-        if self.colvar is None:
+        if self.col is None:
             return str(value)
-        return self._get_value_label(self.colvar, value)
+        return self._get_value_label(self.col, value)
 
     # =========================================================================
     # Label configuration
@@ -292,26 +291,6 @@ class Table:
     def use_labels(self) -> bool:
         """Whether to display labels (True) or raw codes (False)."""
         return self._resolve_use_labels()
-
-    @use_labels.setter
-    def use_labels(self, value: bool | None) -> None:
-        """Set per-instance label usage preference."""
-        object.__setattr__(self, "_use_labels", value)
-
-    @classmethod
-    def set_default_use_labels(cls, use: bool) -> None:
-        """Set the default label usage for all Table instances."""
-        cls.USE_LABELS = bool(use)
-
-    # ----- Width Configuration (consistent with estimate.py and ttest.py) ----
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="Table.set_default_print_width")
-        cls.PRINT_WIDTH = w
 
     # ----- presentation properties & helpers ---------------------------------
 
@@ -327,52 +306,18 @@ class Table:
         inst = self._normalize_decimals(self._decimals)
         if inst is not None:
             return {k: inst.get(k, fallback_each) for k in _DECIMAL_KEYS}
-        cls = self._normalize_decimals(getattr(type(self), "DECIMALS", None))
-        if cls is not None:
-            return {k: cls.get(k, fallback_each) for k in _DECIMAL_KEYS}
+        every = print_option("decimals")
+        if every is not None:
+            return dict.fromkeys(_DECIMAL_KEYS, every)
         return {k: fallback_each for k in _DECIMAL_KEYS}
 
     @property
     def decimals(self) -> int | dict[str, int] | None:
         return self._decimals
 
-    @decimals.setter
-    def decimals(self, value: int | dict[str, int] | None) -> None:
-        if value is None or isinstance(value, int) or isinstance(value, dict):
-            object.__setattr__(self, "_decimals", value)
-        else:
-            raise EstimationError.invalid_type(
-                where="Table.decimals",
-                param="decimals",
-                got=value,
-                expected="int | dict[str, int] | None",
-            )
-
-    def set_decimals(self, every: int | None = None, /, **overrides: int) -> Self:
-        if every is None and not overrides:
-            object.__setattr__(self, "_decimals", None)
-            return self
-        base = {k: int(every) for k in _DECIMAL_KEYS} if every is not None else {}
-        for k, v in overrides.items():
-            if k not in _DECIMAL_KEYS:
-                raise EstimationError.invalid_choice(
-                    where="Table.set_decimals", param="decimals", got=k, allowed=_DECIMAL_KEYS
-                )
-            base[k] = int(v)
-        object.__setattr__(self, "_decimals", base)
-        return self
-
     @property
     def print_width(self) -> int | None:
         return self._print_width
-
-    @print_width.setter
-    def print_width(self, value: int | None) -> None:
-        if value is None:
-            object.__setattr__(self, "_print_width", None)
-            return
-        iv = checked_print_width(value, where="Table.print_width")
-        object.__setattr__(self, "_print_width", iv)
 
     def style(
         self,
@@ -382,18 +327,35 @@ class Table:
         use_labels: bool | None = None,
     ) -> Self:
         if decimals is not None:
-            self.decimals = decimals
+            if not isinstance(decimals, (int, dict)) or isinstance(decimals, bool):
+                raise EstimationError.invalid_type(
+                    where="Table.style",
+                    param="decimals",
+                    got=decimals,
+                    expected="int | dict[str, int] | None",
+                )
+            unknown = (
+                [k for k in decimals if k not in _DECIMAL_KEYS]
+                if isinstance(decimals, dict)
+                else []
+            )
+            if unknown:
+                raise EstimationError.invalid_choice(
+                    where="Table.style", param="decimals", got=unknown, allowed=_DECIMAL_KEYS
+                )
+            object.__setattr__(self, "_decimals", decimals)
         if print_width is not None:
-            self.print_width = print_width
+            iv = checked_print_width(print_width, where="Table.style")
+            object.__setattr__(self, "_print_width", iv)
         if use_labels is not None:
-            self.use_labels = use_labels
+            object.__setattr__(self, "_use_labels", use_labels)
         return self
 
     # -------------------------------------------------------------------------
 
     @property
     def _two_way(self) -> bool:
-        return self.colvar is not None
+        return self.col is not None
 
     def __setattr__(self, name: str, value: object) -> None:
         if name in (
@@ -464,9 +426,9 @@ class Table:
     def __rich_console__(self, console: Any, options: Any) -> Iterable[Any]:
         t = self._build_table()
 
-        row_label = self._get_var_label(self.rowvar)
+        row_label = self._get_var_label(self.row)
         if self._two_way:
-            col_label = self._get_var_label(self.colvar or "")
+            col_label = self._get_var_label(self.col or "")
             title = (
                 f"Table: [bold]{row_label}[/bold] × [bold]{col_label}[/bold]{self._share_note()}"
             )
@@ -491,9 +453,9 @@ class Table:
     def __plain_str__(self) -> str:
         headers = _headers_for_display(self)
         rows = list(_rows_for_display(self, dec_map=self._decimals_map(fallback_each=5)))
-        row_label = self._get_var_label(self.rowvar)
+        row_label = self._get_var_label(self.row)
         if self._two_way:
-            col_label = self._get_var_label(self.colvar or "")
+            col_label = self._get_var_label(self.col or "")
             title = f"Table: {row_label} × {col_label}{self._share_note()}"
         else:
             title = f"Table: {row_label}"
@@ -508,22 +470,22 @@ class Table:
     def __repr__(self) -> str:
         n = len(self.estimates or [])
         r = (
-            len(self.rowvals)
-            if self.rowvals is not None
-            else len({c.rowvar for c in (self.estimates or [])})
+            len(self.row_levels)
+            if self.row_levels is not None
+            else len({c.row for c in (self.estimates or [])})
         )
         c = (
             0
             if not self._two_way
             else (
-                len(self.colvals)
-                if self.colvals is not None
-                else len({c.colvar for c in (self.estimates or [])})
+                len(self.col_levels)
+                if self.col_levels is not None
+                else len({c.col for c in (self.estimates or [])})
             )
         )
-        parts = [f"rowvar={self.rowvar!r}"]
+        parts = [f"row={self.row!r}"]
         if self._two_way:
-            parts.append(f"colvar={self.colvar!r}")
+            parts.append(f"col={self.col!r}")
             parts.append(f"levels={r}x{c}")
         else:
             parts.append(f"levels={r}")
@@ -533,12 +495,12 @@ class Table:
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return type(self)(
-            rowvar=self.rowvar,
-            colvar=self.colvar,
+            row=self.row,
+            col=self.col,
             estimates=self.estimates,
             stats=self.stats,
-            rowvals=self.rowvals,
-            colvals=self.colvals,
+            row_levels=self.row_levels,
+            col_levels=self.col_levels,
             alpha=self.alpha,
             metadata=self._metadata,
             findings=merge_findings(self.findings, found),
@@ -560,9 +522,6 @@ class Table:
     # Show and Crosstab view
     # ------------------------------------------------------------------ #
 
-    def show(self, *, decimals: int = 5, use_rich: bool = True) -> None:
-        show_table(self, dec=decimals, use_rich=use_rich)
-
     def crosstab(
         self,
         stats: str | tuple[str, ...] = "est",
@@ -579,37 +538,37 @@ class Table:
 
         recs = [c._record() for c in (self.estimates or [])]
         if not recs:
-            return pl.DataFrame({self.rowvar: pl.Series([], dtype=pl.Utf8)})
+            return pl.DataFrame({self.row: pl.Series([], dtype=pl.Utf8)})
 
         df = pl.DataFrame(recs)
 
         resolve_labels = use_labels if use_labels is not None else self._resolve_use_labels()
 
         if resolve_labels and self._metadata is not None:
-            row_resolved = self._metadata._resolve(self.rowvar)
+            row_resolved = self._metadata._resolve(self.row)
             if row_resolved.has_value_labels:
                 _row_label_map = {_level_text(k): str(v) for k, v in row_resolved.labels.items()}
                 df = df.with_columns(
-                    pl.col("rowvar").replace_strict(_row_label_map, default=pl.col("rowvar"))
+                    pl.col("row").replace_strict(_row_label_map, default=pl.col("row"))
                 )
 
-            if self.colvar is not None:
-                col_resolved = self._metadata._resolve(self.colvar)
+            if self.col is not None:
+                col_resolved = self._metadata._resolve(self.col)
                 if col_resolved.has_value_labels:
                     _col_label_map = {
                         _level_text(k): str(v) for k, v in col_resolved.labels.items()
                     }
                     df = df.with_columns(
-                        pl.col("colvar").replace_strict(_col_label_map, default=pl.col("colvar"))
+                        pl.col("col").replace_strict(_col_label_map, default=pl.col("col"))
                     )
 
         row_levels = list(
             dict.fromkeys(
-                self.rowvals or df.get_column("rowvar").unique(maintain_order=True).to_list()
+                self.row_levels or df.get_column("row").unique(maintain_order=True).to_list()
             )
         )
         if resolve_labels and self._metadata is not None:
-            row_resolved = self._metadata._resolve(self.rowvar)
+            row_resolved = self._metadata._resolve(self.row)
             if row_resolved.has_value_labels:
                 row_levels = [self._get_row_display(_level_text(v)) for v in row_levels]
             else:
@@ -617,35 +576,29 @@ class Table:
         else:
             row_levels = [_level_text(v) for v in row_levels]
 
-        if sort_rows and (self.rowvals is None):
+        if sort_rows and (self.row_levels is None):
             row_levels = sorted([_norm_label(x) for x in row_levels], key=level_sort_key)
 
         # ONE-WAY
-        if self.colvar is None:
+        if self.col is None:
             if len(stats) == 1:
                 stat = stats[0]
                 df = _ensure_numeric(df, stat)
                 base = (
-                    df.select(["rowvar", stat])
-                    .group_by("rowvar")
-                    .agg(pl.col(stat).last().alias(stat))
+                    df.select(["row", stat]).group_by("row").agg(pl.col(stat).last().alias(stat))
                 )
-                out = base.rename({"rowvar": self.rowvar})
-                out = _reindex_rows_only(out, row_levels=row_levels, row_name=self.rowvar)
+                out = base.rename({"row": self.row})
+                out = _reindex_rows_only(out, row_levels=row_levels, row_name=self.row)
                 if fill_missing is not None:
                     out = out.fill_null(fill_missing)
                 return out
 
-            dfm = df.select(["rowvar"] + list(stats))
+            dfm = df.select(["row"] + list(stats))
             for s in stats:
                 if s not in dfm.columns:
                     dfm = dfm.with_columns(pl.lit(None).alias(s))
 
-            dfm = (
-                dfm.group_by("rowvar")
-                .agg([pl.col(s).last().alias(s) for s in stats])
-                .sort("rowvar")
-            )
+            dfm = dfm.group_by("row").agg([pl.col(s).last().alias(s) for s in stats]).sort("row")
 
             fmt_cols = [
                 pl.col(s)
@@ -661,8 +614,8 @@ class Table:
                 _compose_cell(dfm, stats=stats, mode=cellfmt or "auto").alias("value")
             )
 
-            out = dfm.select(["rowvar", "value"]).rename({"rowvar": self.rowvar})
-            out = _reindex_rows_only(out, row_levels=row_levels, row_name=self.rowvar)
+            out = dfm.select(["row", "value"]).rename({"row": self.row})
+            out = _reindex_rows_only(out, row_levels=row_levels, row_name=self.row)
             if fill_missing is not None:
                 out = out.with_columns(pl.col("value").fill_null(fill_missing))
             return out
@@ -670,11 +623,11 @@ class Table:
         # TWO-WAY
         col_levels_raw = list(
             dict.fromkeys(
-                self.colvals or df.get_column("colvar").unique(maintain_order=True).to_list()
+                self.col_levels or df.get_column("col").unique(maintain_order=True).to_list()
             )
         )
         if resolve_labels and self._metadata is not None:
-            col_resolved = self._metadata._resolve(self.colvar)
+            col_resolved = self._metadata._resolve(self.col)
             if col_resolved.has_value_labels:
                 col_levels = [self._get_col_display(_level_text(v)) for v in col_levels_raw]
             else:
@@ -682,35 +635,35 @@ class Table:
         else:
             col_levels = [_level_text(v) for v in col_levels_raw]
 
-        if sort_cols and (self.colvals is None):
+        if sort_cols and (self.col_levels is None):
             col_levels = sorted([_norm_label(x) for x in col_levels], key=level_sort_key)
 
         if len(stats) == 1:
             stat = stats[0]
             df = _ensure_numeric(df, stat)
-            base = df.select(["rowvar", "colvar", stat]).rename({stat: "value"})
+            base = df.select(["row", "col", stat]).rename({stat: "value"})
             wide = base.pivot(
-                values="value", index="rowvar", on="colvar", aggregate_function=None
-            ).rename({"rowvar": self.rowvar})
+                values="value", index="row", on="col", aggregate_function=None
+            ).rename({"row": self.row})
             wide = _reindex_polars(
-                wide, row_levels=row_levels, col_levels=col_levels, row_name=self.rowvar
+                wide, row_levels=row_levels, col_levels=col_levels, row_name=self.row
             )
             if fill_missing is not None:
-                non_row_cols = [c for c in wide.columns if c != self.rowvar]
+                non_row_cols = [c for c in wide.columns if c != self.row]
                 if non_row_cols:
                     wide = wide.with_columns([pl.col(c).cast(pl.Float64) for c in non_row_cols])
                 wide = wide.fill_null(fill_missing)
             return wide
 
-        dfm = df.select(["rowvar", "colvar"] + list(stats))
+        dfm = df.select(["row", "col"] + list(stats))
         for s in stats:
             if s not in dfm.columns:
                 dfm = dfm.with_columns(pl.lit(None).alias(s))
 
         dfm = (
-            dfm.group_by(["rowvar", "colvar"])
+            dfm.group_by(["row", "col"])
             .agg([pl.col(s).last().alias(s) for s in stats])
-            .sort(["rowvar", "colvar"])
+            .sort(["row", "col"])
         )
 
         fmt_cols = [
@@ -728,12 +681,12 @@ class Table:
         )
 
         wide = (
-            dfm.select(["rowvar", "colvar", "__cell__"])
-            .pivot(values="__cell__", index="rowvar", on="colvar", aggregate_function=None)
-            .rename({"rowvar": self.rowvar})
+            dfm.select(["row", "col", "__cell__"])
+            .pivot(values="__cell__", index="row", on="col", aggregate_function=None)
+            .rename({"row": self.row})
         )
         wide = _reindex_polars(
-            wide, row_levels=row_levels, col_levels=col_levels, row_name=self.rowvar
+            wide, row_levels=row_levels, col_levels=col_levels, row_name=self.row
         )
         if fill_missing is not None:
             wide = wide.fill_null(fill_missing)
@@ -746,9 +699,9 @@ class Table:
 
 
 def _headers_for_display(tbl: "Table") -> list[str]:
-    base = [tbl._get_var_label(tbl.rowvar)]
+    base = [tbl._get_var_label(tbl.row)]
     if tbl._two_way:
-        base.append(tbl._get_var_label(tbl.colvar or ""))
+        base.append(tbl._get_var_label(tbl.col or ""))
     base += ["Estimate", "Std Err", "CV", "Lower", "Upper"]
     return base
 
@@ -763,19 +716,19 @@ def _rows_for_display(
 
     Sorting happens after label resolution so that labelled values like
     "1. Urban" / "2. Rural" sort on their display strings, not raw codes.
-    Explicit rowvals/colvals ordering is respected via level_index_key when
+    Explicit row_levels/col_levels ordering is respected via level_index_key when
     provided; otherwise level_sort_key handles numerics, intervals, and
     natural-sort strings uniformly.
     """
-    include_col = tbl.colvar is not None
+    include_col = tbl.col is not None
     ests = list(tbl.estimates or [])
 
     # Resolve explicit level orderings (display strings, for post-label sort)
     row_levels = (
-        [tbl._get_row_display(v) for v in tbl.rowvals] if tbl.rowvals is not None else None
+        [tbl._get_row_display(v) for v in tbl.row_levels] if tbl.row_levels is not None else None
     )
     col_levels = (
-        [tbl._get_col_display(v) for v in tbl.colvals] if tbl.colvals is not None else None
+        [tbl._get_col_display(v) for v in tbl.col_levels] if tbl.col_levels is not None else None
     )
 
     d = dec_map or {k: default_dec for k in _DECIMAL_KEYS}
@@ -788,10 +741,10 @@ def _rows_for_display(
     # Build rows with resolved display values first, then sort on them.
     rows: list[list[str]] = []
     for c in ests:
-        row_display = tbl._get_row_display(c.rowvar)
+        row_display = tbl._get_row_display(c.row)
         row = [row_display]
         if include_col:
-            col_display = tbl._get_col_display(c.colvar)
+            col_display = tbl._get_col_display(c.col)
             row.append(col_display)
         row.extend(
             [
@@ -817,26 +770,6 @@ def _rows_for_display(
         rows.sort(key=lambda r: level_index_key(r[0], row_levels))
 
     yield from rows
-
-
-def show_table(tbl: Table, *, dec: int = 5, use_rich: bool = True) -> None:
-    from svy.ui.printing import rich_available
-
-    if use_rich and rich_available():
-        from rich.console import Console
-
-        Console(
-            force_terminal=True,
-            color_system="auto",
-            emoji=False,
-            width=resolve_width(tbl),
-        ).print(tbl)
-        return
-
-    base_map = tbl._decimals_map(fallback_each=dec)
-    headers = _headers_for_display(tbl)
-    rows = list(_rows_for_display(tbl, dec_map=base_map, default_dec=dec))
-    print(render_plain_table(headers, rows))
 
 
 # =============================================================================
@@ -916,7 +849,7 @@ def table_frame(
     r: Any, *, tidy: bool = True, labels: Mapping[str, VarLabels] | None = None
 ) -> pl.DataFrame:
     """The table of a ``Table``, shared with its serialized form (same field names)."""
-    cols = ("rowvar", "colvar", "est", "se", "lci", "uci", "cv", "n")
+    cols = ("row", "col", "est", "se", "lci", "uci", "cv", "n")
     if r.estimates:
         df = pl.DataFrame([{f: getattr(c, f) for f in cols} for c in r.estimates])
     else:
@@ -926,17 +859,17 @@ def table_frame(
             | dict.fromkeys(cols[2:7], pl.Float64)
             | {"n": pl.Int64}
         )
-    if r.colvar is None:
-        df = df.drop("colvar")
+    if r.col is None:
+        df = df.drop("col")
     if r.estimates and df["n"].null_count() == df.height:  # a payload saved before cells carried n
         df = df.drop("n")
     if tidy:
-        for col, values in (("rowvar", r.rowvals), ("colvar", r.colvals)):
+        for col, values in (("row", r.row_levels), ("col", r.col_levels)):
             if values and col in df.columns:
                 # Cells spell their levels as text; the table's levels hold the values.
                 source = {_level_text(v): v for v in values}
                 df = df.with_columns(pl.Series(col, [source.get(t, t) for t in df[col].to_list()]))
-        df = df.rename({"rowvar": r.rowvar} | ({"colvar": r.colvar} if r.colvar else {}))
+        df = df.rename({"row": r.row} | ({"col": r.col} if r.col else {}))
         df = with_label_columns(df, labels, where="Table.to_polars")
     settings = {"share_of": r.share_of, "units": r.units, "variance": r.variance, "alpha": r.alpha}
     return with_settings(df, settings, where="Table.to_polars")

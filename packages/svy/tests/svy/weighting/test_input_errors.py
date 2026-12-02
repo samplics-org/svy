@@ -107,5 +107,5 @@ def test_bootstrap_replicate_count(sample, n_reps, kind, code, bs_kind):
 
 
 def test_two_bootstrap_replicates_is_the_minimum(sample):
-    out = sample.weighting.create_bs_wgts(n_reps=2, rstate=1)
+    out = sample.weighting.create_bs_wgts(n_reps=2, rng=1)
     assert out.design.rep_wgts.n_reps == 2

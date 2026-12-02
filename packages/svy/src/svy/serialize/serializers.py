@@ -20,19 +20,24 @@ import msgspec
 import msgspec.inspect as mi
 import numpy as np
 
+from svy.categorical.ranktest import RankTest
 from svy.categorical.table import Table
-from svy.categorical.ttest import TTestByResult, TTestOneGroup, TTestTwoGroups
+from svy.categorical.ttest import TTest
 from svy.core import design_parts as _design_parts
 from svy.core.containers import ChiSquare
 from svy.core.describe import DescribeResult
 from svy.core.design import Design, PopSize
+from svy.core.result_list import ResultList
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
-from svy.estimation.estimate import Estimate, EstimateList, as_df
-from svy.regression.glm import GLMFit
-from svy.regression.prediction import GLMPred
+from svy.estimation.estimate import Estimate, as_df
+from svy.glm.glm import GLMFit
+from svy.glm.margins import GLMMargins
+from svy.glm.prediction import GLMPred
 from svy.serialize.structs import (
     _KIND_TO_STRUCT,
+    DESIGN_SCHEMA_VERSION,
+    SCHEMA_VERSION,
     CellEstData,
     ChiSquareData,
     CoefPartData,
@@ -40,32 +45,35 @@ from svy.serialize.structs import (
     ContrastEstData,
     DescribeResultData,
     DesignData,
-    DiffEstData,
     EstimateData,
-    EstimateListData,
     FDistData,
     FindingData,
     GLMCoefData,
     GLMFitData,
+    GLMMarginsData,
     GLMPredData,
     GLMStatsData,
     GroupLevelsData,
     LevelLabelData,
     ParamEstData,
     PopSizeData,
+    PowerData,
+    RankTestData,
+    RankTestRowData,
     ResultData,
+    ResultListData,
+    SampleSizeData,
     TableData,
     TableStatsData,
     TDistData,
     TermData,
-    TtestEstData,
-    TTestOneGroupByData,
-    TTestOneGroupData,
-    TTestStatsData,
-    TTestTwoGroupsByData,
-    TTestTwoGroupsData,
+    TTestData,
+    TTestEstData,
+    TTestRowData,
     VarLabelsData,
 )
+from svy.size.base import SampleSize
+from svy.size.power import Power
 
 
 # ---------------------------------------------------------------------------
@@ -146,26 +154,18 @@ def _param_est_to_data(p: Any) -> ParamEstData:
     )
 
 
-def _diff_est_to_data(d: Any) -> DiffEstData:
-    return DiffEstData(
-        y=d.y,
-        diff=_f(d.diff),
-        se=_f(d.se),
-        lci=_f(d.lci),
-        uci=_f(d.uci),
-        by=d.by,
-        by_level=d.by_level,
-    )
+def _opt_f(v: Any) -> float | None:
+    return None if v is None else _f(v)
 
 
-def _ttest_est_to_data(e: Any) -> TtestEstData:
-    return TtestEstData(
-        by=e.by,
-        by_level=e.by_level,
-        group=e.group,
+def _levels(level: Any) -> list | None:
+    return None if level is None else list(level)
+
+
+def _ttest_est_to_data(e: Any) -> TTestEstData:
+    return TTestEstData(
+        by_level=_levels(e.by_level),
         group_level=e.group_level,
-        y=e.y,
-        y_level=e.y_level,
         est=_f(e.est),
         se=_f(e.se),
         cv=_f(e.cv),
@@ -175,11 +175,26 @@ def _ttest_est_to_data(e: Any) -> TtestEstData:
     )
 
 
-def _ttest_stats_to_data(s: Any) -> TTestStatsData:
-    return TTestStatsData(
-        t=_f(s.t),
-        df=_f(s.df),
-        p_value=_f(s.p_value),
+def _ttest_row_to_data(r: Any) -> TTestRowData:
+    return TTestRowData(
+        by_level=_levels(r.by_level),
+        diff=_f(r.diff),
+        se=_f(r.se),
+        lci=_f(r.lci),
+        uci=_f(r.uci),
+        t=_f(r.t),
+        df=_f(r.df),
+        p_value=_f(r.p_value),
+    )
+
+
+def _rank_row_to_data(r: Any) -> RankTestRowData:
+    numbers = ("diff", "se", "lci", "uci", "t", "df", "f", "df_num", "df_den")
+    return RankTestRowData(
+        by_level=_levels(r.by_level),
+        levels=list(r.levels),
+        p_value=_f(r.p_value),
+        **{k: _opt_f(getattr(r, k)) for k in numbers},
     )
 
 
@@ -193,8 +208,8 @@ def _group_levels_to_data(g: Any) -> GroupLevelsData:
 
 def _cell_est_to_data(c: Any) -> CellEstData:
     return CellEstData(
-        rowvar=c.rowvar,
-        colvar=c.colvar,
+        row=c.row,
+        col=c.col,
         est=_f(c.est),
         se=_f(c.se),
         cv=_f(c.cv),
@@ -357,12 +372,12 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
     """Serialize ``svy.estimation.estimate.Estimate``."""
     return EstimateData(
         param=_enum(result.param),
-        method=_enum(result.method),
+        variance=_enum(result.variance),
         alpha=_f(result.alpha),
         estimates=[_param_est_to_data(p) for p in result.estimates],
         n_strata=_i(result.n_strata),
         n_psus=_i(result.n_psus),
-        where_clause=result.where_clause,
+        where=result.where,
         quantile_rule=_enum(result.quantile_rule) if result.quantile_rule is not None else None,
         ci_method=result.ci_method,
         deff_ref=result.deff_ref,
@@ -374,65 +389,85 @@ def _serialize_estimate(result: Estimate) -> EstimateData:
     )
 
 
-@_register(EstimateList)
-def _serialize_estimate_list(result: EstimateList) -> EstimateListData:
-    """Serialize ``svy.estimation.estimate.EstimateList``."""
-    return EstimateListData(estimates=[_serialize_estimate(e) for e in result])
+@_register(ResultList)
+def _serialize_result_list(result: ResultList) -> ResultListData:
+    """Serialize a ``ResultList``: each member as its kind saves."""
+    return ResultListData(members=[serialize(m) for m in result])
 
 
-@_register(TTestOneGroup)
-def _serialize_ttest_one_group(result: TTestOneGroup) -> TTestOneGroupData:
-    """Serialize ``svy.categorical.ttest.TTestOneGroup``."""
-    return TTestOneGroupData(
+@_register(GLMMargins)
+def _serialize_glm_margins(result: GLMMargins) -> GLMMarginsData:
+    """Serialize ``svy.glm.GLMMargins``."""
+    return GLMMarginsData(
         y=result.y,
-        pair=list(result.pair) if result.pair is not None else None,
+        term=result.term,
+        at=None if result.at is None else {k: _list_or_none(v) for k, v in result.at.items()},
+        contrast=None if result.contrast is None else _list_or_none(result.contrast),
+        est=_list_or_none(result.est),
+        se=_list_or_none(result.se),
+        lci=_list_or_none(result.lci),
+        uci=_list_or_none(result.uci),
+        df=_f(result.df),
+        alpha=_f(result.alpha),
+        margin_type=result.margin_type,
+        variance=result.variance,
+    )
+
+
+@_register(SampleSize)
+def _serialize_sample_size(result: SampleSize) -> SampleSizeData:
+    """Serialize ``svy.size.SampleSize`` as the rows of its frames."""
+    allocation = None
+    if result.allocation is not None:
+        allocation = result._allocation_rows(with_settings=True)
+    return SampleSizeData(sizes=result._size_rows(with_settings=True), allocation=allocation)
+
+
+@_register(Power)
+def _serialize_power(result: Power) -> PowerData:
+    """Serialize ``svy.size.Power`` as the rows of its frame."""
+    return PowerData(rows=result._row_dicts(with_settings=True))
+
+
+@_register(TTest)
+def _serialize_ttest(result: TTest) -> TTestData:
+    """Serialize ``svy.categorical.TTest``."""
+    return TTestData(
+        y=result.y,
+        groups=_group_levels_to_data(result.groups) if result.groups is not None else None,
+        paired=result.paired,
+        pair=_list_or_none(result.pair),
         mean_h0=_f(result.mean_h0),
         alternative=result.alternative,
         alpha=_f(result.alpha),
         variance=result.variance,
-        diff=[_diff_est_to_data(d) for d in result.diff],
+        where=result.where,
+        by=_list_or_none(result.by),
         estimates=[_ttest_est_to_data(e) for e in result.estimates],
-        stats=_ttest_stats_to_data(result.stats) if result.stats is not None else None,
+        tests=[_ttest_row_to_data(r) for r in result.tests],
         findings=_findings_to_data(result.findings),
+        labels=_labels_to_data(result._by_labels),
     )
 
 
-@_register(TTestTwoGroups)
-def _serialize_ttest_two_groups(result: TTestTwoGroups) -> TTestTwoGroupsData:
-    """Serialize ``svy.categorical.ttest.TTestTwoGroups``."""
-    return TTestTwoGroupsData(
+@_register(RankTest)
+def _serialize_ranktest(result: RankTest) -> RankTestData:
+    """Serialize ``svy.categorical.RankTest``."""
+    return RankTestData(
         y=result.y,
-        groups=_group_levels_to_data(result.groups),
-        paired=result.paired,
-        pair=list(result.pair) if result.pair is not None else None,
+        group=result.group,
+        levels=list(result.levels),
+        level_labels=_list_or_none(result.level_labels),
+        score=result.score,
         alternative=result.alternative,
         alpha=_f(result.alpha),
         variance=result.variance,
-        diff=[_diff_est_to_data(d) for d in result.diff],
-        estimates=[_ttest_est_to_data(e) for e in result.estimates],
-        stats=_ttest_stats_to_data(result.stats) if result.stats is not None else None,
+        where=result.where,
+        by=_list_or_none(result.by),
+        tests=[_rank_row_to_data(r) for r in result.tests],
         findings=_findings_to_data(result.findings),
+        labels=_labels_to_data(result._by_labels),
     )
-
-
-@_register(TTestByResult)
-def _serialize_ttest_by(result: TTestByResult) -> TTestOneGroupByData | TTestTwoGroupsByData:
-    """Serialize ``svy.categorical.ttest.TTestByResult``, by the kind of its members."""
-    common: dict[str, Any] = dict(
-        y=result.y,
-        pair=list(result.pair) if result.pair is not None else None,
-        by=result.by,
-        alpha=_f(result.alpha),
-        where_clause=result.where_clause,
-        findings=_findings_to_data(result.findings),
-        labels=_labels_to_data(result._labels()),
-    )
-    # Every member is one kind: two-group when the call had a group=.
-    if result.groups is not None or any(isinstance(r, TTestTwoGroups) for r in result):
-        return TTestTwoGroupsByData(
-            **common, results=[_serialize_ttest_two_groups(r) for r in result]
-        )
-    return TTestOneGroupByData(**common, results=[_serialize_ttest_one_group(r) for r in result])
 
 
 @_register(ChiSquare)
@@ -445,14 +480,13 @@ def _serialize_chi_square(result: ChiSquare) -> ChiSquareData:
 def _serialize_table(result: Table) -> TableData:
     """Serialize ``svy.categorical.table.Table``."""
     return TableData(
-        type="Two-Way" if result.colvar is not None else "One-Way",  # wire until 1.0
-        rowvar=result.rowvar,
-        colvar=result.colvar,
+        row=result.row,
+        col=result.col,
         alpha=_f(result.alpha),
         estimates=[_cell_est_to_data(c) for c in (result.estimates or [])],
         stats=_table_stats_to_data(result.stats) if result.stats is not None else None,
-        rowvals=_list_or_none(result.rowvals),
-        colvals=_list_or_none(result.colvals),
+        row_levels=_list_or_none(result.row_levels),
+        col_levels=_list_or_none(result.col_levels),
         share_of=result.share_of,
         units=result.units,
         variance=result.variance,
@@ -463,7 +497,7 @@ def _serialize_table(result: Table) -> TableData:
 
 @_register(GLMFit)
 def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
-    """Serialize ``svy.regression.glm.GLMFit``."""
+    """Serialize ``svy.glm.glm.GLMFit``."""
     term_info = result._term_info or {}
     dummies = {
         dummy: (var, level)
@@ -479,7 +513,7 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
         feature_names=result.keys(),
         alpha=_f(result.alpha),
         variance=result.variance,
-        where_clause=result.where_clause,
+        where=result.where,
         offset=result.offset,
         terms=_terms_to_data(term_info),
         findings=_findings_to_data(result.findings),
@@ -488,7 +522,7 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
 
 @_register(GLMPred)
 def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
-    """Serialize ``svy.regression.prediction.GLMPred``."""
+    """Serialize ``svy.glm.prediction.GLMPred``."""
     return GLMPredData(
         df=_f(result.df),
         alpha=_f(result.alpha),
@@ -506,7 +540,7 @@ def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
 def _serialize_contrast(result: Contrast) -> ContrastData:
     """Serialize ``svy.estimation.contrast.Contrast``."""
     return ContrastData(
-        method=result.method,
+        variance=result.variance,
         alpha=_f(result.alpha),
         df=_f(result.df),
         param=result.param,
@@ -556,9 +590,9 @@ def serialize(result: Any) -> ResultData | DesignData:
     ----------
     result
         A ``Design`` (gives a ``DesignData``; see ``to_design``), or a svy
-        result object: ``Estimate``, ``TTestOneGroup``,
-        ``TTestTwoGroups``, ``TTestByResult``, ``ChiSquare``, ``Table``, ``GLMFit``,
-        ``GLMPred`` or ``DescribeResult``.
+        result object: ``Estimate``, ``ResultList``, ``TTest``, ``RankTest``,
+        ``ChiSquare``, ``Table``, ``GLMFit``, ``GLMPred``, ``GLMMargins``,
+        ``Contrast``, ``DescribeResult``, ``SampleSize`` or ``Power``.
 
     Returns
     -------
@@ -780,7 +814,8 @@ def from_json(data: bytes) -> ResultData | DesignData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
     """
     return _decode(msgspec.json.decode(data), where="from_json")
 
@@ -796,7 +831,8 @@ def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
     """
     return _decode(copy.deepcopy(dict(data)), where="from_dict")
 
@@ -810,14 +846,33 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
         raise SerializationError.unknown_kind(
             kind=kind, known=sorted(_KIND_TO_STRUCT), where=where
         )
+    _check_schema(raw.get("schema_version"), cls, where=where)
     _put_special(raw, raw.pop(NONFINITE_FIELD, None) or {}, lambda tag, _: float(tag))
     temporal = raw.pop(TEMPORAL_FIELD, None) or {}
     data = msgspec.convert(_null_to_nan(raw, mi.type_info(cls)), type=cls)
+    if isinstance(data, ResultListData):
+        members = [_decode(m, where=where) for m in data.members]
+        msgspec.structs.force_setattr(data, "members", members)
     # After decoding: level fields are typed str | int | float | bool, and
     # msgspec allows no date beside str in a union, so the ISO strings decode
     # as str and are converted here.
     _put_special(data, temporal, lambda tag, s: msgspec.convert(s, type=_TEMPORAL[tag]))
     return cast(ResultData | DesignData, data)
+
+
+def _major(version: str) -> tuple[str, str]:
+    """("svy-result", "0") from "svy-result/0.13"."""
+    name, _, number = version.partition("/")
+    return name, number.split(".")[0]
+
+
+def _check_schema(version: Any, cls: type, *, where: str) -> None:
+    """A payload written under another schema or major version is refused; minors add only."""
+    if version is None:  # nothing to compare
+        return
+    expected = DESIGN_SCHEMA_VERSION if cls is DesignData else SCHEMA_VERSION
+    if not isinstance(version, str) or _major(version) != _major(expected):
+        raise SerializationError.schema_mismatch(got=str(version), expected=expected, where=where)
 
 
 def _is_float(t: mi.Type) -> bool:

@@ -21,7 +21,7 @@ from svy.core.types import WhereArg
 from svy.errors import Code, SingletonWarning
 from svy.errors._singleton import SingletonError
 from svy.utils.helpers import _collect
-from svy.utils.random_state import RandomState, resolve_random_state
+from svy.utils.random_state import RNGLike, resolve_rng
 
 
 if TYPE_CHECKING:
@@ -453,7 +453,7 @@ class _Engine:
         using: CollapseUsing,
         order_by: str | Sequence[str] | None,
         descending: bool,
-        rstate: RandomState,
+        rng: RNGLike,
     ) -> StratumInfo:
         """Select target stratum for a singleton using the specified strategy."""
         if not candidates:
@@ -528,9 +528,9 @@ class _Engine:
             return ties[0]
 
         # Multiple ties - break them
-        if rstate is not None:
-            rng = resolve_random_state(rstate)
-            idx = int(rng.integers(0, len(ties)))
+        if rng is not None:
+            gen = resolve_rng(rng)
+            idx = int(gen.integers(0, len(ties)))
             return ties[idx]
         else:
             # Deterministic: ties already sorted by (sort_values, stratum_key)
@@ -853,7 +853,7 @@ class _Engine:
         within: str | Sequence[str] | None,
         order_by: str | Sequence[str] | None,
         descending: bool,
-        rstate: RandomState,
+        rng: RNGLike,
     ) -> tuple[pl.DataFrame, Design, SingletonResult]:
         """
         Apply collapse handling with rebalancing.
@@ -913,7 +913,7 @@ class _Engine:
                 using=using,
                 order_by=order_by,
                 descending=descending,
-                rstate=rstate,
+                rng=rng,
             )
 
             applied_mapping[singleton.stratum_key] = target.stratum_key
@@ -1659,7 +1659,7 @@ def _resolve_collapse(
         within=list(rule.within) if rule.within else None,
         order_by=list(rule.order_by) if rule.order_by else None,
         descending=rule.descending,
-        rstate=rule.rstate,
+        rng=rule.rng,
     )
     if (
         not isinstance(rule.using, tuple)

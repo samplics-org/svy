@@ -31,7 +31,7 @@ def _row(frame, level):
 
 
 def test_tabulate_over_a_zero_weight_domain_gives_nan_tests():
-    stats = _sample().categorical.tabulate(rowvar="r", colvar="c", where=svy.col("s") == "1").stats
+    stats = _sample().categorical.tabulate(row="r", col="c", where=svy.col("s") == "1").stats
 
     assert stats.chisq.df == 1
     assert math.isnan(stats.chisq.value) and math.isnan(stats.chisq.p_value)
@@ -46,28 +46,24 @@ def test_tabulate_over_a_zero_weight_domain_gives_nan_tests():
     [{"units": "proportion"}, {"units": "percent"}, {"units": "count", "count_total": 100}],
 )
 def test_tabulate_over_a_zero_weight_domain_is_nan_without_warnings(scaling):
-    table = _sample().categorical.tabulate(
-        rowvar="r", colvar="c", where=svy.col("s") == "1", **scaling
-    )
+    table = _sample().categorical.tabulate(row="r", col="c", where=svy.col("s") == "1", **scaling)
 
     assert all(math.isnan(v) for v in table.to_polars()["est"])
 
 
-@pytest.mark.parametrize("colvar", [None, "c"], ids=["one_way", "two_way"])
+@pytest.mark.parametrize("col", [None, "c"], ids=["one_way", "two_way"])
 @pytest.mark.parametrize("method", ["taylor", "replication"])
-def test_tabulate_over_a_zero_weight_domain_has_nan_se(colvar, method):
+def test_tabulate_over_a_zero_weight_domain_has_nan_se(col, method):
     sample = _sample()
     if method == "replication":
         sample = sample.weighting.create_jk_wgts()
-    table = sample.categorical.tabulate(
-        rowvar="r", colvar=colvar, where=svy.col("s") == "1", method=method
-    )
+    table = sample.categorical.tabulate(row="r", col=col, where=svy.col("s") == "1", method=method)
 
     assert all(math.isnan(v) for v in table.to_polars()["se"])
 
 
 def test_tabulate_with_one_row_level_has_no_test():
-    stats = _sample().categorical.tabulate(rowvar="r", colvar="c", where=svy.col("r") == "a").stats
+    stats = _sample().categorical.tabulate(row="r", col="c", where=svy.col("r") == "a").stats
 
     assert stats.chisq.df == 0
     assert math.isnan(stats.chisq.value) and math.isnan(stats.chisq.p_value)

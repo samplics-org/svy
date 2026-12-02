@@ -128,7 +128,7 @@ def test_sample_warnings_print():
         }
     )
     s = svy.Sample(frame, svy.Design(stratum="region")).sampling.multistage(
-        [Stage("district", n=1), Stage("ea", n=5)], rstate=1
+        [Stage("district", n=1), Stage("ea", n=5)], rng=1
     )
     (w,) = list(s.warnings)
     assert w.code == "STAGE_TAKES_ALL"
@@ -140,6 +140,6 @@ def test_sample_warnings_print():
 
 def test_unstratified_parent_is_named():
     frame = pl.DataFrame({"district": [1, 1, 2, 2], "ea": [1, 2, 1, 2]})
-    s = svy.Sample(frame, svy.Design()).sampling.multistage([Stage("district", n=5)], rstate=1)
+    s = svy.Sample(frame, svy.Design()).sampling.multistage([Stage("district", n=5)], rng=1)
     (w,) = list(s.warnings)
     assert "the whole frame" in w.detail

@@ -85,7 +85,7 @@ JK_ST_BY = {
 
 @pytest.fixture(scope="module")
 def dna():
-    data = svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    data = svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
     na = pl.int_range(pl.len()) % 10 == 0
     data = data.with_columns(
         st=pl.when(na).then(None).otherwise(pl.col("stype")),

@@ -44,35 +44,28 @@ KEEP = [
     "estd",
     "SampleSize",
     "Power",
-    "TargetMean",
-    "TargetProp",
-    "TargetTwoMeans",
-    "TargetTwoProps",
     "Threshold",
     "TrimConfig",
     "SvyError",
     "SvyWarning",
+    "set_print_options",
 ]
 
 IO = [
     f"{verb}_{fmt}"
     for verb in ("read", "write")
-    for fmt in ("csv", "parquet", "sas", "xpt", "spss", "sav", "stata", "dta")
-] + [
-    f"create_from_{fmt}" for fmt in ("csv", "parquet", "sas", "xpt", "spss", "sav", "stata", "dta")
+    for fmt in ("csv", "parquet", "sas", "spss", "stata")
 ]
-IO += ["scan_csv", "scan_parquet"]
 
 MOVED = {
     **dict.fromkeys(IO, "svy.io"),
     **dict.fromkeys(
-        ["Table", "TableStats", "CellEst", "TTestOneGroup", "TTestTwoGroups", "Categorical"],
+        ["Table", "TableStats", "CellEst", "Categorical"],
         "svy.categorical",
     ),
     **dict.fromkeys(
         [
             "Estimate",
-            "EstimateList",
             "ParamEst",
             "Contrast",
             "ContrastEst",
@@ -81,7 +74,7 @@ MOVED = {
         ],
         "svy.estimation",
     ),
-    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
+    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.glm"),
     **dict.fromkeys(
         [
             "CaseStyle",
@@ -100,14 +93,14 @@ MOVED = {
         "svy.enums",
     ),
     **dict.fromkeys(
-        ["Category", "DF", "DT", "Number", "Target", "RepWgts", "Feature", "RandomState"],
+        ["Category", "DF", "DT", "Number", "Target", "RepWgts", "Feature"],
         "svy.typing",
     ),
     **dict.fromkeys(
         ["DatasetError", "LabelError", "ModelError", "SerializationError"], "svy.errors"
     ),
     **dict.fromkeys(
-        ["enable_logging", "enable_debug", "temporary_log_level", "seed_from_random_state"],
+        ["enable_logging", "enable_debug", "temporary_log_level"],
         "svy.utils",
     ),
     "register_sample_accessor": "svy.extensions",
@@ -171,8 +164,18 @@ def test_svy_typing_does_not_shadow_the_standard_library():
 
 
 def test_subpackages_are_reachable():
-    for name in ("categorical", "estimation", "regression", "weighting", "sampling", "errors"):
+    for name in ("categorical", "estimation", "glm", "weighting", "sampling", "errors"):
         assert importlib.import_module(f"svy.{name}") is getattr(svy, name)
+
+
+def test_glm_module_is_named_after_its_accessor():
+    import polars as pl
+
+    sample = svy.Sample(pl.DataFrame({"y": [1.0, 2.0], "w": [1.0, 1.0]}), svy.Design(wgt="w"))
+    assert type(sample.glm) is svy.glm.GLM
+    with pytest.raises(UnknownNameError) as err:
+        svy.regression
+    assert "svy.glm" in err.value.detail
 
 
 def test_unknown_names_still_guide():
@@ -186,5 +189,5 @@ def test_to_code_writes_the_io_spelling():
 
     sample = svy.Sample(pl.DataFrame({"y": [1.0, 2.0], "w": [1.0, 1.0]}), svy.Design(wgt="w"))
     code = sample.to_code(data="survey.parquet")
-    assert "svy.io.read_parquet('survey.parquet')" in code
+    assert "svy.io.read_parquet('survey.parquet').data" in code
     assert "svy.read_parquet" not in code

@@ -129,5 +129,5 @@ def test_missing_value_in_unused_column_is_ignored(data):
 def test_selection_hint_is_unchanged(data):
     s = Sample(_set(data, "g", None), Design(stratum="stratum"))
     with pytest.raises(DataError.ValueError) as exc:
-        s.sampling.srs(2, by="g", rstate=1)
+        s.sampling.srs(2, by="g", rng=1)
     assert exc.value.hint == "Set drop_nulls=True to leave those rows out."

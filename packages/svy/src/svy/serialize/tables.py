@@ -10,35 +10,40 @@ from typing import Any, Callable, Literal
 
 import polars as pl
 
-from svy.categorical.table import Table, table_frame
-from svy.categorical.ttest import ttest_one_group_frame, ttest_two_groups_frame, with_by_labels
+from svy.categorical.ranktest import ranktest_frame
+from svy.categorical.table import table_frame
+from svy.categorical.ttest import ttest_frame
 from svy.core.containers import _chisq_frame
 from svy.core.describe import _describe_frame, _flatten_by
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import contrast_frame
 from svy.estimation.estimate import (
-    Estimate,
     VarLabels,
     estimate_frame,
     stack_estimate_frames,
 )
-from svy.regression.glm import glm_frame
-from svy.regression.prediction import glm_pred_frame
+from svy.glm.glm import glm_frame
+from svy.glm.margins import margins_frame, stack_margin_frames
+from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
     ChiSquareData,
     ContrastData,
     DescribeResultData,
     EstimateData,
-    EstimateListData,
     GLMFitData,
+    GLMMarginsData,
     GLMPredData,
+    PowerData,
+    RankTestData,
     ResultData,
+    ResultListData,
+    SampleSizeData,
     TableData,
-    TTestOneGroupByData,
-    TTestOneGroupData,
-    TTestTwoGroupsByData,
-    TTestTwoGroupsData,
+    TTestData,
 )
+from svy.size._frames import frame, sample_size_frame
+from svy.size.power import _COLUMNS as POWER_COLUMNS
+from svy.ui.options import print_option
 
 
 def _indexed(df: pl.DataFrame, row_index: str | None) -> pl.DataFrame:
@@ -46,7 +51,7 @@ def _indexed(df: pl.DataFrame, row_index: str | None) -> pl.DataFrame:
 
 
 def _labels(
-    d: EstimateData | TableData | TTestOneGroupByData | TTestTwoGroupsByData,
+    d: EstimateData | TableData | TTestData | RankTestData,
 ) -> dict[str, VarLabels]:
     return {
         v.var: VarLabels(v.var_label, {lv.code: lv.label for lv in v.values})
@@ -61,7 +66,7 @@ def _estimate(
     tidy: bool = True,
     use_labels: bool | None = None,
 ) -> pl.DataFrame:
-    resolve = use_labels if use_labels is not None else Estimate.USE_LABELS
+    resolve = use_labels if use_labels is not None else print_option("use_labels")
     return estimate_frame(
         d.estimates,
         param=d.param,
@@ -70,73 +75,70 @@ def _estimate(
         labels=_labels(d) if resolve else None,
         row_index=row_index,
         orders=d.level_orders,
-        settings={"param": d.param, "variance": d.method, "alpha": d.alpha},
+        settings={"param": d.param, "variance": d.variance, "alpha": d.alpha},
     )
 
 
-def _estimate_list(
-    d: EstimateListData, *, row_index: str | None = None, use_labels: bool | None = None
+def _result_list(
+    d: ResultListData, *, row_index: str | None = None, **options: Any
 ) -> pl.DataFrame:
-    members, offset = [], 0
-    for m in d.estimates:
-        f = _estimate(m, row_index=row_index, use_labels=use_labels)
-        if row_index and not f.is_empty():
-            f = f.with_columns(pl.col(row_index) + offset)
-        members.append(f)
-        offset += len(m.estimates)
-    df = stack_estimate_frames(members)
-    return df.select(row_index, pl.exclude(row_index)) if row_index and not df.is_empty() else df
-
-
-def _ttest_one_group(
-    d: TTestOneGroupData,
-    *,
-    row_index: str | None = None,
-    component: Literal["test", "estimates"] = "test",
-    tidy: bool = True,
-) -> pl.DataFrame:
-    return _indexed(ttest_one_group_frame(d, component, tidy=tidy), row_index)
-
-
-def _ttest_two_groups(
-    d: TTestTwoGroupsData,
-    *,
-    row_index: str | None = None,
-    component: Literal["test", "estimates"] = "test",
-    tidy: bool = True,
-    use_labels: bool = True,
-) -> pl.DataFrame:
-    frame = ttest_two_groups_frame(d, component, tidy=tidy, use_labels=use_labels)
-    return _indexed(frame, row_index)
-
-
-def _ttest_by(
-    d: TTestOneGroupByData | TTestTwoGroupsByData,
-    *,
-    row_index: str | None = None,
-    component: Literal["test", "estimates"] = "test",
-    tidy: bool = True,
-    use_labels: bool = True,
-) -> pl.DataFrame:
-    two = isinstance(d, TTestTwoGroupsByData)
+    """The members' frames stacked as the live list stacks them; ``row_index`` counts through them."""
     frames, offset = [], 0
-    for r in d.results:
-        opts: dict[str, Any] = dict(row_index=row_index, component=component, tidy=tidy)
-        f = (
-            _ttest_two_groups(r, use_labels=use_labels, **opts)
-            if two
-            else _ttest_one_group(r, **opts)
-        )
+    for m in d.members:
+        f = to_polars(m, row_index=row_index, **options)
         if row_index and not f.is_empty():
             f = f.with_columns(pl.col(row_index) + offset)
         frames.append(f)
-        offset += len(r.diff if component == "test" else r.estimates)
+        offset += f.height
     if not frames:
         return pl.DataFrame()
-    df = pl.concat(frames, how="diagonal")
-    if not use_labels:
-        return df
-    return with_by_labels(df, d.by, _labels(d), tidy=tidy, where="TTestByResult.to_polars")
+    stack = _STACKS.get(type(d.members[0]))
+    df = stack(frames) if stack else pl.concat(frames, how="diagonal_relaxed")
+    return df.select(row_index, pl.exclude(row_index)) if row_index and not df.is_empty() else df
+
+
+def _glm_margins(d: GLMMarginsData, *, row_index: str | None = None) -> pl.DataFrame:
+    return _indexed(margins_frame(d), row_index)
+
+
+def _sample_size(
+    d: SampleSizeData,
+    *,
+    row_index: str | None = None,
+    component: Literal["sizes", "allocation"] | None = None,
+) -> pl.DataFrame:
+    return _indexed(sample_size_frame(d.sizes, d.allocation, component), row_index)
+
+
+def _power(d: PowerData, *, row_index: str | None = None) -> pl.DataFrame:
+    return _indexed(frame(d.rows, list(POWER_COLUMNS)), row_index)
+
+
+def _use_labels(use_labels: bool | None) -> bool:
+    return use_labels if use_labels is not None else print_option("use_labels")
+
+
+def _ttest(
+    d: TTestData,
+    *,
+    row_index: str | None = None,
+    component: Literal["tests", "estimates"] = "tests",
+    tidy: bool = True,
+    use_labels: bool | None = None,
+) -> pl.DataFrame:
+    labels = _labels(d) if _use_labels(use_labels) else None
+    return _indexed(ttest_frame(d, component, tidy=tidy, labels=labels), row_index)
+
+
+def _ranktest(
+    d: RankTestData,
+    *,
+    row_index: str | None = None,
+    tidy: bool = True,
+    use_labels: bool | None = None,
+) -> pl.DataFrame:
+    labels = _labels(d) if _use_labels(use_labels) else None
+    return _indexed(ranktest_frame(d, tidy=tidy, labels=labels), row_index)
 
 
 def _table(
@@ -146,7 +148,7 @@ def _table(
     tidy: bool = True,
     use_labels: bool | None = None,
 ) -> pl.DataFrame:
-    resolve = use_labels if use_labels is not None else Table.USE_LABELS
+    resolve = use_labels if use_labels is not None else print_option("use_labels")
     return _indexed(table_frame(d, tidy=tidy, labels=_labels(d) if resolve else None), row_index)
 
 
@@ -178,17 +180,24 @@ def _contrast(d: ContrastData, *, row_index: str | None = None) -> pl.DataFrame:
 
 _TABLES: dict[type, Callable[..., pl.DataFrame]] = {
     EstimateData: _estimate,
-    EstimateListData: _estimate_list,
-    TTestOneGroupData: _ttest_one_group,
-    TTestTwoGroupsData: _ttest_two_groups,
-    TTestOneGroupByData: _ttest_by,
-    TTestTwoGroupsByData: _ttest_by,
+    ResultListData: _result_list,
+    TTestData: _ttest,
+    RankTestData: _ranktest,
     TableData: _table,
     GLMFitData: _glm_fit,
     GLMPredData: _glm_pred,
     ChiSquareData: _chi_square,
     DescribeResultData: _describe,
     ContrastData: _contrast,
+    GLMMarginsData: _glm_margins,
+    SampleSizeData: _sample_size,
+    PowerData: _power,
+}
+
+# How a list stacks its members' frames, by member kind; others stack diagonally.
+_STACKS: dict[type, Callable[[list[pl.DataFrame]], pl.DataFrame]] = {
+    EstimateData: stack_estimate_frames,
+    GLMMarginsData: stack_margin_frames,
 }
 
 
@@ -203,16 +212,15 @@ def to_polars(data: ResultData, *, row_index: str | None = None, **options: Any)
     row_index
         Name of a first column (``UInt32``) holding each table row's position
         in the payload's rows: ``estimates`` for an estimate, a table and a
-        t-test's ``component="estimates"``, ``diff`` for a t-test's
-        ``component="test"`` (counted through the members of a t-test by
-        domain), ``coefs`` for a GLM fit, the prediction arrays
-        for a GLM prediction, and ``items`` for a describe result. For an estimate list it counts through
-        the members' estimates in order. Estimate tables are sorted for
+        t-test's ``component="estimates"``, ``tests`` for a t-test's
+        ``component="tests"`` and a rank test, ``coefs`` for a GLM fit, the prediction arrays
+        for a GLM prediction, ``items`` for a describe result, and the frame's rows for
+        margins, sizes and power. For a result list it counts through the members' rows in order. Estimate tables are sorted for
         display, so this column is the way back to a payload row.
     **options
         The live ``to_polars()`` options: ``tidy`` (estimate, table,
-        t-tests), ``use_labels`` (estimate, estimate list, table, two-group
-        and by-domain t-tests), ``component`` (t-tests, GLM fit) and ``exponentiate``
+        t-test, rank test), ``use_labels`` (estimate, result list, table,
+        t-test, rank test), ``component`` (t-test, GLM fit) and ``exponentiate``
         (GLM fit). A payload stores the labels of the levels it holds, so its
         ``<var>_label`` columns come back as the live result gives them.
 

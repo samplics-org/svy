@@ -29,8 +29,8 @@ def sample() -> Sample:
         }
     )
     s = Sample(df, Design(psu="psu", wgt="w")).weighting.create_jk_wgts()
-    s.meta.set_value_labels("area", AREA)
-    s.meta.set_value_labels("a4", ANSWER)
+    s.meta.set_value_labels({"area": AREA})
+    s.meta.set_value_labels({"a4": ANSWER})
     return s
 
 
@@ -65,7 +65,7 @@ def test_str_lists_levels_in_code_order(sample):
 
 def test_level_without_a_label_keeps_its_code_place(sample):
     s = sample.clone()
-    s.meta.set_value_labels("a4", {0: "Não", 1: "Sim"})
+    s.meta.set_value_labels({"a4": {0: "Não", 1: "Sim"}})
     r = s.estimation.prop("a4")
     assert _shown(r, "a4") == ["Não", "Sim", "97", "98"]
 
@@ -78,6 +78,6 @@ def test_unlabelled_domain_sorts_on_its_text(sample):
 
 def test_codes_shown_without_labels_keep_code_order(sample):
     r = sample.estimation.prop("a4", by="area")
-    r.use_labels = False
+    r.style(use_labels=False)
     assert _shown(r, "area") == ["1.0", "2.0"]
     assert _shown(r, "a4") == ["0", "1", "97", "98"]

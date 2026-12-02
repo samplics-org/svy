@@ -2,7 +2,7 @@
 """
 Splitting an overall sample size n across strata, behind SampleSize.allocate().
 
-proportional  n_h proportional to N_h (or N_h ** power)
+proportional  n_h proportional to N_h (or N_h ** exponent)
 neyman        n_h proportional to N_h * S_h
 equal         n / H per stratum
 
@@ -117,34 +117,34 @@ def _allocate_by_measure(
     return result
 
 
-def _check_power(power: float, label: str) -> float:
-    power = float(power)
-    if not math.isfinite(power) or power < 0:
-        raise ValueError(f"{label}: power must be a finite number >= 0, got {power}.")
-    return power
+def _check_exponent(exponent: float, label: str) -> float:
+    exponent = float(exponent)
+    if not math.isfinite(exponent) or exponent < 0:
+        raise ValueError(f"{label}: exponent must be a finite number >= 0, got {exponent}.")
+    return exponent
 
 
 def _proportional_allocation(
     group_sizes: dict[str, int],
     n_total: int,
     *,
-    power: float = 1.0,
+    exponent: float = 1.0,
     min_n: int = 1,
     cap_at_population: bool = True,
 ) -> dict[str, int]:
     """
-    Allocate n_total units proportional to group size raised to `power`.
+    Allocate n_total units proportional to group size raised to `exponent`.
 
     Parameters
     ----------
     group_sizes       : {group_key: frame_count}
     n_total           : target overall sample size
-    power             : n_h proportional to N_h ** power (default 1; 0.5 is
+    exponent          : n_h proportional to N_h ** exponent (default 1; 0.5 is
                         square-root allocation)
     min_n             : floor allocation per non-empty group (default 1)
     cap_at_population : cap n_h <= N_h, redistributing surplus (default True)
     """
-    power = _check_power(power, "proportional_allocation")
+    exponent = _check_exponent(exponent, "proportional_allocation")
     total_pop = sum(group_sizes.values())
     if total_pop == 0:
         raise ValueError("proportional_allocation: total frame size is 0.")
@@ -162,7 +162,7 @@ def _proportional_allocation(
         )
         n_total = total_pop
 
-    measure = {g: float(n) ** power if n > 0 else 0.0 for g, n in group_sizes.items()}
+    measure = {g: float(n) ** exponent if n > 0 else 0.0 for g, n in group_sizes.items()}
     return _allocate_by_measure(
         group_sizes,
         measure,

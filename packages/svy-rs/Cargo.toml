@@ -29,7 +29,7 @@ svy-core = { path = "core" }
 # dependency lets host builds drop it with `--no-default-features`, so
 # `cargo test`/`cargo bench` link a normal binary instead of failing on
 # undefined libpython symbols. See the [features] section below.
-pyo3 = { version = "0.29", features = ["abi3-py311", "generate-import-lib"] }
+pyo3 = { version = "0.29", features = ["abi3-py312", "generate-import-lib"] }
 pyo3-polars = { version = "0.28", features = ["derive"] }
 # Without the small-int dtypes, pyo3-polars cannot import a frame holding an
 # Int8/Int16/UInt8/UInt16 column (e.g. a Stata byte), whatever its role.

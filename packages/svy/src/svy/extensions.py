@@ -3,7 +3,7 @@
 from svy.errors import Code, UsageWarning
 from svy.errors._findings import emit_finding
 
-from .core import Sample
+from .core.sample import Sample
 
 
 __all__ = ["register_sample_accessor"]

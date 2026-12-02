@@ -30,7 +30,7 @@ NAMESPACES = (
     "svy",
     "svy.estimation",
     "svy.categorical",
-    "svy.regression",
+    "svy.glm",
     "svy.weighting",
     "svy.wrangling",
     "svy.sampling",

@@ -55,7 +55,7 @@ def test_each_method_with_its_defaults(method):
     assert rule.on_domain_singletons == "ignore"
     assert rule.using == ("smallest" if method == "collapse" else None)
     assert rule.name == ("__pooled__" if method == "pool" else None)
-    assert (rule.within, rule.order_by, rule.descending, rule.rstate) == (None, None, False, None)
+    assert (rule.within, rule.order_by, rule.descending, rule.rng) == (None, None, False, None)
 
 
 def test_method_as_the_enum_or_in_any_case():
@@ -88,7 +88,7 @@ def test_certainty_points_to_self_representing_and_to_skip():
         ({"within": "region"}, "within"),
         ({"order_by": "code"}, "order_by"),
         ({"descending": True}, "descending"),
-        ({"rstate": 1}, "rstate"),
+        ({"rng": 1}, "rng"),
     ],
 )
 @pytest.mark.parametrize("method", ["center", "scale", "skip", "self_representing", "pool"])
@@ -168,21 +168,21 @@ def test_columns_as_a_name_or_a_list(param):
             Singleton("collapse", **{param: bad})
 
 
-def test_rstate_is_not_a_bool():
-    with pytest.raises(DesignError, match="rstate"):
-        Singleton("collapse", rstate=True)
+def test_rng_is_not_a_bool():
+    with pytest.raises(DesignError, match="rng"):
+        Singleton("collapse", rng=True)
 
 
 def test_rule_is_frozen_and_hashable():
-    rule = Singleton("collapse", using={"d": "a"}, within="region", rstate=3)
+    rule = Singleton("collapse", using={"d": "a"}, within="region", rng=3)
     with pytest.raises(AttributeError):
         rule.method = "skip"  # type: ignore[misc]
-    assert hash(rule) == hash(Singleton("collapse", using={"d": "a"}, within="region", rstate=3))
-    assert rule != Singleton("collapse", using={"d": "b"}, within="region", rstate=3)
+    assert hash(rule) == hash(Singleton("collapse", using={"d": "a"}, within="region", rng=3))
+    assert rule != Singleton("collapse", using={"d": "b"}, within="region", rng=3)
 
 
 def test_exported():
-    assert svy.Singleton is Singleton and svy.core.Singleton is Singleton
+    assert svy.Singleton is Singleton
     assert svy.enums.SingletonMethod is SingletonMethod
     assert not hasattr(svy, "SingletonSpec")
 
@@ -205,10 +205,10 @@ def test_exported():
                 within=["r", "u"],
                 order_by="c",
                 descending=True,
-                rstate=7,
+                rng=7,
             ),
             "Singleton('collapse', using='next', within=['r', 'u'], order_by='c', "
-            "descending=True, rstate=7)",
+            "descending=True, rng=7)",
         ),
         (Singleton("pool"), "Singleton('pool')"),
         (Singleton("pool", name="rest"), "Singleton('pool', name='rest')"),
@@ -229,7 +229,7 @@ def test_a_callable_or_generator_rule_cannot_be_written_as_code():
     with pytest.raises(DesignError, match="callable"):
         Singleton("collapse", using=lambda s, c: c[0])._to_code()
     with pytest.raises(DesignError, match="Generator"):
-        Singleton("collapse", rstate=np.random.default_rng(1))._to_code()
+        Singleton("collapse", rng=np.random.default_rng(1))._to_code()
 
 
 # ---------------------------------------------------------------------------
@@ -345,8 +345,8 @@ def test_passing_a_rule_with_the_edit_replaces_it():
 
 
 def test_fill_missing_keeps_an_existing_rule():
-    assert BASE.fill_missing(singleton="skip").singleton == RULE
-    assert Design(stratum="st").fill_missing(singleton=RULE).singleton == RULE
+    assert BASE._fill_missing(singleton="skip").singleton == RULE
+    assert Design(stratum="st")._fill_missing(singleton=RULE).singleton == RULE
 
 
 def test_the_rule_does_not_disturb_the_other_parts_rules():
@@ -391,7 +391,7 @@ RULES = {
     "pool_named": Singleton("pool", name="rest"),
     "collapse": Singleton("collapse"),
     "collapse_options": Singleton(
-        "collapse", using="previous", within="region", order_by=["code"], descending=True, rstate=5
+        "collapse", using="previous", within="region", order_by=["code"], descending=True, rng=5
     ),
     "collapse_map": Singleton("collapse", using={"d": "a", "e": "c"}),
     "collapse_ints": Singleton("collapse", using={4: 1, 5.5: 3}),
@@ -430,7 +430,7 @@ def test_defaults_are_left_out_of_the_payload():
         "within": ["region"],
         "order_by": ["code"],
         "descending": True,
-        "rstate": 5,
+        "rng": 5,
     }
 
 
@@ -452,7 +452,7 @@ def test_tuple_strata_payload_shape():
     "rule, match",
     [
         (Singleton("collapse", using=lambda s, c: c[0]), "callable"),
-        (Singleton("collapse", rstate=np.random.default_rng(1)), "Generator"),
+        (Singleton("collapse", rng=np.random.default_rng(1)), "Generator"),
     ],
 )
 def test_what_cannot_be_saved_says_why(rule, match):

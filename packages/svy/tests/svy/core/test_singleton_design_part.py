@@ -55,7 +55,7 @@ def _keys(sample):
 def _declare(sample, method, **kw):
     """A fork of ``sample`` with the singleton rule declared on its design."""
     new = sample._fork()
-    new.update_design(singleton=Singleton(method, **kw))
+    new = new.update_design(singleton=Singleton(method, **kw))
     return new
 
 
@@ -147,8 +147,8 @@ def rules(kind: str) -> dict:
         "collapse_dict": lambda s: _declare(s, "collapse", using={k("d"): k("a"), k("e"): k("c")}),
         "collapse_smallest": lambda s: _declare(s, "collapse"),
         "collapse_callable": lambda s: _declare(s, "collapse", using=_last),
-        "collapse_rstate": lambda s: _declare(s, "collapse", rstate=3),
-        "collapse_largest_rstate": lambda s: _declare(s, "collapse", using="largest", rstate=11),
+        "collapse_rng": lambda s: _declare(s, "collapse", rng=3),
+        "collapse_largest_rng": lambda s: _declare(s, "collapse", using="largest", rng=11),
     }
 
 
@@ -186,8 +186,8 @@ BASELINE_SES = {
     "single/collapse_dict": [0.9135734860304381, 60.543372882587235, 1.4531647810170631, 0.9056067676100659, 0.03209233833375578, 0.03209233833375578],
     "single/collapse_smallest": [0.9605878543305235, 62.791984626489814, 1.4890640399754769, 0.90300700437403, 0.03206931789905218, 0.03206931789905218],
     "single/collapse_callable": [0.9897367489718996, 67.54998149518622, 1.4964190469875422, 0.9274733886069583, 0.033850627369727396, 0.033850627369727396],
-    "single/collapse_rstate": [1.013526041618512, 68.88033100965761, 1.4938125793648291, 0.9364598997157967, 0.03351075977128117, 0.03351075977128117],
-    "single/collapse_largest_rstate": [1.0246477697678817, 67.19747019047666, 1.5351333985999913, 0.9703168332789266, 0.033785113373656035, 0.033785113373656035],
+    "single/collapse_rng": [1.013526041618512, 68.88033100965761, 1.4938125793648291, 0.9364598997157967, 0.03351075977128117, 0.03351075977128117],
+    "single/collapse_largest_rng": [1.0246477697678817, 67.19747019047666, 1.5351333985999913, 0.9703168332789266, 0.033785113373656035, 0.033785113373656035],
     "ssu/certainty": [0.9856814888905344, 82.56209784156408, 1.553020307019563, 0.8849808295510357, 0.04238790599069629, 0.04238790599069629],
     "wgt/collapse_dict/ps": [0.8584438249918355, 98.72103987406109, 1.4531647810170631, 0.9056067676100659, 0.03123418936266654, 0.03123418936266655],
     "wgt/collapse_dict/rake": [0.8557909311347657, 98.41595708049803, 1.4735997335465494, 0.8661299491821834, 0.030869038500611987, 0.030869038500612],
@@ -269,20 +269,20 @@ def test_the_rule_is_stored_and_what_it_did_derived():
     got = {rule: rules("single")[rule](sample()) for rule in RULES}
     assert got["certainty"].design.singleton == Singleton("self_representing")
     assert got["collapse_smallest"].design.singleton == Singleton("collapse")
-    assert got["collapse_rstate"].design.singleton == Singleton("collapse", rstate=3)
+    assert got["collapse_rng"].design.singleton == Singleton("collapse", rng=3)
     for rule in ("certainty", "skip", "scale", "center", "pool"):
         assert resolved(got[rule]) == ["d", "e"]
     assert resolved(got["collapse_dict"]) == {"d": "a", "e": "c"}
     assert resolved(got["collapse_smallest"]) == {"d": "a", "e": "b"}
     assert resolved(got["collapse_callable"]) == {"d": "c", "e": "c"}
-    assert resolved(got["collapse_rstate"]) == {"d": "c", "e": "b"}
-    assert resolved(got["collapse_largest_rstate"]) == {"d": "a", "e": "a"}
-    tup = rules("tuple")["collapse_rstate"](sample("tuple"))
+    assert resolved(got["collapse_rng"]) == {"d": "c", "e": "b"}
+    assert resolved(got["collapse_largest_rng"]) == {"d": "a", "e": "a"}
+    tup = rules("tuple")["collapse_rng"](sample("tuple"))
     assert resolved(tup) == {("N", 4): ("S", 3), ("S", 5): ("N", 2)}
 
 
-def test_an_int_rstate_resolves_the_same_on_every_refresh():
-    h = _declare(sample(), "collapse", rstate=3)
+def test_an_int_rng_resolves_the_same_on_every_refresh():
+    h = _declare(sample(), "collapse", rng=3)
     r = h.wrangling.filter_records(svy.col("id") != 1)
     assert resolved(r) == resolved(h) == {"d": "c", "e": "b"}
     assert resolved(svy.Sample(DATA, _saved(h))) == {"d": "c", "e": "b"}
@@ -538,7 +538,7 @@ def test_the_error_is_raised_at_every_taylor_analysis_until_the_rule_changes():
     assert "sample.singletons lists the singletons" in err.value.hint
     # Inspection does not raise.
     assert _keys(r) == ["b", "d", "e"]
-    r.update_design(singleton=Singleton("collapse", using={"b": "a", "d": "a", "e": "c"}))
+    r = r.update_design(singleton=Singleton("collapse", using={"b": "a", "d": "a", "e": "c"}))
     assert resolved(r) == {"b": "a", "d": "a", "e": "c"}
     r.estimation.mean("y")
 
@@ -615,29 +615,27 @@ def test_declared_before_the_singletons_exist():
     assert ses(r) == pytest.approx(ses(_fresh(r, Singleton("center"))), rel=1e-12)
 
 
-# set_data / update_data / clone
+# update_data
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_set_data_with_other_singletons_applies_the_rule_to_them(setter):
+def test_update_data_with_other_singletons_applies_the_rule_to_them():
     h = handled()
-    getattr(h, setter)(_split_d(h.data))
+    h = h.update_data(_split_d(h.data))
     assert h.design.singleton == RULE
     assert resolved(h) == {"e": "c"}
     assert _unused(h) == ["d"]
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_set_data_with_the_same_singletons_keeps_the_numbers(setter):
+def test_update_data_with_the_same_singletons_keeps_the_numbers():
     h = handled()
-    getattr(h, setter)(h.data.with_columns((pl.col("y") + 1).alias("y")))
+    h = h.update_data(h.data.with_columns((pl.col("y") + 1).alias("y")))
     assert h.design.singleton == RULE
     assert se(h) == pytest.approx(BASELINE_SES["single/collapse_dict"][0], rel=1e-12)
 
 
-def test_clone_with_other_singletons():
+def test_update_data_with_other_singletons_leaves_the_original():
     h = handled()
-    c = h.clone(data=_split_d(h.data))
+    c = h.update_data(_split_d(h.data))
     assert c.design.singleton == RULE and resolved(c) == {"e": "c"}
     assert resolved(h) == {"d": "a", "e": "c"}
 
@@ -657,7 +655,7 @@ def test_clone_with_other_singletons():
 )
 def test_a_design_edit_keeps_the_rule_and_applies_it_again(edit, outcome):
     h = handled()
-    h.update_design(**edit)
+    h = h.update_design(**edit)
     assert h.design.singleton == RULE
     assert h.design_history[-2].singleton == RULE
     if isinstance(outcome, str):
@@ -669,31 +667,31 @@ def test_a_design_edit_keeps_the_rule_and_applies_it_again(edit, outcome):
 def test_a_new_rule_with_the_edit():
     h = handled()
     rule = Singleton("collapse", using={("N", "d"): ("N", "a"), ("S", "e"): ("S", "c")})
-    h.update_design(stratum=("reg", "st"), singleton=rule)
+    h = h.update_design(stratum=("reg", "st"), singleton=rule)
     assert resolved(h) == {("N", "d"): ("N", "a"), ("S", "e"): ("S", "c")}
     assert ses(h) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
 
 def test_a_tuple_and_back_brings_the_numbers_back():
     h = handled()
-    h.update_design(stratum=("st", "reg"))
-    h.update_design(stratum="st")
+    h = h.update_design(stratum=("st", "reg"))
+    h = h.update_design(stratum="st")
     assert h.design.singleton == RULE
     assert ses(h) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
 
 def test_other_design_edits_keep_the_rule():
     h = handled()
-    h.update_design(prob="w", mos="y")
+    h = h.update_design(prob="w", mos="y")
     assert h.design.singleton == RULE
-    h.update_design(wgt="y")
+    h = h.update_design(wgt="y")
     assert h.design.singleton == RULE
 
 
 def test_removing_the_stratum_drops_the_rule_with_one_warning():
     h = handled()
     with pytest.warns(UserWarning, match=r"singleton rule \(collapse\) removed") as rec:
-        h.update_design(stratum=None)
+        h = h.update_design(stratum=None)
     assert len(rec) == 1 and rec[0].filename == __file__
     assert h.design.singleton is None
 
@@ -775,7 +773,7 @@ def test_clean_names_carries_the_rule():
 
 
 def test_rename_rep_wgts_has_no_effect_on_the_rule():
-    h = handled().weighting.create_bs_wgts(n_reps=4, rstate=1)
+    h = handled().weighting.create_bs_wgts(n_reps=4, rng=1)
     prefix = h.design.rep_wgts.prefix
     r = h.wrangling.rename_rep_wgts({prefix: "boot"})
     assert r.design.rep_wgts.prefix == "boot"
@@ -855,10 +853,10 @@ def test_history_entries_carry_their_own_rule():
 
 def test_restoring_a_design_from_before_the_rule():
     h = handled()
-    h.set_design(h.design_history[0])
+    h = h.set_design(h.design_history[0])
     assert h.design.singleton is None
     assert _problem(h) == "SINGLETON_ERROR"
-    h.set_design(h.design_history[1])
+    h = h.set_design(h.design_history[1])
     assert h.design.singleton == RULE
     assert ses(h) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
@@ -866,17 +864,17 @@ def test_restoring_a_design_from_before_the_rule():
 def test_restoring_a_design_on_other_singletons_applies_its_rule():
     h = handled()
     f = h.wrangling.filter_records(svy.col("st") != "e")
-    f.set_design(h.design)
+    f = f.set_design(h.design)
     assert f.design.singleton == RULE and resolved(f) == {"d": "a"}
 
 
 def test_switching_weights_keeps_the_rule():
     h = handled().weighting.poststratify(controls={"u": 60.0, "v": 55.0}, cells="dom")
     assert h.design.singleton == RULE
-    h.update_design(wgt="w")
+    h = h.update_design(wgt="w")
     assert h.design.singleton == RULE
     assert h.design.wgt_adjustment is None
-    h.update_design(wgt="ps_wgt")
+    h = h.update_design(wgt="ps_wgt")
     assert h.design.wgt_adjustment is not None
     assert h.design.singleton == RULE
     assert ses(h) == pytest.approx(BASELINE_SES["wgt/collapse_dict/ps"], rel=1e-12)
@@ -884,7 +882,7 @@ def test_switching_weights_keeps_the_rule():
 
 def test_use_weight_keeps_the_rule():
     h = handled().weighting.poststratify(controls={"u": 60.0, "v": 55.0}, cells="dom")
-    u = h.use_weight("w")
+    u = h.update_design(wgt="w")
     assert u.design.singleton == RULE
     assert ses(u) == pytest.approx(BASELINE_SES["single/collapse_dict"], rel=1e-12)
 
@@ -995,7 +993,7 @@ def test_the_rule_survives_weighting(rule, wname):
 
 REPLICATES = {
     "jk": lambda s: s.weighting.create_jk_wgts(),
-    "bs": lambda s: s.weighting.create_bs_wgts(n_reps=20, rstate=7),
+    "bs": lambda s: s.weighting.create_bs_wgts(n_reps=20, rng=7),
 }
 
 
@@ -1037,7 +1035,7 @@ def test_replicates_without_an_analogue_raise(method, make):
 
 def test_replicates_on_explicit_units_ignore_the_rule():
     r = _declare(sample(), "center").weighting.create_bs_wgts(
-        n_reps=20, rstate=7, stratum="st", psu="psu"
+        n_reps=20, rng=7, stratum="st", psu="psu"
     )
     assert (r.design.rep_wgts.stratum, r.design.rep_wgts.psu) == ("st", "psu")
 
@@ -1161,7 +1159,7 @@ def test_integer_strata_cast_to_text_keep_the_rule():
 def test_psu_only_design_takes_no_rule():
     s = svy.Sample(DATA, svy.Design(psu="psu", wgt="w"))
     with pytest.raises(ValueError, match="no stratum"):
-        s.update_design(singleton="skip")
+        s = s.update_design(singleton="skip")
     assert s.design.singleton is None
 
 
@@ -1473,7 +1471,6 @@ TRIGGERS = {
     "recode_other": lambda s: s.wrangling.recode("dom", {"U": ["u"]}, into="dom"),
     "filter_rows": lambda s: s.wrangling.filter_records(svy.col("id") != 2),
     "update_design_wgt": lambda s: s.update_design(wgt="y"),
-    "set_data_same": lambda s: s.set_data(s.data),
     "update_data_same": lambda s: s.update_data(s.data),
     "filter_handled_away": lambda s: s.wrangling.filter_records(svy.col("st") != "e"),
     "filter_new_singleton": lambda s: s.wrangling.filter_records(
@@ -1486,7 +1483,6 @@ TRIGGERS = {
             .otherwise(pl.col("psu"))
         }
     ),
-    "set_data_split": lambda s: s.set_data(_split_d(s.data)),
     "update_data_split": lambda s: s.update_data(_split_d(s.data)),
     "update_design_psu": lambda s: s.update_design(psu="hh"),
     "update_design_stratum_tuple": lambda s: s.update_design(stratum=("st", "reg")),

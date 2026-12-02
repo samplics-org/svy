@@ -8,7 +8,7 @@ authors = [{ name = "Samplics LLC" }]
 classifiers = [
   "License :: OSI Approved :: MIT License",
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = ["polars[pyarrow]>=2.0.0"]
 
 [project.urls]

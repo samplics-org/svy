@@ -51,7 +51,7 @@ class TestFallbackPsu:
     def test_bootstrap_agrees_with_taylor(self):
         _, long = _long()
         s = Sample(long, Design(case_id="id", wave="wave", wgt="w")).weighting.create_bs_wgts(
-            n_reps=300, rstate=1
+            n_reps=300, rng=1
         )
         taylor = Sample(long, Design(case_id="id", wave="wave", wgt="w"))
         t = taylor.estimation.mean("y", by="wave").contrast(estd(2) - estd(1)).estimates[0]

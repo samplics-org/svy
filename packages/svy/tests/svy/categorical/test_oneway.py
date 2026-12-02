@@ -223,14 +223,14 @@ def test_oneway_props(synthetic_sample_df, design_kwargs, expected_rows):
     tbl = sample.categorical.tabulate("educ", units=TableUnits.PROPORTION, drop_nulls=True)
 
     # sanity: categories match
-    actual_keys = {c.rowvar for c in (tbl.estimates or [])}
+    actual_keys = {c.row for c in (tbl.estimates or [])}
     expected_keys = set(expected_rows.keys())
     assert actual_keys == expected_keys, (
         f"Categories differ.\nActual: {sorted(actual_keys)}\nExpected: {sorted(expected_keys)}"
     )
 
     # per-category checks
-    cell_by_row = {c.rowvar: c for c in (tbl.estimates or [])}
+    cell_by_row = {c.row: c for c in (tbl.estimates or [])}
     for row, exp in expected_rows.items():
         cell = cell_by_row[row]
         assert cell.est == pytest.approx(exp["est"], rel=REL)

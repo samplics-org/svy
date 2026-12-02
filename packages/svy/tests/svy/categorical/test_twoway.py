@@ -470,14 +470,14 @@ def test_count_crosstab_variants(
     design = Design(**design_kwargs)
     sample = Sample(data=synthetic_sample_df, design=design)
     table = sample.categorical.tabulate(
-        rowvar="educ",
-        colvar="sex",
+        row="educ",
+        col="sex",
         units=TableUnits.COUNT,
         drop_nulls=True,
     )
 
     # sanity: same set of cells
-    actual_keys = {(c.rowvar, c.colvar) for c in table.estimates}
+    actual_keys = {(c.row, c.col) for c in table.estimates}
     expected_keys = set(expected_cells.keys())
     assert actual_keys == expected_keys, (
         f"Cell keys mismatch.\nActual: {sorted(actual_keys)}\nExpected: {sorted(expected_keys)}"
@@ -485,7 +485,7 @@ def test_count_crosstab_variants(
 
     # cell-level checks
     for cell in table.estimates:
-        exp = expected_cells[(cell.rowvar, cell.colvar)]
+        exp = expected_cells[(cell.row, cell.col)]
         assert cell.est == pytest.approx(exp["est"], rel=REL)
         assert cell.se == pytest.approx(exp["se"], rel=REL)
         assert cell.cv == pytest.approx(exp["cv"], rel=REL)

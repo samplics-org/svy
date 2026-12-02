@@ -112,7 +112,7 @@ def _stage1(singleton=None) -> svy.Sample:
     )
     design = svy.Design(mos="mos", stratum="region", psu="ea", singleton=singleton)
     return svy.Sample(ea, design).sampling.pps_sys(
-        n=2, by="region", rstate=5, certainty_threshold=1.0
+        n=2, by="region", rng=5, certainty_threshold=1.0
     )
 
 
@@ -126,9 +126,7 @@ def _stage2(selected: list[int]) -> svy.Sample:
             "y": np.random.default_rng(3).normal(20, 4, len(ea)),
         }
     ).filter(pl.col("ea").is_in(selected))
-    return svy.Sample(hh, svy.Design(stratum="region", psu="ea")).sampling.srs(
-        n=3, by="ea", rstate=9
-    )
+    return svy.Sample(hh, svy.Design(stratum="region", psu="ea")).sampling.srs(n=3, by="ea", rng=9)
 
 
 class TestAddStage:
@@ -389,8 +387,8 @@ def test_a_rule_declared_ahead_reaches_every_analysis(analysis):
 # ---------------------------------------------------------------------------
 
 
-def test_a_generator_rstate_records_a_change_only_when_the_mapping_moves():
-    rule = Singleton("collapse", using="largest", rstate=np.random.default_rng(1))
+def test_a_generator_rng_records_a_change_only_when_the_mapping_moves():
+    rule = Singleton("collapse", using="largest", rng=np.random.default_rng(1))
     s = sample(singleton=rule)
     before = resolved(s)
     r = s.wrangling.filter_records(svy.col("id") != 1)

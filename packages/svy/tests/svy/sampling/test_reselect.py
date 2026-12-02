@@ -23,7 +23,7 @@ def _sample() -> Sample:
 
 
 def _select(sample: Sample, method: str, n: int, **kwargs) -> Sample:
-    return getattr(sample.sampling, method)(n=n, rstate=1, **kwargs)
+    return getattr(sample.sampling, method)(n=n, rng=1, **kwargs)
 
 
 METHODS = ["srs", "pps_sys", "pps_wr", "pps_brewer", "pps_murphy", "pps_rs"]
@@ -104,7 +104,7 @@ def test_prior_prob_column_survives_where_matching_no_rows():
     data = pl.DataFrame({"id": range(10), "prev_prob": [0.5] * 10})
     s = Sample(data, Design(prob="prev_prob"))
     with pytest.warns(SelectionWarning, match=r"SELECTION_(STRATUM|GROUP)_EMPTY"):
-        s = s.sampling.srs(n=2, where=pl.col("id") < 0, rstate=1)
+        s = s.sampling.srs(n=2, where=pl.col("id") < 0, rng=1)
     assert s.data["prev_prob"].to_list() == [0.5] * 10
     assert s.data[SVY_PROB].null_count() == 10
 
@@ -113,7 +113,7 @@ def test_design_hit_column_already_in_data_raises():
     data = pl.DataFrame({"id": range(10), "h": [1] * 10})
     s = Sample(data, Design(hit="h"))
     with pytest.raises(SelectionError) as exc:
-        s.sampling.srs(n=2, rstate=1)
+        s.sampling.srs(n=2, rng=1)
     assert exc.value.code == "METHOD_NOT_APPLICABLE"
     assert "'h'" in str(exc.value)
     assert "hit_name=" in str(exc.value)

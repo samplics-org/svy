@@ -33,7 +33,7 @@ def sample():
         }
     )
     s = svy.Sample(df, svy.Design(stratum="str", psu="psu", wgt="w"))
-    s.set_value_labels("a", {1: "One", 2: "Two"})
+    s.meta.set_value_labels({"a": {1: "One", 2: "Two"}})
     return s
 
 
@@ -84,14 +84,13 @@ def test_untidy_frame_keys_the_levels_by_variable(sample, call):
 @pytest.mark.parametrize("call", ["ttest_two", "ttest_one", "rank_two"])
 def test_result_rows_carry_the_levels_as_a_tuple(sample, call):
     r = CALLS[call](sample, ["a", "b"])
-    diffs = [d for m in r for d in m.diff]
-    assert all(d.by == ("a", "b") for d in diffs)
-    assert {d.by_level for d in diffs} == _expected_levels(["a", "b"])
+    assert r.by == ("a", "b")
+    assert {d.by_level for d in r.tests} == _expected_levels(["a", "b"])
 
 
 def test_k_sample_result_keeps_the_levels_as_tuples(sample):
     r = CALLS["rank_k"](sample, ["a", "b"])
-    assert set(r.by_levels) == _expected_levels(["a", "b"])
+    assert {row.by_level for row in r.tests} == _expected_levels(["a", "b"])
 
 
 @pytest.mark.parametrize("tidy", [True, False])
@@ -112,8 +111,8 @@ def test_each_by_cell_equals_its_where_subset(sample, call):
     for a, b in _expected_levels(["a", "b"]):
         sub = CALLS[call](sample, None, where=(svy.col("a") == a) & (svy.col("b") == b))
         got = df.filter((pl.col("a") == a) & (pl.col("b") == b)).row(0, named=True)
-        assert math.isclose(got["est"], sub.diff[0].diff, rel_tol=1e-12)
-        assert math.isclose(got["se"], sub.diff[0].se, rel_tol=1e-12)
+        assert math.isclose(got["est"], sub.tests[0].diff, rel_tol=1e-12)
+        assert math.isclose(got["se"], sub.tests[0].se, rel_tol=1e-12)
 
 
 @pytest.mark.parametrize("call", list(CALLS))

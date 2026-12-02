@@ -44,7 +44,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -505,8 +505,8 @@ def test_verify_apply_against_r(data, design, method):
     q = e.median("y", where=dom("g2")).estimates[0]
     assert (q.est, q.lci, q.uci) == _approx(r["median_g2"])
 
-    assert c.ttest("y", mean_h0=4, where=dom("g1")).stats.t == _approx(r["ttest1_g1"])
-    assert c.ttest("y", group="reg", where=dom("g2")).stats.t == _approx(r["ttest2_g2"])
+    assert c.ttest("y", mean_h0=4, where=dom("g1")).tests[0].t == _approx(r["ttest1_g1"])
+    assert c.ttest("y", group="reg", where=dom("g2")).tests[0].t == _approx(r["ttest2_g2"])
     f = c.tabulate("cat", "b", where=dom("g2")).stats.f
     assert (f.value, f.df_num, f.df_den) == _approx(r["chisq_g2"])
     tab = c.tabulate("cat", where=dom("g1"))
@@ -514,7 +514,7 @@ def test_verify_apply_against_r(data, design, method):
     glm = sample.glm.fit("y", x=["x"], where=dom("g1"))
     assert [k.se for k in glm.coefs] == _approx(r["glm_g1"])
     rank = c.ranktest("y", group="reg", score="kruskal-wallis", where=dom("g2"))
-    assert rank.stats.value == _approx(r["rank_g2"])
+    assert rank.tests[0].t == _approx(r["rank_g2"])
 
 
 def test_apply_without_full_sample_singletons(data, design):

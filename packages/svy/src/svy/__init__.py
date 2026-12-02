@@ -21,8 +21,8 @@ from svy import (  # noqa: F401  (subpackages, reached as svy.categorical, ...)
     errors,
     estimation,
     extensions,
+    glm,
     io,
-    regression,
     sampling,
     serialize,
     size,
@@ -30,25 +30,13 @@ from svy import (  # noqa: F401  (subpackages, reached as svy.categorical, ...)
     utils,
     weighting,
 )
-from svy.core import (
-    RE,
-    BootstrapWgts,
-    BrrWgts,
-    Cat,
-    Cross,
-    Design,
-    JackknifeWgts,
-    PopSize,
-    RepWeights,
-    Sample,
-    SdrWgts,
-    Singleton,
+from svy.core.design import Design, PopSize, RepWeights, Singleton
+from svy.core.expr import (
     all_horizontal,
     any_horizontal,
     coalesce,
     col,
     cols,
-    combine_samples,
     concat_str,
     date,
     lit,
@@ -57,9 +45,14 @@ from svy.core import (
     sum_horizontal,
     when,
 )
+from svy.core.functions import combine_samples
+from svy.core.repwgts import BootstrapWgts, BrrWgts, JackknifeWgts, SdrWgts
+from svy.core.sample import Sample
+from svy.core.terms import RE, Cat, Cross
 from svy.errors import SvyError, SvyWarning
 from svy.estimation import estd
-from svy.size import Power, SampleSize, TargetMean, TargetProp, TargetTwoMeans, TargetTwoProps
+from svy.size import Power, SampleSize
+from svy.ui.options import set_print_options
 from svy.weighting import Threshold, TrimConfig
 
 
@@ -110,28 +103,25 @@ __all__ = [
     "estd",
     "SampleSize",
     "Power",
-    "TargetMean",
-    "TargetProp",
-    "TargetTwoMeans",
-    "TargetTwoProps",
     "Threshold",
     "TrimConfig",
     # --- Errors ---
     "SvyError",
     "SvyWarning",
+    # --- Printing ---
+    "set_print_options",
 ]
 
 # Names that left the top level in 0.36.0: the error says where each one went.
 _MOVED: dict[str, str] = {
     **dict.fromkeys(io.__all__, "svy.io"),
     **dict.fromkeys(
-        ["Table", "TableStats", "CellEst", "TTestOneGroup", "TTestTwoGroups", "Categorical"],
+        ["Table", "TableStats", "CellEst", "Categorical"],
         "svy.categorical",
     ),
     **dict.fromkeys(
         [
             "Estimate",
-            "EstimateList",
             "ParamEst",
             "Contrast",
             "ContrastEst",
@@ -140,14 +130,16 @@ _MOVED: dict[str, str] = {
         ],
         "svy.estimation",
     ),
-    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
+    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.glm"),
     **dict.fromkeys(enums.__all__, "svy.enums"),
-    **dict.fromkeys(typing.__all__, "svy.typing"),
+    **dict.fromkeys(
+        ["Category", "DF", "DT", "Number", "Target", "RepWgts", "Feature"], "svy.typing"
+    ),
     **dict.fromkeys(
         ["DatasetError", "LabelError", "ModelError", "SerializationError"], "svy.errors"
     ),
     **dict.fromkeys(
-        ["enable_logging", "enable_debug", "temporary_log_level", "seed_from_random_state"],
+        ["enable_logging", "enable_debug", "temporary_log_level"],
         "svy.utils",
     ),
     "register_sample_accessor": "svy.extensions",

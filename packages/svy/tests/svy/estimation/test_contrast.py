@@ -32,7 +32,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -46,7 +46,7 @@ TOL = 1e-12
 
 @pytest.fixture(scope="module")
 def apiclus1():
-    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
 
 
 @pytest.fixture(scope="module")
@@ -243,7 +243,7 @@ class TestBrrCovariance:
 
         data = (
             svy.io.read_csv(BASE_DIR / "test_data/fake_survey_brr_24122025.csv")
-            .fill_nan(None)
+            .data.fill_nan(None)
             .drop_nulls()
             .with_columns(pl.col("income").cast(pl.Float64))
         )
@@ -336,11 +336,6 @@ class TestContrastGuards:
         with pytest.raises(EstimationError, match="independently"):
             rs[0].contrast(estd("E") - estd("H"))
 
-    def test_estimate_list_single_member_delegates(self, dclus1):
-        lst = svy.estimation.EstimateList([dclus1.estimation.mean("api00", by="stype")])
-        c = lst.contrast(estd("E") - estd("H"))
-        assert c.estimates[0].est == pytest.approx(30.2966269841261, rel=TOL)
-
     def test_na_propagation(self, dclus1):
         r = dclus1.estimation.mean("api00", by="stype")
         # Poison one estimate: contrasts touching it go NA, others survive.
@@ -399,7 +394,7 @@ class TestLabelResolution:
 
         r = dclus1.estimation.mean("api00", by="stype")
         store = MetadataStore()
-        store.set_value_labels("stype", {"E": "Elementary", "H": "High", "M": "Middle"})
+        store.set_value_labels({"stype": {"E": "Elementary", "H": "High", "M": "Middle"}})
         r.metadata = store
         return r
 

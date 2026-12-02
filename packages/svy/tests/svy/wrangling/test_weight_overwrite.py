@@ -45,7 +45,7 @@ def chain(apiclus1):
 
     def build():
         s = Sample(apiclus1, Design(wgt="pw", psu="dnum", pop_size="fpc"))
-        s = s.weighting.create_bs_wgts(n_reps=8, rstate=np.random.default_rng(5))
+        s = s.weighting.create_bs_wgts(n_reps=8, rng=np.random.default_rng(5))
         s = s.weighting.rake(
             controls={"stype": STYPE_POP}, wgt_name="rk", where=col("api00") > 500
         )
@@ -222,14 +222,14 @@ def test_rename_then_write_keeps_the_chain(chain):
     s = chain()
     ses = {}
     for w in ("pw", "rk", "tr"):
-        s.update_design(wgt=w)
+        s = s.update_design(wgt=w)
         ses[w] = s.estimation.mean("api00").to_polars()["se"][0]
     with no_warnings():
         s = s.wrangling.rename_columns({"rk": "rk_v1"})
         s = s.wrangling.mutate({"rk": pl.col("rk_v1") * 0 + 1.0})
         assert s.design.wgt_adjustment.prev_wgt == "rk_v1"
         for w, name in (("pw", "pw"), ("rk", "rk_v1"), ("tr", "tr"), ("rk", "rk_v1")):
-            s.update_design(wgt=name)
+            s = s.update_design(wgt=name)
             assert_allclose(s.estimation.mean("api00").to_polars()["se"][0], ses[w])
         assert s.design.wgt_adjustment.kind == "raking"
         assert s.design.wgt_adjustment.new_wgt == "rk_v1"

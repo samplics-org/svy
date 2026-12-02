@@ -4,6 +4,17 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: svy-rs needs Python 3.12 or later,** as svy does; its wheels are built for the stable ABI from 3.12 (`abi3-py312`).
+
+### Fixed
+
+- A rank test by domain whose domains compare different numbers of groups (two in one, three in another) returns a row per domain, each with the columns of both tests, null where one does not apply. It raised a shape error from stacking the rows.
+- The calibration sweep with `pins_total=false` adds `prev_w_i · Σx / Σprev_w` over in-scope rows after the fixed-total sweep, for every `SweepKind`; `sweep_shares` is gone. `Raking` no longer ignores `pins_total`. Thanks to @soodoku.
+- The joint negative binomial variance applies the calibration adjustment to each score column before aggregating by sampling unit. Thanks to @soodoku.
+- The Taylor covariance and correlation kernels now apply the design’s calibration adjustment to their linearized scores. Thanks to @soodoku.
+
 ## [0.21.0] — 2026-11-09
 
 ### Added

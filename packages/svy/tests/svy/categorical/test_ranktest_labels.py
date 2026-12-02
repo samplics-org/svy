@@ -20,8 +20,8 @@ def sample():
         }
     )
     s = svy.Sample(df, svy.Design(stratum="str", psu="psu", wgt="w"))
-    s.set_value_labels("area", {1: "URBANA", 2: "RURAL"})
-    s.set_value_labels("reg", {1: "Norte", 2: "Sul"})
+    s.meta.set_value_labels({"area": {1: "URBANA", 2: "RURAL"}})
+    s.meta.set_value_labels({"reg": {1: "Norte", 2: "Sul"}})
     return s
 
 
@@ -29,7 +29,7 @@ def test_two_sample_header_uses_labels(sample):
     r = sample.categorical.ranktest("y", group="area", score="kruskal-wallis")
     assert "Groups: area = [URBANA vs RURAL]" in r.__plain_str__()
     assert "URBANA vs RURAL" in str(r)
-    assert r.groups.levels == (1.0, 2.0)
+    assert r.levels == (1.0, 2.0)
 
 
 def test_by_result_uses_group_and_by_labels(sample):
@@ -37,7 +37,7 @@ def test_by_result_uses_group_and_by_labels(sample):
     out = r.__plain_str__()
     assert "Groups: area = [URBANA vs RURAL]" in out
     assert "── reg = Norte " in out and "── reg = Sul " in out
-    assert all(x.groups.labels == ("URBANA", "RURAL") for x in r)
+    assert r.level_labels == ("URBANA", "RURAL")
 
 
 def test_custom_score_path_uses_labels(sample):
@@ -60,13 +60,13 @@ def test_replication_path_uses_labels():
     )
     d = svy.Design(wgt="w", rep_wgts=svy.BootstrapWgts(prefix="r", n_reps=10))
     s = svy.Sample(df, d)
-    s.set_value_labels("area", {1: "URBANA", 2: "RURAL"})
+    s.meta.set_value_labels({"area": {1: "URBANA", 2: "RURAL"}})
     r = s.categorical.ranktest("y", group="area", score="kruskal-wallis", method="replication")
     assert "Groups: area = [URBANA vs RURAL]" in r.__plain_str__()
 
 
 def test_k_sample_unchanged(sample):
-    sample.set_value_labels("reg", {1: "Norte", 2: "Sul"})
+    sample.meta.set_value_labels({"reg": {1: "Norte", 2: "Sul"}})
     df = sample.data.with_columns(k=(pl.int_range(pl.len()) % 3) + 1)
     s = svy.Sample(df, svy.Design(stratum="str", psu="psu", wgt="w"))
     r = s.categorical.ranktest("y", group="k", score="kruskal-wallis")

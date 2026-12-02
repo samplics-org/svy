@@ -23,8 +23,8 @@ from svy.metadata.variable_meta import ResolvedLabels, SchemeRef
 
 def test_a_declared_code_is_an_ordinary_labelled_value():
     store = MetadataStore()
-    store.set_var_label("age", "Age")
-    store.set_value_labels("age", {98: "Don't know", 99: "Refused"})
+    store.set_var_labels({"age": "Age"})
+    store.set_value_labels({"age": {98: "Don't know", 99: "Refused"}})
 
     resolved = store._resolve("age")
     assert resolved.var_label == "Age"
@@ -72,7 +72,7 @@ def test_a_declared_code_does_not_change_an_estimate():
     """
     df = pl.DataFrame({"age": [20, 30, 40, 99, 99, None]})
     store = MetadataStore()
-    store.set_value_labels("age", {99: "Refused"})
+    store.set_value_labels({"age": {99: "Refused"}})
 
     # labelling the code changes what it is called, and nothing else
     assert df.select(pl.col("age").mean()).item() == pytest.approx(57.6)
@@ -92,8 +92,8 @@ def test_the_writers_have_nothing_to_declare_as_user_missing():
     `svy_io` exposes no `write_spss` for the writer to call.
     """
     store = MetadataStore()
-    store.set_var_label("q", "Q")
-    store.set_value_labels("q", {1: "Yes", 99: "Refused"})
+    store.set_var_labels({"q": "Q"})
+    store.set_value_labels({"q": {1: "Yes", 99: "Refused"}})
 
     resolved = store._resolve("q")
     assert resolved.var_label == "Q"
@@ -110,7 +110,7 @@ def test_display_bridges_a_code_type_mismatch_in_both_directions():
     """A code stored one way and looked up another still finds its label.
 
     Both directions occur in practice: SPSS writes string keys against a
-    numeric column, and a Table's `rowvals` holds stringified codes against
+    numeric column, and a Table's `row_levels` holds stringified codes against
     int-keyed labels. A literal lookup missed both, and `display` returned the
     bare value — the one thing labels exist to prevent.
     """
@@ -133,7 +133,7 @@ def test_display_bridges_a_code_type_mismatch_in_both_directions():
 def test_a_labelled_crosstab_keeps_its_estimates_and_its_order():
     """`crosstab` returned all-null estimates whenever labels were applied.
 
-    `rowvals` holds stringified codes while the labels are int-keyed, so the
+    `row_levels` holds stringified codes while the labels are int-keyed, so the
     label lookup missed, the row skeleton stayed as codes while the frame held
     labels, and the left join matched nothing. Order comes from the codes, so
     labels that sort differently from their codes must not reorder the table.
@@ -143,7 +143,7 @@ def test_a_labelled_crosstab_keeps_its_estimates_and_its_order():
     df = pl.DataFrame({"mood": [1, 2, 3, 1, 2, 3, 1, 2], "w": [1.0] * 8})
     sample = svy.Sample(df, svy.Design(wgt="w"))
     # deliberately labelled so alphabetical order disagrees with code order
-    sample.set_value_labels("mood", {1: "Zebra", 2: "Apple", 3: "Mango"})
+    sample.meta.set_value_labels({"mood": {1: "Zebra", 2: "Apple", 3: "Mango"}})
     table = sample.categorical.tabulate("mood")
 
     out = table.crosstab(use_labels=True)

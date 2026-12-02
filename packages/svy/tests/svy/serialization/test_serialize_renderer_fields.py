@@ -17,8 +17,7 @@ import svy
 from svy.errors._serialization import SerializationError
 from svy.serialize import (
     SCHEMA_VERSION,
-    TTestOneGroupByData,
-    TTestTwoGroupsByData,
+    TTestData,
     from_dict,
     from_json,
     serialize,
@@ -45,7 +44,7 @@ def sample() -> svy.Sample:
     )
     df = df.with_columns(d=(pl.col("y") + (pl.col("sex") == 2) * 3 > 52).cast(int))
     s = svy.Sample(df, svy.Design(stratum="stratum", psu="psu", wgt="w"))
-    s.set_value_labels("sex", {1: "Female", 2: "Male"})
+    s.meta.set_value_labels({"sex": {1: "Female", 2: "Male"}})
     return s
 
 
@@ -54,7 +53,7 @@ def _round_trip(result):
 
 
 def test_schema_version():
-    assert SCHEMA_VERSION == "svy-result/0.13"
+    assert SCHEMA_VERSION == "svy-result/1.0"
 
 
 class TestTableUnits:
@@ -79,12 +78,6 @@ class TestTableUnits:
         table = sample.categorical.tabulate("region", units="count", count_total=1000)
         assert serialize(table).units == "count"
 
-    def test_older_payload_decodes_without_units(self, sample):
-        raw = json.loads(to_json(sample.categorical.tabulate("region")))
-        raw.pop("units")
-        raw["schema_version"] = "svy-result/0.8"
-        assert from_json(json.dumps(raw)).units is None
-
 
 class TestTTestByDomain:
     @pytest.fixture
@@ -97,24 +90,24 @@ class TestTTestByDomain:
 
     def test_one_group_round_trips(self, one):
         data = _round_trip(one)
-        assert isinstance(data, TTestOneGroupByData)
-        assert data.kind == "ttest_one_group_by"
+        assert isinstance(data, TTestData)
+        assert data.kind == "ttest"
         assert data == serialize(one)
-        assert (data.y, data.by) == ("y", "region")
-        assert len(data.results) == 3
+        assert (data.y, data.by) == ("y", ["region"])
+        assert len(data.tests) == 3
 
     def test_two_groups_round_trips(self, two):
         data = _round_trip(two)
-        assert isinstance(data, TTestTwoGroupsByData)
-        assert data.kind == "ttest_two_groups_by"
+        assert isinstance(data, TTestData)
+        assert data.kind == "ttest"
         assert data == serialize(two)
 
     def test_members_carry_their_level(self, one):
         data = serialize(one)
-        assert [r.diff[0].by_level for r in data.results] == ["East", "North", "West"]
+        assert [r.by_level for r in data.tests] == [["East"], ["North"], ["West"]]
 
     @pytest.mark.parametrize("fixture", ["one", "two"])
-    @pytest.mark.parametrize("component", ["test", "estimates"])
+    @pytest.mark.parametrize("component", ["tests", "estimates"])
     def test_table_matches_live(self, request, fixture, component):
         live = request.getfixturevalue(fixture)
         assert to_polars(_round_trip(live), component=component).equals(live.to_polars(component))
@@ -125,7 +118,7 @@ class TestTTestByDomain:
 
     def test_where_clause_kept(self, sample):
         res = sample.categorical.ttest("y", mean_h0=50, by="region", where=pl.col("age") > 30)
-        assert serialize(res).where_clause == res.where_clause is not None
+        assert serialize(res).where == res.where is not None
 
 
 class TestPairedTTest:
@@ -137,7 +130,7 @@ class TestPairedTTest:
 
     def test_by_members_carry_the_pair(self, sample):
         data = _round_trip(sample.categorical.ttest("y", y_pair="age", by="region"))
-        assert [r.pair for r in data.results] == [["y", "age"]] * 3
+        assert data.pair == ["y", "age"] and len(data.tests) == 3
 
     def test_two_groups_is_marked_paired(self, sample):
         res = sample.categorical.ttest("y", y_pair="age", group="sex")
@@ -162,12 +155,6 @@ class TestPairedTTest:
     def test_header_names_both_variables(self, sample, kw):
         res = sample.categorical.ttest("y", y_pair="age", **kw)
         assert "Y = 'y' - 'age'" in res.__plain_str__()
-
-    def test_older_payload_decodes_without_pair(self, sample):
-        raw = json.loads(to_json(sample.categorical.ttest("y", y_pair="age")))
-        raw.pop("pair")
-        raw["schema_version"] = "svy-result/0.9"
-        assert from_json(json.dumps(raw)).pair is None
 
 
 class TestGLMTerms:

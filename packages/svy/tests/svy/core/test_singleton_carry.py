@@ -86,7 +86,7 @@ def _ea_frame() -> pl.DataFrame:
 def _stage1(**kw) -> svy.Sample:
     design = svy.Design(mos="mos", stratum="region", psu="ea", **kw)
     return svy.Sample(_ea_frame(), design).sampling.pps_sys(
-        n=2, by="region", rstate=5, certainty_threshold=1.0
+        n=2, by="region", rng=5, certainty_threshold=1.0
     )
 
 
@@ -103,7 +103,7 @@ def _stage2() -> svy.Sample:
     selected = _stage1()._data["ea"].to_list()
     frame = frame.filter(pl.col("ea").is_in(selected))
     return svy.Sample(frame, svy.Design(stratum="region", psu="ea")).sampling.srs(
-        n=3, by="ea", rstate=9
+        n=3, by="ea", rng=9
     )
 
 

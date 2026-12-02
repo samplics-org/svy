@@ -144,7 +144,7 @@ def _user_stacklevel() -> int:
     """Stack level of the first frame outside svy, relative to the caller.
 
     The same warning is reached from ``design.update`` and through
-    ``sample.update_design``/``use_weight``, at different depths.
+    ``sample.update_design``, at different depths.
     """
     frame = sys._getframe(1)
     level = 1
@@ -465,7 +465,7 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
     order_by, descending
         ``collapse``: the order of the strata for ``"next"``/``"previous"`` and
         for breaking ties.
-    rstate
+    rng
         ``collapse``: breaks ties at random, reproducibly with an int seed;
         ties go to the first stratum in order when ``None``.
     name
@@ -474,7 +474,7 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
     Examples
     --------
     >>> svy.Design(stratum="VARSTR", psu="VARPSU", wgt="PERWT18F", singleton="center")
-    >>> sample.update_design(singleton=svy.Singleton("collapse", within="region", rstate=42))
+    >>> sample = sample.update_design(singleton=svy.Singleton("collapse", within="region", rng=42))
     >>> svy.Singleton("center", domains="apply", on_domain_singletons="warn")
     """
 
@@ -484,7 +484,7 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
     within: tuple[str, ...] | None = None
     order_by: tuple[str, ...] | None = None
     descending: bool = False
-    rstate: Any = None
+    rng: Any = None
     name: str | None = None
 
     def __post_init__(self) -> None:
@@ -496,7 +496,7 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
             "within": self.within is not None,
             "order_by": self.order_by is not None,
             "descending": self.descending is not False,
-            "rstate": self.rstate is not None,
+            "rng": self.rng is not None,
         }
         using: Any = self.using
         if method is SingletonMethod.COLLAPSE:
@@ -505,9 +505,9 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
                 raise _rule_error(
                     "descending", "descending is True or False.", got=self.descending
                 )
-            if isinstance(self.rstate, bool):
+            if isinstance(self.rng, bool):
                 raise _rule_error(
-                    "rstate", "rstate is an int seed, a numpy Generator or None.", got=self.rstate
+                    "rng", "rng is an int seed, a numpy Generator or None.", got=self.rng
                 )
         else:
             given = [k for k, v in collapse_only.items() if v]
@@ -653,11 +653,11 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
         return self._to_code()
 
     def _to_code(self) -> str:
-        if self.rstate is not None and not isinstance(self.rstate, int):
+        if self.rng is not None and not isinstance(self.rng, int):
             raise _rule_error(
-                "rstate",
-                "a collapse rule with a Generator rstate cannot be written as code.",
-                hint="Use an int seed, e.g. rstate=42.",
+                "rng",
+                "a collapse rule with a Generator rng cannot be written as code.",
+                hint="Use an int seed, e.g. rng=42.",
             )
         if callable(self.using) and not isinstance(self.using, (str, tuple)):
             raise _rule_error(
@@ -689,8 +689,8 @@ class Singleton(_SingletonMethodField, frozen=True, kw_only=True):
                     args.append(f"{f}={cols[0]!r}" if len(cols) == 1 else f"{f}={list(cols)!r}")
             if self.descending:
                 args.append("descending=True")
-            if self.rstate is not None:
-                args.append(f"rstate={self.rstate!r}")
+            if self.rng is not None:
+                args.append(f"rng={self.rng!r}")
         if self.method is SingletonMethod.POOL and self.name != _POOLED:
             args.append(f"name={self.name!r}")
         return f"{prefix}Singleton({', '.join(args)})"
@@ -761,8 +761,6 @@ class Design:
     wr: bool
     _parts: dict[str, Any]
     _frozen: bool
-
-    PRINT_WIDTH: int | None = None
 
     # _FIELDS holds the column-name design parameters. Everything else a design
     # carries (replicate weights, the weight-adjustment record, singleton
@@ -940,12 +938,8 @@ class Design:
         return None if self.rep_wgts is None else self.rep_wgts.n_reps
 
     @property
-    def method(self) -> str:
-        """Convenience accessor for the estimation method, as a display label.
-
-        ``"Taylor"`` when the design carries no replicate weights, otherwise
-        the variant's own label. For display and reporting only.
-        """
+    def variance(self) -> str:
+        """The variance method's display name: ``"Taylor"``, or the replicate method's label."""
         if self.rep_wgts is None:
             return "Taylor"
         return self.rep_wgts.method
@@ -997,7 +991,7 @@ class Design:
             **parts,
         )
 
-    def fill_missing(
+    def _fill_missing(
         self,
         *,
         case_id: str | Sequence[str] | None | _MissingType = _MISSING,
@@ -1044,6 +1038,7 @@ class Design:
         scale: float | Sequence[float] | None | _MissingType = _MISSING,
         rep_coefs: tuple[float, ...] | None | _MissingType = _MISSING,
         kind: str | None | _MissingType = _MISSING,
+        variance_center: Literal["rep_mean", "estimate"] | _MissingType = _MISSING,
     ) -> Self:
         """Return a new Design with selected RepWeights fields updated.
 
@@ -1068,6 +1063,7 @@ class Design:
                 ("scale", scale),
                 ("rep_coefs", rep_coefs),
                 ("kind", kind),
+                ("variance_center", variance_center),
             )
             if not isinstance(value, _MissingType)
         }
@@ -1101,7 +1097,7 @@ class Design:
         # variant, and a parameter the new variant does not carry is refused
         # rather than dropped.
         if cur is not None:
-            for name in ("df", "padding", "scale", "rep_coefs"):
+            for name in ("df", "padding", "scale", "rep_coefs", "variance_center"):
                 supplied.setdefault(name, getattr(cur, name))
         return self.update(rep_wgts=RepWeights(method=method_name, **supplied))
 
@@ -1244,7 +1240,7 @@ class Design:
         """True when both ``case_id`` and ``wave`` are declared."""
         return self.case_id is not None and self.wave is not None
 
-    def specified_fields(
+    def _specified_fields(
         self,
         *,
         ignore_cols: Sequence[str] | None = None,
@@ -1336,7 +1332,7 @@ class Design:
             The data's column names, used to resolve auto-detected replicate
             padding. Without them replicate names use the explicit padding.
         """
-        out = self.specified_fields(data_columns=data_columns)
+        out = self._specified_fields(data_columns=data_columns)
         seen = set(out)
 
         def add(name: str | tuple[str, ...] | None) -> None:
@@ -1471,48 +1467,6 @@ class Design:
     def __str__(self) -> str:
         result = render_rich_to_str(self, width=resolve_width(self))
         return self._pad_and_surround(result, indent=2, surround=False)
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        try:
-            w = int(width)
-        except Exception as ex:
-            raise DesignError.invalid_type(
-                where="Design.set_default_print_width",
-                param="width",
-                got=width,
-                expected="int or None",
-            ) from ex
-        if w <= 20:
-            raise DesignError.invalid_range(
-                where="Design.set_default_print_width",
-                param="width",
-                got=width,
-                min_=20,
-                hint="Use more than 20 characters.",
-            )
-        cls.PRINT_WIDTH = w
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
 
     def __repr__(self) -> str:
         parts: list[str] = []

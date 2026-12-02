@@ -87,7 +87,7 @@ def taylor(data) -> svy.Sample:
 
 @pytest.fixture(scope="module")
 def bs(taylor) -> svy.Sample:
-    return taylor.weighting.create_bs_wgts(n_reps=40, rstate=7)
+    return taylor.weighting.create_bs_wgts(n_reps=40, rng=7)
 
 
 @pytest.fixture(scope="module")

@@ -16,13 +16,12 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Callable, Literal, cast
 
-import msgspec
 import numpy as np
 import polars as pl
 
-from svy.categorical.ranktest import RankTestByResult, RankTestKSample, RankTestTwoSample
+from svy.categorical.ranktest import RankTest, RankTestRow
 from svy.categorical.table import CellEst, Table, TableStats
-from svy.categorical.ttest import TTestByResult, TTestOneGroup, TTestTwoGroups
+from svy.categorical.ttest import GroupLevels, TTest, TTestEst, TTestRow, by_labels_present
 from svy.core.constants import key_col
 from svy.core.containers import ChiSquare, FDist
 from svy.core.data_prep import (
@@ -74,7 +73,6 @@ except ImportError:
 
 # For type checkers only
 if TYPE_CHECKING:
-    from svy.categorical.ranktest import RankTestByResult
     from svy.core.sample import Sample
     from svy.estimation.estimate import Estimate
     from svy.metadata.variable_meta import ResolvedLabels
@@ -278,7 +276,7 @@ class Categorical:
         """``"Taylor"``, or the replicate method a replication variance uses."""
         return "Taylor" if rep_kw is None else str(self._sample.design.rep_wgts.method)
 
-    def _replication(self, method: str | None, *, where: str) -> dict | None:
+    def _replication(self, method: str, *, where: str) -> dict | None:
         """The kernel's replicate arguments, or None for a Taylor variance.
 
         Replicate weights carry the design, so a replication variance needs no
@@ -287,7 +285,12 @@ class Categorical:
             require_singleton_rule(self._sample, where=where, use_replicates=_USE_REPLICATES)
             return None
         cols, df_val, coefs = replicate_params(self._sample, where=where)
-        return {"rep_weight_cols": cols, "rep_coefs": coefs, "rep_df": float(df_val)}
+        return {
+            "rep_weight_cols": cols,
+            "rep_coefs": coefs,
+            "rep_df": float(df_val),
+            "variance_center": self._sample._design.rep_wgts.variance_center,
+        }
 
     # ════════════════════════════════════════════════════════════════════════
     # TABULATE (Rust backend)
@@ -296,14 +299,14 @@ class Categorical:
     @reports_findings
     def tabulate(
         self,
-        rowvar: str,
-        colvar: str | None = None,
+        row: str,
+        col: str | None = None,
         *,
         units: Literal["proportion", "percent", "count"] = "proportion",
         share_of: Literal["total", "row", "col"] = "total",
         count_total: float | int | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         drop_nulls: bool = False,
     ) -> Table:
@@ -312,9 +315,9 @@ class Categorical:
 
         Parameters
         ----------
-        rowvar : str
+        row : str
             Variable for table rows.
-        colvar : str | None
+        col : str | None
             Variable for table columns (creates two-way table). Default None.
         where : WhereArg
             Subpopulation (domain) filter, R's ``subset()`` on a design: rows
@@ -326,15 +329,15 @@ class Categorical:
             Output units: ``'proportion'``, ``'percent'``, or ``'count'``. Default ``'proportion'``.
         share_of : {"total", "row", "col"}
             What each cell is a share of: the table total (the default), its
-            row, or its column. Row shares are ``estimation.prop(colvar,
-            by=rowvar)`` (column shares the reverse), with the same estimates,
+            row, or its column. Row shares are ``estimation.prop(col,
+            by=row)`` (column shares the reverse), with the same estimates,
             SEs and intervals, and a level absent from a row shows as 0. The
             Rao-Scott test does not depend on it. Two-way tables only; not
             with ``units="count"`` or ``count_total``.
         count_total : float | int | None
             Total for count scaling. Default None.
-        method : {"taylor", "replication"} | None
-            Variance method. None (the default) is Taylor linearization;
+        method : {"taylor", "replication"}, default "taylor"
+            Variance method: Taylor linearization;
             ``"replication"`` uses the design's replicate weights: cell
             proportions and totals are re-estimated with each replicate, and
             the Rao-Scott test uses their replicate covariance (R's
@@ -363,13 +366,13 @@ class Categorical:
         """
         alpha = validate_alpha(alpha, where="Sample.categorical.tabulate")
         rep_kw = self._replication(method, where="Sample.categorical.tabulate")
-        _check_share_of(share_of, colvar=colvar, units=units, count_total=count_total)
+        _check_share_of(share_of, col=col, units=units, count_total=count_total)
         from scipy.stats import t as t_dist
 
         local_data: pl.DataFrame = self._sample._data
         design = self._sample._design
 
-        for param, value in (("rowvar", rowvar), ("colvar", colvar)):
+        for param, value in (("row", row), ("col", col)):
             if value is not None and not isinstance(value, str):
                 raise EstimationError.invalid_type(
                     where="Sample.categorical.tabulate",
@@ -379,14 +382,14 @@ class Categorical:
                 )
         check_columns(
             local_data.columns,
-            rowvar=[rowvar],
-            colvar=[colvar],
+            row=[row],
+            col=[col],
             where=extract_where_cols(where),
         )
 
         # required columns
-        key_cols = [rowvar] + ([colvar] if colvar else [])
-        cols = key_cols + design.specified_fields()
+        key_cols = [row] + ([col] if col else [])
+        cols = key_cols + design._specified_fields()
         cols = self._sample._dedup_preserve_order(cols)
         # Carried through selection but deliberately out of `cols`, so the
         # null checks below never see them: a snapshotted cells column is null
@@ -545,11 +548,11 @@ class Categorical:
         # Levels are ordered on the columns' own values (an Enum's categories in
         # its order, numbers numerically), which the cast below loses.
         _level_data = concat_data.select(
-            [rowvar] + ([colvar] if colvar else []) + ([domain_col] if domain_col else [])
+            [row] + ([col] if col else []) + ([domain_col] if domain_col else [])
         )
 
         # Cast all design columns to String in a single with_columns call
-        _cast_cols = [rowvar] + ([colvar] if colvar else [])
+        _cast_cols = [row] + ([col] if col else [])
         for _c in [strata_col, psu_col, ssu_col]:
             if _c and _c in concat_data.columns:
                 _cast_cols.append(_c)
@@ -567,9 +570,9 @@ class Categorical:
             # ratio, and a bare count is the replicate total.
             cells_df, stats_df = rs.tabulate_rs(
                 concat_data,
-                rowvar_col=rowvar,
+                rowvar_col=row,
                 weight_col="__svy_scaled_wgt__",
-                colvar_col=colvar,
+                colvar_col=col,
                 compute_totals=compute_totals,
                 domain_col=domain_col,
                 **rep_kw,
@@ -595,9 +598,9 @@ class Categorical:
 
             cells_df, stats_df = rs.tabulate_rs(
                 concat_data,
-                rowvar_col=rowvar,
+                rowvar_col=row,
                 weight_col="__svy_scaled_wgt__",
-                colvar_col=colvar,
+                colvar_col=col,
                 strata_col=strata_col,
                 psu_col=psu_col,
                 ssu_col=ssu_col,
@@ -632,8 +635,8 @@ class Categorical:
         est_arr = cells_df["est"].to_numpy()
         se_arr = cells_df["se"].to_numpy()
         cv_arr = cells_df["cv"].to_numpy()
-        rowvar_arr = cells_df["rowvar"].to_list()
-        colvar_arr = cells_df["colvar"].to_list()
+        row_arr = cells_df["rowvar"].to_list()
+        col_arr = cells_df["colvar"].to_list()
 
         if compute_totals:
             # Wald CI with design-df t, matching estimation.total and the
@@ -672,8 +675,8 @@ class Categorical:
         n_list = row_counts(cells_df)
         cell_rows = [
             CellEst(
-                rowvar=_norm_label(rowvar_arr[i]),
-                colvar=_norm_label(colvar_arr[i]),
+                row=_norm_label(row_arr[i]),
+                col=_norm_label(col_arr[i]),
                 est=float(est_arr[i]),
                 se=float(se_arr[i]),
                 cv=float(cv_arr[i]),
@@ -686,7 +689,7 @@ class Categorical:
 
         # Unpack stats DataFrame into TableStats (two-way only)
         tbl_stats = None
-        if colvar is not None and stats_df.height > 0:
+        if col is not None and stats_df.height > 0:
             cs = stats_df.filter(pl.col("stat") == "chisq").row(0, named=True)
             fs = stats_df.filter(pl.col("stat") == "f").row(0, named=True)
 
@@ -706,8 +709,8 @@ class Categorical:
 
         if share_of != "total":
             cell_rows, share_findings = self._conditional_cells(
-                rowvar,
-                cast(str, colvar),
+                row,
+                cast(str, col),
                 share_of=share_of,
                 scale=_display_scale,
                 where=where,
@@ -722,33 +725,33 @@ class Categorical:
         # levels for display
         _dom_data = _level_data.filter(pl.col(domain_col)) if domain_col else _level_data
 
-        def _levels(col: str) -> tuple[list, list[str]]:
+        def _levels(var: str) -> tuple[list, list[str]]:
             """The levels as the column holds them, and as text, the form cells carry."""
-            s = _dom_data[col].unique().sort()
+            s = _dom_data[var].unique().sort()
             return s.to_list(), s.cast(pl.String).to_list()
 
-        rowvals, row_text = _levels(rowvar)
-        colvals, col_text = _levels(colvar) if colvar else (None, [])
+        row_levels, row_text = _levels(row)
+        col_levels, col_text = _levels(col) if col else (None, [])
 
         # Cells come back in the kernel's order; list them by row, then column level.
         row_pos = {_norm_label(str(v)): i for i, v in enumerate(row_text)}
         col_pos = {_norm_label(str(v)): i for i, v in enumerate(col_text)}
         cell_rows.sort(
             key=lambda c: (
-                row_pos.get(c.rowvar, len(row_pos)),
-                col_pos.get(c.colvar, len(col_pos)),
+                row_pos.get(c.row, len(row_pos)),
+                col_pos.get(c.col, len(col_pos)),
             )
         )
 
         metadata = getattr(self._sample, "_metadata", None)
 
         table = Table(
-            rowvar=rowvar,
-            colvar=colvar,
+            row=row,
+            col=col,
             estimates=cell_rows,
             stats=tbl_stats,
-            rowvals=rowvals,
-            colvals=colvals,
+            row_levels=row_levels,
+            col_levels=col_levels,
             alpha=alpha,
             metadata=metadata,
             findings=findings,
@@ -761,16 +764,16 @@ class Categorical:
 
     def _conditional_cells(
         self,
-        rowvar: str,
-        colvar: str,
+        row: str,
+        col: str,
         *,
         share_of: str,
         scale: float,
         norm: Callable[[str], str],
         **prop_kw: Any,
     ) -> tuple[list[CellEst], tuple]:
-        """Row (or column) shares as ``prop(colvar, by=rowvar)`` (or the reverse) estimates."""
-        y, by = (colvar, rowvar) if share_of == "row" else (rowvar, colvar)
+        """Row (or column) shares as ``prop(col, by=row)`` (or the reverse) estimates."""
+        y, by = (col, row) if share_of == "row" else (row, col)
         est = self._sample.estimation.prop(y, by=by, **prop_kw)
         params = list(cast("Estimate", est).estimates)
 
@@ -782,8 +785,8 @@ class Categorical:
         rows, cols = (by_text, y_text) if share_of == "row" else (y_text, by_text)
         cells = [
             CellEst(
-                rowvar=r,
-                colvar=c,
+                row=r,
+                col=c,
                 est=float(p.est) * scale,
                 se=float(p.se) * scale,
                 cv=float(p.cv),
@@ -827,13 +830,13 @@ class Categorical:
         mean_h0: Number = 0,
         group: str | None = None,
         y_pair: str | None = None,
-        by: str | None = None,
+        by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
-    ) -> TTestOneGroup | TTestTwoGroups | TTestByResult:
+    ) -> TTest:
         """
         Perform a design-based t-test.
 
@@ -842,12 +845,12 @@ class Categorical:
             mean_h0: Hypothesized mean (one-sample) or difference (two-sample). Default 0.
             group: Grouping variable for two-sample test. If None, performs one-sample test.
             y_pair: Second variable for paired t-test (computes y - y_pair).
-            by: Stratification variable for domain estimation. When provided, returns
-                a list of test results (one per domain level).
+            by: Domain variable(s): one row of ``tests`` (and of ``estimates``
+                per group) for each of their levels.
             where: Subpopulation filter. Restricts the analysis to observations
                 matching the condition. Accepts Polars expressions, dicts, or lists.
                 Default None.
-            method: Variance method. None (the default) is Taylor linearization;
+            method: Variance method. "taylor" (the default) is Taylor linearization;
                 "replication" re-estimates the means (and their difference) with
                 each replicate weight, as R's svyttest on a svrepdesign. The df
                 is then the replicate df minus 1.
@@ -859,8 +862,7 @@ class Categorical:
                 weight raises. Default False.
 
         Returns:
-            TTestOneGroup for one-sample tests, TTestTwoGroups for two-sample tests.
-            When `by` is specified, returns a list of test results.
+            TTest: ``estimates`` (means), ``tests`` (difference and t), a row per domain.
         """
         alpha = validate_alpha(alpha, where="Sample.categorical.ttest")
         _check_alternative(alternative, where="Sample.categorical.ttest")
@@ -929,196 +931,53 @@ class Categorical:
 
         # The kernel returns by and group levels as strings; restore the
         # source columns' types.
-        by_key = _by_key(by)
-        by_lookup = _by_lookup(self._sample._data, by_key)
+        by_names = _by_names(by)
+        by_lookup = _by_lookup(self._sample._data, _by_key(by))
         group_lookup = level_lookup(self._sample._data, [group]) if group is not None else {}
 
-        # Unpack result rows into Python containers
-        if by is not None:
-            results = []
-            for i in range(result_df.height):
-                by_level = result_df[prep.by_col][i]
-                by_level = by_lookup.get(by_level, by_level)
-                res = self._unpack_ttest_row(
-                    result_df=result_df,
-                    row_idx=i,
-                    y_name=y_name,
-                    pair=pair,
-                    group=group,
-                    mean_h0=mean_h0,
-                    alpha=alpha,
-                    alternative=alternative,
-                    by=by_key,
-                    by_level=by_level,
-                    group_lookup=group_lookup,
-                    group_labels=group_labels,
-                )
-                results.append(res)
-            # Determine shared metadata for TTestByResult header
-            first = results[0] if results else None
-            _groups = first.groups if first and isinstance(first, TTestTwoGroups) else None
-            _mean_h0 = mean_h0 if group is None else None
-
-            result = TTestByResult(
-                results,
-                by=by,
-                y=y_name,
-                pair=pair,
-                mean_h0=_mean_h0,
-                groups=_groups,
-                alpha=alpha,
-                where_clause=format_where_clause(where),
-                findings=findings,
-                by_labels=self._by_value_labels(by),
+        estimates: list[TTestEst] = []
+        tests: list[TTestRow] = []
+        levels = None
+        for i in range(result_df.height):
+            row = result_df.row(i, named=True)
+            by_level = (
+                None
+                if by is None
+                else _as_tuple(by_lookup.get(row[prep.by_col], row[prep.by_col]))
             )
-            return _with_variance(result, self._variance_name(rep_kw))
-        else:
-            one = self._unpack_ttest_row(
-                result_df=result_df,
-                row_idx=0,
-                y_name=y_name,
-                pair=pair,
-                group=group,
-                mean_h0=mean_h0,
+            ests, test, row_levels = _ttest_parts(
+                row,
                 alpha=alpha,
                 alternative=alternative,
-                by=None,
-                by_level=None,
+                by_level=by_level,
                 group_lookup=group_lookup,
-                group_labels=group_labels,
             )
-            one = msgspec.structs.replace(one, findings=tuple(findings))
-            return _with_variance(one, self._variance_name(rep_kw))
-
-    def _unpack_ttest_row(
-        self,
-        *,
-        result_df: pl.DataFrame,
-        row_idx: int,
-        y_name: str,
-        pair: tuple[str, str] | None,
-        group: str | None,
-        mean_h0: Number,
-        alpha: float,
-        alternative: str,
-        by: str | tuple[str, ...] | None,
-        by_level: object,
-        group_lookup: dict[str, object] | None = None,
-        group_labels: ResolvedLabels | None = None,
-    ) -> TTestOneGroup | TTestTwoGroups:
-        """Unpack a single row from the ttest result DataFrame into a Python container."""
-        from scipy.stats import t as t_dist
-
-        from svy.categorical.ttest import DiffEst, GroupLevels, TtestEst, TTestStats
-
-        row = result_df.row(row_idx, named=True)
-        test_type = row["type"]
-        t_stat = row["t"]
-        df_val = row["df"]
-        p_rust = row["p_value"]
-
-        # Recompute p-value for alternative hypothesis if not two-sided
-        if alternative != "two-sided":
-            p_left = float(t_dist.cdf(t_stat, df_val))
-            if alternative == "less":
-                p_value = p_left
-            else:  # greater
-                p_value = 1 - p_left
-        else:
-            p_value = p_rust
-
-        t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
-
-        if test_type == "one-sample":
-            estimate = row["estimate"]
-            diff_value = row["diff"]
-            se = row["se"]
-
-            diff_est = DiffEst(
-                y=y_name,
-                diff=diff_value,
-                se=se,
-                lci=diff_value - t_crit * se,
-                uci=diff_value + t_crit * se,
-                by=by,
-                by_level=by_level if by else None,
-            )
-            est_obj = TtestEst(
-                by=by,
-                by_level=by_level if by else None,
-                group=None,
-                group_level=None,
-                y=y_name,
-                y_level=None,
-                est=estimate,
-                se=se,
-                cv=abs(se / estimate) if estimate != 0 else float("nan"),
-                lci=estimate - t_crit * se,
-                uci=estimate + t_crit * se,
-                n=row.get("n"),
-            )
-            return TTestOneGroup(
-                y=y_name,
-                pair=pair,
-                mean_h0=mean_h0,
-                alternative=alternative,
-                diff=[diff_est],
-                estimates=[est_obj],
-                stats=TTestStats(df=df_val, t=t_stat, p_value=p_value),
-                alpha=alpha,
-            )
-        else:
-            # Two-sample
-            diff_value = row["diff"]
-            se = row["se"]
-            group_lookup = group_lookup or {}
-            level_0 = group_lookup.get(row["level_0"], row["level_0"])
-            level_1 = group_lookup.get(row["level_1"], row["level_1"])
-            mean_0 = row["mean_0"]
-            mean_1 = row["mean_1"]
-            se_0 = row["se_0"]
-            se_1 = row["se_1"]
-
-            diff_est = DiffEst(
-                y=y_name,
-                diff=diff_value,
-                se=se,
-                lci=diff_value - t_crit * se,
-                uci=diff_value + t_crit * se,
-                by=by,
-                by_level=by_level if by else None,
-            )
-
-            def _make_est(grp_level, est_val, se_val, n_val):
-                return TtestEst(
-                    by=by,
-                    by_level=by_level if by else None,
-                    group=group,
-                    group_level=grp_level,
-                    y=y_name,
-                    y_level=None,
-                    est=est_val,
-                    se=se_val,
-                    cv=abs(se_val / est_val) if est_val != 0 else float("nan"),
-                    lci=est_val - t_crit * se_val,
-                    uci=est_val + t_crit * se_val,
-                    n=n_val,
-                )
-
-            return TTestTwoGroups(
-                y=y_name,
-                groups=GroupLevels(var=group, levels=(level_0, level_1)).labelled(group_labels),
-                paired=pair is not None,
-                pair=pair,
-                alternative=alternative,
-                diff=[diff_est],
-                estimates=[
-                    _make_est(level_0, mean_0, se_0, row.get("n_0")),
-                    _make_est(level_1, mean_1, se_1, row.get("n_1")),
-                ],
-                stats=TTestStats(df=df_val, t=t_stat, p_value=p_value),
-                alpha=alpha,
-            )
+            estimates += ests
+            tests.append(test)
+            levels = levels or row_levels
+        groups = (
+            None
+            if group is None or levels is None
+            else GroupLevels(var=group, levels=levels).labelled(group_labels)
+        )
+        return TTest(
+            y=y_name,
+            groups=groups,
+            paired=pair is not None,
+            pair=pair,
+            mean_h0=mean_h0,
+            alternative=alternative,
+            alpha=alpha,
+            variance=self._variance_name(rep_kw),
+            where=format_where_clause(where),
+            by=by_names,
+            estimates=estimates,
+            tests=tests,
+            findings=tuple(findings),
+            _by_labels=by_labels_present(
+                self._by_value_labels(by), by_names, (r.by_level for r in tests)
+            ),
+        )
 
     # ════════════════════════════════════════════════════════════════════════
     # RANKTEST: Main entry point (Rust backend)
@@ -1132,13 +991,13 @@ class Categorical:
         group: str,
         score: Literal["kruskal-wallis", "vander-waerden", "median"] | None = None,
         score_fn: Callable[[np.ndarray, float], np.ndarray] | None = None,
-        by: str | None = None,
+        by: str | Sequence[str] | None = None,
         where: WhereArg = None,
-        method: Literal["taylor", "replication"] | None = None,
+        method: Literal["taylor", "replication"] = "taylor",
         alpha: float = 0.05,
         alternative: Literal["two-sided", "less", "greater"] = "two-sided",
         drop_nulls: bool = False,
-    ) -> RankTestTwoSample | RankTestKSample | RankTestByResult:
+    ) -> RankTest:
         """
         Perform a design-based rank test.
 
@@ -1149,8 +1008,8 @@ class Categorical:
         ``score`` names the rank score (``"kruskal-wallis"``,
         ``"vander-waerden"`` or ``"median"``); ``score_fn`` supplies one
         instead. With neither, the score is ``"kruskal-wallis"`` (Wilcoxon for
-        two groups), R's ``svyranktest`` default. ``method`` is the variance method: None (the default) is
-        Taylor linearization; ``"replication"`` re-totals the full-sample
+        two groups), R's ``svyranktest`` default. ``method`` is the variance method: ``"taylor"`` (the default)
+        is Taylor linearization; ``"replication"`` re-totals the full-sample
         influence values with each replicate weight, as R's ``svyranktest``
         on a ``svrepdesign`` does (the ranks are not recomputed per
         replicate). Its df is the replicate df minus the number of groups
@@ -1186,7 +1045,7 @@ class Categorical:
         group_labels = self._value_labels(group)
         by_labels = self._by_value_labels(by)
         if score_fn is not None:
-            result = self._ranktest_custom_score(
+            return self._ranktest_custom_score(
                 y=y,
                 group=group,
                 score_fn=score_fn,
@@ -1196,9 +1055,9 @@ class Categorical:
                 alternative=alternative,
                 drop_nulls=drop_nulls,
                 rep_kw=rep_kw,
+                group_labels=group_labels,
+                by_labels=by_labels,
             )
-            result = _label_rank_result(result, group_labels, by_labels)
-            return _with_variance(result, self._variance_name(rep_kw))
 
         # Normalize and map to Rust string
         _method = _normalize_rank_method(score if score is not None else "kruskal-wallis")
@@ -1260,8 +1119,8 @@ class Categorical:
                     by_col=prep.by_col,
                 )
 
-        by_key = _by_key(by)
-        by_lookup = _by_lookup(self._sample._data, by_key)
+        by_names = _by_names(by)
+        by_lookup = _by_lookup(self._sample._data, _by_key(by))
         group_lookup = level_lookup(self._sample._data, [group])
 
         # Group levels actually used by the Rust kernel: rows in-domain with
@@ -1290,162 +1149,39 @@ class Categorical:
             key = float if (dtype.is_integer() or dtype.is_float()) else None
             return [group_lookup.get(v, v) for v in sorted(vals, key=key)]
 
-        _group_levels = _active_group_levels()
-
-        # Unpack result rows into Python containers
-        if by is not None:
-            results = []
-            for i in range(result_df.height):
-                raw_level = result_df[prep.by_col][i]
+        all_levels = _active_group_levels()
+        tests = []
+        for i in range(result_df.height):
+            row = result_df.row(i, named=True)
+            by_level = None
+            levels = all_levels
+            if by is not None:
+                raw = row[prep.by_col]
+                by_level = _as_tuple(by_lookup.get(raw, raw))
                 # A by-group with fewer than two weighted groups comes back as a
                 # NaN row over the frame's levels, so it is labelled with those.
-                by_group_levels = _active_group_levels(raw_level)
-                res = self._unpack_ranktest_row(
-                    result_df=result_df,
-                    row_idx=i,
-                    y_name=y,
-                    group=group,
-                    group_levels=by_group_levels if len(by_group_levels) >= 2 else _group_levels,
-                    alpha=alpha,
-                    alternative=alternative,
-                    by=by_key,
-                    by_level=by_lookup.get(raw_level, raw_level),
+                levels = _active_group_levels(raw)
+                levels = levels if len(levels) >= 2 else all_levels
+            tests.append(
+                _rank_row(
+                    row, levels=levels, alpha=alpha, alternative=alternative, by_level=by_level
                 )
-                results.append(res)
-            from svy.categorical.ranktest import RankTestByResult
-
-            first = results[0] if results else None
-            _groups = first.groups if first and isinstance(first, RankTestTwoSample) else None
-            _method = first.method_name if first else ""
-            _by_levels = [by_lookup.get(v, v) for v in result_df[prep.by_col].to_list()]
-            result = _label_rank_result(
-                RankTestByResult(
-                    results,
-                    by=by,
-                    y=y,
-                    group_var=group,
-                    method_name=_method,
-                    groups=_groups,
-                    alpha=alpha,
-                    where_clause=format_where_clause(where),
-                    by_levels=_by_levels,
-                    findings=findings,
-                ),
-                group_labels,
-                by_labels,
             )
-            return _with_variance(result, self._variance_name(rep_kw))
-        else:
-            one = self._unpack_ranktest_row(
-                result_df=result_df,
-                row_idx=0,
-                y_name=y,
-                group=group,
-                group_levels=_group_levels,
-                alpha=alpha,
-                alternative=alternative,
-                by=None,
-                by_level=None,
-            )
-            result = _label_rank_result(
-                msgspec.structs.replace(one, findings=tuple(findings)), group_labels, by_labels
-            )
-            return _with_variance(result, self._variance_name(rep_kw))
-
-    def _unpack_ranktest_row(
-        self,
-        *,
-        result_df: pl.DataFrame,
-        row_idx: int,
-        y_name: str,
-        group: str,
-        group_levels: list[Category],
-        alpha: float,
-        alternative: str,
-        by: str | tuple[str, ...] | None,
-        by_level: object,
-    ) -> RankTestTwoSample | RankTestKSample:
-        """Unpack a single row from the ranktest result DataFrame into a Python container."""
-        from scipy.stats import t as t_dist
-
-        from svy.categorical.ttest import DiffEst, GroupLevels
-        from svy.core.containers import FDist, TDist
-
-        row = result_df.row(row_idx, named=True)
-        test_type = row["type"]
-        method_name = row["method"]
-
-        _DISPLAY_TWO = {
-            "KruskalWallis": "Wilcoxon",
-            "vanderWaerden": "van der Waerden",
-            "median": "Median",
-        }
-        _DISPLAY_K = {
-            "KruskalWallis": "Kruskal-Wallis",
-            "vanderWaerden": "van der Waerden",
-            "median": "Median",
-        }
-
-        if test_type == "two-sample":
-            display_method = _DISPLAY_TWO.get(method_name, method_name)
-            delta = row["delta"]
-            se = row["se"]
-            t_stat = row["t"]
-            df_val = row["df"]
-            p_rust = row["p_value"]
-
-            if alternative != "two-sided":
-                p_left = float(t_dist.cdf(t_stat, df_val))
-                p_value = p_left if alternative == "less" else 1 - p_left
-            else:
-                p_value = p_rust
-
-            t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
-
-            diff_est = DiffEst(
-                y=y_name,
-                diff=delta,
-                se=se,
-                lci=delta - t_crit * se,
-                uci=delta + t_crit * se,
-                by=by,
-                by_level=by_level if by else None,
-            )
-
-            # Use actual group levels (sorted); fall back to ("0","1") if unavailable
-            g_levels = tuple(group_levels[:2]) if len(group_levels) >= 2 else ("0", "1")
-
-            return RankTestTwoSample(
-                y=y_name,
-                groups=GroupLevels(var=group, levels=g_levels),
-                method_name=display_method,
-                alternative=alternative,
-                diff=[diff_est],
-                estimates=[],
-                stats=TDist(df=df_val, value=t_stat, p_value=p_value),
-                alpha=alpha,
-            )
-        else:
-            display_method = _DISPLAY_K.get(method_name, method_name)
-            ndf = row["ndf"]
-            ddf = row["ddf"]
-            f_stat = row["f_stat"]
-            p_value = row["p_value"]
-
-            return RankTestKSample(
-                y=y_name,
-                group_var=group,
-                group_levels=group_levels,
-                method_name=display_method,
-                estimates=[],
-                stats=FDist(
-                    df_num=float(ndf),
-                    df_den=ddf,
-                    value=f_stat,
-                    p_value=p_value,
-                ),
-                alpha=alpha,
-            )
+        return RankTest(
+            y=y,
+            group=group,
+            levels=tuple(all_levels),
+            level_labels=_level_labels(group_labels, all_levels),
+            score=_SCORE_VALUES[_method],
+            alternative=alternative,
+            alpha=alpha,
+            variance=self._variance_name(rep_kw),
+            where=format_where_clause(where),
+            by=by_names,
+            tests=tests,
+            findings=tuple(findings),
+            _by_labels=by_labels_present(by_labels, by_names, (r.by_level for r in tests)),
+        )
 
     # ════════════════════════════════════════════════════════════════════════
     # RANKTEST: Custom score function support
@@ -1485,31 +1221,27 @@ class Categorical:
         y: str,
         group: str,
         score_fn: Callable[[np.ndarray, float], np.ndarray],
-        by: str | None,
+        by: str | Sequence[str] | None,
         where: WhereArg,
         alpha: float,
         alternative: str,
         drop_nulls: bool,
-        rep_kw: dict | None = None,
-    ) -> RankTestTwoSample | RankTestByResult:
+        rep_kw: dict | None,
+        group_labels: ResolvedLabels | None,
+        by_labels: dict[str, ResolvedLabels],
+    ) -> RankTest:
         """
         Rank test with a custom score function.
 
         Computes weighted mid-ranks and applies score_fn in Python,
         then delegates to rs.ttest_rs on the scores as the y variable.
-        With ``by``, ranks and scores are computed within each by-level
-        and one test is returned per level.
+        With ``by``, ranks and scores are computed within each by-level,
+        each level a row of the result's tests.
 
         A replication variance goes through rs.ranktest_rs instead, which
         re-totals the scores' influence values with each replicate as R's
         svyranktest does; replicating the t-test would refit the difference.
         """
-        from scipy.stats import t as t_dist
-
-        from svy.categorical.ttest import DiffEst, GroupLevels
-        from svy.core.containers import TDist
-        from svy.errors import EstimationError
-
         pop_size = self._sample._design.pop_size if rep_kw is None else None
         prep = prepare_data(
             self._sample,
@@ -1549,7 +1281,6 @@ class Categorical:
         df = prep.df.with_columns(pl.Series(name=score_col_name, values=scores_full))
         df, fpc_col, fpc_ssu_col = _with_fpc(df, pop_size, prep)
 
-        method_name = getattr(score_fn, "__name__", "custom")
         with _test_groups(where="Sample.categorical.ranktest"):
             if rep_kw is not None:
                 findings = []
@@ -1587,12 +1318,13 @@ class Categorical:
                     by_col=prep.by_col,
                 )
 
-        by_key = _by_key(by)
-        by_lookup = _by_lookup(self._sample._data, by_key)
+        by_names = _by_names(by)
+        by_lookup = _by_lookup(self._sample._data, _by_key(by))
         group_lookup = level_lookup(self._sample._data, [group])
 
-        def _unpack_row(row_idx: int, by_level: object) -> RankTestTwoSample:
-            row = result_df.row(row_idx, named=True)
+        tests = []
+        for i in range(result_df.height):
+            row = result_df.row(i, named=True)
             if row["type"] != "two-sample":
                 raise EstimationError.not_applicable(
                     where="ranktest",
@@ -1601,95 +1333,153 @@ class Categorical:
                     "Use a built-in method for k-sample tests.",
                     param="score_fn",
                 )
-
-            diff_value = row["diff"]
-            se = row["se"]
-            t_stat = row["t"]
-            df_val = row["df"]
-            p_rust = row["p_value"]
-
-            if alternative != "two-sided":
-                p_left = float(t_dist.cdf(t_stat, df_val))
-                p_value = p_left if alternative == "less" else 1 - p_left
-            else:
-                p_value = p_rust
-
-            t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
-
-            diff_est = DiffEst(
-                y=y,
-                diff=diff_value,
-                se=se,
-                lci=diff_value - t_crit * se,
-                uci=diff_value + t_crit * se,
-                by=by_key,
-                by_level=by_level if by else None,
+            by_level = None
+            if by is not None:
+                raw = row[prep.by_col]
+                by_level = _as_tuple(by_lookup.get(raw, raw))
+            levels = [group_lookup.get(row[k], row[k]) for k in ("level_0", "level_1")]
+            row = {**row, "delta": row["diff"]}
+            tests.append(
+                _rank_row(
+                    row, levels=levels, alpha=alpha, alternative=alternative, by_level=by_level
+                )
             )
-
-            levels = (
-                group_lookup.get(row["level_0"], row["level_0"]),
-                group_lookup.get(row["level_1"], row["level_1"]),
-            )
-            return RankTestTwoSample(
-                y=y,
-                groups=GroupLevels(var=group, levels=levels),
-                method_name=method_name,
-                alternative=alternative,
-                diff=[diff_est],
-                estimates=[],
-                stats=TDist(df=df_val, value=t_stat, p_value=p_value),
-                alpha=alpha,
-            )
-
-        if by is not None:
-            from svy.categorical.ranktest import RankTestByResult
-
-            _by_levels = [by_lookup.get(v, v) for v in result_df[prep.by_col].to_list()]
-            results = [_unpack_row(i, lvl) for i, lvl in enumerate(_by_levels)]
-            first = results[0] if results else None
-            return RankTestByResult(
-                results,
-                by=by,
-                y=y,
-                group_var=group,
-                method_name=method_name,
-                groups=first.groups if first else None,
-                alpha=alpha,
-                where_clause=format_where_clause(where),
-                by_levels=_by_levels,
-                findings=findings,
-            )
-
-        return msgspec.structs.replace(_unpack_row(0, None), findings=tuple(findings))
+        all_levels = list(dict.fromkeys(v for r in tests for v in r.levels))
+        return RankTest(
+            y=y,
+            group=group,
+            levels=tuple(all_levels),
+            level_labels=_level_labels(group_labels, all_levels),
+            score=getattr(score_fn, "__name__", "custom"),
+            alternative=alternative,
+            alpha=alpha,
+            variance=self._variance_name(rep_kw),
+            where=format_where_clause(where),
+            by=by_names,
+            tests=tests,
+            findings=tuple(findings),
+            _by_labels=by_labels_present(by_labels, by_names, (r.by_level for r in tests)),
+        )
 
 
-def _with_variance(result: Any, variance: str) -> Any:
-    """``result``, or each member of a by-domain result, naming its variance method."""
-    if isinstance(result, (TTestByResult, RankTestByResult)):
-        result.results = [msgspec.structs.replace(r, variance=variance) for r in result.results]
-        return result
-    return msgspec.structs.replace(result, variance=variance)
+def _by_names(by: str | Sequence[str] | None) -> tuple[str, ...] | None:
+    if by is None:
+        return None
+    return (by,) if isinstance(by, str) else tuple(by)
 
 
-def _label_rank_result(result: Any, group_labels: Any, by_labels: dict) -> Any:
-    """Attach the value labels to a rank-test result; the codes are kept."""
-    from svy.categorical.ranktest import RankTestByResult, RankTestTwoSample
-
-    def relabel(r: Any) -> Any:
-        if not isinstance(r, RankTestTwoSample):
-            return r
-        return msgspec.structs.replace(r, groups=r.groups.labelled(group_labels))
-
-    if isinstance(result, RankTestByResult):
-        result.results = [relabel(r) for r in result.results]
-        if result.groups is not None:
-            result.groups = result.groups.labelled(group_labels)
-        result.by_labels = by_labels
-        return result
-    return relabel(result)
+def _as_tuple(level: Any) -> tuple[Any, ...]:
+    """A domain's level as a test row carries it: one value per ``by`` variable."""
+    return level if isinstance(level, tuple) else (level,)
 
 
-def _check_share_of(share_of: Any, *, colvar: str | None, units: Any, count_total: Any) -> None:
+def _p_value(t_stat: float, df: float, p_two_sided: float, alternative: str) -> float:
+    """The kernel's two-sided p-value, or the one-sided one ``alternative`` asks for."""
+    from scipy.stats import t as t_dist
+
+    if alternative == "two-sided":
+        return p_two_sided
+    p_left = float(t_dist.cdf(t_stat, df))
+    return p_left if alternative == "less" else 1 - p_left
+
+
+def _ttest_parts(
+    row: dict[str, Any],
+    *,
+    alpha: float,
+    alternative: str,
+    by_level: tuple[Any, ...] | None,
+    group_lookup: dict[str, Any],
+) -> tuple[list[TTestEst], TTestRow, tuple[Any, Any] | None]:
+    """A kernel row's estimates, its test, and the two group levels (None for one sample)."""
+    from scipy.stats import t as t_dist
+
+    t_stat, df_val = row["t"], row["df"]
+    t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
+    diff, se = row["diff"], row["se"]
+    test = TTestRow(
+        by_level=by_level,
+        diff=diff,
+        se=se,
+        lci=diff - t_crit * se,
+        uci=diff + t_crit * se,
+        t=t_stat,
+        df=df_val,
+        p_value=_p_value(t_stat, df_val, row["p_value"], alternative),
+    )
+
+    def est(level: Any, value: float, value_se: float, n: int | None) -> TTestEst:
+        return TTestEst(
+            by_level=by_level,
+            group_level=level,
+            est=value,
+            se=value_se,
+            cv=abs(value_se / value) if value != 0 else float("nan"),
+            lci=value - t_crit * value_se,
+            uci=value + t_crit * value_se,
+            n=n,
+        )
+
+    if row["type"] == "one-sample":
+        return [est(None, row["estimate"], se, row.get("n"))], test, None
+    levels = (
+        group_lookup.get(row["level_0"], row["level_0"]),
+        group_lookup.get(row["level_1"], row["level_1"]),
+    )
+    ests = [
+        est(levels[0], row["mean_0"], row["se_0"], row.get("n_0")),
+        est(levels[1], row["mean_1"], row["se_1"], row.get("n_1")),
+    ]
+    return ests, test, levels
+
+
+def _rank_row(
+    row: dict[str, Any],
+    *,
+    levels: Sequence[Any],
+    alpha: float,
+    alternative: str,
+    by_level: tuple[Any, ...] | None,
+) -> RankTestRow:
+    """A kernel row as a rank test's row: a t test of two groups, an F test of more."""
+    from scipy.stats import t as t_dist
+
+    if row["type"] != "two-sample":
+        return RankTestRow(
+            by_level=by_level,
+            levels=tuple(levels),
+            f=row["f_stat"],
+            df_num=float(row["ndf"]),
+            df_den=row["ddf"],
+            p_value=row["p_value"],
+        )
+    delta, se, t_stat, df_val = row["delta"], row["se"], row["t"], row["df"]
+    t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
+    return RankTestRow(
+        by_level=by_level,
+        levels=tuple(levels[:2]),
+        diff=delta,
+        se=se,
+        lci=delta - t_crit * se,
+        uci=delta + t_crit * se,
+        t=t_stat,
+        df=df_val,
+        p_value=_p_value(t_stat, df_val, row["p_value"], alternative),
+    )
+
+
+def _level_labels(labels: ResolvedLabels | None, levels: Sequence[Any]) -> tuple[str, ...] | None:
+    return None if labels is None else tuple(labels.display(v) for v in levels)
+
+
+_SCORE_VALUES = {
+    _RankScoreMethod.KRUSKAL_WALLIS: "kruskal-wallis",
+    _RankScoreMethod.VANDER_WAERDEN: "vander-waerden",
+    _RankScoreMethod.MEDIAN: "median",
+}
+
+
+def _check_share_of(share_of: Any, *, col: str | None, units: Any, count_total: Any) -> None:
     where = "Sample.categorical.tabulate"
     if share_of not in ("total", "row", "col"):
         raise EstimationError.invalid_choice(
@@ -1697,13 +1487,13 @@ def _check_share_of(share_of: Any, *, colvar: str | None, units: Any, count_tota
         )
     if share_of == "total":
         return
-    if colvar is None:
+    if col is None:
         raise EstimationError.not_applicable(
             where=where,
             method=f"share_of={share_of!r}",
             reason="row and column shares need a two-way table",
             param="share_of",
-            hint="Pass colvar=, or use share_of='total'.",
+            hint="Pass col=, or use share_of='total'.",
         )
     if _normalize_units(units) is _TableUnits.COUNT or count_total is not None:
         raise EstimationError.not_applicable(

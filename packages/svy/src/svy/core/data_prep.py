@@ -114,7 +114,7 @@ def _get_design_codes(sample: Sample, design) -> dict[str, pl.Series] | None:
     return codes
 
 
-# Cache for design.specified_fields() keyed on id(design).
+# Cache for design._specified_fields() keyed on id(design).
 # Stores (design_obj, data_version, fields). The held design_obj reference
 # catches CPython id-reuse (a new design reusing a freed id), and the
 # data_version — globally unique per Sample mutation — catches the case where
@@ -431,7 +431,7 @@ def prepare_data(
     where : WhereArg
         Subpopulation filter.
     extra_cols : list[str] | None
-        Additional columns to include (e.g. colvar for tabulate).
+        Additional columns to include (e.g. col for tabulate).
     drop_nulls : bool
         If True, drop rows with missing values. Required — must be explicit.
     cast_y_float : bool
@@ -513,7 +513,7 @@ def prepare_data(
     data_version = getattr(sample, "_data_version", None)
     cached = _design_fields_cache.get(key)
     if cached is None or cached[0] is not design or cached[1] != data_version:
-        fields = design.specified_fields(data_columns=local_data.columns)
+        fields = design._specified_fields(data_columns=local_data.columns)
         if len(_design_fields_cache) >= _DESIGN_FIELDS_CACHE_MAX:
             _design_fields_cache.clear()
         _design_fields_cache[key] = (design, data_version, fields)

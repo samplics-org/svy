@@ -1,788 +1,260 @@
 # src/svy/categorical/ranktest.py
 """
-Design-based rank tests for complex survey data.
+Design-based rank tests for complex survey data (Lumley & Scott 2013, Biometrika 100(4)).
 
-Implements the methodology of Lumley & Scott (2013):
-    "Two-sample rank tests under complex sampling." Biometrika, 100(4), 831-842.
-
-Provides survey-weighted versions of:
-    - Wilcoxon rank-sum test (two-sample, auto-detected)
-    - Kruskal-Wallis test (k-sample, auto-detected)
-    - Van der Waerden normal-scores test
-    - Mood's median test
-    - Custom rank-score functions via ``score_fn``
+- Two groups: a t-test on the difference in mean rank scores; more: an F test across groups.
+- Scores: Kruskal-Wallis (Wilcoxon for two groups), van der Waerden, median, or ``score_fn``.
 """
 
 from __future__ import annotations
 
-import logging
-
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Mapping, Self, Sequence
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Self, Sequence
 
 import msgspec
 
-from msgspec import field
-
 from svy.categorical.ttest import (
-    _TEST_COLS,
-    DiffEst,
-    GroupLevels,
-    TtestEst,
-    _groups_header,
-    _level_text,
-    by_cells,
-    diff_rows,
+    _fmt_p,
+    _level_repr,
+    by_columns,
+    domain_title,
     numbers_frame,
-    untidy_by,
     with_by_labels,
 )
-from svy.core.containers import FDist, TDist
 from svy.core.types import Category
 from svy.errors import EstimationError
+from svy.errors._api import guided_getattr
 from svy.errors._findings import SvyWarning, merge_findings
-from svy.estimation.estimate import VarLabels, checked_print_width, with_settings
-from svy.ui.printing import (
-    finding_notes,
-    make_panel,
-    natural_sort_key,
-    render_rich_to_str,
-    resolve_width,
-)
+from svy.estimation.estimate import VarLabels, with_label_columns, with_settings
+from svy.ui.options import print_option
+from svy.ui.printing import finding_notes, make_panel, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_fixed
 
 
 if TYPE_CHECKING:
     import polars as pl
 
-    from svy.metadata.variable_meta import ResolvedLabels
 
-log = logging.getLogger(__name__)
-
-
-# =============================================================================
-# Validation helpers
-# =============================================================================
-
-
-def _validate_two_sample(rt: RankTestTwoSample) -> None:
-
-    if not (0.0 < float(rt.alpha) < 1.0):
-        raise EstimationError.invalid_range(
-            where="RankTestTwoSample", param="alpha", got=rt.alpha, min_=0.0, max_=1.0
-        )
-    if not rt.groups or not isinstance(rt.groups.levels, tuple) or len(rt.groups.levels) != 2:
-        raise EstimationError.invalid_choice(
-            where="RankTestTwoSample",
-            param="groups.levels",
-            got=getattr(rt.groups, "levels", None),
-            allowed="tuple of length 2",
-            hint="Provide exactly two group levels for a two-sample rank test.",
-        )
-    if not rt.estimates:
-        log.warning(
-            "RankTestTwoSample has no per-group estimates; the estimates table will be empty."
-        )
+# The label a score takes in print: two groups, then more.
+_SCORE_NAMES = {
+    "kruskal-wallis": ("Wilcoxon", "Kruskal-Wallis"),
+    "vander-waerden": ("van der Waerden", "van der Waerden"),
+    "median": ("Median", "Median"),
+}
 
 
-def _validate_k_sample(rt: RankTestKSample) -> None:
+class RankTestRow(msgspec.Struct, kw_only=True, frozen=True):
+    """A domain's test: two groups fill ``diff`` to ``df``, more fill ``f`` to ``df_den``."""
 
-    if not (0.0 < float(rt.alpha) < 1.0):
-        raise EstimationError.invalid_range(
-            where="RankTestKSample", param="alpha", got=rt.alpha, min_=0.0, max_=1.0
-        )
-    if len(rt.group_levels) < 2:
-        raise EstimationError.empty_estimates(where="RankTestKSample", param="group_levels")
+    by_level: tuple[Category, ...] | None = None
+    levels: tuple[Category, ...]  # the levels compared, in the order ``diff`` takes them
+    diff: float | None = None
+    se: float | None = None
+    lci: float | None = None
+    uci: float | None = None
+    t: float | None = None
+    df: float | None = None
+    f: float | None = None
+    df_num: float | None = None
+    df_den: float | None = None
+    p_value: float
+
+    @property
+    def _two_sample(self) -> bool:
+        return self.f is None
 
 
-# =============================================================================
-# Result containers
-# =============================================================================
+class RankTest(msgspec.Struct, kw_only=True, frozen=True):
+    """A design-based rank test of ``y`` across the levels of ``group``, one row of ``tests`` per domain."""
 
-
-class RankTestTwoSample(
-    msgspec.Struct, tag="rank_two", tag_field="kind", kw_only=True, frozen=True
-):
-    """Two-sample design-based rank test (Wilcoxon-style).
-
-    Returned when the grouping variable has exactly two levels.
-    Uses a t-distribution reference with design degrees of freedom.
-    """
-
-    PRINT_WIDTH: ClassVar[int | None] = None
+    __getattr__ = guided_getattr("RankTest", "RankTest")
 
     y: str
-    groups: GroupLevels
-    method_name: str
-    alternative: Literal["two-sided", "less", "greater"] = "two-sided"
-    diff: list[DiffEst] = field(default_factory=list)
-    estimates: list[TtestEst] = field(default_factory=list)
-    stats: TDist | None = None
+    group: str
+    levels: tuple[Category, ...]  # in the analysis domain
+    level_labels: tuple[str, ...] | None = None  # value labels of `levels`; None prints codes
+    score: str  # the score= name, or score_fn's name
+    alternative: Literal["two-sided", "less", "greater"] = "two-sided"  # two groups only
     alpha: float = 0.05
     variance: str = "Taylor"  # or the replicate method
+    where: str | None = None
+    by: tuple[str, ...] | None = None
+    tests: list[RankTestRow] = []
     #: What the call found that bears on the result (e.g. DOMAIN_SINGLETON_PSU).
     findings: tuple[SvyWarning, ...] = ()
-
-    # ---------------- Width Configuration ----------------
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="RankTestTwoSample.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
-    # ---------------- Data Export ----------------
-
-    def to_polars(self, *, tidy: bool = True) -> pl.DataFrame:
-        """One row per domain: the difference in mean rank scores and its test."""
-        st = self.stats
-        stats = (st.value, st.df, st.p_value) if st is not None else None
-        rows = diff_rows(self.diff, stats, group_var=self.groups.var, tidy=tidy)
-        settings = {
-            "method": self.method_name,
-            "alternative": self.alternative,
-            "variance": self.variance,
-            "alpha": float(self.alpha),
-        }
-        df = numbers_frame(rows, _TEST_COLS, group=True)
-        return with_settings(df, settings, where="RankTestTwoSample.to_polars")
-
-    # ---------------- Presentation ----------------
-
-    def _build_table(self):
-        """Build the Rich table for per-group rank score estimates."""
-        from rich import box
-        from rich.table import Table as RTable
-
-        ests = self.estimates or []
-
-        show_group = any(e.group is not None for e in ests)
-        show_level = any(e.group_level is not None for e in ests)
-
-        headers: list[str] = []
-        if show_group:
-            headers.append("Group")
-        if show_level:
-            headers.append("Level")
-        headers += ["Estimate", "Std Err", "CV", "Lower", "Upper"]
-
-        est_tbl = RTable(
-            show_header=True,
-            header_style="bold",
-            box=box.SIMPLE_HEAVY,
-            show_edge=True,
-            show_lines=False,
-            pad_edge=False,
-            highlight=False,
-            expand=False,
-        )
-        for h in headers:
-            is_text = h in {"Group", "Level"}
-            justify = "left" if is_text else "right"
-            no_wrap = True if is_text else False
-            overflow = "ellipsis" if is_text else "fold"
-            est_tbl.add_column(h, justify=justify, no_wrap=no_wrap, overflow=overflow)
-
-        sorted_ests = sorted(ests, key=lambda e: natural_sort_key(_level_text(e.group_level)))
-        for e in sorted_ests:
-            row = []
-            if show_group:
-                row.append(str(e.group or ""))
-            if show_level:
-                row.append(_level_text(e.group_level))
-            row += [
-                _fmt_fixed(e.est, dec=4),
-                _fmt_fixed(e.se, dec=4),
-                _fmt_fixed(e.cv, dec=4),
-                _fmt_fixed(e.lci, dec=4),
-                _fmt_fixed(e.uci, dec=4),
-            ]
-            est_tbl.add_row(*row)
-
-        return est_tbl, show_group, show_level
-
-    def _build_stats_table(self):
-        """Build the Rich table for test statistics."""
-        from rich import box
-        from rich.table import Table as RTable
-
-        if self.stats is None:
-            return None
-
-        stats_tbl = RTable(
-            show_header=True,
-            header_style="bold",
-            box=box.SIMPLE_HEAVY,
-            show_edge=True,
-            show_lines=False,
-            pad_edge=False,
-            highlight=False,
-            expand=False,
-        )
-        for h in ["diff", "t", "df", "p_value"]:
-            stats_tbl.add_column(h, justify="right", no_wrap=False, overflow="fold")
-
-        diff_val = self.diff[0].diff if self.diff else None
-
-        stats_tbl.add_row(
-            _fmt_fixed(diff_val, dec=4) if diff_val is not None else "",
-            _fmt_fixed(self.stats.value, dec=4),
-            _fmt_fixed(self.stats.df, dec=4),
-            _fmt_p(self.stats.p_value),
-        )
-        return stats_tbl
-
-    def __rich_console__(self, console, options):
-        from rich.text import Text
-
-        _validate_two_sample(self)
-
-        header_lines = [
-            Text(f"Y = {self.y!r}"),
-            Text(_groups_header(self.groups)),
-            Text(""),
-        ]
-
-        est_tbl, _, _ = self._build_table()
-        children = header_lines + [est_tbl]
-
-        stats_tbl = self._build_stats_table()
-        if stats_tbl is not None:
-            children.extend([Text(""), Text("Test statistic", style="bold"), stats_tbl])
-
-        title = f"Rank Test: [bold]Two-sample ({self.method_name})[/bold]"
-        children.extend(Text(n, style="dim") for n in finding_notes(self.findings))
-        yield make_panel(children, title=title, obj=self, kind="ranktest")
-
-    def __plain_str__(self) -> str:
-        return "\n".join([_plain_two_sample(self), *finding_notes(self.findings)])
-
-    def __str__(self) -> str:
-        _validate_two_sample(self)
-        return render_rich_to_str(self, width=resolve_width(self))
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        _validate_two_sample(self)
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
-    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
-        return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
-
-
-class RankTestKSample(msgspec.Struct, tag="rank_k", tag_field="kind", kw_only=True, frozen=True):
-    """K-sample design-based rank test (Kruskal-Wallis-style).
-
-    Returned when the grouping variable has three or more levels.
-    Uses an F-distribution reference with (k-1, ddf) degrees of freedom.
-    """
-
-    PRINT_WIDTH: ClassVar[int | None] = None
-
-    y: str
-    group_var: str
-    group_levels: list[Category]
-    method_name: str
-    estimates: list[TtestEst] = field(default_factory=list)
-    stats: FDist | None = None
-    alpha: float = 0.05
-    variance: str = "Taylor"  # or the replicate method
-    #: What the call found that bears on the result (e.g. DOMAIN_SINGLETON_PSU).
-    findings: tuple[SvyWarning, ...] = ()
-
-    # ---------------- Width Configuration ----------------
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="RankTestKSample.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
-    # ---------------- Data Export ----------------
-
-    def to_polars(self) -> pl.DataFrame:
-        """One row: the k-group test on mean rank scores."""
-        import polars as pl
-
-        numbers = ("f", "df_num", "df_den", "p_value")
-        schema = {"y_var": pl.String, "group_var": pl.String} | dict.fromkeys(numbers, pl.Float64)
-        st = self.stats
-        rows = (
-            []
-            if st is None
-            else [(self.y, self.group_var, st.value, st.df_num, st.df_den, st.p_value)]
-        )
-        df = pl.DataFrame(rows, schema=schema, orient="row")
-        settings = {
-            "method": self.method_name,
-            "variance": self.variance,
-            "alpha": float(self.alpha),
-        }
-        return with_settings(df, settings, where="RankTestKSample.to_polars")
-
-    # ---------------- Presentation ----------------
-
-    def _build_table(self):
-        """Build the Rich table for per-group rank score estimates."""
-        from rich import box
-        from rich.table import Table as RTable
-
-        ests = self.estimates or []
-
-        show_group = any(e.group is not None for e in ests)
-        show_level = any(e.group_level is not None for e in ests)
-
-        headers: list[str] = []
-        if show_group:
-            headers.append("Group")
-        if show_level:
-            headers.append("Level")
-        headers += ["Estimate", "Std Err", "CV", "Lower", "Upper"]
-
-        est_tbl = RTable(
-            show_header=True,
-            header_style="bold",
-            box=box.SIMPLE_HEAVY,
-            show_edge=True,
-            show_lines=False,
-            pad_edge=False,
-            highlight=False,
-            expand=False,
-        )
-        for h in headers:
-            is_text = h in {"Group", "Level"}
-            justify = "left" if is_text else "right"
-            no_wrap = True if is_text else False
-            overflow = "ellipsis" if is_text else "fold"
-            est_tbl.add_column(h, justify=justify, no_wrap=no_wrap, overflow=overflow)
-
-        sorted_ests = sorted(ests, key=lambda e: natural_sort_key(_level_text(e.group_level)))
-        for e in sorted_ests:
-            row = []
-            if show_group:
-                row.append(str(e.group or ""))
-            if show_level:
-                row.append(_level_text(e.group_level))
-            row += [
-                _fmt_fixed(e.est, dec=4),
-                _fmt_fixed(e.se, dec=4),
-                _fmt_fixed(e.cv, dec=4),
-                _fmt_fixed(e.lci, dec=4),
-                _fmt_fixed(e.uci, dec=4),
-            ]
-            est_tbl.add_row(*row)
-
-        return est_tbl, show_group, show_level
-
-    def _build_stats_table(self):
-        """Build the Rich table for test statistics."""
-        from rich import box
-        from rich.table import Table as RTable
-
-        if self.stats is None:
-            return None
-
-        stats_tbl = RTable(
-            show_header=True,
-            header_style="bold",
-            box=box.SIMPLE_HEAVY,
-            show_edge=True,
-            show_lines=False,
-            pad_edge=False,
-            highlight=False,
-            expand=False,
-        )
-        for h in ["df", "Chisq", "F", "p_value"]:
-            stats_tbl.add_column(h, justify="right", no_wrap=False, overflow="fold")
-
-        ndf = int(self.stats.df_num)
-        chisq = float(self.stats.value) * ndf
-
-        stats_tbl.add_row(
-            str(ndf),
-            _fmt_fixed(chisq, dec=4),
-            _fmt_fixed(self.stats.value, dec=4),
-            _fmt_p(self.stats.p_value),
-        )
-        return stats_tbl
-
-    def __rich_console__(self, console, options):
-        from rich.text import Text
-
-        _validate_k_sample(self)
-
-        header_lines = [
-            Text(f"Y = {self.y!r}"),
-            Text(f"Groups: {self.group_var} ({len(self.group_levels)} levels)"),
-            Text(""),
-        ]
-
-        est_tbl, _, _ = self._build_table()
-        children = header_lines + [est_tbl]
-
-        stats_tbl = self._build_stats_table()
-        if stats_tbl is not None:
-            children.extend([Text(""), Text("Test statistic", style="bold"), stats_tbl])
-
-        title = f"Rank Test: [bold]K-sample ({self.method_name})[/bold]"
-        children.extend(Text(n, style="dim") for n in finding_notes(self.findings))
-        yield make_panel(children, title=title, obj=self, kind="ranktest")
-
-    def __plain_str__(self) -> str:
-        return "\n".join([_plain_k_sample(self), *finding_notes(self.findings)])
-
-    def __str__(self) -> str:
-        _validate_k_sample(self)
-        return render_rich_to_str(self, width=resolve_width(self))
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        _validate_k_sample(self)
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
-    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
-        return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
-
-
-# =============================================================================
-# By-result container (returned when by= is set)
-# =============================================================================
-
-
-class RankTestByResult:
-    """
-    Container for ranktest results when ``by`` is specified.
-
-    Wraps a list of per-level results and renders them as a single
-    panel with a shared header and per-level sections.
-
-    Supports iteration, indexing, and len() so existing code that
-    does ``for r in results:`` or ``results[0]`` keeps working.
-    """
-
-    PRINT_WIDTH: ClassVar[int | None] = None
-
-    def __init__(
-        self,
-        results: list[RankTestTwoSample | RankTestKSample],
-        *,
-        by: str | list[str],
-        y: str,
-        group_var: str,
-        method_name: str,
-        groups: GroupLevels | None = None,  # two-sample only
-        alpha: float = 0.05,
-        where_clause: str | None = None,
-        findings: Sequence[SvyWarning] = (),
-        by_levels: list | None = None,
-        by_labels: Mapping[str, ResolvedLabels] | None = None,
-    ) -> None:
-        self.results = results
-        self.by = by
-        self.by_labels = dict(by_labels or {})
-        self.y = y
-        self.group_var = group_var
-        self.method_name = method_name
-        self.groups = groups
-        self.alpha = alpha
-        self.where_clause = where_clause
-        self.findings = tuple(findings)
-        self.by_levels: list = by_levels or []
-        self._by_list: list[str] = list(by) if isinstance(by, (list, tuple)) else [by]
-
-    # ── Sequence protocol ────────────────────────────────────────────────
-
-    def __iter__(self):
-        return iter(self.results)
-
-    def __len__(self):
-        return len(self.results)
-
-    def __getitem__(self, i):
-        return self.results[i]
-
-    # ── Width configuration ──────────────────────────────────────────────
-
-    @classmethod
-    def set_default_print_width(cls, width: int | None) -> None:
-        if width is None:
-            cls.PRINT_WIDTH = None
-            return
-        w = checked_print_width(width, where="RankTestByResult.set_default_print_width")
-        cls.PRINT_WIDTH = w
-
-    # ── Helpers ──────────────────────────────────────────────────────────
-
-    def _format_level(self, by_level) -> str:
-        """Format a by-level value for display; several by variables carry a tuple."""
-        if isinstance(by_level, tuple):
-            return ", ".join(
-                f"{var} = {self._by_text(var, val)}" for var, val in zip(self._by_list, by_level)
+    _by_labels: dict[str, VarLabels] = {}
+    _use_labels: bool | None = None
+
+    def style(self, *, use_labels: bool | None = None) -> RankTest:
+        """A copy that prints labels (True) or codes (False); the result is unchanged."""
+        if use_labels is None:
+            return self
+        if not isinstance(use_labels, bool):
+            raise EstimationError.invalid_type(
+                where="RankTest.style", param="use_labels", got=use_labels, expected="bool"
             )
-        level_str = _level_text(by_level)
-        if len(self._by_list) == 1:
-            level_str = self._by_text(self._by_list[0], level_str)
-        return f"{', '.join(self._by_list)} = {level_str}"
+        return msgspec.structs.replace(self, _use_labels=use_labels)
 
-    def _by_text(self, var: str, value: Any) -> str:
-        labels = self.by_labels.get(var)
-        return _level_text(value) if labels is None else labels.display(value)
+    @property
+    def use_labels(self) -> bool:
+        return print_option("use_labels") if self._use_labels is None else self._use_labels
 
-    # ── Export ───────────────────────────────────────────────────────────
+    def to_polars(self, *, tidy: bool = True, use_labels: bool | None = None) -> pl.DataFrame:
+        """One row per domain, with the columns of the test that ran."""
+        labels = (
+            self._by_labels if (self.use_labels if use_labels is None else use_labels) else None
+        )
+        return ranktest_frame(self, tidy=tidy, labels=labels)
 
-    def to_polars(self, *, tidy: bool = True, use_labels: bool = True) -> "pl.DataFrame":
-        import polars as pl
+    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
+        return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
 
-        frames = [
-            r.to_polars(tidy=tidy) if isinstance(r, RankTestTwoSample) else r.to_polars()
-            for r in self.results
-        ]
-        if not frames:
-            return pl.DataFrame()
-        # A k-sample member's rows do not carry their domain; it is the matching by level.
-        frames = [
-            self._with_by(f, level, tidy=tidy)
-            if isinstance(r, RankTestKSample) and not f.is_empty()
-            else f
-            for r, f, level in zip(self.results, frames, self.by_levels)
-        ]
-        df = pl.concat(frames, how="diagonal")
-        if not use_labels:
-            return df
-        labels = {
-            v: VarLabels(lab.var_label, dict(lab.labels)) for v, lab in self.by_labels.items()
-        }
-        return with_by_labels(df, self.by, labels, tidy=tidy, where="RankTestByResult.to_polars")
+    # ---------------- Presentation ----------------
 
-    def _with_by(self, frame: pl.DataFrame, by_level: Any, *, tidy: bool) -> pl.DataFrame:
-        """``frame`` with its domain's columns after its variables, as a two-sample member has them."""
-        import polars as pl
+    def _two_sample(self) -> bool:
+        return all(r._two_sample for r in self.tests) if self.tests else len(self.levels) == 2
 
-        by = self._by_list[0] if len(self._by_list) == 1 else self._by_list
-        if tidy:
-            cols = dict(by_cells(by, by_level))
+    def _title(self) -> str:
+        two = self._two_sample()
+        name = _SCORE_NAMES.get(self.score, (self.score, self.score))[0 if two else 1]
+        return f"{'Two' if two else 'K'}-sample ({name})"
+
+    def _level_text(self, level: Category) -> str:
+        if self.use_labels and self.level_labels is not None:
+            label = dict(zip(self.levels, self.level_labels)).get(level)
+            if label is not None:
+                return label
+        return _level_repr(level)
+
+    def _header(self) -> list[tuple[str, str]]:
+        lines = [("", f"Y = {self.y!r}")]
+        if self._two_sample() and len(self.levels) == 2:
+            a, b = (self._level_text(v) for v in self.levels)
+            lines.append(("", f"Groups: {self.group} = [{a} vs {b}]"))
         else:
-            b, level = untidy_by(by, by_level)
-            cols = {"by": b, "by_level": level}
-        lead = ["y_var", "group_var"]
-        by_frame = pl.DataFrame([cols] * frame.height)
-        return pl.concat([frame.select(lead), by_frame, frame.drop(lead)], how="horizontal")
+            lines.append(("", f"Groups: {self.group} ({len(self.levels)} levels)"))
+        if self.by:
+            lines.append(("", f"By: {', '.join(self.by)}"))
+        if self.where:
+            lines.append(("where: ", self.where))
+        return lines
 
-    # ── Printing ─────────────────────────────────────────────────────────
+    def _pair_line(self, row: RankTestRow) -> str | None:
+        """The pair a domain compared, when it is not the whole group's."""
+        if not row._two_sample or tuple(row.levels) == tuple(self.levels):
+            return None
+        a, b = (self._level_text(v) for v in row.levels)
+        return f"Groups: {self.group} = [{a} vs {b}]"
+
+    def _domain_title(self, row: RankTestRow) -> str | None:
+        if self.by is None or row.by_level is None:
+            return None
+        return domain_title(self.by, row.by_level, self._by_labels if self.use_labels else {})
+
+    @staticmethod
+    def _stats(row: RankTestRow) -> tuple[list[str], list[str]]:
+        if row._two_sample:
+            headers = ["diff", "t", "df", "p_value"]
+            cells = [_fmt_fixed(row.diff, dec=4), _fmt_fixed(row.t, dec=4)]
+            cells += [_fmt_fixed(row.df, dec=4), _fmt_p(row.p_value)]
+            return headers, cells
+        ndf = int(row.df_num or 0)
+        chisq = float(row.f or 0.0) * ndf
+        cells = [str(ndf), _fmt_fixed(chisq, dec=4), _fmt_fixed(row.f, dec=4), _fmt_p(row.p_value)]
+        return ["df", "Chisq", "F", "p_value"], cells
 
     def __rich_console__(self, console, options):
+        from rich import box
         from rich.rule import Rule
+        from rich.table import Table as RTable
         from rich.text import Text
 
-        is_two_sample = self.groups is not None
-
-        # Shared header
-        header_lines: list = [Text(f"Y = {self.y!r}")]
-        if is_two_sample:
-            header_lines.append(Text(_groups_header(self.groups)))
-        else:
-            header_lines.append(Text(f"Groups: {self.group_var}"))
-        header_lines.append(Text(f"By: {', '.join(self._by_list)}"))
-        if self.where_clause:
-            where_text = Text()
-            where_text.append("where: ", style="dim")
-            where_text.append(self.where_clause)
-            header_lines.append(where_text)
-        header_lines.append(Text(""))
-
-        children: list = list(header_lines)
-
-        for i, r in enumerate(self.results):
-            # by-level: prefer stored by_levels, fall back to diff for two-sample
-            if self.by_levels and i < len(self.by_levels):
-                by_level = self.by_levels[i]
-            elif isinstance(r, RankTestTwoSample) and r.diff:
-                by_level = r.diff[0].by_level
-            else:
-                by_level = "?"
-            children.append(Rule(title=self._format_level(by_level), style="dim"))
-            children.append(Text(""))
-
-            est_tbl, _, _ = r._build_table()
-            children.append(est_tbl)
-
-            stats_tbl = r._build_stats_table()
-            if stats_tbl is not None:
-                children.extend([Text(""), Text("Test statistic", style="bold"), stats_tbl])
-            children.append(Text(""))
-
-        title = f"Rank Test: [bold]{self.method_name}[/bold]"
+        children: list = []
+        for prefix, text in self._header():
+            line = Text()
+            if prefix:
+                line.append(prefix, style="dim")
+            line.append(text)
+            children.append(line)
+        children.append(Text(""))
+        for row in self.tests:
+            title = self._domain_title(row)
+            if title is not None:
+                children.extend([Rule(title=title, style="dim"), Text("")])
+            if (pair := self._pair_line(row)) is not None:
+                children.append(Text(pair))
+            headers, cells = self._stats(row)
+            tbl = RTable(
+                show_header=True,
+                header_style="bold",
+                box=box.SIMPLE_HEAVY,
+                show_edge=True,
+                pad_edge=False,
+                highlight=False,
+                expand=False,
+            )
+            for h in headers:
+                tbl.add_column(h, justify="right", overflow="fold")
+            tbl.add_row(*cells)
+            children.extend([Text("Test statistic", style="bold"), tbl])
+            if title is not None:
+                children.append(Text(""))
         children.extend(Text(n, style="dim") for n in finding_notes(self.findings))
+        title = f"Rank Test: [bold]{self._title()}[/bold]"
         yield make_panel(children, title=title, obj=self, kind="ranktest")
 
     def __plain_str__(self) -> str:
-        by_display = ", ".join(self._by_list)
-        is_two_sample = self.groups is not None
-        if is_two_sample:
-            pair_txt = (
-                "paired"
-                if (self.results and getattr(self.results[0], "paired", False))
-                else "unpaired"
-            )
-            lines = [
-                f"Rank Test: Two-sample ({self.method_name}, {pair_txt})",
-                f"  Y = {self.y!r}",
-                f"  {_groups_header(self.groups)}",
-                f"  By: {by_display}",
-            ]
-        else:
-            lines = [
-                f"Rank Test: K-sample ({self.method_name})",
-                f"  Y = {self.y!r}",
-                f"  Groups: {self.group_var}",
-                f"  By: {by_display}",
-            ]
-        if self.where_clause:
-            lines.append(f"  where: {self.where_clause}")
+        lines = [f"Rank Test: {self._title()}"]
+        lines += [f"  {prefix}{text}" for prefix, text in self._header()]
         lines.append("")
-        for i, r in enumerate(self.results):
-            if self.by_levels and i < len(self.by_levels):
-                by_level = self.by_levels[i]
-            elif isinstance(r, RankTestTwoSample) and r.diff:
-                by_level = r.diff[0].by_level
-            else:
-                by_level = "?"
-            lines.append(f"── {self._format_level(by_level)} " + "─" * 40)
-            body = (
-                _plain_two_sample_body(r)
-                if isinstance(r, RankTestTwoSample)
-                else _plain_k_sample_body(r)
-            )
-            if body:
-                lines += ["  Test statistic", body]
-            lines.append("")
+        for row in self.tests:
+            title = self._domain_title(row)
+            if title is not None:
+                lines.append(f"── {title} " + "─" * 40)
+            if (pair := self._pair_line(row)) is not None:
+                lines.append(f"  {pair}")
+            headers, cells = self._stats(row)
+            stats = ", ".join(f"{h}={c}" for h, c in zip(headers, cells))
+            if row._two_sample:
+                stats += f" ({self.alternative})"
+            lines += ["  Test statistic", f"  {stats}"]
+            if title is not None:
+                lines.append("")
         return "\n".join([*lines, *finding_notes(self.findings)])
 
     def __str__(self) -> str:
         return render_rich_to_str(self, width=resolve_width(self))
 
-    def __repr__(self) -> str:
-        return (
-            f"RankTestByResult(y={self.y!r}, by={', '.join(self._by_list)!r}, "
-            f"n_levels={len(self.results)})"
-        )
-
-    def show(self, *, use_rich: bool = True) -> None:
-        from svy.ui.printing import rich_available
-
-        if use_rich and rich_available():
-            import sys
-
-            from rich.console import Console
-
-            Console(
-                file=sys.stdout,
-                force_terminal=True,
-                emoji=False,
-                width=resolve_width(self),
-                soft_wrap=True,
-            ).print(self)
-            return
-        print(self.__plain_str__())
-
-    def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
-        self.results = [r._add_findings(found) for r in self.results]
-        self.findings = merge_findings(self.findings, found)
-        return self
-
 
 # =============================================================================
-# Plain fallback rendering
+# Frame (shared with the saved form, which has the same field names)
 # =============================================================================
 
-
-def _fmt_p(p: float, *, small: float = 1e-4) -> str:
-    try:
-        if p < small:
-            return f"<{small:g}"
-        return _fmt_fixed(p, dec=4)
-    except Exception:
-        return str(p)
+_TWO = ("est", "se", "lci", "uci", "t", "df")
+_K = ("f", "df_num", "df_den")
 
 
-def _plain_two_sample(rt: RankTestTwoSample) -> str:
-    body_lines = [
-        f"Rank Test: Two-sample ({rt.method_name})",
-        f"  Y = {rt.y!r}",
-        f"  {_groups_header(rt.groups)}",
-        "",
-    ]
-    body = _plain_two_sample_body(rt)
-    if body:
-        body_lines += ["  Test statistic", body]
-    return "\n".join(body_lines)
-
-
-def _plain_k_sample(rt: RankTestKSample) -> str:
-    body_lines = [
-        f"Rank Test: K-sample ({rt.method_name})",
-        f"  Y = {rt.y!r}",
-        f"  Groups: {rt.group_var} ({len(rt.group_levels)} levels)",
-        "",
-    ]
-    body = _plain_k_sample_body(rt)
-    if body:
-        body_lines += ["  Test statistic", body]
-    return "\n".join(body_lines)
-
-
-def _plain_two_sample_body(rt: RankTestTwoSample) -> str:
-    """Stats only — no title. Used by RankTestByResult.__plain_str__."""
-    if rt.stats is None:
-        return ""
-    diff_val = rt.diff[0].diff if rt.diff else None
-    diff_str = _fmt_fixed(diff_val, dec=4) if diff_val is not None else "N/A"
-    return (
-        f"  diff={diff_str}, t={_fmt_fixed(rt.stats.value, dec=4)}, "
-        f"df={_fmt_fixed(rt.stats.df, dec=4)}, "
-        f"p_value={_fmt_p(rt.stats.p_value)} ({rt.alternative})"
-    )
-
-
-def _plain_k_sample_body(rt: RankTestKSample) -> str:
-    """Stats only — no title. Used by RankTestByResult.__plain_str__."""
-    if rt.stats is None:
-        return ""
-    ndf = int(rt.stats.df_num)
-    chisq = float(rt.stats.value) * ndf
-    return (
-        f"  df={ndf}, Chisq={_fmt_fixed(chisq, dec=4)}, "
-        f"F={_fmt_fixed(rt.stats.value, dec=4)}, "
-        f"p_value={_fmt_p(rt.stats.p_value)}"
-    )
+def ranktest_frame(
+    r: Any, *, tidy: bool = True, labels: Mapping[str, VarLabels] | None = None
+) -> pl.DataFrame:
+    """The frame of a ``RankTest`` or its saved form; ``labels`` (by variables) None for codes."""
+    two = any(t.f is None for t in r.tests)
+    k = any(t.f is not None for t in r.tests)
+    numbers = (_TWO if two or not k else ()) + (_K if k else ()) + ("p_value",)
+    rows = []
+    for t in r.tests:
+        row: dict[str, Any] = {"y_var": r.y, "group_var": r.group}
+        row |= by_columns(r.by, t.by_level, tidy=tidy)
+        values = {"est": t.diff, "se": t.se, "lci": t.lci, "uci": t.uci, "t": t.t, "df": t.df}
+        values |= {"f": t.f, "df_num": t.df_num, "df_den": t.df_den, "p_value": t.p_value}
+        rows.append(row | {c: values[c] for c in numbers})
+    df = numbers_frame(rows, numbers, lead=["y_var", "group_var"])
+    if labels is not None:
+        if tidy:
+            df = with_label_columns(df, labels, where="RankTest.to_polars")
+        else:
+            df = with_by_labels(df, r.by or (), labels, tidy=False, where="RankTest.to_polars")
+    settings: dict[str, Any] = {"score": r.score}
+    if two or not k:
+        settings["alternative"] = r.alternative
+    settings |= {"variance": r.variance, "alpha": float(r.alpha)}
+    return with_settings(df, settings, where="RankTest.to_polars")

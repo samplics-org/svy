@@ -140,7 +140,7 @@ def test_struct_round_trip_and_to_dict(design):
 def test_payload_is_tagged_and_versioned():
     raw = json.loads(to_json(DESIGNS["brr_fay"]))
     assert raw["kind"] == "design"
-    assert raw["schema_version"] == DESIGN_SCHEMA_VERSION == "svy-design/0.1"
+    assert raw["schema_version"] == DESIGN_SCHEMA_VERSION == "svy-design/1.0"
     assert raw["rep_wgts"]["method"] == "BRR"
     assert raw["rep_wgts"]["fay_coef"] == 0.3
     assert raw["rep_wgts"]["wgt"] == "w"
@@ -178,7 +178,7 @@ def test_design_fields_are_all_saved():
 
 
 def test_unknown_fields_are_ignored():
-    """A payload from a later 0.x with an added field still loads."""
+    """A payload from a later 1.x with an added field still loads."""
     raw = json.loads(to_json(DESIGNS["weight_only"]))
     raw["added_later"] = {"x": 1}
     assert to_design(from_json(json.dumps(raw).encode())) == DESIGNS["weight_only"]
@@ -233,13 +233,13 @@ def _adjusted(base: svy.Sample) -> dict[str, svy.Sample]:
             controls={"stype": STYPE_POP, "sch.wide": SCHWIDE_POP}, tol=1e-12
         ).weighting.trim(upper=40.0),
         "jackknife_poststratify": jk.weighting.poststratify(STYPE_POP, cells="stype"),
-        "bootstrap_rake": w.create_bs_wgts(n_reps=20, rstate=1).weighting.rake(
+        "bootstrap_rake": w.create_bs_wgts(n_reps=20, rng=1).weighting.rake(
             controls={"stype": STYPE_POP, "sch.wide": SCHWIDE_POP}, tol=1e-12
         ),
     }
 
 
-def _estimates(s: svy.Sample, method: str | None = None) -> list[tuple]:
+def _estimates(s: svy.Sample, method: str = "taylor") -> list[tuple]:
     e = s.estimation
     out = []
     for r in (

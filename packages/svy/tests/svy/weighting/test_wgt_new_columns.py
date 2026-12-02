@@ -152,8 +152,8 @@ class TestRandomState:
     @pytest.mark.parametrize(
         "create",
         [
-            lambda s, r: s.weighting.create_brr_wgts(shuffle=True, rstate=r),
-            lambda s, r: s.weighting.create_jk_wgts(paired=True, shuffle=True, rstate=r),
+            lambda s, r: s.weighting.create_brr_wgts(shuffle=True, rng=r),
+            lambda s, r: s.weighting.create_jk_wgts(paired=True, shuffle=True, rng=r),
         ],
         ids=["brr", "jk2"],
     )

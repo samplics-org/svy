@@ -9,20 +9,20 @@ from svy.categorical.table import CellEst, Table
 # -----------------------------------------------------------------------------
 
 
-def test_table_show_uses_rich_is_captured_by_capsys(capsys):
+def test_table_print_is_captured_by_capsys(capsys):
     tbl = Table(
-        rowvar="row",
-        colvar="col",
+        row="row",
+        col="col",
         estimates=[CellEst("A", "X", 1.0, 0.1, 0.0, 0.9, 1.1)],
     )
-    tbl.show(use_rich=True)
+    print(tbl)
     out = capsys.readouterr().out
     assert "Estimate" in out and "row" in out and "col" in out
 
 
 def test_str_one_way_hides_col_header():
     tbl = Table(
-        rowvar="row",
+        row="row",
         estimates=[
             CellEst("A", "", 0.4, 0.05, 0.0, 0.3, 0.5),
             CellEst("B", "", 0.6, 0.06, 0.0, 0.5, 0.7),
@@ -40,7 +40,7 @@ def test_str_one_way_hides_col_header():
 
 def test_crosstab_one_way_single_stat_numeric():
     tbl = Table(
-        rowvar="row",
+        row="row",
         estimates=[
             CellEst("A", "", 0.4, 0.05, 0.0, 0.3, 0.5),
             CellEst("B", "", 0.6, 0.06, 0.0, 0.5, 0.7),
@@ -55,7 +55,7 @@ def test_crosstab_one_way_single_stat_numeric():
 
 def test_crosstab_one_way_multi_stats_formatted():
     tbl = Table(
-        rowvar="row",
+        row="row",
         estimates=[
             CellEst("A", "", 0.4, 0.05, 0.0, 0.3, 0.5),
             CellEst("B", "", 0.6, 0.06, 0.0, 0.5, 0.7),
@@ -75,8 +75,8 @@ def test_crosstab_one_way_multi_stats_formatted():
 
 def _tbl_two_way(**levels):
     return Table(
-        rowvar="row",
-        colvar="col",
+        row="row",
+        col="col",
         estimates=[
             CellEst("A", "X", 0.1, 0.01, 0.0, 0.08, 0.12),
             CellEst("A", "Y", 0.2, 0.02, 0.0, 0.17, 0.23),
@@ -88,7 +88,7 @@ def _tbl_two_way(**levels):
 
 
 def test_crosstab_two_way_single_stat_and_fill_missing():
-    tbl = _tbl_two_way(rowvals=["B", "A"], colvals=["X", "Y", "Z"])
+    tbl = _tbl_two_way(row_levels=["B", "A"], col_levels=["X", "Y", "Z"])
     wide = tbl.crosstab("est", fill_missing=0)
     assert wide.columns == ["row", "X", "Y", "Z"]  # preserves the given level order
     # check filled/mapped values
@@ -116,7 +116,7 @@ def test_crosstab_two_way_multi_stats_auto_and_ci():
 
 
 def test_crosstab_empty_estimates_returns_empty_frame():
-    tbl = Table(rowvar="row", estimates=[])
+    tbl = Table(row="row", estimates=[])
     out = tbl.crosstab("est")
     assert out.height == 0
     assert out.columns == ["row"]

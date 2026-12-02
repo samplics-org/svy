@@ -2,7 +2,7 @@
 """
 Comparison-goal sample size functions.
 
-Each function takes a SampleSize instance and returns it (chainable).
+Each function fills the new SampleSize it is given and returns it.
 The SampleSize class in base.py delegates to these functions directly.
 
 Adding a new comparison goal:
@@ -14,7 +14,7 @@ Adding a new comparison goal:
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from svy.core.enumerations import MeanVarMode as _MeanVarMode
 from svy.core.enumerations import PopParam
@@ -26,7 +26,7 @@ from svy.engine.size_and_power.size import (
     _wald_sample_size_two_means,
     _wald_sample_size_two_props,
 )
-from svy.errors import SelectionError
+from svy.size._alternative import Alternative, check_alternative, check_margin, check_side, signed
 from svy.size._normalize import _normalize_prop_var_mode
 from svy.size.estimation_goals import (
     _as_input,
@@ -45,16 +45,25 @@ if TYPE_CHECKING:
     from svy.size.base import SampleSize
 
 
+def _check_sides(alternative: Alternative, epsilon: Any, delta: Any, *, where: str) -> None:
+    """The margin and the side, per stratum."""
+    keys = epsilon.keys() if isinstance(epsilon, Mapping) else [None]
+    for k in keys:
+        eps = epsilon[k] if isinstance(epsilon, Mapping) else epsilon
+        d = float(delta[k] if isinstance(delta, Mapping) else delta)
+        check_margin(alternative, d, where=where)
+        check_side(alternative, float(eps), d, where=where)
+
+
 def compare_props(
     ss: SampleSize,
     p1: Number | DomainScalarMap,
     p2: Number | DomainScalarMap,
     *,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     power: Number | DomainScalarMap = 0.80,
     var_mode: Literal["alt-props", "pooled-prop", "max-var"] = "alt-props",
@@ -73,7 +82,7 @@ def compare_props(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     p1 : Number | DomainScalarMap
         Proportion in group 1. Scalar or per-stratum mapping.
     p2 : Number | DomainScalarMap
@@ -81,14 +90,13 @@ def compare_props(
     pop_size : Number | DomainScalarMap | None, default None
         Target population size. If None, no finite population correction is applied.
         Scalar or per-stratum mapping.
-    two_sides : bool, default True
-        Whether to use a two-sided test.
+    alternative : {"two-sided", "less", "greater", "equivalence"}, default "two-sided"
+        H1 on epsilon = group 2 - group 1: != 0, < delta, > delta, or |epsilon| < delta.
     delta : Number | DomainScalarMap, default 0.0
-        Non-inferiority / equivalence margin.
+        Margin of a one-sided test (non-inferiority: "greater" with delta < 0) or of an
+        equivalence test (delta > 0); a two-sided test takes none.
     alloc_ratio : Number | DomainScalarMap, default 1.0
         Allocation ratio n2/n1.
-    method : str, default 'wald'
-        Calculation method. Only ``'wald'`` is available; ``var_mode`` sets its variance.
     alpha : Number | DomainScalarMap, default 0.05
         Significance level.
     power : Number | DomainScalarMap, default 0.80
@@ -109,27 +117,11 @@ def compare_props(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
     """
     alpha = _checked_alpha(alpha, where="SampleSize.compare_props")
-    if not isinstance(two_sides, bool):
-        raise SelectionError.invalid_type(
-            where="SampleSize.compare_props",
-            param="two_sides",
-            got=two_sides,
-            expected="True or False",
-        )
+    two_sides, sign = check_alternative(alternative, where="SampleSize.compare_props")
     _require_positive(where="SampleSize.compare_props", pop_size=pop_size, alloc_ratio=alloc_ratio)
-
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where="SampleSize.compare_props",
-            param="method",
-            got=method,
-            allowed=["wald"],
-            hint="Use method='wald'; var_mode='alt-props', 'pooled-prop' or 'max-var' "
-            "sets its variance.",
-        )
 
     ss._param = PopParam.PROP
     ss._target = TargetTwoProps(
@@ -138,9 +130,8 @@ def compare_props(
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
         power=_as_input(power),
-        method=method,
         var_mode=var_mode,
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -230,13 +221,14 @@ def compare_props(
     else:
         epsilon = cast(Number, p2) - cast(Number, p1)
 
+    _check_sides(alternative, epsilon, delta, where="SampleSize.compare_props")
     _var_mode = _normalize_prop_var_mode(var_mode)
     n0 = _wald_sample_size_two_props(
         two_sides=two_sides,
-        epsilon=epsilon,
+        epsilon=signed(epsilon, sign),
         prop_1=p1,
         prop_2=p2,
-        delta=delta,
+        delta=signed(delta, sign),
         kappa=alloc_ratio,
         alpha=alpha,
         power=power,
@@ -268,13 +260,12 @@ def compare_means(
     mu1: Number | DomainScalarMap,
     mu2: Number | DomainScalarMap,
     sigma1: Number | DomainScalarMap,
-    sigma2: Number | DomainScalarMap | None = None,
     *,
+    sigma2: Number | DomainScalarMap | None = None,
     pop_size: Number | DomainScalarMap | None = None,
-    two_sides: bool = True,
+    alternative: Alternative = "two-sided",
     delta: Number | DomainScalarMap = 0.0,
     alloc_ratio: Number | DomainScalarMap = 1.0,
-    method: Literal["wald"] = "wald",
     alpha: Number | DomainScalarMap = 0.05,
     power: Number | DomainScalarMap = 0.80,
     deff: Number | DomainScalarMap = 1.0,
@@ -292,7 +283,7 @@ def compare_means(
     Parameters
     ----------
     ss : SampleSize
-        The SampleSize instance to update.
+        The new SampleSize to fill.
     mu1 : Number | DomainScalarMap
         Mean in group 1. Scalar or per-stratum mapping.
     mu2 : Number | DomainScalarMap
@@ -304,14 +295,13 @@ def compare_means(
         (sigma2 = sigma1).
     pop_size : Number | DomainScalarMap | None, default None
         Target population size. If None, no finite population correction is applied.
-    two_sides : bool, default True
-        Whether to use a two-sided test.
+    alternative : {"two-sided", "less", "greater", "equivalence"}, default "two-sided"
+        H1 on epsilon = group 2 - group 1: != 0, < delta, > delta, or |epsilon| < delta.
     delta : Number | DomainScalarMap, default 0.0
-        Non-inferiority / equivalence margin.
+        Margin of a one-sided test (non-inferiority: "greater" with delta < 0) or of an
+        equivalence test (delta > 0); a two-sided test takes none.
     alloc_ratio : Number | DomainScalarMap, default 1.0
         Allocation ratio n2/n1.
-    method : str, default 'wald'
-        Calculation method. Only ``'wald'`` is currently implemented.
     alpha : Number | DomainScalarMap, default 0.05
         Significance level.
     power : Number | DomainScalarMap, default 0.80
@@ -330,16 +320,10 @@ def compare_means(
     Returns
     -------
     SampleSize
-        The updated SampleSize instance (chainable).
+        The new SampleSize.
     """
     alpha = _checked_alpha(alpha, where="SampleSize.compare_means")
-    if not isinstance(two_sides, bool):
-        raise SelectionError.invalid_type(
-            where="SampleSize.compare_means",
-            param="two_sides",
-            got=two_sides,
-            expected="True or False",
-        )
+    two_sides, sign = check_alternative(alternative, where="SampleSize.compare_means")
     _require_positive(where="SampleSize.compare_means", pop_size=pop_size, alloc_ratio=alloc_ratio)
 
     ss._param = PopParam.MEAN
@@ -351,8 +335,7 @@ def compare_means(
         alloc_ratio=_as_input(alloc_ratio),
         alpha=_as_input(alpha),
         power=_as_input(power),
-        method=method,
-        two_sides=two_sides,
+        alternative=alternative,
         delta=_as_input(delta),
         pop_size=_as_input(pop_size),
         deff=_as_input(deff),
@@ -360,14 +343,6 @@ def compare_means(
         rho=_as_input(rho),
         overlap=_as_input(overlap),
     )
-
-    if method != "wald":
-        raise SelectionError.invalid_choice(
-            where="SampleSize.compare_means",
-            param="method",
-            got=method,
-            allowed=["wald"],
-        )
 
     stratified = any(
         isinstance(v, Mapping)
@@ -463,10 +438,11 @@ def compare_means(
         epsilon = cast(Number, mu2) - cast(Number, mu1)
 
     var_mode = _MeanVarMode.EQUAL_VAR if sigma2 is None else _MeanVarMode.UNEQUAL_VAR
+    _check_sides(alternative, epsilon, delta, where="SampleSize.compare_means")
     n0 = _wald_sample_size_two_means(
         two_sides=two_sides,
-        epsilon=epsilon,
-        delta=delta,
+        epsilon=signed(epsilon, sign),
+        delta=signed(delta, sign),
         sigma_1=sigma1,
         sigma_2=sigma2,
         alloc_ratio=alloc_ratio,

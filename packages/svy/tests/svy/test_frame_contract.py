@@ -34,7 +34,7 @@ def _data() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def sample() -> svy.Sample:
     s = svy.Sample(_data(), svy.Design(stratum="st", psu="psu", wgt="w"))
-    s.set_value_labels("g", {1: "Men", 2: "Women"})
+    s.meta.set_value_labels({"g": {1: "Men", 2: "Women"}})
     return s.weighting.create_jk_wgts()
 
 
@@ -95,12 +95,12 @@ CASES = {
         lambda s, **kw: s.categorical.ranktest("y", group="g", **kw),
         {},
         ["y_var", "group_var", *NUM, "t", "df", "p_value"]
-        + ["method", "alternative", "variance", "alpha"],
+        + ["score", "alternative", "variance", "alpha"],
     ),
     "rank_k": (
         lambda s, **kw: s.categorical.ranktest("y", group="k", score="kruskal-wallis", **kw),
         {},
-        ["y_var", "group_var", "f", "df_num", "df_den", "p_value", "method", "variance", "alpha"],
+        ["y_var", "group_var", "f", "df_num", "df_den", "p_value", "score", "variance", "alpha"],
     ),
     "rank_k_by": (
         lambda s, **kw: s.categorical.ranktest(
@@ -108,7 +108,7 @@ CASES = {
         ),
         {},
         ["y_var", "group_var", "g", "g_label", "f", "df_num", "df_den", "p_value"]
-        + ["method", "variance", "alpha"],
+        + ["score", "variance", "alpha"],
     ),
     "glm": (
         lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw),
@@ -190,8 +190,8 @@ def test_df_is_float(sample, case):
         ("ttest_two", "group_var", "g"),
         ("ttest_two", "paired", False),
         ("ttest_one", "mean_h0", 10.0),
-        ("rank_two", "method", "Wilcoxon"),
-        ("rank_k", "method", "Kruskal-Wallis"),
+        ("rank_two", "score", "kruskal-wallis"),
+        ("rank_k", "score", "kruskal-wallis"),
         ("glm", "family", "gaussian"),
         ("glm_stats", "n", N),
         ("margins", "margin_type", "ame"),
@@ -204,7 +204,7 @@ def test_setting_values(sample, case, col, value):
 
 def test_ttest_difference_is_the_estimate(sample):
     r, df = _frame(sample, "ttest_two")
-    assert df["est"].to_list() == [r.diff[0].diff]
+    assert df["est"].to_list() == [r.tests[0].diff]
 
 
 def test_rank_test_has_no_estimates_component(sample):
@@ -223,8 +223,8 @@ def test_variable_named_like_a_result_column_raises(name):
     assert f"'{name}'" in str(exc.value)
 
 
-# Margins and rank tests are not serialized.
-SAVED = [c for c in CASES if not c.startswith(("margins", "rank"))]
+# Margins are not serialized.
+SAVED = [c for c in CASES if not c.startswith("margins")]
 
 
 @pytest.mark.parametrize("method", list(VARIANCE))
@@ -251,17 +251,13 @@ def test_empty_estimate_keeps_its_columns():
     )
 
 
-@pytest.mark.parametrize("colvar", [None, "b"])
-def test_empty_table_keeps_its_columns(colvar):
+@pytest.mark.parametrize("col", [None, "b"])
+def test_empty_table_keeps_its_columns(col):
     from svy.categorical.table import Table
 
-    table = (
-        Table(rowvar="a", estimates=[])
-        if colvar is None
-        else Table(rowvar="a", colvar=colvar, estimates=[])
-    )
+    table = Table(row="a", estimates=[]) if col is None else Table(row="a", col=col, estimates=[])
     df = table.to_polars()
-    levels = ["a"] if colvar is None else ["a", "b"]
+    levels = ["a"] if col is None else ["a", "b"]
     assert df.height == 0
     assert df.columns == [*levels, *EMPTY_TAIL, "n", "share_of", "units", "variance", "alpha"]
     assert df.select(EMPTY_TAIL).schema == pl.Schema(dict.fromkeys(EMPTY_TAIL, pl.Float64))

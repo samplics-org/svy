@@ -33,8 +33,12 @@ def brr_sample():
     return s.weighting.create_brr_wgts(fay_coef=0.5)
 
 
-def _se(sample, **kwargs) -> float:
-    return sample.estimation.mean("y", method="replication", **kwargs).to_dicts()[0]["se"]
+def _se(sample) -> float:
+    return sample.estimation.mean("y", method="replication").to_dicts()[0]["se"]
+
+
+def _with_fay(sample, fay_coef):
+    return sample.set_design(sample.design.update_rep_weights(fay_coef=fay_coef))
 
 
 def test_design_fay_coefficient_is_used_by_default(brr_sample):
@@ -42,26 +46,17 @@ def test_design_fay_coefficient_is_used_by_default(brr_sample):
     assert _se(brr_sample) > 0
 
 
-def test_estimation_time_fay_overrides_the_design(brr_sample):
+def test_fay_coef_on_the_design_scales_the_se(brr_sample):
     """BRR scale is 1/(B(1-f)^2), so the SE scales as 1/(1-f) exactly."""
     at_design = _se(brr_sample)  # f = 0.5
-    at_override = _se(brr_sample, fay_coef=0.25)
-    assert at_design / at_override == pytest.approx((1 - 0.25) / (1 - 0.5), rel=1e-12)
+    at_quarter = _se(_with_fay(brr_sample, 0.25))
+    assert at_design / at_quarter == pytest.approx((1 - 0.25) / (1 - 0.5), rel=1e-12)
 
 
-def test_fay_coef_zero_means_no_override_not_fay_zero(brr_sample):
-    """0.0 is the sentinel for 'unset', so it must not reset the design's 0.5."""
-    assert _se(brr_sample, fay_coef=0.0) == pytest.approx(_se(brr_sample), rel=1e-15)
-
-
-def test_fay_override_is_ignored_for_methods_without_one(brr_sample):
-    """A bootstrap has no Fay coefficient; passing one must not change anything."""
-    data = brr_sample.data
-    boot = svy.Sample(
-        data=data,
-        design=svy.Design(wgt="wgt", stratum="stratum", psu="psu"),
-    ).weighting.create_bs_wgts(n_reps=16, rep_prefix="bs", rstate=5)
-    assert _se(boot, fay_coef=0.4) == pytest.approx(_se(boot), rel=1e-15)
+def test_fay_coef_zero_on_the_design_is_plain_brr(brr_sample):
+    """0.0 is a value, not 'unset': it undoes the design's 0.5."""
+    at_zero = _se(_with_fay(brr_sample, 0.0))
+    assert at_zero / _se(brr_sample) == pytest.approx((1 - 0.5) / (1 - 0.0), rel=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -628,7 +623,7 @@ def test_rep_coefs_is_keyed_by_replicate_column():
     got = built.rep_coefs
     assert list(got) == [f"jk{i}" for i in range(1, 8)]
     assert list(got.values()) == pytest.approx([2 / 3] * 3 + [1 / 2] * 4)
-    assert list(got.values()) == pytest.approx(built.rep_wgts.coefficients())
+    assert list(got.values()) == pytest.approx(built.design.rep_wgts.coefficients())
 
 
 def test_rep_coefs_uses_the_real_column_names():
@@ -646,7 +641,7 @@ def test_rep_coefs_uses_the_real_column_names():
         ),
     )
     assert list(s.rep_coefs) == [f"REP{i:03d}" for i in range(1, 9)]
-    assert s.rep_wgts.columns[0] == "REP1"  # what the struct alone would guess
+    assert s.design.rep_wgts.columns[0] == "REP1"  # what the struct alone would guess
 
 
 def test_rep_coefs_is_empty_without_replicate_weights():
@@ -657,7 +652,7 @@ def test_rep_coefs_is_empty_without_replicate_weights():
 
 def test_coef_source_says_where_they_came_from():
     built = _unbalanced_built(np.random.default_rng(84))
-    assert built.rep_wgts.coef_source == "derived"
+    assert built.design.rep_wgts.coef_source == "derived"
     assert BootstrapWgts(prefix="w", n_reps=10).coef_source == "default"
     assert BootstrapWgts(prefix="w", n_reps=10, scale=0.5).coef_source == "scale"
 
@@ -667,19 +662,16 @@ def test_coef_source_says_where_they_came_from():
 # ==========================================================================
 
 
-def test_n_reps_is_lifted_onto_sample_and_design():
-    """Saves the `if design.rep_wgts is not None` every caller otherwise needs,
-    and sits alongside n_strata/n_psus."""
+def test_n_reps_is_lifted_onto_design():
+    """Saves the `if design.rep_wgts is not None` every caller otherwise needs."""
     built = _unbalanced_built(np.random.default_rng(91))
-    assert built.n_reps == 7
     assert built.design.n_reps == 7
-    assert built.n_reps == built.rep_wgts.n_reps
+    assert built.design.n_reps == built.design.rep_wgts.n_reps
 
 
 def test_n_reps_is_none_for_a_taylor_design():
     df, _ = _jkn_frame([2, 2], np.random.default_rng(92))
     s = svy.Sample(data=df, design=svy.Design(wgt="wgt"))
-    assert s.n_reps is None
     assert s.design.n_reps is None
 
 
@@ -698,20 +690,10 @@ def test_rep_columns_resolves_padding_the_struct_cannot_see():
         ),
     )
     assert s.rep_columns == [f"REP{i:03d}" for i in range(1, 9)]
-    assert s.rep_wgts.columns[0] == "REP1"  # what the struct alone guesses
+    assert s.design.rep_wgts.columns[0] == "REP1"  # what the struct alone guesses
     assert all(c in s.data.columns for c in s.rep_columns)
 
 
 def test_rep_columns_is_empty_without_replicate_weights():
     df, _ = _jkn_frame([2, 2], np.random.default_rng(94))
     assert svy.Sample(data=df, design=svy.Design(wgt="wgt")).rep_columns == []
-
-
-def test_rep_wgts_is_the_design_object_not_a_copy():
-    """It used to be deep-copied to prevent mutation the frozen struct already
-    refuses -- which cost ~100us per read on a 1000-replicate design and made
-    the two routes to one spec compare unequal."""
-    built = _unbalanced_built(np.random.default_rng(95))
-    assert built.rep_wgts is built._design.rep_wgts
-    with pytest.raises(AttributeError):
-        built.rep_wgts.n_reps = 5  # still immutable

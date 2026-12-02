@@ -59,47 +59,47 @@ def _draw(case, **extra):
 
 @pytest.mark.parametrize("case", CASES)
 def test_each_draw_equals_a_single_call(case):
-    drawn = _draw(case, n_draws=R, rstate=2026)
+    drawn = _draw(case, n_draws=R, rng=2026)
     assert isinstance(drawn, list) and len(drawn) == R
     children = np.random.SeedSequence(2026).spawn(R)
     for r, sample in enumerate(drawn):
-        single = _draw(case, rstate=children[r])
+        single = _draw(case, rng=children[r])
         assert sample.data.equals(single.data)
         assert sample.design == single.design
 
 
 @pytest.mark.parametrize("case", ["srs", "pps_sys", "pps_brewer"])
 def test_draws_differ(case):
-    drawn = _draw(case, n_draws=R, rstate=7)
+    drawn = _draw(case, n_draws=R, rng=7)
     assert len({tuple(sorted(s.data["id"].to_list())) for s in drawn}) > 1
 
 
 @pytest.mark.parametrize("case", ["srs", "pps_sys"])
 def test_without_batch_kernel_the_draws_are_the_same(monkeypatch, case):
-    want = [s.data for s in _draw(case, n_draws=R, rstate=11)]
+    want = [s.data for s in _draw(case, n_draws=R, rng=11)]
     monkeypatch.setattr(srs_mod, "_select_srs_batch_rs", None)
     monkeypatch.setattr(pps_mod, "_select_pps_batch_rs", None)
-    got = [s.data for s in _draw(case, n_draws=R, rstate=11)]
+    got = [s.data for s in _draw(case, n_draws=R, rng=11)]
     assert all(a.equals(b) for a, b in zip(want, got))
 
 
 def test_input_sample_is_untouched():
     sample = svy.Sample(FRAME, svy.Design(stratum="region"))
     before = sample.data
-    sample.sampling.srs(5, n_draws=R, rstate=1)
+    sample.sampling.srs(5, n_draws=R, rng=1)
     assert sample.data.equals(before)
     assert sample.design.wgt is None
 
 
 def test_one_draw_is_a_list_of_one():
-    drawn = _draw("srs", n_draws=1, rstate=1)
+    drawn = _draw("srs", n_draws=1, rng=1)
     assert isinstance(drawn, list) and len(drawn) == 1
 
 
 def test_findings_are_on_every_draw():
     sample = svy.Sample(FRAME, svy.Design(stratum="region"))
-    drawn = sample.sampling.srs(250, wr=True, n_draws=3, rstate=1)
-    single = svy.Sample(FRAME, svy.Design(stratum="region")).sampling.srs(250, wr=True, rstate=1)
+    drawn = sample.sampling.srs(250, wr=True, n_draws=3, rng=1)
+    single = svy.Sample(FRAME, svy.Design(stratum="region")).sampling.srs(250, wr=True, rng=1)
     codes = sorted(f.code for f in single.warnings)
     assert codes
     assert all(sorted(f.code for f in s.warnings) == codes for s in drawn)
@@ -107,7 +107,7 @@ def test_findings_are_on_every_draw():
 
 def test_where_with_no_eligible_rows_gives_null_selection_columns():
     with pytest.warns(SvyWarning):
-        drawn = _draw("srs", where=svy.col("y") > 2.0, n_draws=2, rstate=1)
+        drawn = _draw("srs", where=svy.col("y") > 2.0, n_draws=2, rng=1)
     assert all(s.data["svy_prob_selection"].null_count() == N for s in drawn)
 
 

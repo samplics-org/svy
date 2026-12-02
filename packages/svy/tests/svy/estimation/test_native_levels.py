@@ -206,8 +206,8 @@ class TestYLevels:
 class TestTtest:
     def test_one_sample_by(self, sample):
         res = sample.categorical.ttest("y", by="zone", mean_h0=10)
-        assert sorted(r.diff[0].by_level for r in res) == [1, 2, 3]
-        assert all(type(r.estimates[0].by_level) is int for r in res)
+        assert sorted(row.by_level[0] for row in res.tests) == [1, 2, 3]
+        assert all(type(e.by_level[0]) is int for e in res.estimates)
 
     def test_two_sample_groups(self, sample):
         res = sample.categorical.ttest("y", group="b")
@@ -216,9 +216,10 @@ class TestTtest:
 
     def test_two_sample_by(self, sample):
         res = sample.categorical.ttest("y", group="b", by="zone")
-        for r in res:
-            assert type(r.diff[0].by_level) is int
-            assert {e.group_level for e in r.estimates} == {False, True}
+        for row in res.tests:
+            assert type(row.by_level[0]) is int
+            domain = [e for e in res.estimates if e.by_level == row.by_level]
+            assert {e.group_level for e in domain} == {False, True}
 
 
 class TestContrastKeys:
@@ -270,7 +271,7 @@ class TestContrastKeys:
                 {("1", "2"): 1},
                 df=10.0,
                 alpha=0.05,
-                method="Taylor",
+                variance="Taylor",
             )
 
 

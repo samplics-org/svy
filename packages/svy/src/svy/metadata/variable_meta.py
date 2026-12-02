@@ -138,7 +138,7 @@ class SchemeRef(msgspec.Struct, frozen=True):
     --------
     >>> ref = SchemeRef(concept="agreement")
     >>> # Later, resolve against a catalog:
-    >>> scheme = catalog.pick(ref.concept)
+    >>> scheme = catalog.get(ref.concept)
     """
 
     concept: str
@@ -162,7 +162,7 @@ class SchemeRef(msgspec.Struct, frozen=True):
         LabelError
             If the concept is not found in the catalog.
         """
-        return catalog.pick(self.concept)
+        return catalog.get(self.concept)
 
 
 # =============================================================================
@@ -233,7 +233,7 @@ class VariableMeta(msgspec.Struct, frozen=True):
     #: Category-keyed dict does not survive JSON — see ``ValueLabel``.
     value_labels: tuple[ValueLabel, ...] | None = None
     scheme_ref: SchemeRef | None = None
-    mtype: MeasurementType = MeasurementType.STRING
+    mtype: MeasurementType | None = MeasurementType.STRING  # None: not known without the data
     categories: tuple[Category, ...] | None = None
     unit: str | None = None
     notes: str | None = None
@@ -284,15 +284,15 @@ class VariableMeta(msgspec.Struct, frozen=True):
         """Check if this is an ordered categorical variable."""
         return self.mtype == MeasurementType.ORDINAL
 
-    def clone(self, **overrides: Any) -> VariableMeta:
+    def _clone(self, **overrides: Any) -> VariableMeta:
         """Create a copy with optional field overrides."""
         return _clone_struct(self, overrides)
 
-    def with_label(self, label: str) -> VariableMeta:
+    def _with_label(self, label: str) -> VariableMeta:
         """Return a copy with updated variable label."""
-        return self.clone(label=label, source=MetadataSource.USER)
+        return self._clone(label=label, source=MetadataSource.USER)
 
-    def with_value_labels(
+    def _with_value_labels(
         self, labels: dict[Category, str], *, clear_scheme: bool = True
     ) -> VariableMeta:
         """Return a copy with updated value labels."""
@@ -303,21 +303,21 @@ class VariableMeta(msgspec.Struct, frozen=True):
                 got=labels,
                 expected="a mapping {code: label}",
             )
-        return self.clone(
+        return self._clone(
             value_labels=dict(labels),
             scheme_ref=None if clear_scheme else self.scheme_ref,
             source=MetadataSource.USER,
         )
 
-    def with_scheme_ref(self, concept: str, *, clear_labels: bool = True) -> VariableMeta:
+    def _with_scheme_ref(self, concept: str, *, clear_labels: bool = True) -> VariableMeta:
         """Return a copy referencing a catalog scheme."""
-        return self.clone(
+        return self._clone(
             scheme_ref=SchemeRef(concept=concept),
             value_labels=None if clear_labels else self.value_labels,
             source=MetadataSource.USER,
         )
 
-    def with_categories(
+    def _with_categories(
         self, categories: Iterable[Category], *, ordered: bool | None = None
     ) -> VariableMeta:
         """Return a copy with updated categories."""
@@ -331,7 +331,7 @@ class VariableMeta(msgspec.Struct, frozen=True):
         elif ordered is False and self.mtype == MeasurementType.ORDINAL:
             new_mtype = MeasurementType.NOMINAL
 
-        return self.clone(
+        return self._clone(
             categories=tuple(categories),
             mtype=new_mtype,
             source=MetadataSource.USER,
@@ -432,7 +432,7 @@ class ResolvedLabels(msgspec.Struct, frozen=True):
         #
         #   - SPSS stores value-label keys as strings, so a `.sav` read back
         #     gives {"1": "Yes"} against a Float64 column;
-        #   - a Table's `rowvals` holds stringified codes ("1") while the
+        #   - a Table's `row_levels` holds stringified codes ("1") while the
         #     labels are keyed by the ints they came from ({1: "Yes"}).
         #
         # A literal lookup misses both. `display_series` never showed it
@@ -505,8 +505,19 @@ class ResolvedLabels(msgspec.Struct, frozen=True):
 _REMOVED = {
     "resolve_labels": "meta.var_labels[var] and meta.value_labels[var]",
     "resolve_all": "meta.var_labels and meta.value_labels",
-    "set_label": "meta.set_var_label(var, label)",
-    "set_labels": "meta.set_var_labels(**labels)",
+    "set_label": "meta.set_var_labels({var: label})",
+    "set_labels": "meta.set_var_labels({var: label, ...})",
+    "set_var_label": "meta.set_var_labels({var: label})",
+    "require": "meta.get(var), which returns None for an unknown variable",
+    "remove": "sample.wrangling.remove_columns(...); sample.meta follows the data",
+    "rename_variables": "sample.wrangling.rename_columns(...); sample.meta follows the data",
+    "infer_from_dataframe": "nothing: sample.meta infers new columns itself",
+    "align_to_dataframe": "nothing: sample.meta follows the data",
+    "import_from_schema": "meta.update(other_store) or meta.set_type(var, mtype)",
+    "inspect": "meta.summary(vars)",
+    "coverage": "meta.summary()",
+    "unlabeled": "meta.summary().filter(pl.col('label').is_null())",
+    "orphaned": "nothing: sample.meta holds the data's columns only",
 }
 
 
@@ -550,21 +561,21 @@ class MetadataStore:
 
     Examples
     --------
-    >>> store = MetadataStore(catalog=my_catalog)
-    >>> store.infer_from_dataframe(df)
-    >>> store.set_var_label("q1", "How satisfied are you?")
-    >>> store.set_scheme("q1", "satisfaction")
-    >>> store.var_labels["q1"]
+    >>> sample.meta.set_var_labels({"q1": "How satisfied are you?"})
+    >>> sample.meta.set_scheme({"q1": "satisfaction"})
+    >>> sample.meta.var_labels["q1"]
     'How satisfied are you?'
-    >>> store.value_labels["q1"]  # from the "satisfaction" scheme
+    >>> sample.meta.value_labels["q1"]  # from the "satisfaction" scheme
     """
 
-    __slots__ = ("_vars", "_catalog", "_resolved_cache")
+    __slots__ = ("_vars", "_catalog", "_resolved_cache", "_bound")
 
     def __init__(self, catalog: LabellingCatalog | None = None):
         self._vars: dict[str, VariableMeta] = {}
         self._catalog = catalog
         self._resolved_cache: dict[str, ResolvedLabels] = {}
+        # True once aligned to a sample's data: its variables are then the data's columns.
+        self._bound = False
 
     def __deepcopy__(self, memo: dict[int, Any]) -> MetadataStore:
         # Records are frozen, so sharing them isolates the copy; the catalog is
@@ -572,6 +583,7 @@ class MetadataStore:
         new = MetadataStore(catalog=self._catalog)
         new._vars = dict(self._vars)
         new._resolved_cache = dict(self._resolved_cache)
+        new._bound = self._bound
         return new
 
     # =========================================================================
@@ -600,14 +612,14 @@ class MetadataStore:
         return _LabelView(
             {var: meta.label for var, meta in self._vars.items() if meta.label},
             where="meta.var_labels",
-            use="meta.set_var_label(var, label)",
+            use="meta.set_var_labels({var: label})",
         )
 
     @property
     def value_labels(self) -> Mapping[str, Mapping[Category, str]]:
         """Code-to-label mapping of every variable that has one, catalog schemes
         resolved. Read-only."""
-        use = "meta.set_value_labels(var, {code: label})"
+        use = "meta.set_value_labels({var: {code: label}})"
         out = {}
         for var in self._vars:
             labels = self._resolve(var).labels
@@ -656,38 +668,6 @@ class MetadataStore:
         """
         return self._vars.get(var)
 
-    def require(self, var: str) -> VariableMeta:
-        """
-        Get metadata for a variable, raising if not found.
-
-        Parameters
-        ----------
-        var : str
-            Variable name.
-
-        Returns
-        -------
-        VariableMeta
-            The metadata.
-
-        Raises
-        ------
-        KeyError
-            If variable not found.
-        """
-        meta = self._vars.get(var)
-        if meta is None:
-            raise LabelError.KeyError(
-                title="No metadata for the variable",
-                detail=f"No metadata for variable: {var!r}",
-                code=Code.LABEL_VARIABLE_UNKNOWN,
-                where="MetadataStore.require",
-                param="var",
-                got=var,
-                hint="store.get(var) returns None instead; store.variables lists what is held.",
-            )
-        return meta
-
     def set(self, var: str, meta: VariableMeta) -> None:
         """
         Set metadata for a variable.
@@ -709,11 +689,11 @@ class MetadataStore:
                 where="MetadataStore.set", param="meta", got=meta, expected="a VariableMeta"
             )
         if meta.name != var:
-            meta = meta.clone(name=var)
+            meta = meta._clone(name=var)
         self._vars[var] = meta
         self._invalidate_cache(var)
 
-    def remove(self, var: str) -> VariableMeta | None:
+    def _remove(self, var: str) -> VariableMeta | None:
         """
         Remove metadata for a variable.
 
@@ -789,186 +769,78 @@ class MetadataStore:
         return resolved
 
     # =========================================================================
-    # Convenience setters
+    # Setters: one per kind, a mapping for several variables; the store changes in place
     # =========================================================================
 
-    def set_var_label(self, var: str, label: str) -> Self:
-        """
-        Set variable label (question text).
+    def _known(self, names: Iterable[str], *, where: str, param: str) -> None:
+        """On a sample's store a name must be a column; a standalone store adds it."""
+        missing = [n for n in names if n not in self._vars]
+        if missing and self._bound:
+            raise LabelError.missing_columns(
+                where=where, param=param, missing=missing, available=list(self._vars)
+            )
+        for name in missing:
+            self._vars[name] = VariableMeta(name=name, source=MetadataSource.USER)
 
-        Creates metadata if it doesn't exist.
+    @staticmethod
+    def _mapping(value: Any, *, where: str, param: str, expected: str) -> Mapping:
+        if not isinstance(value, Mapping):
+            raise LabelError.invalid_type(where=where, param=param, got=value, expected=expected)
+        return value
 
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        label : str
-            The variable label.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-        """
-        meta = self._vars.get(var)
-        if meta is None:
-            meta = VariableMeta(name=var, label=label, source=MetadataSource.USER)
-        else:
-            meta = meta.with_label(label)
-        self.set(var, meta)
-        return self
-
-    def set_var_labels(self, **labels: str) -> Self:
-        """
-        Set multiple variable labels.
-
-        Parameters
-        ----------
-        **labels : str
-            Mapping of variable name to label.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-
-        Examples
-        --------
-        >>> store.set_var_labels(
-        ...     q1="How satisfied are you?",
-        ...     q2="Would you recommend us?",
-        ...     age="What is your age?",
-        ... )
-        """
+    def set_var_labels(self, labels: Mapping[str, str]) -> None:
+        """Set variable labels (question text): ``{var: label}``."""
+        where = "meta.set_var_labels"
+        labels = self._mapping(labels, where=where, param="labels", expected="{var: label}")
+        self._known(labels, where=where, param="labels")
         for var, label in labels.items():
-            self.set_var_label(var, label)
-        return self
+            if not isinstance(label, str):
+                raise LabelError.invalid_type(
+                    where=where, param=f"labels[{var!r}]", got=label, expected="str"
+                )
+        for var, label in labels.items():
+            self.set(var, self._vars[var]._with_label(label))
 
-    def set_value_labels(self, var: str, labels: dict[Category, str]) -> Self:
-        """
-        Set value labels for a variable.
+    def set_value_labels(self, labels: Mapping[str, Mapping[Category, str]]) -> None:
+        """Set value labels, ``{var: {code: label}}``; they replace a scheme the variable used."""
+        where = "meta.set_value_labels"
+        labels = self._mapping(
+            labels, where=where, param="labels", expected="{var: {code: label}}"
+        )
+        self._known(labels, where=where, param="labels")
+        for var, codes in labels.items():
+            self._mapping(codes, where=where, param=f"labels[{var!r}]", expected="{code: label}")
+            for code, label in codes.items():
+                if isinstance(code, float) and math.isnan(code):
+                    raise LabelError.nan_key_forbidden(where=f"{where} ({var})")
+                if not isinstance(label, str):
+                    raise LabelError.invalid_type(
+                        where=where, param=f"labels[{var!r}][{code!r}]", got=label, expected="str"
+                    )
+        for var, codes in labels.items():
+            self.set(var, self._vars[var]._with_value_labels(codes))
 
-        Creates metadata if it doesn't exist.
+    def set_scheme(self, schemes: Mapping[str, str]) -> None:
+        """Point variables at catalog schemes: ``{var: concept}``."""
+        where = "meta.set_scheme"
+        schemes = self._mapping(schemes, where=where, param="schemes", expected="{var: concept}")
+        self._known(schemes, where=where, param="schemes")
+        for var, concept in schemes.items():
+            self.set(var, self._vars[var]._with_scheme_ref(concept))
 
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        labels : dict[Category, str]
-            Mapping of codes to display text.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-        """
-        meta = self._vars.get(var)
-        if meta is None:
-            meta = VariableMeta(
-                name=var,
-                value_labels=dict(labels),
-                source=MetadataSource.USER,
-            )
-        else:
-            meta = meta.with_value_labels(labels)
-        self.set(var, meta)
-        return self
-
-    def set_scheme(self, var: str, concept: str) -> Self:
-        """
-        Link a variable to a catalog scheme.
-
-        Creates metadata if it doesn't exist.
-
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        concept : str
-            The concept identifier in the catalog.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-        """
-        meta = self._vars.get(var)
-        if meta is None:
-            meta = VariableMeta(
-                name=var,
-                scheme_ref=SchemeRef(concept=concept),
-                source=MetadataSource.USER,
-            )
-        else:
-            meta = meta.with_scheme_ref(concept)
-        self.set(var, meta)
-        return self
-
-    def set_type(self, var: str, mtype: MeasurementType) -> Self:
-        """
-        Set the measurement type for a variable.
-
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        mtype : MeasurementType
-            The measurement type.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-        """
-        meta = self._vars.get(var)
-        if meta is None:
-            meta = VariableMeta(name=var, mtype=mtype, source=MetadataSource.USER)
-        else:
-            meta = meta.clone(mtype=mtype, source=MetadataSource.USER)
-        self.set(var, meta)
-        return self
+    def set_type(self, var: str, mtype: MeasurementType) -> None:
+        """Set a variable's measurement type."""
+        self._known([var], where="meta.set_type", param="var")
+        self.set(var, self._vars[var]._clone(mtype=mtype, source=MetadataSource.USER))
 
     def set_categories(
         self, var: str, categories: Iterable[Category], *, ordered: bool | None = None
-    ) -> Self:
-        """
-        Set valid categories for a variable.
+    ) -> None:
+        """Set a variable's valid categories; ``ordered`` makes it ordinal (True) or nominal (False)."""
+        self._known([var], where="meta.set_categories", param="var")
+        self.set(var, self._vars[var]._with_categories(categories, ordered=ordered))
 
-        Parameters
-        ----------
-        var : str
-            Variable name.
-        categories : Iterable[Category]
-            The valid category values.
-        ordered : bool | None
-            If True, set type to ORDINAL. If False, NOMINAL.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-        """
-        meta = self._vars.get(var)
-        if meta is None:
-            mtype = (
-                MeasurementType.ORDINAL
-                if ordered
-                else MeasurementType.NOMINAL
-                if ordered is False
-                else MeasurementType.NOMINAL
-            )
-            meta = VariableMeta(
-                name=var,
-                categories=tuple(categories),
-                mtype=mtype,
-                source=MetadataSource.USER,
-            )
-        else:
-            meta = meta.with_categories(categories, ordered=ordered)
-        self.set(var, meta)
-        return self
-
-    def rename_variables(self, renames: Mapping[str, str]) -> Self:
+    def _rename_variables(self, renames: Mapping[str, str]) -> Self:
         """
         Rename variables in the store.
 
@@ -1020,7 +892,7 @@ class MetadataStore:
     # Bulk operations
     # =========================================================================
 
-    def infer_from_dataframe(
+    def _infer_from_dataframe(
         self,
         df: pl.DataFrame,
         *,
@@ -1112,61 +984,6 @@ class MetadataStore:
 
         return MeasurementType.STRING
 
-    def import_from_schema(self, schema: Any) -> Self:
-        """
-        Import measurement info from a Schema object.
-
-        Merges measurement types, categories, and units from Schema
-        into existing metadata.
-
-        Parameters
-        ----------
-        schema : Schema
-            The schema to import from.
-
-        Returns
-        -------
-        Self
-            For method chaining.
-        """
-        # Handle the Schema from schema.py
-        measurements = getattr(schema, "measurements", {})
-
-        for name, meas in measurements.items():
-            existing = self._vars.get(name)
-
-            mtype = getattr(meas, "mtype", MeasurementType.STRING)
-            categories = getattr(meas, "categories", None)
-            unit = getattr(meas, "unit", None)
-            notes = getattr(meas, "notes", None)
-
-            if categories is not None:
-                categories = tuple(categories)
-
-            if existing is None:
-                meta = VariableMeta(
-                    name=name,
-                    mtype=mtype,
-                    categories=categories,
-                    unit=unit,
-                    notes=notes,
-                    source=MetadataSource.SCHEMA,
-                )
-            else:
-                # Merge: prefer existing labels, update type info
-                meta = existing.clone(
-                    mtype=mtype,
-                    categories=categories if categories else existing.categories,
-                    unit=unit if unit else existing.unit,
-                    notes=notes if notes else existing.notes,
-                    source=MetadataSource.SCHEMA,
-                )
-
-            self._vars[name] = meta
-            self._invalidate_cache(name)
-
-        return self
-
     def update(self, other: MetadataStore, *, overwrite: bool = False) -> Self:
         """
         Merge another store into this one, field by field.
@@ -1238,12 +1055,12 @@ class MetadataStore:
                     patch[field.name] = new
 
             if patch:
-                self._vars[var] = existing.clone(**patch)
+                self._vars[var] = existing._clone(**patch)
                 self._invalidate_cache(var)
 
         return self
 
-    def align_to_dataframe(self, df: pl.DataFrame) -> Self:
+    def _align_to_dataframe(self, df: pl.DataFrame) -> Self:
         """
         Sync metadata with DataFrame columns.
 
@@ -1260,18 +1077,19 @@ class MetadataStore:
         Self
             For method chaining.
         """
+        self._bound = True
         df_cols = set(df.columns)
         existing_cols = set(self._vars.keys())
 
         # Remove metadata for dropped columns
         for col in existing_cols - df_cols:
-            self.remove(col)
+            self._remove(col)
 
         # Add metadata for new columns
         new_cols = df_cols - existing_cols
         if new_cols:
             subset = df.select(list(new_cols))
-            self.infer_from_dataframe(subset, overwrite=False)
+            self._infer_from_dataframe(subset, overwrite=False)
 
         return self
 
@@ -1287,224 +1105,36 @@ class MetadataStore:
         return f"MetadataStore(n={n}, vars=[{preview}])"
 
     def summary(self, vars: str | list[str] | None = None) -> pl.DataFrame:
-        """
-        Return a summary DataFrame of metadata.
-
-        Parameters
-        ----------
-        vars : str | list[str] | None
-            Variable(s) to summarize. If None, summarize all.
-
-        Returns
-        -------
-        pl.DataFrame
-            Summary with columns: name, label, mtype, has_value_labels,
-            n_categories, source.
-        """
-        if vars is None:
-            var_list = list(self._vars.keys())
-        elif isinstance(vars, str):
-            var_list = [vars]
-        else:
-            var_list = list(vars)
-
-        rows = []
-        for name in var_list:
-            meta = self._vars.get(name)
-            if meta is None:
-                rows.append(
-                    {
-                        "name": name,
-                        "label": None,
-                        "mtype": None,
-                        "has_value_labels": False,
-                        "has_scheme_ref": False,
-                        "n_categories": None,
-                        "source": None,
-                    }
-                )
-            else:
-                rows.append(
-                    {
-                        "name": name,
-                        "label": meta.label or "",
-                        "mtype": meta.mtype.value,
-                        "has_value_labels": meta.value_labels is not None,
-                        "has_scheme_ref": meta.scheme_ref is not None,
-                        "n_categories": len(meta.categories) if meta.categories else None,
-                        "source": meta.source.value,
-                    }
-                )
-
-        return pl.DataFrame(rows)
-
-    def inspect(self, vars: str | list[str]) -> pl.DataFrame:
-        """
-        Return detailed metadata for one or more variables.
-
-        Provides a comprehensive view including value labels and missing codes,
-        suitable for reviewing metadata before analysis or export.
-
-        Parameters
-        ----------
-        vars : str | list[str]
-            Variable name(s) to inspect.
-
-        Returns
-        -------
-        pl.DataFrame
-            Detailed metadata with columns: name, label, mtype, categories,
-            value_labels, scheme_ref, unit,
-            notes, source.
-
-        Examples
-        --------
-        >>> store.inspect("q1")
-        >>> store.inspect(["q1", "q2", "age"])
-        """
-        if isinstance(vars, str):
-            var_list = [vars]
-        else:
-            var_list = list(vars)
-
-        rows = []
-        for name in var_list:
-            meta = self._vars.get(name)
-            if meta is None:
-                rows.append(
-                    {
-                        "name": name,
-                        "label": None,
-                        "mtype": None,
-                        "categories": None,
-                        "value_labels": None,
-                        "scheme_ref": None,
-                        "unit": None,
-                        "notes": None,
-                        "source": None,
-                    }
-                )
-            else:
-                # Format value labels as string for display
-                vl_str = None
-                if meta.value_labels:
-                    vl_str = "; ".join(f"{k}={v}" for k, v in meta.labels.items())
-
-                # Format categories
-                cat_str = None
-                if meta.categories:
-                    cat_str = ", ".join(str(c) for c in meta.categories)
-
-                # Format scheme ref
-                scheme_str = None
-                if meta.scheme_ref:
-                    scheme_str = meta.scheme_ref.concept
-
-                rows.append(
-                    {
-                        "name": name,
-                        "label": meta.label,
-                        "mtype": meta.mtype.value if meta.mtype else None,
-                        "categories": cat_str,
-                        "value_labels": vl_str,
-                        "scheme_ref": scheme_str,
-                        "unit": meta.unit,
-                        "notes": meta.notes,
-                        "source": meta.source.value if meta.source else None,
-                    }
-                )
-
-        return pl.DataFrame(rows)
-
-    def coverage(self, data: pl.DataFrame | None = None) -> pl.DataFrame:
-        """
-        Show metadata coverage relative to data columns.
-
-        Parameters
-        ----------
-        data : pl.DataFrame | None
-            DataFrame to check against. If None, only shows metadata info.
-
-        Returns
-        -------
-        pl.DataFrame
-            Coverage report with columns: name, in_data, has_label,
-            has_value_labels, source.
-
-        Examples
-        --------
-        >>> store.coverage(sample.data)
-        """
-        if data is not None and not isinstance(data, pl.DataFrame):
-            raise LabelError.invalid_type(
-                where="MetadataStore.coverage",
-                param="data",
-                got=data,
-                expected="a polars DataFrame",
+        """One row per variable: label, type, value labels, scheme, categories, unit, notes, source."""
+        names = (
+            list(self._vars) if vars is None else [vars] if isinstance(vars, str) else list(vars)
+        )
+        missing = [n for n in names if n not in self._vars]
+        if missing:
+            raise LabelError.missing_columns(
+                where="meta.summary", param="vars", missing=missing, available=list(self._vars)
             )
-        data_cols = set(data.columns) if data is not None else set()
-        all_vars = set(self._vars.keys()) | data_cols
-
         rows = []
-        for name in sorted(all_vars):
-            meta = self._vars.get(name)
+        for name in names:
+            meta = self._vars[name]
+            labels = self._resolve(name).labels
             rows.append(
                 {
                     "name": name,
-                    "in_data": name in data_cols if data is not None else None,
-                    "in_metadata": name in self._vars,
-                    "has_label": meta.label is not None if meta else False,
-                    "has_value_labels": meta.value_labels is not None if meta else False,
-                    "source": meta.source.value if meta else None,
+                    "label": meta.label,
+                    "mtype": meta.mtype.value if meta.mtype else None,
+                    "value_labels": "; ".join(f"{k}={v}" for k, v in labels.items()) or None,
+                    "scheme": meta.scheme_ref.concept if meta.scheme_ref else None,
+                    "categories": ", ".join(map(str, meta.categories))
+                    if meta.categories
+                    else None,
+                    "unit": meta.unit,
+                    "notes": meta.notes,
+                    "source": meta.source.value,
                 }
             )
-
-        return pl.DataFrame(rows)
-
-    def unlabeled(self, data: pl.DataFrame) -> list[str]:
-        """
-        Return variable names in data that have no variable label.
-
-        Parameters
-        ----------
-        data : pl.DataFrame
-            DataFrame to check.
-
-        Returns
-        -------
-        list[str]
-            Column names without labels.
-
-        Examples
-        --------
-        >>> store.unlabeled(sample.data)
-        ['id', 'weight', 'temp_col']
-        """
-        result = []
-        for col in data.columns:
-            meta = self._vars.get(col)
-            if meta is None or meta.label is None:
-                result.append(col)
-        return result
-
-    def orphaned(self, data: pl.DataFrame) -> list[str]:
-        """
-        Return variable names with metadata but not in data.
-
-        Parameters
-        ----------
-        data : pl.DataFrame
-            DataFrame to check.
-
-        Returns
-        -------
-        list[str]
-            Variable names in metadata but not in data.
-
-        Examples
-        --------
-        >>> store.orphaned(sample.data)
-        ['q99', 'old_variable']
-        """
-        data_cols = set(data.columns)
-        return [name for name in self._vars if name not in data_cols]
+        columns = [
+            "name", "label", "mtype", "value_labels", "scheme", "categories", "unit", "notes",
+            "source",
+        ]  # fmt: skip
+        return pl.DataFrame(rows, schema=dict.fromkeys(columns, pl.String))

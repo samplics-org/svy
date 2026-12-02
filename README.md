@@ -6,6 +6,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/svy)](https://pypi.org/project/svy/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-svylab.com-0b7285)](https://svylab.com/docs/svy)
+[![SPEC 0 — Minimum Supported Dependencies](https://img.shields.io/badge/SPEC-0-green?labelColor=%23004811&color=%235CA038)](https://scientific-python.org/specs/spec-0000/)
+[![SPEC 7 — Seeding pseudo-random number generation](https://img.shields.io/badge/SPEC-7-green?labelColor=%23004811&color=%235CA038)](https://scientific-python.org/specs/spec-0007/)
 
 svy is a design-based, production-oriented library covering the full survey workflow: sample size, selection, weighting, estimation, testing, and modeling. It is [validated against R's `survey` package](https://svylab.com/learn/notes/posts/svy-vs-r-comparison/) to six significant digits and powered by a Rust engine.
 
@@ -30,7 +32,7 @@ pip install "svy[all]"      # adds rich terminal output and the online dataset c
 
 A base install makes no network calls: its example datasets are the subsets packaged with svy. The `report` extra adds rich terminal output, and `remote` adds downloads of the full example datasets from the svyLab catalog.
 
-**Platforms.** Python 3.11 or later. Prebuilt wheels for Linux (x86_64 and aarch64, glibc 2.28 or later), macOS (arm64 and x86_64) and Windows (x86_64), so no compiler or Rust toolchain is needed. Elsewhere pip builds from source, which needs Rust 1.91 or later.
+**Platforms.** Python 3.12 or later. Prebuilt wheels for Linux (x86_64 and aarch64, glibc 2.28 or later), macOS (arm64 and x86_64) and Windows (x86_64), so no compiler or Rust toolchain is needed. Elsewhere pip builds from source, which needs Rust 1.91 or later.
 
 **Offline machines.** Download the wheels on a connected machine, copy the folder, and install from it. Match `--python-version` and `--platform` to the offline machine (for Windows, `--platform win_amd64`); on a machine of the same kind, leave both out.
 
@@ -125,7 +127,9 @@ print(sample.categorical.tabulate("educ_attain", units="percent"))
 **Regression** with design-adjusted standard errors (Gaussian, binomial, Poisson, and Gamma families):
 
 ```python
-model = sample.glm.fit(y="yrs_school", x=["age", svy.Cat("sex")], family="gaussian")
+model = sample.glm.fit(
+    y="yrs_school", x=["age", svy.Cat("sex")], family="gaussian", drop_nulls=True
+)
 print(model)
 ```
 
@@ -149,6 +153,13 @@ All methods are grounded in established survey methodology, with domain estimati
 ## Validation
 
 svy is validated against R's `survey` package across design specification, Taylor linearization, replication methods, calibration, categorical analysis, and GLMs, producing numerically identical results to at least six significant digits. The few intentional differences follow Stata conventions and are documented. See the [full comparison with reproducible code](https://svylab.com/learn/notes/posts/svy-vs-r-comparison/).
+
+## Standards
+
+svy follows two of the Scientific Python ecosystem's standards:
+
+- [SPEC 0](https://scientific-python.org/specs/spec-0000/) for its minimum versions: numpy and scipy releases are supported for two years, and a Python version for three years or until numpy and scipy drop it, whichever is later.
+- [SPEC 7](https://scientific-python.org/specs/spec-0007/) for random numbers: every random step (sample selection, replicate weights, singleton collapsing) takes `rng=`, which accepts anything `numpy.random.default_rng` does, such as a seed or a `Generator`.
 
 ## Ecosystem
 

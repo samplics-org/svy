@@ -48,9 +48,9 @@ def sample() -> svy.Sample:
 @pytest.fixture(scope="module")
 def labelled(sample) -> svy.Sample:
     s = svy.Sample(sample.data, sample.design)
-    s.meta.set_var_label("zone", "Zone of residence")
-    s.meta.set_value_labels("zone", {1: "Urban", 2: "Rural", 3: "Peri-urban"})
-    s.meta.set_value_labels("sex", {"f": "Female", "m": "Male"})
+    s.meta.set_var_labels({"zone": "Zone of residence"})
+    s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
+    s.meta.set_value_labels({"sex": {"f": "Female", "m": "Male"}})
     return s
 
 
@@ -93,7 +93,7 @@ CASES = [
         lambda s: s.categorical.ttest("y", group="sex", where={"region": "North"}),
         {},
     ),
-    ("ttest_two_by", lambda s: s.categorical.ttest("y", group="sex", by="zone")[1], {}),
+    ("ttest_two_by", lambda s: s.categorical.ttest("y", group="sex", by="zone"), {}),
     ("ttest_one_by_all", lambda s: s.categorical.ttest("y", mean_h0=50, by="region"), {}),
     (
         "ttest_one_by_all_est",
@@ -106,6 +106,34 @@ CASES = [
         lambda s: s.categorical.ttest("y", group="sex", by="zone"),
         {"component": "estimates"},
     ),
+    ("rank_two", lambda s: s.categorical.ranktest("y", group="sex"), {}),
+    ("rank_k_by", lambda s: s.categorical.ranktest("y", group="region", by="sex"), {}),
+    (
+        "rank_k_by_raw",
+        lambda s: s.categorical.ranktest("y", group="region", by="sex"),
+        {"tidy": False},
+    ),
+    ("margins", lambda s: s.glm.fit("y", x=["z"]).margins(variables="z"), {}),
+    (
+        "margins_list",
+        lambda s: s.glm.fit("y", x=["z", svy.Cat("region")]).margins(variables=["z", "region"]),
+        {},
+    ),
+    (
+        "sample_size",
+        lambda s: svy.size.SampleSize().estimate_prop(p={"a": 0.3, "b": 0.5}, moe=0.05),
+        {},
+    ),
+    (
+        "allocation",
+        lambda s: (
+            svy.size.SampleSize()
+            .estimate_prop(p=0.3, moe=0.05)
+            .allocate(pop_size={"a": 100, "b": 300}, method="neyman", sigma={"a": 1, "b": 2})
+        ),
+        {},
+    ),
+    ("power", lambda s: svy.size.Power().compare_means(mu1=1, mu2=1.5, sigma1=1, n=100), {}),
     ("table_one", lambda s: s.categorical.tabulate("region"), {}),
     ("table_two", lambda s: s.categorical.tabulate("region", "sex"), {}),
     ("table_two_raw", lambda s: s.categorical.tabulate("region", "sex"), {"tidy": False}),
@@ -152,12 +180,18 @@ def test_matches_live_table(sample, build, opts):
 
 def _payload_rows(data, opts) -> list:
     kind = data.kind
-    if kind == "estimate_list":
-        return [p for m in data.estimates for p in m.estimates]
-    if kind.endswith("_by"):
-        return [p for m in data.results for p in _payload_rows(m, opts)]
-    if kind.startswith("ttest"):
-        return data.estimates if opts.get("component") == "estimates" else data.diff
+    if kind == "result_list":
+        return [p for m in data.members for p in _payload_rows(m, opts)]
+    if kind == "glm_margins":
+        return list(range(len(data.est)))
+    if kind == "sample_size":
+        return data.sizes if data.allocation is None else data.allocation
+    if kind == "power":
+        return data.rows
+    if kind == "ttest":
+        return data.estimates if opts.get("component") == "estimates" else data.tests
+    if kind == "ranktest":
+        return data.tests
     if kind == "glm_fit":
         return data.coefs
     if kind == "glm_pred":
@@ -195,7 +229,7 @@ def test_row_index_follows_the_display_sort(sample):
 def test_estimate_list_row_index_counts_through_members(sample):
     data = _payload(sample.estimation.mean(["y", "z"], by="sex"))
     table = to_polars(data, row_index="row")
-    flat = [p for m in data.estimates for p in m.estimates]
+    flat = [p for m in data.members for p in m.estimates]
     assert [flat[i].est for i in table["row"]] == table["est"].to_list()
 
 
@@ -213,8 +247,7 @@ def test_every_serializable_kind_has_a_table(sample):
 
     covered = {type(serialize(c[1](sample))) for c in CASES}
     assert covered == set(_TABLES)
-    # A t-test by domain serializes to one of two kinds.
-    assert len(_TABLES) == len(_SERIALIZERS) + 1
+    assert len(_TABLES) == len(_SERIALIZERS)
 
 
 def test_stacked_list_names_each_member(sample):
@@ -322,7 +355,7 @@ def test_payload_stores_only_present_levels(labelled):
 def test_label_column_clash_raises(sample):
 
     s = svy.Sample(sample.data.with_columns(zone_label=pl.col("sex")), sample.design)
-    s.meta.set_value_labels("zone", {1: "Urban", 2: "Rural", 3: "Peri-urban"})
+    s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
     with pytest.raises(EstimationError) as exc:
         s.estimation.mean("y", by=["zone", "zone_label"]).to_polars()
     assert exc.value.code == "LABEL_COLUMN_CLASH"
@@ -373,7 +406,7 @@ def test_temporal_level_in_labels_and_prop(sample):
         sample.data.with_columns(t=pl.Series([days[i % 2] for i in range(sample.data.height)])),
         sample.design,
     )
-    s.meta.set_value_labels("t", {days[0]: "New year", days[1]: "Day after"})
+    s.meta.set_value_labels({"t": {days[0]: "New year", days[1]: "Day after"}})
     result = s.estimation.prop("t")
     data = from_json(to_json(result))
     assert {p.y_level for p in data.estimates} == set(days)
@@ -387,7 +420,7 @@ def test_duration_level_round_trip():
     from svy.estimation import Estimate, ParamEst
 
     est = Estimate(PopParam.MEAN, alpha=0.05)
-    est.method, est.n_strata, est.n_psus = "Taylor", 1, 2
+    est.variance, est.n_strata, est.n_psus = "Taylor", 1, 2
     span = dt.timedelta(hours=36, microseconds=5)
     est.estimates = [
         ParamEst(y="y", est=1.0, se=0.1, cv=0.1, lci=0.8, uci=1.2, by=("d",), by_level=(span,))

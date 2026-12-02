@@ -7,7 +7,7 @@ import pytest
 
 import svy
 
-from svy.serialize import from_dict, from_json, to_dict, to_json
+from svy.serialize import from_json, to_dict, to_json
 
 
 SLUG = "hld_sample_wb_2023"
@@ -28,8 +28,8 @@ def _expected(registry, var, codes):
     entry = registry[var]
     return {
         "var": var,
-        "var_label": entry["label"],
-        "values": [{"code": c, "label": entry["values"][str(c)]} for c in codes],
+        "var_label": entry.label,
+        "values": [{"code": c, "label": entry.labels[c]} for c in codes],
     }
 
 
@@ -80,15 +80,6 @@ def test_nan_in_the_covariance_survives_json():
     np.testing.assert_array_equal(back[~np.isnan(back)], est.covariance[~np.isnan(est.covariance)])
 
 
-def test_older_estimate_payload_decodes_without_covariance(sample):
-    d = to_dict(sample.estimation.mean("pc_exp"))
-    for key in ("covariance", "covariance_filled"):
-        d.pop(key)
-    d["schema_version"] = "svy-result/0.12"
-    back = from_dict(d)
-    assert back.covariance is None and back.covariance_filled is None
-
-
 # ---- labels on tables ----------------------------------------------------------------
 
 
@@ -116,7 +107,7 @@ def test_table_without_labels_saves_none():
 
 def test_ttest_by_saves_the_labels_of_the_levels_present(sample, registry):
     tt = sample.categorical.ttest("pc_exp", mean_h0=3000, by="geo1", where=svy.col("geo1") != 1)
-    present = sorted({r.diff[0].by_level for r in tt})
+    present = sorted({r.by_level[0] for r in tt.tests})
     assert 1 not in present
     d = to_dict(tt)
     assert d["labels"] == [_expected(registry, "geo1", present)]
@@ -125,7 +116,7 @@ def test_ttest_by_saves_the_labels_of_the_levels_present(sample, registry):
 def test_two_group_ttest_by_saves_by_labels(sample, registry):
     tt = sample.categorical.ttest("pc_exp", group="urbrur", by="electricity")
     d = to_dict(tt)
-    assert d["kind"] == "ttest_two_groups_by"
+    assert d["kind"] == "ttest"
     assert d["labels"] == [_expected(registry, "electricity", [0, 1])]
 
 
@@ -135,19 +126,6 @@ def test_ttest_by_several_variables_saves_each(sample, registry):
         _expected(registry, "urbrur", [1, 2]),
         _expected(registry, "electricity", [0, 1]),
     ]
-
-
-@pytest.mark.parametrize("kind", ["table", "ttest_one_group_by"])
-def test_older_payload_decodes_without_labels(sample, kind):
-    result = (
-        sample.categorical.tabulate("urbrur")
-        if kind == "table"
-        else sample.categorical.ttest("pc_exp", mean_h0=3000, by="urbrur")
-    )
-    d = to_dict(result)
-    d.pop("labels")
-    d["schema_version"] = "svy-result/0.12"
-    assert from_dict(d).labels is None
 
 
 def test_saved_labels_round_trip_through_json(sample):

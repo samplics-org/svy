@@ -233,8 +233,8 @@ def _warn_empty_strata(
             )
 
 
-def _child_seeds(rstate: Any, n_draws: Any, *, where: str) -> list[np.random.SeedSequence]:
-    """One seed per draw: child r of ``SeedSequence(rstate)``; a Generator advances first."""
+def _child_seeds(rng: Any, n_draws: Any, *, where: str) -> list[np.random.SeedSequence]:
+    """One seed per draw: child r of ``SeedSequence(rng)``; a Generator advances first."""
     from svy.errors import SelectionError
     from svy.utils.random_state import advance_generator, resolve_seed_sequence
 
@@ -253,4 +253,4 @@ def _child_seeds(rstate: Any, n_draws: Any, *, where: str) -> list[np.random.See
             got=n_draws,
             hint="Pass at least 1, or leave n_draws out for a single sample.",
         )
-    return resolve_seed_sequence(advance_generator(rstate)).spawn(int(n_draws))
+    return resolve_seed_sequence(advance_generator(rng)).spawn(int(n_draws))

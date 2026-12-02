@@ -197,37 +197,37 @@ def test_probs_alias_property():
     assert d2.prob == "qcol"
 
 
-# ---------- specified_fields ----------
+# ---------- columns ----------
 
 
-def test_specified_fields_default_ignore_wr():
+def test_columns_default_ignore_wr():
     # wr is bool (ignored), set some string fields
     d = Design(wgt="w", psu="psu_id", ssu="ssu_id")
-    names = d.specified_fields()
+    names = d.columns()
     # expect order to follow field declaration in _FIELDS
     assert names == ["w", "psu_id", "ssu_id"]
 
 
 def test_specified_fields_with_ignore_cols():
     d = Design(case_id="r", stratum="s", wgt="w", psu="p")
-    names = d.specified_fields(ignore_cols=["case_id", "psu", "not_a_field"])
+    names = d._specified_fields(ignore_cols=["case_id", "psu", "not_a_field"])
     # "not_a_field" is ignored; result excludes case_id and psu
     assert names == ["s", "w"]
 
 
-def test_specified_fields_flattens_multi_specs():
+def test_columns_flattens_multi_specs():
     d = Design(stratum=["region", "sex"], psu=("region", "cluster"), ssu=["cluster", "id"])
-    names = d.specified_fields()
+    names = d.columns()
     for col in ("region", "sex", "cluster", "id"):
         assert names.count(col) == 1
 
 
-def test_specified_fields_when_none_or_missing():
+def test_columns_when_none_or_missing():
     d = Design()  # all None
-    assert d.specified_fields() == []
+    assert d.columns() == []
 
     d2 = Design(hit="h")
-    assert d2.specified_fields() == ["h"]
+    assert d2.columns() == ["h"]
 
 
 # ---------- PopSize & pop_size field ----------
@@ -270,9 +270,9 @@ class TestPopSize:
         assert d.pop_size == "N_h"
         assert isinstance(d.pop_size, str)
 
-    def test_design_pop_size_str_in_specified_fields(self):
+    def test_design_pop_size_str_in_columns(self):
         d = Design(pop_size="N_h", wgt="w")
-        names = d.specified_fields()
+        names = d.columns()
         assert "N_h" in names
         assert "w" in names
 
@@ -286,10 +286,10 @@ class TestPopSize:
         assert d.pop_size.psu == "TOTAL_HOSP"
         assert d.pop_size.ssu == "TOTAL_DISCHARGES"
 
-    def test_design_pop_size_popsize_in_specified_fields(self):
+    def test_design_pop_size_popsize_in_columns(self):
         ps = PopSize(psu="TOTAL_HOSP", ssu="TOTAL_DISCHARGES")
         d = Design(pop_size=ps, wgt="w")
-        names = d.specified_fields()
+        names = d.columns()
         assert "TOTAL_HOSP" in names
         assert "TOTAL_DISCHARGES" in names
         assert "w" in names
@@ -298,7 +298,7 @@ class TestPopSize:
         """If psu and ssu reference the same column, it should appear once."""
         ps = PopSize(psu="N", ssu="N")
         d = Design(pop_size=ps)
-        names = d.specified_fields()
+        names = d.columns()
         assert names.count("N") == 1
 
     # -- Design with pop_size as None --
@@ -330,7 +330,7 @@ class TestPopSize:
         with pytest.raises(ValueError, match="PopSize.ssu must be a non-empty string"):
             Design(pop_size=PopSize(psu="N", ssu=""))
 
-    # -- Update & fill_missing --
+    # -- Update & _fill_missing --
 
     def test_update_pop_size_str_to_popsize(self):
         d = Design(pop_size="N_h")
@@ -355,14 +355,14 @@ class TestPopSize:
     def test_fill_missing_pop_size_none_to_popsize(self):
         d = Design(pop_size=None)
         ps = PopSize(psu="TOTAL_HOSP", ssu="TOTAL_DISCHARGES")
-        d2 = d.fill_missing(pop_size=ps)
+        d2 = d._fill_missing(pop_size=ps)
         assert d2.pop_size == ps
 
     def test_fill_missing_pop_size_preserves_existing(self):
         ps = PopSize(psu="TOTAL_HOSP", ssu="TOTAL_DISCHARGES")
         d = Design(pop_size=ps)
-        d2 = d.fill_missing(pop_size="N_h")
-        # fill_missing should NOT overwrite existing
+        d2 = d._fill_missing(pop_size="N_h")
+        # _fill_missing should NOT overwrite existing
         assert d2.pop_size == ps
 
     # -- Display --
@@ -412,6 +412,6 @@ class TestPopSize:
         assert d.pop_size.psu == "TOTAL_HOSP"
         assert d.pop_size.ssu == "TOTAL_DISCHARGES"
 
-        names = d.specified_fields()
+        names = d.columns()
         for col in ("NIS_STRATUM", "HOESSION", "DISCWT", "TOTAL_HOSP", "TOTAL_DISCHARGES"):
             assert col in names

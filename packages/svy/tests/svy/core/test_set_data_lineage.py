@@ -1,5 +1,5 @@
 # tests/svy/core/test_set_data_lineage.py
-"""set_data, update_data and clone(data=) hold a new frame to the weight lineage.
+"""update_data holds a new frame to the weight lineage.
 
 The weights, replicate weights and record columns of the design and its
 history must keep their values; rows may change only on a sample without
@@ -44,7 +44,7 @@ def chain(apiclus1):
 
     def build():
         s = Sample(apiclus1, Design(wgt="pw", stratum="stype", psu="dnum", pop_size="fpc"))
-        s = s.weighting.create_bs_wgts(n_reps=6, rstate=np.random.default_rng(3))
+        s = s.weighting.create_bs_wgts(n_reps=6, rng=np.random.default_rng(3))
         s = s.weighting.rake(
             controls={"stype": STYPE_POP}, wgt_name="rk", where=col("api00") > 500
         )
@@ -60,12 +60,6 @@ ROLES = {
     "cells snapshot": (CELLS, "cell snapshot the raking of 'rk' reads"),
     "current replicate": ("tr3", "'tr3' is a replicate weight of 'tr'"),
     "history replicate": ("pw3", "'pw3' is a replicate weight of 'pw'"),
-}
-
-SETTERS = {
-    "set_data": lambda s, df: s.set_data(df),
-    "update_data": lambda s, df: s.update_data(df),
-    "clone": lambda s, df: s.clone(data=df),
 }
 
 
@@ -99,72 +93,67 @@ def _changed(df, column):
     return df.with_columns(expr.cast(df.schema[column]).alias(column))
 
 
-@pytest.mark.parametrize("setter", list(SETTERS))
 @pytest.mark.parametrize("role", list(ROLES))
-def test_changed_values_are_refused(chain, role, setter):
+def test_changed_values_are_refused(chain, role):
     s = chain()
     column, phrase = ROLES[role]
     state = _state(s)
     with pytest.raises(DesignError) as ei:
-        SETTERS[setter](s, _changed(s.data, column))
+        s.update_data(_changed(s.data, column))
     err = ei.value
     assert err.code == "WEIGHT_OVERWRITE"
-    assert err.where == setter
+    assert err.where == "update_data"
     assert phrase in err.detail
     assert f"rename_columns({{'{column}': '{column}_v1'}})" in err.hint
     _assert_untouched(s, state)
 
 
-@pytest.mark.parametrize("setter", list(SETTERS))
-def test_unchanged_values_are_accepted(chain, setter):
+def test_unchanged_values_are_accepted(chain):
     s = chain()
     se = _se(s)
     df = s.data.with_columns(pl.lit(1).alias("unrelated"))
     with no_warnings():
-        out = SETTERS[setter](s, df)
+        out = s.update_data(df)
         assert_allclose(_se(out), se)
     assert "unrelated" in out.data.columns
     assert out.design == s.design
     assert out.design_history == s.design_history
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_strata_recode_is_accepted(chain, setter):
+def test_strata_recode_is_accepted(chain):
     s = chain()
     df = s.data.with_columns(
         pl.when(pl.col("stype") == "M").then(pl.lit("H")).otherwise(pl.col("stype")).alias("stype")
     )
     with no_warnings():
-        getattr(s, setter)(df)
+        s = s.update_data(df)
     assert set(s.data.get_column("stype").unique()) == {"E", "H"}
 
 
-@pytest.mark.parametrize("setter", list(SETTERS))
-def test_widening_cast_is_accepted_narrowing_is_not(chain, setter):
+def test_widening_cast_is_accepted_narrowing_is_not(chain):
     s = chain()
     assert s.data.schema[CELLS] == pl.Int32
     with no_warnings():
-        out = SETTERS[setter](s, s.data.with_columns(pl.col(CELLS).cast(pl.Int64)))
+        out = s.update_data(s.data.with_columns(pl.col(CELLS).cast(pl.Int64)))
     assert out.data.schema[CELLS] == pl.Int64
     s = chain()
     with pytest.raises(DesignError, match="WEIGHT_OVERWRITE"):
-        SETTERS[setter](s, s.data.with_columns(pl.col("tr").cast(pl.Float32)))
+        s.update_data(s.data.with_columns(pl.col("tr").cast(pl.Float32)))
 
 
 def test_float32_weight_widened_is_accepted(apiclus1):
     df = apiclus1.with_columns(pl.col("pw").cast(pl.Float32))
     s = Sample(df, Design(wgt="pw", psu="dnum"))
     with no_warnings():
-        s.set_data(s.data.with_columns(pl.col("pw").cast(pl.Float64)))
+        s = s.update_data(s.data.with_columns(pl.col("pw").cast(pl.Float64)))
     assert s.data.schema["pw"] == pl.Float64
 
 
-@pytest.mark.parametrize("setter", list(SETTERS))
-def test_rows_changed_with_lineage_are_refused(chain, setter):
+def test_rows_changed_with_lineage_are_refused(chain):
     s = chain()
     state = _state(s)
     with pytest.raises(DesignError) as ei:
-        SETTERS[setter](s, s.data.head(100))
+        s.update_data(s.data.head(100))
     err = ei.value
     assert err.code == "DATA_ROWS_CHANGED"
     assert "filter_records" in err.hint and "combine_samples" in err.hint
@@ -175,7 +164,7 @@ def test_rows_changed_with_lineage_are_refused(chain, setter):
     "build",
     [
         lambda df: Sample(df, Design(wgt="pw", psu="dnum")).weighting.create_bs_wgts(
-            n_reps=4, rstate=np.random.default_rng(1)
+            n_reps=4, rng=np.random.default_rng(1)
         ),
         lambda df: Sample(df, Design(wgt="pw", psu="dnum")).weighting.normalize(),
         lambda df: Sample(df, Design(wgt="pw", psu="dnum")).update_design(psu=None),
@@ -185,50 +174,47 @@ def test_rows_changed_with_lineage_are_refused(chain, setter):
 def test_each_kind_of_lineage_blocks_a_row_change(apiclus1, build):
     s = build(apiclus1)
     with pytest.raises(DesignError, match="DATA_ROWS_CHANGED"):
-        s.set_data(s.data.head(100))
+        s = s.update_data(s.data.head(100))
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_rows_changed_on_a_plain_design_are_accepted(apiclus1, setter):
+def test_rows_changed_on_a_plain_design_are_accepted(apiclus1):
     s = Sample(apiclus1, Design(wgt="pw", psu="dnum"))
     with no_warnings():
-        getattr(s, setter)(s.data.head(100))
+        s = s.update_data(s.data.head(100))
     assert s.n_records == 100
 
 
 def test_plain_design_weight_is_still_protected(apiclus1):
     s = Sample(apiclus1, Design(wgt="pw", psu="dnum"))
     with pytest.raises(DesignError, match="WEIGHT_OVERWRITE"):
-        s.set_data(_changed(s.data, "pw"))
+        s = s.update_data(_changed(s.data, "pw"))
 
 
-@pytest.mark.parametrize("setter", list(SETTERS))
-def test_missing_record_column_is_refused_before_anything_changes(chain, setter):
+def test_missing_record_column_is_refused_before_anything_changes(chain):
     s = chain()
     state = _state(s)
     with pytest.raises(ValueError, match="Design references columns not found in data"):
-        SETTERS[setter](s, s.data.drop("rk"))
+        s.update_data(s.data.drop("rk"))
     _assert_untouched(s, state)
 
 
 def test_dropping_a_history_only_column_is_accepted(chain):
     s = chain()
     with no_warnings():
-        s.set_data(s.data.drop(CELLS))
+        s = s.update_data(s.data.drop(CELLS))
     # The raking snapshot is gone, so the raked design is not restored: the
     # record is dropped and the replicates reset, as for any other weight.
     with pytest.warns(UserWarning, match="rep_wgts="):
-        s.update_design(wgt="rk")
+        s = s.update_design(wgt="rk")
     assert s.design.wgt_adjustment is None
     assert s.design.rep_wgts is None
 
 
-@pytest.mark.parametrize("setter", ["set_data", "update_data"])
-def test_a_late_failure_restores_the_sample(chain, setter):
+def test_a_late_failure_restores_the_sample(chain):
     s = chain()
     state = _state(s)
     with pytest.raises(TypeError, match="Population size column"):
-        getattr(s, setter)(s.data.with_columns(pl.col("fpc").cast(pl.String)))
+        s = s.update_data(s.data.with_columns(pl.col("fpc").cast(pl.String)))
     data, design, history, _, meta, n_warn = state
     assert s._data.equals(data)
     assert s._design == design and s._design_history == history
@@ -237,11 +223,11 @@ def test_a_late_failure_restores_the_sample(chain, setter):
         _se(s)
 
 
-def test_clone_carries_history_and_validates_columns(chain):
+def test_update_data_carries_history_and_validates_columns(chain):
     s = chain()
     with no_warnings():
-        c = s.clone(data=s.data)
+        c = s.update_data(s.data)
         assert_allclose(_se(c), _se(s))
     assert c.design_history == s.design_history
     with pytest.raises(ValueError, match="not found in data"):
-        s.clone(data=s.data.drop("rk"))
+        s.update_data(s.data.drop("rk"))

@@ -83,7 +83,7 @@ def _selected_ea_sample() -> Sample:
     df = _ea_frame()
     design = Design(mos="mos", stratum="region", psu="ea")
     samp = Sample(data=df, design=design)
-    return samp.sampling.pps_sys(n=3, rstate=RNG, certainty_threshold=1.0)
+    return samp.sampling.pps_sys(n=3, rng=RNG, certainty_threshold=1.0)
 
 
 def _hh_sample_obj() -> Sample:
@@ -97,7 +97,7 @@ def _hh_sample_obj() -> Sample:
 def _selected_hh_sample() -> Sample:
     """Pre-selected household sample: 2 HHs per EA."""
     hh = _hh_sample_obj()
-    return hh.sampling.srs(n=2, by="ea", rstate=RNG)
+    return hh.sampling.srs(n=2, by="ea", rng=RNG)
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +297,7 @@ class TestChainingThroughSelection:
     def _run(self):
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame())
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(99))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(99))
         return ea, hh_sample
 
     def test_combined_prob_column_present(self):
@@ -421,7 +421,7 @@ class TestCustomNames:
         """Custom names should propagate through subsequent selection."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame(), prob_name="pi_hh", wgt_name="w_hh")
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(7))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(7))
         assert "pi_hh" in hh_sample.data.columns
         assert "w_hh" in hh_sample.data.columns
         assert hh_sample.design.prob == "pi_hh"
@@ -431,7 +431,7 @@ class TestCustomNames:
         """Combined prob under custom name must equal pi_stage1 * pi_stage2."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame(), prob_name="psu_prob")
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(11))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(11))
         for row in hh_sample.data.iter_rows(named=True):
             expected = row[SVY_PROB_STAGE1] * row[SVY_PROB_STAGE2]
             assert np.isclose(row["psu_prob"], expected, atol=1e-10), (
@@ -442,7 +442,7 @@ class TestCustomNames:
         """Custom weight must equal 1 / custom_prob."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame(), prob_name="psu_prob", wgt_name="psu_wgt")
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(11))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(11))
         for row in hh_sample.data.iter_rows(named=True):
             assert np.isclose(row["psu_wgt"], 1.0 / row["psu_prob"], atol=1e-10)
 
@@ -451,7 +451,7 @@ class TestCustomNames:
         svy_sample_weight columns should not be present as the combined output."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame(), prob_name="psu_prob", wgt_name="psu_wgt")
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(11))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(11))
         # The combined cols should be under custom names
         assert "psu_prob" in hh_sample.data.columns
         assert "psu_wgt" in hh_sample.data.columns
@@ -464,7 +464,7 @@ class TestCustomNames:
         custom output names."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame(), prob_name="psu_prob", wgt_name="psu_wgt")
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(11))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(11))
         assert SVY_PROB_STAGE1 in hh_sample.data.columns
         assert SVY_WGT_STAGE1 in hh_sample.data.columns
 
@@ -534,7 +534,7 @@ class TestErrorCases:
         from svy.core.constants import SVY_PROB
 
         samp._data = samp._data.with_columns(pl.lit(0.5).alias(SVY_PROB))
-        samp._design = samp._design.fill_missing(prob=SVY_PROB)
+        samp._design = samp._design._fill_missing(prob=SVY_PROB)
         with pytest.raises(Exception, match="no PSU"):
             samp.sampling.add_stage(_hh_frame())
 
@@ -581,7 +581,7 @@ class TestMultiColumnPSU:
         df = self._ea_multi()
         design = Design(mos="mos", psu=("region", "ea"))
         samp = Sample(data=df, design=design)
-        ea_sel = samp.sampling.pps_sys(n=3, rstate=RNG, certainty_threshold=1.0)
+        ea_sel = samp.sampling.pps_sys(n=3, rng=RNG, certainty_threshold=1.0)
 
         hh_design = Design(psu=("region", "ea"))
         hh = Sample(data=self._hh_multi(), design=hh_design)
@@ -633,7 +633,7 @@ class TestProbabilityCorrectness:
         """Combined probabilities must be in (0, 1]."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame())
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(5))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(5))
         probs = hh_sample.data[SVY_PROB].to_list()
         for p in probs:
             assert 0.0 < p <= 1.0 + 1e-10, f"prob={p} out of range"
@@ -641,7 +641,7 @@ class TestProbabilityCorrectness:
     def test_combined_weight_positive(self):
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame())
-        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rstate=np.random.default_rng(5))
+        hh_sample = hh_stage.sampling.srs(n=2, by="ea", rng=np.random.default_rng(5))
         wgts = hh_sample.data[SVY_WEIGHT].to_list()
         for w in wgts:
             assert w > 0, f"weight={w} not positive"
@@ -684,7 +684,7 @@ class TestCornerCases:
         df = pl.DataFrame({"ea": [1], "mos": [100.0]})
         design = Design(mos="mos", psu="ea")
         samp = Sample(data=df, design=design)
-        ea_sel = samp.sampling.pps_sys(n=1, rstate=RNG, certainty_threshold=1.0)
+        ea_sel = samp.sampling.pps_sys(n=1, rng=RNG, certainty_threshold=1.0)
 
         hh_df = pl.DataFrame(
             {
@@ -701,7 +701,7 @@ class TestCornerCases:
         """Select 1 HH per EA after add_stage — combined probs correct."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame())
-        hh_sample = hh_stage.sampling.srs(n=1, by="ea", rstate=np.random.default_rng(13))
+        hh_sample = hh_stage.sampling.srs(n=1, by="ea", rng=np.random.default_rng(13))
         # 1 HH per EA × 3 EAs = 3
         assert hh_sample.data.height == 3
         # All probs positive
@@ -711,7 +711,7 @@ class TestCornerCases:
         """Select all 3 HHs per EA — stage-2 probs should all be 1.0."""
         ea = _selected_ea_sample()
         hh_stage = ea.sampling.add_stage(_hh_frame())
-        hh_sample = hh_stage.sampling.srs(n=3, by="ea", rstate=np.random.default_rng(17))
+        hh_sample = hh_stage.sampling.srs(n=3, by="ea", rng=np.random.default_rng(17))
         assert hh_sample.data.height == 9
         stage2_probs = hh_sample.data[SVY_PROB_STAGE2].to_list()
         for p in stage2_probs:
@@ -732,7 +732,7 @@ class TestCornerCases:
         hh_stage = ea.sampling.add_stage(hh)
         hh_stage = hh_stage.update_design(mos="income")
         hh_sample = hh_stage.sampling.pps_sys(
-            n=2, by="ea", rstate=np.random.default_rng(21), certainty_threshold=1.0
+            n=2, by="ea", rng=np.random.default_rng(21), certainty_threshold=1.0
         )
         assert SVY_PROB in hh_sample.data.columns
         assert SVY_PROB_STAGE1 in hh_sample.data.columns

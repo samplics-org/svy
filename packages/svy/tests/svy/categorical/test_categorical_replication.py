@@ -99,7 +99,7 @@ def test_tabulate_matches_r(frame, rep, key):
     counts = cat.tabulate(*args, units="count", method="replication", **kw)
     r = R[rep][key]
 
-    pos = {(c.rowvar, c.colvar): i for i, c in enumerate(props.estimates)}
+    pos = {(c.row, c.col): i for i, c in enumerate(props.estimates)}
     order = [pos[k] for k in _r_cell_keys(r["names"], len(args) == 2)]
     assert len(order) == len(props.estimates)
     _close([props.estimates[i].est for i in order], r["prop"])
@@ -117,22 +117,24 @@ def test_tabulate_matches_r(frame, rep, key):
         _close([st.chisq.value, st.chisq.p_value], [rc["chisq"], rc["chisq_p"]])
 
 
-def _one(res, r) -> None:
-    est = res.estimates[0]
+def _one(res, r, i=0) -> None:
+    row = res.tests[i]
+    est = [e for e in res.estimates if e.by_level == row.by_level][0]
     _close(
-        [est.est, est.se, res.stats.t, res.stats.df, res.stats.p_value],
+        [est.est, est.se, row.t, row.df, row.p_value],
         [r["est"], r["se"], r["t"], r["df"], r["p"]],
     )
 
 
-def _two(res, r) -> None:
-    d = res.diff[0]
+def _two(res, r, i=0) -> None:
+    d = res.tests[i]
+    ests = [e for e in res.estimates if e.by_level == d.by_level]
     _close(
-        [d.diff, d.se, res.stats.t, res.stats.df, res.stats.p_value],
+        [d.diff, d.se, d.t, d.df, d.p_value],
         [r["diff"], r["se"], r["t"], r["df"], r["p"]],
     )
-    _close([e.est for e in res.estimates], r["means"])
-    _close([e.se for e in res.estimates], r["mean_se"])
+    _close([e.est for e in ests], r["means"])
+    _close([e.se for e in ests], r["mean_se"])
 
 
 @pytest.mark.parametrize("rep", METHODS)
@@ -147,7 +149,10 @@ class TestTTest:
     def test_paired(self, frame, rep):
         res = _sample(frame, rep).categorical.ttest("y", y_pair="y2", method="replication")
         r = R[rep]["tt_paired"]
-        _close([res.estimates[0].est, res.stats.t, res.stats.p_value], [r["est"], r["t"], r["p"]])
+        _close(
+            [res.estimates[0].est, res.tests[0].t, res.tests[0].p_value],
+            [r["est"], r["t"], r["p"]],
+        )
 
     def test_two_sample(self, frame, rep):
         res = _sample(frame, rep).categorical.ttest("y", group="grp", method="replication")
@@ -163,22 +168,23 @@ class TestTTest:
         two = cat.ttest("y", group="grp", by="region", method="replication")
         two_where = cat.ttest("y", group="grp", by="region", where=W, method="replication")
         for i, reg in enumerate(REGIONS):
-            _one(one[i], R[rep][f"tt1_by_{reg}"])
-            _two(two[i], R[rep][f"tt2_by_{reg}"])
-            _two(two_where[i], R[rep][f"tt2_where_by_{reg}"])
+            _one(one, R[rep][f"tt1_by_{reg}"], i)
+            _two(two, R[rep][f"tt2_by_{reg}"], i)
+            _two(two_where, R[rep][f"tt2_where_by_{reg}"], i)
 
 
-def _rank2(res, r) -> None:
+def _rank2(res, r, i=0) -> None:
+    row = res.tests[i]
     _close(
-        [res.diff[0].diff, res.stats.value, res.stats.df, res.stats.p_value],
+        [row.diff, row.t, row.df, row.p_value],
         [r["delta"], r["t"], r["df"], r["p"]],
     )
 
 
-def _rankk(res, r) -> None:
-    st = res.stats
+def _rankk(res, r, i=0) -> None:
+    st = res.tests[i]
     _close(
-        [st.value * st.df_num, st.df_num, st.df_den, st.p_value],
+        [st.f * st.df_num, st.df_num, st.df_den, st.p_value],
         [r["chisq"], r["ndf"], r["ddf"], r["p"]],
     )
 
@@ -226,9 +232,9 @@ class TestRankTest:
             "y", group="grp", score_fn=_squared, by="region", method="replication"
         )
         for i, reg in enumerate(REGIONS):
-            _rank2(two[i], R[rep][f"rk_by_{reg}"])
-            _rankk(k[i], R[rep][f"rkk_by_{reg}"])
-            _rank2(custom[i], R[rep][f"rkc_by_{reg}"])
+            _rank2(two, R[rep][f"rk_by_{reg}"], i)
+            _rankk(k, R[rep][f"rkk_by_{reg}"], i)
+            _rank2(custom, R[rep][f"rkc_by_{reg}"], i)
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -303,9 +309,9 @@ def test_replicate_df_does_not_shrink_on_a_domain(frame):
     where = svy.col("region") == "north"
     tbl = cat.tabulate("a", "b", where=where, method="replication")
     assert tbl.stats.f.df_den == pytest.approx(11 * tbl.stats.f.df_num)
-    assert cat.ttest("y", where=where, method="replication").stats.df == 10
+    assert cat.ttest("y", where=where, method="replication").tests[0].df == 10
     k = cat.ranktest("y", group="k3", score="median", where=where, method="replication")
-    assert k.stats.df_den == 9
+    assert k.tests[0].df_den == 9
 
 
 def test_percent_and_count_total_scale_the_proportions(frame):

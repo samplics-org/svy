@@ -128,9 +128,9 @@ class TestWhereBasic:
         assert len(result.estimates) == 1
         assert result.estimates[0].est > 0
         assert result.estimates[0].se > 0
-        assert result.where_clause is not None
-        assert "age" in result.where_clause
-        assert "18" in result.where_clause
+        assert result.where is not None
+        assert "age" in result.where
+        assert "18" in result.where
 
     def test_mean_with_where_multiple_conditions_list(self, simple_sample: Sample):
         """Test mean estimation with multiple where conditions as a list."""
@@ -141,8 +141,8 @@ class TestWhereBasic:
 
         assert isinstance(result, Estimate)
         assert len(result.estimates) == 1
-        assert result.where_clause is not None
-        assert "&" in result.where_clause
+        assert result.where is not None
+        assert "&" in result.where
 
     def test_mean_with_where_combined_expression(self, simple_sample: Sample):
         """Test mean estimation with combined where expression using &."""
@@ -164,7 +164,7 @@ class TestWhereBasic:
         assert isinstance(result, Estimate)
         assert len(result.estimates) == 1
         assert result.estimates[0].est > 0
-        assert result.where_clause is not None
+        assert result.where is not None
 
     def test_prop_with_where(self, simple_sample: Sample):
         """Test proportion estimation with where condition."""
@@ -189,7 +189,7 @@ class TestWhereBasic:
 
         assert isinstance(result, Estimate)
         assert len(result.estimates) == 1
-        assert result.where_clause is not None
+        assert result.where is not None
 
 
 # =============================================================================
@@ -217,8 +217,8 @@ class TestWhereWithBy:
         assert genders == {"Male", "Female"}
 
         # Verify where clause is recorded
-        assert result.where_clause is not None
-        assert "age" in result.where_clause
+        assert result.where is not None
+        assert "age" in result.where
 
     def test_prop_with_where_and_by_hiv_example(self, hiv_sample: Sample):
         """
@@ -541,10 +541,10 @@ class TestWhereClauseDisplay:
             where=col("age") >= 18,
         )
 
-        assert result.where_clause is not None
-        assert "age" in result.where_clause
-        assert ">=" in result.where_clause
-        assert "18" in result.where_clause
+        assert result.where is not None
+        assert "age" in result.where
+        assert ">=" in result.where
+        assert "18" in result.where
 
     def test_where_clause_multiple_conditions(self, simple_sample: Sample):
         """Test where_clause string for multiple conditions."""
@@ -553,10 +553,10 @@ class TestWhereClauseDisplay:
             where=[col("age") >= 18, col("gender") == "Male"],
         )
 
-        assert result.where_clause is not None
-        assert "&" in result.where_clause
-        assert "age" in result.where_clause
-        assert "gender" in result.where_clause
+        assert result.where is not None
+        assert "&" in result.where
+        assert "age" in result.where
+        assert "gender" in result.where
 
     def test_where_clause_dict_format(self, simple_sample: Sample):
         """Test where_clause with dict-style where argument."""
@@ -565,9 +565,9 @@ class TestWhereClauseDisplay:
             where={"gender": "Male"},
         )
 
-        assert result.where_clause is not None
-        assert "gender" in result.where_clause
-        assert "Male" in result.where_clause
+        assert result.where is not None
+        assert "gender" in result.where
+        assert "Male" in result.where
 
     def test_where_clause_in_str_output(self, simple_sample: Sample):
         """Test that where_clause appears in string representation."""
@@ -583,7 +583,7 @@ class TestWhereClauseDisplay:
         """Test that where_clause is None when where is not used."""
         result = simple_sample.estimation.mean("income")
 
-        assert result.where_clause is None
+        assert result.where is None
 
 
 # =============================================================================
@@ -682,9 +682,9 @@ class TestWhereConsistency:
         ratio_result = simple_sample.estimation.ratio("income", "health_score", where=where_cond)
 
         # All should have the same where clause string
-        assert mean_result.where_clause == total_result.where_clause
-        assert mean_result.where_clause == prop_result.where_clause
-        assert mean_result.where_clause == ratio_result.where_clause
+        assert mean_result.where == total_result.where
+        assert mean_result.where == prop_result.where
+        assert mean_result.where == ratio_result.where
 
     def test_where_with_different_ci_methods(self, hiv_sample: Sample):
         """Test where works with different CI methods for proportions."""
@@ -757,9 +757,9 @@ class TestWhereIntegration:
         assert len(result.estimates) > 0
 
         # Verify where clause is captured
-        assert result.where_clause is not None
-        assert "bt_status" in result.where_clause
-        assert "age" in result.where_clause
+        assert result.where is not None
+        assert "bt_status" in result.where
+        assert "age" in result.where
 
         # Verify results are sensible
         for est in result.estimates:
