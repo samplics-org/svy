@@ -8,6 +8,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Changed
 
+- **Breaking: svy needs Python 3.13 or later, numpy 2.3 or later and scipy 1.15 or later,** following the Scientific Python ecosystem's SPEC 0 (Python supported three years from its release, numpy and scipy two). Python 3.11 and 3.12, numpy 2.0 to 2.2 and scipy 1.13 and 1.14 are no longer supported.
 - **Breaking: `median(q_method=)` and `quantile(q_method=)` become `quantile_rule=`,** and so do `Estimate.q_method` and `EstimateData.q_method`. Values are unchanged.
 - **Breaking: a quantile row's probability is `ParamEst.p`, as in `quantile(p=)`,** no longer `prob`; `to_polars()` names the column `p` and `ParamEstData.prob` becomes `.p`.
 - **Breaking: `Estimate.to_polars_printable()` is private.** Use `to_polars()`, or `str()` for the printed table.

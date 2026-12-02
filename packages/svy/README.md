@@ -73,6 +73,10 @@ print(tot_exp_mean)
 
 ---
 
+## Standards
+
+svy follows the Scientific Python ecosystem's [SPEC 0](https://scientific-python.org/specs/spec-0000/): it supports each Python version for three years after its release and numpy and scipy for two, raising its minimums as each window closes.
+
 ## Related Packages
 
 | Package                                     | Purpose                         | Install               |

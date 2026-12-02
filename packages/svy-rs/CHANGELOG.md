@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: svy-rs needs Python 3.13 or later,** following the Scientific Python ecosystem's SPEC 0; its wheels are built for the stable ABI from 3.13 (`abi3-py313`).
+
 ### Fixed
 
 - The calibration sweep with `pins_total=false` adds `prev_w_i · Σx / Σprev_w` over in-scope rows after the fixed-total sweep, for every `SweepKind`; `sweep_shares` is gone. `Raking` no longer ignores `pins_total`. Thanks to @soodoku.
