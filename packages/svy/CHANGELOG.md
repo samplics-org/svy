@@ -98,6 +98,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **Taylor SEs of totals after `poststratify(shares=)` and `rake(shares=)` carry the variance of the free weight total.** `poststratify(shares=)` and a bounded `rake(shares=)` linearized a different estimator (the SE of a total could be 20% low to 45% high), and an unbounded `rake(shares=)` held the total fixed, so `total("one")` had SE 0. Totals now match the delta method and R's `svycontrast`; means, proportions and ratios are unchanged. Thanks to @soodoku for the report and the fix (#452).
 - **Negative binomial fits with an estimated `theta` credit a calibration in their SEs.** After `poststratify`, `rake` or `calibrate`, the coefficient and `theta` SEs answered as if the weights were fixed (a fixed-`theta` fit already credited it); they now match R's `svymle` on the calibrated design, with `where=` too. Thanks to @soodoku (#456).
 - **Taylor SEs of `cov()` and `corr()` credit a calibration**, as R's `svyvar` does. After `poststratify`, `rake` or `calibrate` they answered as if the weights were fixed. Thanks to @soodoku (#457).
 - **Replicate weights after `poststratify(shares=)` and `rake(shares=)` keep each replicate's own total.** Every replicate was scaled to the full-sample total, so `method="replication"` gave `total("one")` an SE of 0 and left the variance of the weight total out of other totals' SEs. Each replicate now keeps its own in-scope total, bounded raking included, as the Taylor variance does. Thanks to @soodoku (#458).
