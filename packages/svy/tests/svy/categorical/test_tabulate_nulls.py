@@ -104,7 +104,7 @@ def test_two_way_cells_and_rao_scott_f_match_r(sample):
 @pytest.mark.parametrize("replicate", [False, True])
 def test_agrees_with_where_and_prop(sample, replicate):
     s = sample.weighting.create_jk_wgts() if replicate else sample
-    method = "replication" if replicate else None
+    method = "replication" if replicate else "taylor"
     plain = _cells(s.categorical.tabulate("a", method=method, drop_nulls=True))
     scoped = _cells(
         s.categorical.tabulate("a", where=pl.col("w") > 0, method=method, drop_nulls=True)

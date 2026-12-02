@@ -340,7 +340,7 @@ def join(
         for src, dst in brought.items():
             meta = other_meta.get(src)
             if meta is not None:
-                target._metadata.set(dst, meta.clone(name=dst))
+                target._metadata.set(dst, meta._clone(name=dst))
 
     if n_unmatched:
         target.warn(

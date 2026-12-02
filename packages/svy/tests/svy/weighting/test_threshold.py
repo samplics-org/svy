@@ -16,7 +16,7 @@ from numpy.testing import assert_allclose
 
 import svy
 
-from svy import Cap, Design, Sample, Threshold, TrimConfig
+from svy import Design, Sample, Threshold, TrimConfig
 from svy.weighting.types import resolve_threshold
 
 
@@ -107,9 +107,10 @@ def test_unknown_stat():
 # ---------------------------------------------------------------------------
 
 
-def test_cap_is_the_same_class():
-    assert Cap is Threshold is svy.Threshold is svy.Cap
-    assert Cap("median", 3.5) == Threshold("median", 3.5)
+def test_one_name():
+    assert Threshold is svy.Threshold is svy.weighting.Threshold
+    with pytest.raises(AttributeError, match=r"svy\.Threshold"):
+        svy.Cap
 
 
 @pytest.mark.parametrize(

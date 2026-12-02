@@ -35,7 +35,7 @@ def test_round_trip_and_table(sample):
     c = sample.estimation.mean("y", by="g").contrast(svy.estd("A") - svy.estd("B"))
     d = from_json(to_json(c))
     assert isinstance(d, ContrastData)
-    assert (d.param, d.y, d.method, d.alpha) == ("Mean", "y", "Taylor", 0.05)
+    assert (d.param, d.y, d.variance, d.alpha) == ("Mean", "y", "Taylor", 0.05)
     assert d.df == pytest.approx(c.df)
     assert to_polars(d).equals(c.to_polars())
     assert serialize(c) == d
@@ -57,7 +57,7 @@ def test_proportion_and_replication(sample):
     )
     d = from_json(to_json(c))
     assert d.param == "Proportion" and d.y == "b"
-    assert d.method != "Taylor"
+    assert d.variance != "Taylor"
     assert to_polars(d).equals(c.to_polars())
 
 
@@ -85,7 +85,7 @@ def test_bare_contrast_has_no_source():
     from svy.estimation.contrast import Contrast, ContrastEst
 
     row = ContrastEst("c", 1.0, 0.5, 0.5, 0.0, 2.0, 2.0, 0.05, 10.0)
-    d = serialize(Contrast([row], np.eye(1), alpha=0.05, df=10.0, method="Taylor"))
+    d = serialize(Contrast([row], np.eye(1), alpha=0.05, df=10.0, variance="Taylor"))
     assert (d.param, d.y) == (None, None)
 
 

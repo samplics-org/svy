@@ -9,15 +9,17 @@ should import from Sample or touch survey design directly.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
 import polars as pl
 
 from svy.core.terms import Cat, Cross, Feature
+from svy.errors import WeightingError
 
 
 if TYPE_CHECKING:
+    from svy.core.design import RepWeights
     from svy.core.types import NDArray
 
 
@@ -179,3 +181,24 @@ def _num_sort_key_token(tok: str) -> tuple[int, float | str]:
         return (0, float(tok))
     except Exception:
         return (1, tok)
+
+
+def check_new_columns(
+    columns: Sequence[str],
+    wgt_name: str,
+    rep_wgts: RepWeights | None,
+    *,
+    where: str,
+    method: str,
+) -> None:
+    """Refuse a ``wgt_name`` whose column, or one of the replicates written with it, exists.
+
+    ``rep_wgts`` are the replicates the call adjusts (None when it adjusts none).
+    """
+    n_reps = len(rep_wgts.columns) if rep_wgts is not None else 0
+    existing = set(columns)
+    new = [wgt_name, *(f"{wgt_name}{i}" for i in range(1, n_reps + 1))]
+    if any(c in existing for c in new):
+        raise WeightingError.wgt_name_exists(
+            where=where, method=method, wgt_name=wgt_name, existing=existing, n_reps=n_reps
+        )

@@ -62,12 +62,9 @@ class TestGeneratedJknMatchesR:
         assert e.se == pytest.approx(1718.17426740466, rel=REL)
 
     def test_mse_centering_matches_r(self, jk_sample):
-        """variance_center='estimate' == R's mse=TRUE. The jackknife branch
-        previously ignored the parameter and always centered on the
-        replicate mean."""
-        r = jk_sample.estimation.mean(
-            "income", method="replication", drop_nulls=True, variance_center="estimate"
-        )
+        """variance_center='estimate' == R's mse=TRUE."""
+        mse = jk_sample.set_design(jk_sample.design.update_rep_weights(variance_center="estimate"))
+        r = mse.estimation.mean("income", method="replication", drop_nulls=True)
         assert r.estimates[0].se == pytest.approx(1720.80068178043, rel=REL)
 
     def test_total_matches_r(self, jk_sample):

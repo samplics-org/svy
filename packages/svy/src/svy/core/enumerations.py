@@ -384,12 +384,6 @@ class SingletonDomains(StrEnum):
 
 
 @unique
-class TableType(StrEnum):
-    ONE_WAY = "One-Way"
-    TWO_WAY = "Two-Way"
-
-
-@unique
 class TableUnits(StrEnum):
     PROPORTION = "Proportion"
     PERCENT = "Percent"

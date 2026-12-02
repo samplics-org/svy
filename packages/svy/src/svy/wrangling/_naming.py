@@ -150,8 +150,8 @@ def _update_metadata_keys(sample: "Sample", renames: dict[str, str]) -> None:
     for old_name, new_name in renames.items():
         var_meta = meta.get(old_name)
         if var_meta is not None:
-            meta.remove(old_name)
-            meta.set(new_name, var_meta.clone(name=new_name))
+            meta._remove(old_name)
+            meta.set(new_name, var_meta._clone(name=new_name))
 
 
 # -------------------------------------------------------------------

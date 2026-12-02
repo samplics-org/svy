@@ -33,7 +33,7 @@ class TestSizeMean:
         "kwargs, n",
         [
             ({}, 32),  # R: (qnorm(.975)+qnorm(.8))^2/.25 = 31.40; Stata knownsd N = 32
-            ({"two_sides": False}, 25),  # 24.73; Stata onesided N = 25
+            ({"alternative": "greater"}, 25),  # 24.73; Stata onesided N = 25
             ({"alpha": 0.01, "power": 0.9}, 60),  # ((qnorm(.995)+qnorm(.9))/.5)^2 = 59.5
             ({"power": 0.5}, 16),  # z_b = 0: (qnorm(.975)/.5)^2 = 15.4
         ],
@@ -43,15 +43,15 @@ class TestSizeMean:
 
     def test_superiority_margin(self):
         # R: ceiling(((qnorm(.95)+qnorm(.8))/(.5-.2))^2) = 69
-        assert SampleSize().test_mean(0, 0.5, 1, two_sides=False, delta=0.2).n == 69
+        assert SampleSize().test_mean(0, 0.5, 1, alternative="greater", delta=0.2).n == 69
 
     def test_non_inferiority_margin(self):
         # epsilon = 0, delta = -0.2: ceiling(((qnorm(.95)+qnorm(.8))/.2)^2) = 155
-        assert SampleSize().test_mean(0, 0, 1, two_sides=False, delta=-0.2).n == 155
+        assert SampleSize().test_mean(0, 0, 1, alternative="greater", delta=-0.2).n == 155
 
     def test_equivalence(self):
         # eps = 0.1, delta = 0.5, z_b = qnorm((1 + .8)/2): ceiling(((qnorm(.95)+z_b)/.4)^2) = 54
-        assert SampleSize().test_mean(0, 0.1, 1, delta=0.5).n == 54
+        assert SampleSize().test_mean(0, 0.1, 1, delta=0.5, alternative="equivalence").n == 54
 
     def test_negative_effect_gives_same_n(self):
         assert SampleSize().test_mean(0, -0.5, 1).n == 32
@@ -61,7 +61,7 @@ class TestSizeMean:
 
     def test_pipeline_deff_fpc_nonresponse(self):
         # n0 32 -> x2 = 64 -> N=500: ceil(500*64/563) = 57 -> /0.8 = 71.25 -> 72
-        size = SampleSize().test_mean(0, 0.5, 1, deff=2, pop_size=500, resp_rate=0.8).size
+        (size,) = SampleSize().test_mean(0, 0.5, 1, deff=2, pop_size=500, resp_rate=0.8).size
         assert (size.n0, size.n1_deff, size.n2_fpc, size.n) == (32, 64, 57, 72)
 
     def test_stratified_equals_scalar_per_stratum(self):
@@ -75,11 +75,13 @@ class TestSizeMean:
     def test_target_records_the_call(self):
         t = SampleSize().test_mean(0, 0.5, 1, deff=2).target
         assert isinstance(t, TargetTestMean)
-        assert (t.mu0, t.mu1, t.sigma, t.deff, t.method) == (0, 0.5, 1, 2, "wald")
+        assert (t.mu0, t.mu1, t.sigma, t.deff) == (0, 0.5, 1, 2)
 
-    def test_replaces_the_goal_held(self):
+    def test_returns_a_new_sample_size(self):
         ss = SampleSize().allocate(20, pop_size={"a": 10, "b": 30})
-        assert ss.test_mean(0, 0.5, 1).n == 32 and ss.allocation is None
+        out = ss.test_mean(0, 0.5, 1)
+        assert out.n == 32 and out.allocation is None
+        assert ss.n == {"a": 5, "b": 15}
 
 
 class TestSizeProp:
@@ -98,7 +100,7 @@ class TestSizeProp:
         "method, n", [("wald", 149), ("score", 153), ("arcsine", 153)]
     )  # 148.38, 152.46, 152.49
     def test_one_sided(self, method, n):
-        assert SampleSize().test_prop(0.5, 0.6, method=method, two_sides=False).n == n
+        assert SampleSize().test_prop(0.5, 0.6, method=method, alternative="greater").n == n
 
     def test_default_method_is_wald(self):
         assert SampleSize().test_prop(0.5, 0.6).target.method == "wald"
@@ -112,7 +114,7 @@ class TestSizeProp:
 
     def test_pipeline(self):
         # R: n0 189 -> ceil(1.5 * 189) = 284 -> ceil(2000*284/2283) = 249 -> ceil(249/.9) = 277
-        size = SampleSize().test_prop(0.5, 0.6, deff=1.5, pop_size=2000, resp_rate=0.9).size
+        (size,) = SampleSize().test_prop(0.5, 0.6, deff=1.5, pop_size=2000, resp_rate=0.9).size
         assert (size.n0, size.n1_deff, size.n2_fpc, size.n) == (189, 284, 249, 277)
 
     def test_stratified(self):
@@ -129,9 +131,16 @@ class TestSizeErrors:
         "call",
         [
             lambda: SampleSize().test_mean(0, 0, 1),  # eps == 0
-            lambda: SampleSize().test_mean(0, 0.2, 1, two_sides=False, delta=0.2),  # eps == delta
-            lambda: SampleSize().test_mean(0, 0.1, 1, two_sides=False, delta=0.3),  # eps < delta
-            lambda: SampleSize().test_mean(0, 0.6, 1, delta=0.5),  # |eps| >= delta, equivalence
+            lambda: SampleSize().test_mean(
+                0, 0.2, 1, alternative="greater", delta=0.2
+            ),  # eps == delta
+            lambda: SampleSize().test_mean(
+                0, 0.1, 1, alternative="greater", delta=0.3
+            ),  # eps < delta
+            lambda: SampleSize().test_mean(0, 0.6, 1, delta=0.5, alternative="equivalence"),
+            lambda: SampleSize().test_mean(
+                0, 0.5, 1, alternative="less"
+            ),  # effect on the null side
             lambda: SampleSize().test_prop(0.5, 0.5),
             lambda: SampleSize().test_prop(0.5, 0.5, method="arcsine"),
         ],
@@ -143,7 +152,7 @@ class TestSizeErrors:
 
     def test_infeasible_names_the_method(self):
         with pytest.raises(SelectionError, match="SampleSize.test_mean"):
-            SampleSize().test_mean(0, 0.1, 1, two_sides=False, delta=0.3)
+            SampleSize().test_mean(0, 0.1, 1, alternative="greater", delta=0.3)
 
     @pytest.mark.parametrize("method", ["score", "arcsine"])
     def test_margin_needs_wald(self, method):
@@ -200,18 +209,26 @@ class TestSizeErrors:
         with pytest.raises(SelectionError) as e:
             SampleSize().test_prop(0.5, 0.6, method="fleiss")
         assert _code(e) == Code.INVALID_CHOICE
-        with pytest.raises(SelectionError) as e:
-            SampleSize().test_mean(0, 0.5, 1, method="score")
-        assert _code(e) == Code.INVALID_CHOICE
+        with pytest.raises(TypeError, match="method"):
+            SampleSize().test_mean(0, 0.5, 1, method="wald")
 
     def test_method_is_case_insensitive(self):
         assert SampleSize().test_prop(0.5, 0.6, method="Score").n == 194
 
-    @pytest.mark.parametrize("two_sides", [1, "yes", None])
-    def test_two_sides_is_a_bool(self, two_sides):
+    @pytest.mark.parametrize("alternative", [True, "one-sided", None, "Greater"])
+    def test_alternative_choices(self, alternative):
         with pytest.raises(SelectionError) as e:
-            SampleSize().test_mean(0, 0.5, 1, two_sides=two_sides)
-        assert _code(e) == Code.INVALID_TYPE
+            SampleSize().test_mean(0, 0.5, 1, alternative=alternative)
+        assert _code(e) == Code.INVALID_CHOICE and e.value.param == "alternative"
+
+    @pytest.mark.parametrize(
+        "alternative, delta",
+        [("two-sided", 0.1), ("equivalence", 0.0), ("equivalence", -0.5)],
+    )
+    def test_margin_must_suit_the_alternative(self, alternative, delta):
+        with pytest.raises(SelectionError) as e:
+            SampleSize().test_mean(0, 0.1, 1, alternative=alternative, delta=delta)
+        assert _code(e) == Code.INVALID_VALUE and e.value.param == "delta"
 
     def test_mapping_keys_must_match(self):
         with pytest.raises(UsageError) as e:
@@ -236,49 +253,57 @@ class TestPowerMean:
 
     def test_one_sided(self):
         # R: pnorm(.5*sqrt(32) - qnorm(.95)); Stata onesided 0.8817
-        p = Power().test_mean(0, 0.5, 1, 32, two_sides=False).power
+        p = Power().test_mean(0, 0.5, 1, 32, alternative="greater").power
         assert p == pytest.approx(0.881709031778, abs=1e-10)
 
-    def test_one_sided_side_follows_the_effect(self):
-        up = Power().test_mean(0, 0.5, 1, 32, two_sides=False).power
-        down = Power().test_mean(0, -0.5, 1, 32, two_sides=False).power
+    def test_less_mirrors_greater(self):
+        up = Power().test_mean(0, 0.5, 1, 32, alternative="greater").power
+        down = Power().test_mean(0, -0.5, 1, 32, alternative="less").power
         assert down == pytest.approx(up, abs=1e-14)
+
+    def test_effect_on_the_null_side_has_no_power(self):
+        # R: pnorm(-.5*sqrt(32) - qnorm(.95))
+        p = Power().test_mean(0, -0.5, 1, 32, alternative="greater").power
+        assert p == pytest.approx(3.85142670436e-06, rel=1e-9)
 
     def test_two_sided_symmetric_in_effect(self):
         assert Power().test_mean(0, -0.5, 1, 32).power == pytest.approx(
             Power().test_mean(0, 0.5, 1, 32).power, abs=1e-14
         )
 
-    @pytest.mark.parametrize("two_sides, alpha", [(True, 0.05), (False, 0.05), (True, 0.2)])
-    def test_no_effect_gives_alpha(self, two_sides, alpha):
-        p = Power().test_mean(3, 3, 1, 50, two_sides=two_sides, alpha=alpha).power
+    @pytest.mark.parametrize(
+        "alternative, alpha",
+        [("two-sided", 0.05), ("greater", 0.05), ("less", 0.05), ("two-sided", 0.2)],
+    )
+    def test_no_effect_gives_alpha(self, alternative, alpha):
+        p = Power().test_mean(3, 3, 1, 50, alternative=alternative, alpha=alpha).power
         assert p == pytest.approx(alpha, abs=1e-12)
 
     def test_noninferiority(self):
         # R: pnorm((0 + .2)*sqrt(100) - qnorm(.95))
-        p = Power().test_mean(0, 0, 1, 100, two_sides=False, delta=-0.2).power
+        p = Power().test_mean(0, 0, 1, 100, alternative="greater", delta=-0.2).power
         assert p == pytest.approx(0.638760031312, abs=1e-10)
 
     def test_superiority_margin(self):
         # R: pnorm((.5 - .2)*10 - qnorm(.95))
-        p = Power().test_mean(0, 0.5, 1, 100, two_sides=False, delta=0.2).power
+        p = Power().test_mean(0, 0.5, 1, 100, alternative="greater", delta=0.2).power
         assert p == pytest.approx(0.91231453675, abs=1e-10)
 
     def test_effect_at_the_margin_gives_alpha(self):
-        p = Power().test_mean(0, 0.2, 1, 100, two_sides=False, delta=0.2).power
+        p = Power().test_mean(0, 0.2, 1, 100, alternative="greater", delta=0.2).power
         assert p == pytest.approx(0.05, abs=1e-12)
 
     def test_effect_inside_a_one_sided_margin_is_not_an_error(self):
-        p = Power().test_mean(0, 0.1, 1, 100, two_sides=False, delta=0.3).power
+        p = Power().test_mean(0, 0.1, 1, 100, alternative="greater", delta=0.3).power
         assert 0.0 < p < 0.05
 
     def test_equivalence_is_exact(self):
         # R: pnorm((.5-.1)*10 - qnorm(.95)) + pnorm((.5+.1)*10 - qnorm(.95)) - 1
-        p = Power().test_mean(0, 0.1, 1, 100, delta=0.5).power
+        p = Power().test_mean(0, 0.1, 1, 100, delta=0.5, alternative="equivalence").power
         assert p == pytest.approx(0.990735645725, abs=1e-10)
 
     def test_equivalence_outside_the_margin_stays_in_the_unit_interval(self):
-        p = Power().test_mean(0, 0.6, 1, 100, delta=0.5).power
+        p = Power().test_mean(0, 0.6, 1, 100, delta=0.5, alternative="equivalence").power
         assert p == pytest.approx(0.00408631306003, abs=1e-10)
 
     def test_deff_fpc_nonresponse_are_undone_exactly(self):
@@ -362,7 +387,7 @@ class TestPowerProp:
         [("wald", 0.88459340176), ("score", 0.877858625487), ("arcsine", 0.876922187265)],
     )
     def test_one_sided(self, method, power):
-        p = Power().test_prop(0.5, 0.6, 194, method=method, two_sides=False).power
+        p = Power().test_prop(0.5, 0.6, 194, method=method, alternative="greater").power
         assert p == pytest.approx(power, abs=1e-10)
 
     def test_effect_is_on_the_proportion_scale(self):
@@ -414,11 +439,12 @@ class TestPowerOutput:
         ]
         assert isinstance(pw.power, float) and pw.n == 194
 
-    def test_a_new_goal_replaces_the_held_one(self):
+    def test_each_goal_is_a_new_power(self):
         pw = Power()
-        pw.test_mean(0, 0.5, 1, 32)
-        pw.test_prop(0.5, 0.6, 194)
-        assert pw.target.goal == "test_prop" and len(pw.rows) == 1
+        a = pw.test_mean(0, 0.5, 1, 32)
+        b = pw.test_prop(0.5, 0.6, 194)
+        assert a is not b and pw.target is None and pw.rows == []
+        assert (a.target.goal, b.target.goal) == ("test_mean", "test_prop")
 
     def test_empty(self):
         pw = Power()
@@ -427,12 +453,13 @@ class TestPowerOutput:
 
     def test_to_polars(self):
         df = Power().test_mean(0, {"a": 0.5, "b": 0.25}, 1, 32).to_polars()
-        assert df.columns == ["stratum", "n", "n_eff", "effect", "power"]
+        assert df.columns[:7] == ["stratum", "n", "n_eff", "effect", "power", "goal", "solve"]
         assert df["stratum"].to_list() == ["a", "b"]
+        assert df["mu1"].to_list() == [0.5, 0.25] and df["mu0"].to_list() == [0, 0]
         assert df["power"][0] == pytest.approx(0.807430419433, abs=1e-10)
 
     def test_to_polars_unstratified_has_no_stratum_column(self):
-        assert Power().test_mean(0, 0.5, 1, 32).to_polars().columns == [
+        assert Power().test_mean(0, 0.5, 1, 32).to_polars().columns[:4] == [
             "n",
             "n_eff",
             "effect",
@@ -450,19 +477,13 @@ class TestPowerOutput:
         assert svy.Power is Power and "Power" in svy.__all__
 
 
-class TestExperimental:
-    def test_warns_once_and_says_so(self):
-        import sys
-
-        exp = sys.modules["svy.utils.experimental"]
-        exp._WARNED.discard("Power.test_mean")
+class TestStable:
+    def test_power_is_not_experimental(self):
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             Power().test_mean(0, 0.5, 1, 32)
-            Power().test_mean(0, 0.5, 1, 32)
-        assert [type(x.message) for x in w] == [ExperimentalWarning]
-        assert "Experimental" in Power.test_mean.__doc__
-        assert Power.test_prop.__svy_experimental__ is True
+        assert not [x for x in w if issubclass(x.category, ExperimentalWarning)]
+        assert not any(hasattr(getattr(Power, m), "__svy_experimental__") for m in dir(Power))
 
     def test_sample_size_goals_are_stable(self):
         assert not hasattr(SampleSize.test_mean, "__svy_experimental__")
@@ -475,7 +496,7 @@ class TestExperimental:
 
 GRID = [
     {},
-    {"two_sides": False},
+    {"alternative": "greater"},
     {"power": 0.9},
     {"alpha": 0.01},
     {"deff": 1.7, "resp_rate": 0.8},
@@ -509,5 +530,6 @@ class TestRoundTrip:
         assert p == pytest.approx(0.8, abs=1e-3)  # the far tail adds < 1e-3
 
     def test_equivalence_sizing_is_conservative(self):
-        n = SampleSize().test_mean(0, 0.1, 1, delta=0.5).n
-        assert Power().test_mean(0, 0.1, 1, n, delta=0.5).power >= 0.8
+        kw = dict(delta=0.5, alternative="equivalence")
+        n = SampleSize().test_mean(0, 0.1, 1, **kw).n
+        assert Power().test_mean(0, 0.1, 1, n, **kw).power >= 0.8

@@ -22,9 +22,9 @@ from svy.errors._io import IoError
 
 
 FORMATS = {
-    "sav": (svy.io.write_spss, svy.io.create_from_spss),
-    "dta": (svy.io.write_stata, svy.io.create_from_stata),
-    "xpt": (svy.io.write_sas, svy.io.create_from_xpt),
+    "sav": (svy.io.write_spss, svy.io.read_spss),
+    "dta": (svy.io.write_stata, svy.io.read_stata),
+    "xpt": (svy.io.write_sas, svy.io.read_sas),
 }
 LABELLED = ["sav", "dta"]  # XPT carries variable labels only
 
@@ -41,7 +41,9 @@ def _roundtrip(tmp_path, sample, fmt):
 
 
 def _labelled(df, var, labels):
-    return svy.Sample(df).set_value_labels(var, labels)
+    sample = svy.Sample(df)
+    sample.meta.set_value_labels({var: labels})
+    return sample
 
 
 # ---- values and missing values ----
@@ -142,7 +144,7 @@ def test_stata_writes_times_as_milliseconds_and_says_so(tmp_path):
     ],
 )
 def test_dates_in_files_read_as_dates(source, read, column, first):
-    assert read(FIXTURES / source)[column][0] == first
+    assert read(FIXTURES / source).data[column][0] == first
 
 
 # ---- names ----
@@ -209,7 +211,8 @@ def test_label_codes_of_any_spelling_are_written(tmp_path, fmt, key):
 
 def test_spss_keeps_fractional_and_text_codes(tmp_path):
     df = pl.DataFrame({"x": [1.5, 2.0], "s": ["a", "b"]})
-    sample = _labelled(df, "x", {1.5: "half", 2: "two"}).set_value_labels("s", {"a": "Alpha"})
+    sample = _labelled(df, "x", {1.5: "half", 2: "two"})
+    sample.meta.set_value_labels({"s": {"a": "Alpha"}})
     back, _ = _roundtrip(tmp_path, sample, "sav")
     assert back.meta.value_labels["x"] == {"1.5": "half", "2": "two"}
     assert back.meta.value_labels["s"] == {"a": "Alpha"}
@@ -217,11 +220,8 @@ def test_spss_keeps_fractional_and_text_codes(tmp_path):
 
 def test_stata_skips_label_sets_it_cannot_hold_and_says_so(tmp_path):
     df = pl.DataFrame({"x": [1.5, 2.0], "s": ["a", "b"], "ok": [1.0, 2.0]})
-    sample = (
-        _labelled(df, "x", {1.5: "half"})
-        .set_value_labels("s", {"a": "Alpha"})
-        .set_value_labels("ok", {1: "yes"})
-    )
+    sample = _labelled(df, "x", {1.5: "half"})
+    sample.meta.set_value_labels({"s": {"a": "Alpha"}, "ok": {1: "yes"}})
     back, warned = _roundtrip(tmp_path, sample, "dta")
     assert back.meta.value_labels["ok"] == {"1": "yes"}
     assert not back.meta.value_labels.get("x") and not back.meta.value_labels.get("s")
@@ -236,7 +236,8 @@ def test_xpt_says_value_labels_are_not_written(tmp_path):
 
 @pytest.mark.parametrize("fmt", FORMATS)
 def test_variable_labels_survive(tmp_path, fmt):
-    sample = svy.Sample(pl.DataFrame({"x": [1.0]})).set_var_label("x", "Région (déclarée)")
+    sample = svy.Sample(pl.DataFrame({"x": [1.0]}))
+    sample.meta.set_var_labels({"x": "Région (déclarée)"})
     back, _ = _roundtrip(tmp_path, sample, fmt)
     assert back.meta.var_labels["x"] == "Région (déclarée)"
 
@@ -249,12 +250,12 @@ def test_variable_labels_survive(tmp_path, fmt):
 @pytest.mark.parametrize(
     "source, reader",
     [
-        ("spss/labelled-num.sav", svy.io.create_from_spss),
-        ("spss/labelled-str.sav", svy.io.create_from_spss),
-        ("spss/labelled-num-na.sav", svy.io.create_from_spss),
-        ("stata/types.dta", svy.io.create_from_stata),
-        ("stata/tagged-na-int.dta", svy.io.create_from_stata),
-        ("sas/hadley.xpt", svy.io.create_from_xpt),
+        ("spss/labelled-num.sav", svy.io.read_spss),
+        ("spss/labelled-str.sav", svy.io.read_spss),
+        ("spss/labelled-num-na.sav", svy.io.read_spss),
+        ("stata/types.dta", svy.io.read_stata),
+        ("stata/tagged-na-int.dta", svy.io.read_stata),
+        ("sas/hadley.xpt", svy.io.read_sas),
     ],
 )
 def test_read_then_write_keeps_data_and_writable_labels(tmp_path, source, reader, target):
@@ -272,7 +273,7 @@ def test_read_then_write_keeps_data_and_writable_labels(tmp_path, source, reader
 @pytest.mark.skipif(not FIXTURES.is_dir(), reason="svy-io test data not available")
 def test_xpt_ibm_denormal_zero_reads_as_zero():
     # Written by SAS: NHANES stores a zero phlebotomy weight as an IBM denormal.
-    w = svy.io.read_xpt(FIXTURES / "sas/nhanes_ghb_l.xpt")["WTPH2YR"]
+    w = svy.io.read_sas(FIXTURES / "sas/nhanes_ghb_l.xpt").data["WTPH2YR"]
     assert (w == 0).sum() == 449
     assert w.min() == 0
 
@@ -287,6 +288,6 @@ def test_xpt_ibm_denormal_zero_reads_as_zero():
     ],
 )
 def test_tagged_missings_read_as_nulls(source, read):
-    x = read(FIXTURES / source)["x"]
+    x = read(FIXTURES / source).data["x"]
     assert x.dtype == pl.Float64
     assert x.null_count() > 0

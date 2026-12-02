@@ -18,6 +18,7 @@ import warnings
 from pathlib import Path
 
 import httpx
+import msgspec
 import pytest
 
 import svy.datasets as d
@@ -38,20 +39,24 @@ def no_httpx(monkeypatch):
 
 
 def _entry(version: str, **fields) -> Dataset:
-    return Dataset(
-        slug=SLUG,
-        title="cached",
-        description="",
-        version=version,
-        download_url="https://svylab.test/data/x.parquet",
-        sha256="",
-        size_bytes=0,
-        n_rows=0,
-        n_cols=0,
-        license="",
-        citation="",
-        source="svylab",
-        **fields,
+    """A registry entry as the catalog stores it."""
+    return msgspec.convert(
+        {
+            "slug": SLUG,
+            "title": "cached",
+            "description": "",
+            "version": version,
+            "download_url": "https://svylab.test/data/x.parquet",
+            "sha256": "",
+            "size_bytes": 0,
+            "n_rows": 0,
+            "n_cols": 0,
+            "license": "",
+            "citation": "",
+            "source": "svylab",
+            **fields,
+        },
+        type=Dataset,
     )
 
 
@@ -124,16 +129,16 @@ def test_auto_without_httpx_not_bundled_raises(no_httpx):
     assert ei.value.code == "REMOTE_UNAVAILABLE"
 
 
-def test_auto_force_download_without_httpx_raises(no_httpx):
+def test_auto_refresh_without_httpx_raises(no_httpx):
     with pytest.raises(DatasetError) as ei:
-        d.load(SLUG, force_download=True)
+        d.load(SLUG, refresh=True)
     assert ei.value.code == "REMOTE_UNAVAILABLE"
 
 
 def test_info_catalog_without_httpx(no_httpx):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        slugs = {ds.slug for ds in d.info()}
+        slugs = {ds.name for ds in d.info()}
     assert SLUG in slugs
     with pytest.raises(DatasetError) as ei:
         d.info(source="remote")
@@ -143,7 +148,7 @@ def test_info_catalog_without_httpx(no_httpx):
 def test_info_entry_without_httpx(no_httpx):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert d.info(SLUG).slug == SLUG
+        assert d.info(SLUG).name == SLUG
     with pytest.raises(DatasetError) as ei:
         d.info(NOT_BUNDLED)
     assert ei.value.code == "REMOTE_UNAVAILABLE"
@@ -192,7 +197,7 @@ def test_auto_cached_copy_matching_pin_is_used(no_httpx, make_parquet):
     assert d.load(SLUG).n_records == 40
 
 
-def test_force_download_bypasses_cache(routes, make_parquet, make_backend_entry):
+def test_refresh_bypasses_cache(routes, make_parquet, make_backend_entry):
     _seed_cache(make_parquet, version="v1.0.0", n_rows=40)
     data, sha = make_parquet(n_rows=70)
     entry = make_backend_entry(
@@ -200,7 +205,7 @@ def test_force_download_bypasses_cache(routes, make_parquet, make_backend_entry)
     )
     routes.add_json("/api/data/examples/registry", [entry])
     routes.add_bytes("/data/x.parquet", data)
-    assert d.load(SLUG, force_download=True).n_records == 70
+    assert d.load(SLUG, refresh=True).n_records == 70
     assert routes.hits
 
 

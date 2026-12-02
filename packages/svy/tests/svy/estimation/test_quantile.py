@@ -10,8 +10,8 @@ Reference values come from R's ``svyquantile`` (``interval.type="mean"``, the
 default), which is the same construction. svy's ``q_method`` maps onto R's
 ``qrule``:
 
-    q_method="higher"  <->  qrule="math" (hf1)
-    q_method="linear"  <->  qrule="hf4"
+    quantile_rule="higher"  <->  qrule="math" (hf1)
+    quantile_rule="linear"  <->  qrule="hf4"
 
 Centering at ``F(q_hat)`` rather than at ``p`` matters on a step CDF: R's older
 ``oldsvyquantile(interval.type="Wald")`` centers at ``p`` and gives different
@@ -96,7 +96,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -236,20 +236,20 @@ def assert_matches(got, est, se, lci, uci):
 class TestMatchesR:
     @pytest.mark.parametrize("prob, est, se, lci, uci", R_HIGHER)
     def test_higher_matches_r(self, sample, prob, est, se, lci, uci):
-        """q_method='higher' reproduces R's qrule='math'."""
-        got = sample.estimation.quantile("income", p=prob, q_method="higher").estimates[0]
+        """quantile_rule='higher' reproduces R's qrule='math'."""
+        got = sample.estimation.quantile("income", p=prob, quantile_rule="higher").estimates[0]
         assert_matches(got, est, se, lci, uci)
         assert got.df == 190
 
     @pytest.mark.parametrize("prob, est, se, lci, uci", R_LINEAR)
     def test_linear_matches_r(self, sample, prob, est, se, lci, uci):
-        """q_method='linear' reproduces R's qrule='hf4'.
+        """quantile_rule='linear' reproduces R's qrule='hf4'.
 
         The interval endpoints must be inverted with the *same* rule as the
         point estimate. Inverting linearly while estimating with 'higher'
         shrinks the interval, badly so in the tails.
         """
-        got = sample.estimation.quantile("income", p=prob, q_method="linear").estimates[0]
+        got = sample.estimation.quantile("income", p=prob, quantile_rule="linear").estimates[0]
         assert_matches(got, est, se, lci, uci)
 
     def test_linear_lower_limit_stops_at_sample_minimum(self, sample):
@@ -259,7 +259,7 @@ class TestMatchesR:
         then extrapolates past the smallest observation (1732.52 < 1884.07);
         svy stops at the minimum. The estimate and upper limit still match.
         """
-        got = sample.estimation.quantile("income", p=0.001, q_method="linear").estimates[0]
+        got = sample.estimation.quantile("income", p=0.001, quantile_rule="linear").estimates[0]
         assert got.est == approx(2453.72704364921)
         assert got.uci == approx(2681.77200413227)
         assert got.lci == make_quantile_data()["income"].min()
@@ -268,9 +268,7 @@ class TestMatchesR:
         """by= domains reproduce R's subset() estimates and intervals."""
         results = sample.estimation.quantile("income", p=(0.1, 0.25, 0.5, 0.75, 0.9), by="region")
 
-        got = {
-            (e.by_level[0], round(float(e.prob), 2)): e for est in results for e in est.estimates
-        }
+        got = {(e.by_level[0], round(float(e.p), 2)): e for est in results for e in est.estimates}
         assert len(got) == len(R_BY_REGION)
 
         for region, prob, est, se, lci, uci in R_BY_REGION:
@@ -292,18 +290,18 @@ class TestTiesMatchR:
 
     @pytest.mark.parametrize("prob, est, se, lci, uci", TIES_HIGHER)
     def test_higher_matches_r(self, ties_sample, prob, est, se, lci, uci):
-        got = ties_sample.estimation.quantile("y", p=prob, q_method="higher").estimates[0]
+        got = ties_sample.estimation.quantile("y", p=prob, quantile_rule="higher").estimates[0]
         assert_matches(got, est, se, lci, uci)
         assert got.df == 8
 
     @pytest.mark.parametrize("prob, est, se, lci, uci", TIES_LINEAR)
     def test_linear_matches_r(self, ties_sample, prob, est, se, lci, uci):
-        got = ties_sample.estimation.quantile("y", p=prob, q_method="linear").estimates[0]
+        got = ties_sample.estimation.quantile("y", p=prob, quantile_rule="linear").estimates[0]
         assert_matches(got, est, se, lci, uci)
 
     def test_domains_match_r(self, ties_sample):
         results = ties_sample.estimation.quantile("y", p=(0.25, 0.5, 0.75), by="region")
-        got = {(e.by_level[0], e.prob): e for est in results for e in est.estimates}
+        got = {(e.by_level[0], e.p): e for est in results for e in est.estimates}
         assert len(got) == len(TIES_BY_REGION)
 
         for region, prob, est, se, lci, uci, df in TIES_BY_REGION:
@@ -359,12 +357,12 @@ class TestIntervalCenter:
     def test_finite_limits_bracket_the_estimate(self, ties_sample, sample, q_method):
         probs = tuple(round(0.01 * k, 2) for k in range(1, 100))
         for s, y in ((ties_sample, "y"), (sample, "income")):
-            for r in s.estimation.quantile(y, p=probs, q_method=q_method):
+            for r in s.estimation.quantile(y, p=probs, quantile_rule=q_method):
                 e = r.estimates[0]
                 if not math.isnan(e.lci):
-                    assert e.lci <= e.est, f"{y} p={e.prob}"
+                    assert e.lci <= e.est, f"{y} p={e.p}"
                 if not math.isnan(e.uci):
-                    assert e.est <= e.uci, f"{y} p={e.prob}"
+                    assert e.est <= e.uci, f"{y} p={e.p}"
 
 
 class TestSingletonScale:
@@ -423,8 +421,8 @@ class TestMedianEquivalence:
         assert sample.estimation.median("income").param == PopParam.MEDIAN
         assert sample.estimation.quantile("income", p=0.5).param == PopParam.QUANTILE
 
-        assert sample.estimation.median("income").estimates[0].prob is None
-        assert sample.estimation.quantile("income", p=0.5).estimates[0].prob == 0.5
+        assert sample.estimation.median("income").estimates[0].p is None
+        assert sample.estimation.quantile("income", p=0.5).estimates[0].p == 0.5
 
     def test_median_by_domain_equivalence(self, sample):
         med = sample.estimation.median("income", by="region")
@@ -476,15 +474,15 @@ class TestReturnShape:
         assert isinstance(result, EstimateList)
         assert isinstance(result, list)  # stays a plain list for consumers
         assert len(result) == 3
-        assert [e.estimates[0].prob for e in result] == [0.25, 0.5, 0.75]
+        assert [e.estimates[0].p for e in result] == [0.25, 0.5, 0.75]
 
     def test_default_is_quartiles(self, sample):
         result = sample.estimation.quantile("income")
-        assert [e.estimates[0].prob for e in result] == [0.25, 0.50, 0.75]
+        assert [e.estimates[0].p for e in result] == [0.25, 0.50, 0.75]
 
     def test_probability_order_is_preserved(self, sample):
         result = sample.estimation.quantile("income", p=(0.9, 0.1, 0.5))
-        assert [e.estimates[0].prob for e in result] == [0.9, 0.1, 0.5]
+        assert [e.estimates[0].p for e in result] == [0.9, 0.1, 0.5]
 
     def test_multi_variable_flattens(self, sample):
         data = make_quantile_data().with_columns((pl.col("income") * 0.4).alias("expend"))
@@ -492,7 +490,7 @@ class TestReturnShape:
 
         result = s.estimation.quantile(["income", "expend"], p=(0.25, 0.75))
         assert isinstance(result, EstimateList)
-        assert [(e.estimates[0].y, e.estimates[0].prob) for e in result] == [
+        assert [(e.estimates[0].y, e.estimates[0].p) for e in result] == [
             ("income", 0.25),
             ("income", 0.75),
             ("expend", 0.25),
@@ -542,7 +540,7 @@ class TestOtherPaths:
         from svy import col
 
         result = sample.estimation.quantile("income", p=0.5, where=col("region") == "North")
-        assert result.where_clause is not None
+        assert result.where is not None
 
     def test_where_matches_manual_subset(self, sample):
         from svy import col
@@ -570,5 +568,5 @@ class TestOtherPaths:
         data = serialize(result)
 
         assert data.kind == "estimate_list"
-        assert [m.estimates[0].prob for m in data.estimates] == [0.25, 0.75]
+        assert [m.estimates[0].p for m in data.estimates] == [0.25, 0.75]
         assert len(to_json(result)) > 0

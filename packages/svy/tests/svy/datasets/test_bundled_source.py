@@ -13,6 +13,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
+import svy
 import svy.datasets as d
 
 from svy.errors._dataset import DatasetError
@@ -73,7 +74,7 @@ def test_online_only_dataset_bundled_raises_clean_not_bundled():
 
 
 def test_info_bundled_lists_only_bundled(routes):
-    slugs = {ds.slug for ds in d.info(source="bundled")}
+    slugs = {ds.name for ds in d.info(source="bundled")}
     assert SLUG in slugs
     assert routes.hits == []
 
@@ -82,8 +83,8 @@ def test_info_auto_falls_back_to_bundled_metadata(routes):
     _simulate_offline(routes)
     with pytest.warns(UserWarning):
         info = d.info(SLUG, source="auto")
-    assert info.slug == SLUG
-    assert info.design == {"stratum": ["geo1", "urbrur"], "psu": "ea", "wgt": "hhweight"}
+    assert info.name == SLUG
+    assert info.design == svy.Design(stratum=("geo1", "urbrur"), psu="ea", wgt="hhweight")
 
 
 # --------------------------------------------------------------------------- #
@@ -154,14 +155,14 @@ def test_info_is_dataset_catalog_and_tuple():
     cat = d.info(source="bundled")
     assert isinstance(cat, DatasetCatalog)
     assert isinstance(cat, tuple)  # backward compatible: still indexable/iterable
-    assert cat.get(SLUG).slug == SLUG
-    assert SLUG in cat.slugs
+    assert cat.get(SLUG).name == SLUG
+    assert SLUG in cat.names
 
 
 def test_catalog_get_returns_dataset():
     ds = d.info(source="bundled").get(SLUG)
-    assert ds.slug == SLUG
-    assert ds.design == {"stratum": ["geo1", "urbrur"], "psu": "ea", "wgt": "hhweight"}
+    assert ds.name == SLUG
+    assert ds.design == svy.Design(stratum=("geo1", "urbrur"), psu="ea", wgt="hhweight")
 
 
 def test_catalog_get_unknown_raises_not_found():
@@ -173,7 +174,10 @@ def test_catalog_get_unknown_raises_not_found():
 def test_catalog_to_polars():
     df = d.info(source="bundled").to_polars()
     assert df.height == 5
-    assert {"slug", "title", "rows", "cols", "size_mb"}.issubset(df.columns)
+    assert df.columns == [
+        "name", "title", "version", "n_rows", "n_cols", "size_bytes", "license", "source", "tags",
+    ]  # fmt: skip
+    assert df["name"].to_list() == list(d.info(source="bundled").names)
 
 
 def test_bundled_datasets_carry_notes():

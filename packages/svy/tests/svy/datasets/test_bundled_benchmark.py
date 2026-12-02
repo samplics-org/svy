@@ -34,6 +34,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+import svy
 import svy.datasets as d
 
 
@@ -62,7 +63,7 @@ def _bundled_bytes(slug: str) -> bytes:
 
 
 def test_bundled_catalog_has_expected_slugs():
-    assert {ds.slug for ds in d.info(source="bundled")} == EXPECTED_SLUGS
+    assert {ds.name for ds in d.info(source="bundled")} == EXPECTED_SLUGS
 
 
 def test_benchmark_covers_every_bundled_dataset():
@@ -163,7 +164,7 @@ def test_sample_weights_sum_to_census():
 @pytest.mark.parametrize("slug", ["hld_sample_wb_2023", "ind_sample_wb_2023"])
 def test_sample_has_design_metadata(slug):
     info = d.info(slug, source="bundled")
-    assert info.design == {"stratum": ["geo1", "urbrur"], "psu": "ea", "wgt": "hhweight"}
+    assert info.design == svy.Design(stratum=("geo1", "urbrur"), psu="ea", wgt="hhweight")
 
 
 def test_individual_sample_carries_design_columns():

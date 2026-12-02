@@ -16,8 +16,7 @@ Public API::
     js     = to_json(sample.design)        # a design, too
     design = to_design(from_json(js))      # -> the live Design back
 
-See ``DESIGN.md`` in this directory for the full design rationale and
-struct reference.
+A payload records ``schema_version``; reading refuses one from another major version.
 """
 
 from svy.serialize.serializers import (

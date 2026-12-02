@@ -6,6 +6,7 @@ from svy.core.enumerations import (
     LetterCase,
     LinkFunction,
     MeasurementType,
+    MetadataSource,
     OnePropSizeMethod,
     OnePropTestMethod,
     PopParam,
@@ -13,7 +14,6 @@ from svy.core.enumerations import (
     QuantileMethod,
     RankScoreMethod,
     SingletonMethod,
-    TableType,
     TableUnits,
 )
 
@@ -24,6 +24,7 @@ __all__ = [
     "LetterCase",
     "LinkFunction",
     "MeasurementType",
+    "MetadataSource",
     "OnePropSizeMethod",
     "OnePropTestMethod",
     "PPSMethod",
@@ -31,6 +32,5 @@ __all__ = [
     "QuantileMethod",
     "RankScoreMethod",
     "SingletonMethod",
-    "TableType",
     "TableUnits",
 ]

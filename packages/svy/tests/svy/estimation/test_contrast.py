@@ -32,7 +32,7 @@ def _declare(sample, method, **kw):
     from svy.core.design import Singleton as _Rule
 
     new = sample._fork()
-    new.update_design(singleton=_Rule(method, **kw))
+    new = new.update_design(singleton=_Rule(method, **kw))
     return new
 
 
@@ -46,7 +46,7 @@ TOL = 1e-12
 
 @pytest.fixture(scope="module")
 def apiclus1():
-    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
 
 
 @pytest.fixture(scope="module")
@@ -243,7 +243,7 @@ class TestBrrCovariance:
 
         data = (
             svy.io.read_csv(BASE_DIR / "test_data/fake_survey_brr_24122025.csv")
-            .fill_nan(None)
+            .data.fill_nan(None)
             .drop_nulls()
             .with_columns(pl.col("income").cast(pl.Float64))
         )
@@ -309,7 +309,7 @@ class TestGlmContrast:
     def test_term_test_continuous(self, fit):
         # Single-column term: F = t² on (1, design df).
         ft = fit.term_test("api99")
-        coef = next(c for c in fit.fitted.coefs if c.term == "api99")
+        coef = next(c for c in fit.coefs if c.term == "api99")
         assert ft.value == pytest.approx(coef.wald.value**2, rel=1e-10)
         assert ft.df_num == 1
 
@@ -399,7 +399,7 @@ class TestLabelResolution:
 
         r = dclus1.estimation.mean("api00", by="stype")
         store = MetadataStore()
-        store.set_value_labels("stype", {"E": "Elementary", "H": "High", "M": "Middle"})
+        store.set_value_labels({"stype": {"E": "Elementary", "H": "High", "M": "Middle"}})
         r.metadata = store
         return r
 

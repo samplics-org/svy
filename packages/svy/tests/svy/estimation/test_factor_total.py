@@ -51,7 +51,7 @@ TOL = 1e-10
 
 @pytest.fixture(scope="module")
 def apiclus1():
-    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv")
+    return svy.io.read_csv(BASE_DIR / "test_data/apiclus1.csv").data
 
 
 @pytest.fixture(scope="module")
@@ -61,7 +61,7 @@ def dclus1(apiclus1):
 
 @pytest.fixture(scope="module")
 def dstrat():
-    data = svy.io.read_csv(BASE_DIR / "test_data/apistrat.csv").with_columns(
+    data = svy.io.read_csv(BASE_DIR / "test_data/apistrat.csv").data.with_columns(
         tier=pl.when(pl.col("api00") < 600)
         .then(1)
         .when(pl.col("api00") < 750)
@@ -231,8 +231,8 @@ class TestReplicationFactor:
             assert rows[k].se == pytest.approx(se, rel=TOL)
         _assert_cov(r, BY_KEYS, BY_VCOV)
 
-    def test_mean(self, jk1):
-        r = jk1.estimation.mean("stype", as_factor=True, method="replication")
+    def test_prop(self, jk1):
+        r = jk1.estimation.prop("stype", method="replication")
         rows = _by_key(r)
         want = {
             "E": (0.786885245901639, 0.0519586712418233),
@@ -257,8 +257,10 @@ class TestReplicationFactor:
         rep = Sample(data, Design(psu="dnum", wgt="pw")).weighting.create_bs_wgts(
             n_reps=20, rstate=7
         )
-        for fn in ("mean", "total"):
-            r = getattr(rep.estimation, fn)("tier", as_factor=True, method="replication")
+        for r in (
+            rep.estimation.prop("tier", method="replication"),
+            rep.estimation.total("tier", as_factor=True, method="replication"),
+        ):
             assert sorted(_by_key(r)) == [1, 2, 10]
 
 
@@ -294,13 +296,13 @@ class TestMissingY:
     def test_taylor_total(self, dna):
         self._check(dna.estimation.total("st", as_factor=True, drop_nulls=True), self.ST_TOTAL)
 
-    def test_taylor_mean_integer(self, dna):
+    def test_taylor_prop_integer(self, dna):
         want = {
             2: (0.347560975609756, 0.108656064412381),
             3: (0.579268292682927, 0.0930614672242163),
             4: (0.073170731707317, 0.029889908256352),
         }
-        self._check(dna.estimation.mean("ti", as_factor=True, drop_nulls=True), want)
+        self._check(dna.estimation.prop("ti", drop_nulls=True), want)
 
     def test_replication(self, dna):
         rep = dna.weighting.create_jk_wgts()
@@ -311,4 +313,4 @@ class TestMissingY:
             "H": (0.0670731707317072, 0.0292981792711033),
             "M": (0.121951219512195, 0.0312644361813962),
         }
-        self._check(rep.estimation.mean("st", **kw), want)
+        self._check(rep.estimation.prop("st", drop_nulls=True, method="replication"), want)

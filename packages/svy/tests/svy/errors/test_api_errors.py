@@ -60,7 +60,7 @@ def test_unknown_names_keep_hasattr_false(sample):
         ("weighting", "calibration", "Use calibrate."),
         ("wrangling", "filter", "where="),
         ("sampling", "pps", "pps_sys"),
-        ("glm", "summary", "model.to_polars()"),
+        ("glm", "summary", "fit.to_polars()"),
         ("estimation", "meen", "Did you mean mean"),
     ],
 )

@@ -21,35 +21,22 @@ from svy import (  # noqa: F401  (subpackages, reached as svy.categorical, ...)
     errors,
     estimation,
     extensions,
+    glm,
     io,
-    regression,
-    selection,
+    sampling,
     serialize,
     size,
     typing,
     utils,
     weighting,
 )
-from svy.core import (
-    RE,
-    BootstrapWgts,
-    BrrWgts,
-    Cap,
-    Cat,
-    Cross,
-    Design,
-    JackknifeWgts,
-    PopSize,
-    RepWeights,
-    Sample,
-    SdrWgts,
-    Singleton,
+from svy.core.design import Design, PopSize, RepWeights, Singleton
+from svy.core.expr import (
     all_horizontal,
     any_horizontal,
     coalesce,
     col,
     cols,
-    combine_samples,
     concat_str,
     date,
     lit,
@@ -58,9 +45,14 @@ from svy.core import (
     sum_horizontal,
     when,
 )
+from svy.core.functions import combine_samples
+from svy.core.repwgts import BootstrapWgts, BrrWgts, JackknifeWgts, SdrWgts
+from svy.core.sample import Sample
+from svy.core.terms import RE, Cat, Cross
 from svy.errors import SvyError, SvyWarning
 from svy.estimation import estd
-from svy.size import Power, SampleSize, TargetMean, TargetProp, TargetTwoMeans, TargetTwoProps
+from svy.size import Power, SampleSize
+from svy.ui.options import set_print_options
 from svy.weighting import Threshold, TrimConfig
 
 
@@ -106,21 +98,18 @@ __all__ = [
     # --- Model terms ---
     "Cat",
     "Cross",
-    "Cap",
     "RE",
     # --- Inputs ---
     "estd",
     "SampleSize",
     "Power",
-    "TargetMean",
-    "TargetProp",
-    "TargetTwoMeans",
-    "TargetTwoProps",
     "Threshold",
     "TrimConfig",
     # --- Errors ---
     "SvyError",
     "SvyWarning",
+    # --- Printing ---
+    "set_print_options",
 ]
 
 # Names that left the top level in 0.36.0: the error says where each one went.
@@ -142,9 +131,7 @@ _MOVED: dict[str, str] = {
         ],
         "svy.estimation",
     ),
-    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.regression"),
-    "Selection": "svy.selection",
-    "TrimResult": "svy.weighting",
+    **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.glm"),
     **dict.fromkeys(enums.__all__, "svy.enums"),
     **dict.fromkeys(typing.__all__, "svy.typing"),
     **dict.fromkeys(

@@ -1,26 +1,36 @@
 # src/svy/datasets/types.py
 """
-Type definitions for the datasets module.
+A dataset's catalog entry and the catalog of them.
 
-Mirrors the convention of ``svy/core/types.py``: lightweight msgspec structs
-and type aliases that callers across the module import.  Kept in one place
-so the module surface area stays discoverable.
-
-Design notes
-------------
-- ``Dataset.design`` is a plain dict, not a typed struct, so it stays
-  decoupled from ``svy.Design``'s evolving signature.  Users spread it:
-  ``svy.Design(**ds.design)``.
-- ``Dataset.variables`` is a dict keyed by column name with free-form
-  per-column metadata.  Phase 2 may tighten this to use
-  ``MeasurementType`` / ``MissingKind`` from ``svy.core.enumerations``.
+- The registry's design and variables are stored as read; ``design`` and ``variables`` give them as svy types.
 """
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Mapping
+import re
+
+from typing import TYPE_CHECKING, Any, Mapping
 
 import msgspec
+
+
+if TYPE_CHECKING:
+    import polars as pl
+
+    from svy.core.design import Design
+    from svy.metadata import VariableMeta
+
+_INT = re.compile(r"-?\d+")
+
+
+def _code(key: str) -> Any:
+    """A catalog code as the data holds it: JSON keys are strings, survey codes are numbers."""
+    if _INT.fullmatch(key):
+        return int(key)
+    try:
+        return float(key)
+    except ValueError:
+        return key
 
 
 def _fmt_size(n_bytes: int) -> str:
@@ -37,8 +47,8 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
 
     Attributes
     ----------
-    slug : str
-        Stable short identifier.  Used by ``svy.datasets.load(name=slug)``.
+    name : str
+        The dataset's name, as ``svy.datasets.load(name)`` takes it.
     title, description : str
         Human-facing name and prose description.
     version : str
@@ -53,16 +63,11 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
         File and shape metadata.
     license, citation, source : str
         Attribution and reuse metadata.
-    design : Mapping[str, Any] | None
-        Survey design kwargs.  Spread directly into ``svy.Design(...)``::
-
-            svy.Design(**ds.design)
-
-        Typical keys: ``stratum``, ``psu``, ``ssu``, ``wgt``, ``fpc``,
-        ``rep_weights``.  Whatever keys ``svy.Design`` accepts work here.
-    variables : Mapping[str, Mapping[str, Any]]
-        Column-level metadata keyed by column name.  Free-form per-column
-        entries (``label``, ``unit``, ``categories``, etc.).
+    design : svy.Design | None
+        The design ``load`` gives the sample.
+    variables : Mapping[str, VariableMeta]
+        Each labelled column's variable and value labels, codes typed as numbers where they
+        are; ``mtype`` is None (the type comes from the data, in ``load(name).meta``).
     tags : tuple[str, ...]
         Free-form tags for discovery.
     notes : str
@@ -71,7 +76,7 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
         datasets with nothing to flag.
     """
 
-    slug: str
+    name: str = msgspec.field(name="slug")
     title: str
     description: str
     version: str
@@ -83,20 +88,36 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
     license: str
     citation: str
     source: str
-    design: Mapping[str, Any] | None = None
-    variables: Mapping[str, Mapping[str, Any]] = {}
+    # The registry's own form, read by load with the data in hand; public views below.
+    _design: Mapping[str, Any] | None = msgspec.field(default=None, name="design")
+    _variables: Mapping[str, Mapping[str, Any]] = msgspec.field(
+        default_factory=dict, name="variables"
+    )
     tags: tuple[str, ...] = ()
     notes: str = ""
 
-    def summary(self) -> str:
-        """One-line human-readable summary for list displays."""
-        size_mb = self.size_bytes / (1024 * 1024)
-        return f"{self.slug:<24} {self.title:<40} {self.n_rows:>10,} rows  {size_mb:>6.1f} MB"
+    @property
+    def design(self) -> Design | None:
+        from svy.core.design import Design
 
-    # ---- display ---------------------------------------------------------
-    # Class-level print-width override (ClassVar so msgspec treats it as a
-    # class attribute, not a struct field).
-    PRINT_WIDTH: ClassVar[int | None] = None
+        return Design(**self._design) if self._design else None
+
+    @property
+    def variables(self) -> Mapping[str, VariableMeta]:
+        from svy.enums import MetadataSource
+        from svy.metadata import VariableMeta
+
+        return {
+            var: VariableMeta(
+                name=var,
+                label=spec.get("label"),
+                value_labels={_code(str(k)): v for k, v in (spec.get("values") or {}).items()}
+                or None,
+                mtype=None,
+                source=MetadataSource.IMPORTED,
+            )
+            for var, spec in self._variables.items()
+        }
 
     def __rich_console__(self, console, options):
         from rich.table import Table as RTable
@@ -122,9 +143,9 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
         t.add_row("Size", _fmt_size(self.size_bytes))
         t.add_row("Version", self.version)
         # One row per design key so long designs stay readable.
-        if self.design:
+        if self._design:
             t.add_row("Design", "")
-            for key, value in self.design.items():
+            for key, value in self._design.items():
                 t.add_row("", f"{key} = {value!r}")
         else:
             t.add_row("Design", "—")
@@ -135,20 +156,20 @@ class Dataset(msgspec.Struct, frozen=True, kw_only=True):
         # Notes last — it's the longest, wrapping field.
         if self.notes:
             t.add_row("Notes", self.notes)
-        yield make_panel([t], title=f"Dataset: {self.slug}", obj=self, kind="panel")
+        yield make_panel([t], title=f"Dataset: {self.name}", obj=self, kind="panel")
 
     def __plain_str__(self) -> str:
         lines = [
-            f"Dataset: {self.slug}",
+            f"Dataset: {self.name}",
             f"  Title       : {self.title}",
             f"  Description : {self.description}",
             f"  Rows x Cols : {self.n_rows:,} x {self.n_cols}",
             f"  Size        : {_fmt_size(self.size_bytes)}",
             f"  Version     : {self.version}",
         ]
-        if self.design:
+        if self._design:
             lines.append("  Design      :")
-            for key, value in self.design.items():
+            for key, value in self._design.items():
                 lines.append(f"      {key} = {value!r}")
         else:
             lines.append("  Design      : —")
@@ -179,41 +200,42 @@ class DatasetCatalog(tuple):
     :meth:`get` to drill into a single dataset's full metadata.
     """
 
-    PRINT_WIDTH: int | None = None
-
-    def get(self, slug: str) -> Dataset:
-        """Return the :class:`Dataset` with ``slug``.
-
-        Raises
-        ------
-        DatasetError
-            With code ``DATASET_NOT_FOUND`` if no dataset has that slug.
-        """
+    def get(self, name: str) -> Dataset:
+        """The :class:`Dataset` named ``name``; ``DATASET_NOT_FOUND`` if there is none."""
         for ds in self:
-            if ds.slug == slug:
+            if ds.name == name:
                 return ds
         from svy.errors._dataset import DatasetError
 
-        raise DatasetError.not_found(where="DatasetCatalog.get", slug=slug)
+        raise DatasetError.not_found(where="DatasetCatalog.get", name=name)
 
     @property
-    def slugs(self) -> tuple[str, ...]:
-        """The slugs of every dataset in the catalog."""
-        return tuple(ds.slug for ds in self)
+    def names(self) -> tuple[str, ...]:
+        """The name of every dataset in the catalog."""
+        return tuple(ds.name for ds in self)
 
-    def to_polars(self):
-        """Return the catalog as a Polars DataFrame (one row per dataset)."""
+    def to_polars(self) -> pl.DataFrame:
+        """One row per dataset, with the ``Dataset`` field names."""
         import polars as pl
 
-        return pl.DataFrame(
-            {
-                "slug": [d.slug for d in self],
-                "title": [d.title for d in self],
-                "rows": [d.n_rows for d in self],
-                "cols": [d.n_cols for d in self],
-                "size_mb": [round(d.size_bytes / (1024 * 1024), 2) for d in self],
-            }
-        )
+        fields = [
+            "name",
+            "title",
+            "version",
+            "n_rows",
+            "n_cols",
+            "size_bytes",
+            "license",
+            "source",
+        ]
+        data: dict[str, list[Any]] = {f: [getattr(d, f) for d in self] for f in fields}
+        data["tags"] = [list(d.tags) for d in self]
+        schema = {
+            **dict.fromkeys(["name", "title", "version", "license", "source"], pl.String),
+            **dict.fromkeys(["n_rows", "n_cols", "size_bytes"], pl.Int64),
+            "tags": pl.List(pl.String),
+        }
+        return pl.DataFrame(data, schema={c: schema[c] for c in data})
 
     def __rich_console__(self, console, options):
         from rich import box
@@ -242,13 +264,13 @@ class DatasetCatalog(tuple):
             expand=False,
             padding=(0, 2),
         )
-        table.add_column("slug", justify="left", no_wrap=True)
+        table.add_column("name", justify="left", no_wrap=True)
         table.add_column("title", justify="left", no_wrap=True, overflow="ellipsis", max_width=40)
         table.add_column("rows", justify="right", no_wrap=True)
         table.add_column("cols", justify="right", no_wrap=True)
         table.add_column("size", justify="right", no_wrap=True)
         for d in self:
-            table.add_row(d.slug, d.title, f"{d.n_rows:,}", str(d.n_cols), _fmt_size(d.size_bytes))
+            table.add_row(d.name, d.title, f"{d.n_rows:,}", str(d.n_cols), _fmt_size(d.size_bytes))
 
         yield make_panel([header, Text(""), table], title="Datasets", obj=self, kind="panel")
 
@@ -259,7 +281,7 @@ class DatasetCatalog(tuple):
         lines.append("")
         for d in self:
             lines.append(
-                f"  {d.slug:<24} {d.n_rows:>10,} rows  {d.n_cols:>3} cols  "
+                f"  {d.name:<24} {d.n_rows:>10,} rows  {d.n_cols:>3} cols  "
                 f"{_fmt_size(d.size_bytes):>8}"
             )
         return "\n".join(lines)

@@ -34,7 +34,7 @@ def _data() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def sample() -> svy.Sample:
     s = svy.Sample(_data(), svy.Design(stratum="st", psu="psu", wgt="w"))
-    s.set_value_labels("g", {1: "Men", 2: "Women"})
+    s.meta.set_value_labels({"g": {1: "Men", 2: "Women"}})
     return s.weighting.create_jk_wgts()
 
 
@@ -52,7 +52,7 @@ CASES = {
     "quantile": (
         lambda s, **kw: s.estimation.quantile("y", p=0.5, by="g", **kw),
         {},
-        ["y_var", "prob", "g", "g_label", *NUM, "cv", "df", "n", "param", "variance", "alpha"],
+        ["y_var", "p", "g", "g_label", *NUM, "cv", "df", "n", "param", "variance", "alpha"],
     ),
     "contrast": (
         lambda s, **kw: s.estimation.mean("y", by="g", **kw).contrast(estd(2) - estd(1)),
@@ -113,34 +113,41 @@ CASES = {
     "glm": (
         lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw),
         {},
-        ["term", "y_var", *NUM, "t", "df", "p_value", "family", "link", "variance", "alpha"],
+        ["term", "y_var", *NUM, "t", "df", "p_value", "family", "link", "where", "variance"]
+        + ["alpha"],
+    ),
+    "glm_stats": (
+        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw),
+        {"component": "stats"},
+        ["y_var", "n", "deviance", "scale", "aic", "bic", "r_squared", "r_squared_adj"]
+        + ["iterations", "theta", "theta_se", "f", "df_num", "df_den", "p_value"]
+        + ["adj_f", "adj_df_num", "adj_df_den", "adj_p_value"]
+        + ["family", "link", "where", "variance", "alpha"],
     ),
     "glm_ratio": (
         lambda s, **kw: s.glm.fit(y="b", x=["z"], family="binomial", **kw),
         {"exponentiate": True},
         ["term", "y_var", "odds_ratio", "se", "lci", "uci", "t", "df", "p_value"]
-        + ["family", "link", "variance", "alpha"],
+        + ["family", "link", "where", "variance", "alpha"],
     ),
     "margins": (
         lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).margins(
             variables=["z"], alpha=kw["alpha"]
         ),
         {},
-        ["term", *NUM, "df", "margin_type", "variance", "alpha"],
+        ["term", "y_var", *NUM, "df", "margin_type", "variance", "alpha"],
     ),
     "margins_at": (
         lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).margins(
             at={"z": [4.0, 6.0]}, alpha=kw["alpha"]
         ),
         {},
-        ["term", "z", *NUM, "df", "margin_type", "variance", "alpha"],
+        ["term", "y_var", "z", *NUM, "df", "margin_type", "variance", "alpha"],
     ),
     "predict": (
-        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).predict(
-            s.data.head(5), alpha=kw["alpha"], y_col="y"
-        ),
+        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).predict(s.data.head(5), alpha=kw["alpha"]),
         {},
-        [*NUM, "residuals", "df", "variance", "alpha"],
+        ["row", "y_var", *NUM, "residuals", "df", "variance", "alpha"],
     ),
 }
 VARIANCE = {"taylor": "Taylor", "replication": "Jackknife"}
@@ -185,7 +192,8 @@ def test_df_is_float(sample, case):
         ("ttest_one", "mean_h0", 10.0),
         ("rank_two", "method", "Wilcoxon"),
         ("rank_k", "method", "Kruskal-Wallis"),
-        ("glm", "family", "Gaussian"),
+        ("glm", "family", "gaussian"),
+        ("glm_stats", "n", N),
         ("margins", "margin_type", "ame"),
     ],
 )
@@ -224,8 +232,7 @@ SAVED = [c for c in CASES if not c.startswith(("margins", "rank"))]
 def test_saved_result_gives_the_live_frame(sample, case, method):
     build, opts, _ = CASES[case]
     result = build(sample, method=method, alpha=0.1)
-    live = result.fitted if hasattr(result, "fitted") else result
-    assert to_polars(from_json(to_json(live)), **opts).equals(live.to_polars(**opts))
+    assert to_polars(from_json(to_json(result)), **opts).equals(result.to_polars(**opts))
 
 
 EMPTY_TAIL = ["est", "se", "lci", "uci", "cv"]
@@ -249,9 +256,9 @@ def test_empty_table_keeps_its_columns(colvar):
     from svy.categorical.table import Table
 
     table = (
-        Table.one_way(rowvar="a", estimates=[])
+        Table(rowvar="a", estimates=[])
         if colvar is None
-        else Table.two_way(rowvar="a", colvar=colvar, estimates=[])
+        else Table(rowvar="a", colvar=colvar, estimates=[])
     )
     df = table.to_polars()
     levels = ["a"] if colvar is None else ["a", "b"]

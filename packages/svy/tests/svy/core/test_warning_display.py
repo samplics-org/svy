@@ -12,7 +12,7 @@ import svy
 
 from svy.errors._base import SvyError
 from svy.errors._findings import Severity, SvyWarning, WarningStore
-from svy.selection import Stage
+from svy.sampling import Stage
 
 
 def _rich(obj) -> str:

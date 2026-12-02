@@ -123,8 +123,8 @@ def test_chain_top_code_then_bottom_code():
     df = pl.DataFrame({"income": [100, 500, 1000, 2000, 5000]})
     s = Sample(df)
 
-    out = s.wrangling.top_code({"income": 3000}, replace=True).wrangling.bottom_code(
-        {"income": 300}, replace=True
+    out = s.wrangling.top_code({"income": 3000}, into="income").wrangling.bottom_code(
+        {"income": 300}, into="income"
     )
 
     assert out._data["income"].to_list() == [300, 500, 1000, 2000, 3000]
@@ -171,11 +171,9 @@ def test_labels_preserved_through_filter():
     df = pl.DataFrame({"sex": [1, 2, 1, 2, 1], "age": [20, 25, 30, 35, 40]})
     s = Sample(df)
 
-    labeled = s.wrangling.apply_labels(
-        labels={"sex": "Gender"},
-        categories={"sex": {1: "Male", 2: "Female"}},
-    )
-    filtered = labeled.wrangling.filter_records(col("age") > 25)
+    s.meta.set_var_labels({"sex": "Gender"})
+    s.meta.set_value_labels({"sex": {1: "Male", 2: "Female"}})
+    filtered = s.wrangling.filter_records(col("age") > 25)
 
     meta = filtered.meta.get("sex")
     assert meta is not None
@@ -186,11 +184,9 @@ def test_labels_updated_on_rename():
     df = pl.DataFrame({"old_name": [1, 2, 3]})
     s = Sample(df)
 
-    labeled = s.wrangling.apply_labels(
-        labels={"old_name": "Original Label"},
-        categories={"old_name": {1: "A", 2: "B", 3: "C"}},
-    )
-    renamed = labeled.wrangling.rename_columns({"old_name": "new_name"})
+    s.meta.set_var_labels({"old_name": "Original Label"})
+    s.meta.set_value_labels({"old_name": {1: "A", 2: "B", 3: "C"}})
+    renamed = s.wrangling.rename_columns({"old_name": "new_name"})
 
     new_meta = renamed.meta.get("new_name")
     old_meta = renamed.meta.get("old_name")
@@ -209,17 +205,15 @@ def test_full_data_cleaning_workflow(sample_complex: Sample):
     out = (
         sample_complex.wrangling.clean_names()
         .wrangling.fill_null("age_years", strategy="mean")
-        .wrangling.top_code({"income": 100000}, replace=True)
+        .wrangling.top_code({"income": 100000}, into="income")
         .wrangling.categorize(
             "age_years", bins=[0, 30, 50, 100], labels=["Young", "Middle", "Senior"]
         )
         .wrangling.filter_records(col("active"))
-        .wrangling.apply_labels(
-            labels={"region": "Geographic Region"},
-            categories={"region": {"N": "North", "S": "South", "E": "East", "W": "West"}},
-        )
         .wrangling.order_by("income", descending=True)
     )
+    out.meta.set_var_labels({"region": "Geographic Region"})
+    out.meta.set_value_labels({"region": {"N": "North", "S": "South", "E": "East", "W": "West"}})
 
     assert "age_years" in out._data.columns
     assert out._data["age_years"].null_count() == 0
@@ -356,11 +350,10 @@ def test_copy_on_write_labels_isolated():
     """Labels applied to a fork should not affect the original."""
     df = pl.DataFrame({"x": [1, 2, 3]})
     s = Sample(df)
-    labeled = s.wrangling.apply_labels(labels={"x": "My X"})
-    assert labeled.meta.get("x").label == "My X"
-    # Original should not have the label
-    orig_meta = s.meta.get("x")
-    assert orig_meta is None or orig_meta.label is None
+    fork = s.wrangling.mutate({"y": 1})
+    fork.meta.set_var_labels({"x": "My X"})
+    assert fork.meta.get("x").label == "My X"
+    assert s.meta.get("x").label is None
 
 
 def test_copy_on_write_rename_preserves_original():

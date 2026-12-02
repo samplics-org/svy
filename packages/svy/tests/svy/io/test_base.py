@@ -1,48 +1,46 @@
-# tests/svy/core/test_io.py
+# tests/svy/io/test_base.py
 from __future__ import annotations
 
 import polars as pl
 import pytest
 
+import svy
+
 from svy.core.sample import Sample
+from svy.errors import Code, IoError, IoWarning, UnknownNameError
 from svy.io import (
-    create_from_csv,
-    create_from_parquet,
-    create_from_sas,
-    create_from_sav,
-    create_from_spss,
-    create_from_stata,
     read_csv,
     read_parquet,
     read_sas,
-    read_sav,
     read_spss,
     read_stata,
-    scan_csv,
-    write_sav,
+    write_csv,
+    write_parquet,
+    write_sas,
     write_spss,
     write_stata,
 )
 from svy.metadata import VariableMeta
 
 
-def test_read_spss_attaches_labels(dummy_svyio, tmp_path):
-    # Create a real placeholder file so _preflight_read passes
-    p = tmp_path / "fake.sav"
+def _touch(tmp_path, name):
+    p = tmp_path / name
     p.touch()
+    return p
 
-    # Use the creator which returns a Sample and attaches labels
-    sample = create_from_spss(p)
+
+def _last(dummy, fn):
+    return [c for c in dummy.calls if c.fn == fn][-1]
+
+
+def test_read_spss_returns_a_labelled_sample(dummy_svyio, tmp_path):
+    sample = read_spss(_touch(tmp_path, "fake.sav"))
     assert isinstance(sample, Sample)
-    assert isinstance(sample.data, pl.DataFrame)
-
-    # data content (Sample may add an internal row-index column; don't assert exact width)
     df = sample.data
     assert df.height == 3
     assert {"id", "sex", "wgt"}.issubset(set(df.columns))
-    assert df.select("sex").to_series().to_list() == [1, 2, 9]
+    assert df["sex"].to_list() == [1, 2, 9]
 
-    # labels are attached (your Label(label, categories))
     meta = sample.meta
     assert isinstance(meta.get("sex"), VariableMeta)
     assert meta.get("sex").label == "Sex of respondent"
@@ -51,139 +49,127 @@ def test_read_spss_attaches_labels(dummy_svyio, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "reader,ext",
-    [
-        (read_stata, ".dta"),
-        (read_sas, ".sas7bdat"),
-    ],
+    "reader, ext, fn", [(read_stata, ".dta", "read_stata"), (read_sas, ".sas7bdat", "read_sas")]
 )
-def test_read_other_formats(dummy_svyio, reader, ext, tmp_path):
-    p = tmp_path / f"fake{ext}"
-    p.touch()
-
-    # Request specific columns and encoding
-    df = reader(p, columns=["id", "sex"], encoding="latin1")
-    assert isinstance(df, pl.DataFrame)
-
-    # 1. Check Result: The wrapper should have filtered the columns for us
-    assert df.columns == ["id", "sex"]
-
-    # 2. Check Implementation Details (Backend calls)
-    calls = [c for c in dummy_svyio.calls if c.fn.startswith("read_")]
-    last_call = calls[-1]
-
-    # Column selection happens in the wrapper; encoding is passed through
-    assert "columns" not in last_call.kwargs
-    assert "cols_skip" not in last_call.kwargs
-    assert last_call.kwargs.get("encoding") == "latin1"
+def test_read_other_formats(dummy_svyio, reader, ext, fn, tmp_path):
+    s = reader(_touch(tmp_path, f"fake{ext}"), cols=["id", "sex"], encoding="latin1")
+    assert isinstance(s, Sample)
+    assert s.data.columns == ["id", "sex"]
+    call = _last(dummy_svyio, fn)
+    # Column selection happens after the read; the encoding is passed through.
+    assert "columns" not in call.kwargs and "cols_skip" not in call.kwargs
+    assert call.kwargs["encoding"] == "latin1"
 
 
-def test_create_from_stata_and_sas_return_sample(dummy_svyio, tmp_path):
-    p_dta = tmp_path / "fake.dta"
-    p_sas = tmp_path / "fake.sas7bdat"
-    p_dta.touch()
-    p_sas.touch()
+@pytest.mark.parametrize("reader, fn", [(read_spss, "read_spss"), (read_stata, "read_stata")])
+def test_row_options_reach_the_engine(dummy_svyio, reader, fn, tmp_path):
+    reader(_touch(tmp_path, "fake.dat"), n_rows=2, skip_rows=1)
+    call = _last(dummy_svyio, fn)
+    assert (call.kwargs["n_max"], call.kwargs["rows_skip"]) == (2, 1)
 
-    s1 = create_from_stata(p_dta)
-    s2 = create_from_sas(p_sas)
 
-    assert isinstance(s1, Sample)
-    assert isinstance(s2, Sample)
+def test_spss_user_missing_and_sas_catalog(dummy_svyio, tmp_path):
+    read_spss(_touch(tmp_path, "fake.sav"), user_missing=True)
+    assert _last(dummy_svyio, "read_spss").kwargs["user_na"] is True
+    read_sas(_touch(tmp_path, "fake.sas7bdat"), catalog=tmp_path / "formats.sas7bcat")
+    assert _last(dummy_svyio, "read_sas").kwargs["catalog_path"] == str(
+        tmp_path / "formats.sas7bcat"
+    )
+
+
+def test_design_is_set_in_the_same_call(dummy_svyio, tmp_path):
+    s = read_stata(_touch(tmp_path, "fake.dta"), design=svy.Design(wgt="wgt"))
+    assert s.design.wgt == "wgt"
+    assert s.meta.get("sex").label == "Sex of respondent"
+
+
+def test_options_are_keyword_only_and_named(dummy_svyio, tmp_path):
+    p = _touch(tmp_path, "fake.dta")
+    with pytest.raises(TypeError):
+        read_stata(p, None)
+    with pytest.raises(TypeError, match="columns"):
+        read_stata(p, columns=["id"])
 
 
 def test_write_spss_renders_metadata_and_calls_backend(tmp_path, dummy_svyio):
-    # Seed labels via create_from_spss
-    p = tmp_path / "fake.sav"
-    p.touch()
-    s = create_from_spss(p)
-
-    out = tmp_path / "out.sav"
-    write_spss(s, out)
-
-    # svy_io's SPSS writer is `write_sav`, and it takes var_labels and
-    # value_labels separately — not one `metadata` dict. This test asserted the
-    # dict shape against a dummy that invented a `write_spss` method, so it
-    # passed while the real call raised AttributeError.
-    last = [c for c in dummy_svyio.calls if c.fn == "write_sav"][-1]
+    s = read_spss(_touch(tmp_path, "fake.sav"))
+    write_spss(s, tmp_path / "out.sav")
+    last = _last(dummy_svyio, "write_sav")
     assert last.kwargs["var_labels"]["sex"] == "Sex of respondent"
     assert last.kwargs["value_labels"]["sex"] == {1: "Male", 2: "Female"}
 
 
-def test_write_stata_splits_metadata_correctly(tmp_path, dummy_svyio):
-    """
-    Stata requires 'var_labels' and 'value_labels' as separate args,
-    not a single 'metadata' dict.
-    """
-    p = tmp_path / "fake.sav"
-    p.touch()
-    s = create_from_spss(p)  # Creates sample with labels
-
-    out = tmp_path / "out.dta"
-    write_stata(s, out, version=118)
-
-    # Find the write_stata call
-    call = [c for c in dummy_svyio.calls if c.fn == "write_stata"][-1]
-
-    # Assert args are split
+def test_write_stata_passes_labels_version_and_file_label(tmp_path, dummy_svyio):
+    s = read_spss(_touch(tmp_path, "fake.sav"))
+    write_stata(s, tmp_path / "out.dta", version=118, label="Round 1")
+    call = _last(dummy_svyio, "write_stata")
     assert "metadata" not in call.kwargs
-
-    # Check Variable Labels
-    assert "var_labels" in call.kwargs
     assert call.kwargs["var_labels"]["sex"] == "Sex of respondent"
-
-    # Check Value Labels
-    assert "value_labels" in call.kwargs
     assert call.kwargs["value_labels"]["sex"][1] == "Male"
+    assert (call.kwargs["version"], call.kwargs["file_label"]) == (118, "Round 1")
+
+
+def test_write_sas_passes_version_and_label(tmp_path, dummy_svyio):
+    s = read_spss(_touch(tmp_path, "fake.sav"))
+    with pytest.warns(IoWarning, match="IO_LABELS_NOT_WRITTEN"):
+        write_sas(s, tmp_path / "out.xpt", version=5, label="Round 1")
+    call = _last(dummy_svyio, "write_xpt")
+    assert (call.kwargs["version"], call.kwargs["label"]) == (5, "Round 1")
+
+
+@pytest.mark.parametrize("name", ["out.sas7bdat", "OUT.SAS7BDAT"])
+def test_write_sas_refuses_a_sas7bdat_path(tmp_path, dummy_svyio, name):
+    s = read_spss(_touch(tmp_path, "fake.sav"))
+    with pytest.raises(IoError) as ei:
+        write_sas(s, tmp_path / name)
+    err = ei.value
+    assert err.code == Code.INVALID_VALUE and err.param == "path"
+    assert "XPT" in err.detail and ".xpt" in err.hint
+    assert not (tmp_path / name).exists()
+
+
+@pytest.mark.parametrize("writer", [write_csv, write_parquet, write_spss, write_stata, write_sas])
+def test_writers_take_a_sample(tmp_path, writer):
+    with pytest.raises(IoError) as ei:
+        writer(pl.DataFrame({"a": [1]}), tmp_path / "out.x")
+    assert ei.value.code == Code.INVALID_TYPE and ei.value.param == "sample"
+    assert "polars" in ei.value.hint
 
 
 def test_read_standard_formats(tmp_path):
-    """
-    Test CSV/Parquet support (relies on Polars native IO, not dummy_svyio).
-    """
-    # Create a real CSV
     p_csv = tmp_path / "data.csv"
-    p_csv.write_text("id,val\n1,10\n2,20")
-
-    # Test Eager Read
-    df = read_csv(p_csv)
-    assert isinstance(df, pl.DataFrame)
-    assert df.shape == (2, 2)
-
-    # Test Lazy Scan
-    lz = scan_csv(p_csv)
-    assert isinstance(lz, pl.LazyFrame)
-    assert lz.collect().shape == (2, 2)
-
-    # Test Factory
-    s = create_from_csv(p_csv)
+    p_csv.write_text("id;val\n1;10\n2;20\n3;30")
+    s = read_csv(p_csv, separator=";", cols="val", n_rows=2)
     assert isinstance(s, Sample)
-    assert s.data.height == 2
-    assert {"id", "val"}.issubset(set(s.data.columns))
+    assert s.data["val"].to_list() == [10, 20]
 
-    # Create Parquet via Polars
-    p_pqt = tmp_path / "data.parquet"
-    df.write_parquet(p_pqt)
+    write_parquet(read_csv(p_csv, separator=";"), tmp_path / "data.parquet")
+    s_pqt = read_parquet(tmp_path / "data.parquet", design=svy.Design(wgt="val"))
+    assert s_pqt.data.shape == (3, 2) and s_pqt.design.wgt == "val"
 
-    # Test Parquet Read
-    df_pqt = read_parquet(p_pqt)
-    assert df_pqt.shape == (2, 2)
-
-    # Test Factory
-    s_pqt = create_from_parquet(p_pqt)
-    assert isinstance(s_pqt, Sample)
+    write_csv(s_pqt, tmp_path / "back.csv")
+    assert pl.read_csv(tmp_path / "back.csv")["id"].to_list() == [1, 2, 3]
 
 
-def test_aliases_point_to_spss_variants():
-    assert read_sav is read_spss
-    assert write_sav is write_spss
-    assert create_from_sav is create_from_spss
+@pytest.mark.parametrize(
+    "name, new",
+    [
+        ("read_sav", "svy.io.read_spss"),
+        ("write_dta", "svy.io.write_stata"),
+        ("read_xpt", "svy.io.read_sas"),
+        ("create_from_spss", "svy.io.read_spss"),
+        ("read_stata_with_labels", "svy.io.read_stata"),
+        ("scan_csv", "polars.scan_csv"),
+    ],
+)
+def test_removed_names_guide(name, new):
+    with pytest.raises(UnknownNameError) as ei:
+        getattr(svy.io, name)
+    assert new in ei.value.detail
 
 
 def test_read_stata_parse_error_surfaces_engine_hint(dummy_svyio, tmp_path, monkeypatch):
-    from svy.errors._io import IoError
-
-    p = tmp_path / "fake.dta"
-    p.touch()
+    p = _touch(tmp_path, "fake.dta")
     msg = (
         "Failed to parse .dta: Unable to convert string to the requested encoding "
         "(invalid byte sequence) (rc=17). Hint: pass encoding='utf-8' or encoding='utf8-lossy'"

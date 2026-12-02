@@ -209,14 +209,14 @@ def rename_rep_wgts(
 
 def remove_columns(
     sample: "Sample",
-    columns: str | Sequence[str],
+    cols: str | Sequence[str],
     *,
     force: bool = False,
     inplace: bool = False,
 ) -> "Sample":
     """Remove columns from the sample."""
-    cols = _normalize_columns_arg(data=sample._data, columns=columns)
-    _require_columns(sample, cols, where="wrangling.remove_columns", param="columns")
+    cols = _normalize_columns_arg(data=sample._data, columns=cols)
+    _require_columns(sample, cols, where="wrangling.remove_columns", param="cols")
 
     internal = _internal_columns(sample)
     cols = [c for c in cols if c not in internal]
@@ -244,14 +244,14 @@ def remove_columns(
 
 def keep_columns(
     sample: "Sample",
-    columns: str | Sequence[str],
+    cols: str | Sequence[str],
     *,
     force: bool = False,
     inplace: bool = False,
 ) -> "Sample":
     """Keep only specified columns, removing all others."""
-    cols = _normalize_columns_arg(data=sample._data, columns=columns)
-    _require_columns(sample, cols, where="wrangling.keep_columns", param="columns")
+    cols = _normalize_columns_arg(data=sample._data, columns=cols)
+    _require_columns(sample, cols, where="wrangling.keep_columns", param="cols")
 
     internal = _internal_columns(sample)
     cols_with_internal = list(cols) + [c for c in internal if c not in cols]

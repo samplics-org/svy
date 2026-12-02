@@ -28,12 +28,12 @@ class TestCompareMeans:
     def test_equal_var(self):
         """n/group = (za2+zb)^2 * 2*sigma^2 / eps^2 = 7.848886*50/4 -> 99."""
         ss = SampleSize().compare_means(mu1=10.0, mu2=12.0, sigma1=5.0)
-        assert ss.size.n0 == (99, 99)
+        assert ss.size[0].n0 == (99, 99)
 
     def test_unequal_var(self):
         """n1 = (za2+zb)^2 (s1^2 + s2^2/k) / eps^2 = 7.848886*(16+36)/4 -> 103."""
         ss = SampleSize().compare_means(mu1=10.0, mu2=12.0, sigma1=4.0, sigma2=6.0)
-        assert ss.size.n0 == (103, 103)
+        assert ss.size[0].n0 == (103, 103)
 
     def test_non_inferiority(self):
         """CSW NI: eps=-0.2, delta=-0.5 -> denom=0.3.
@@ -43,15 +43,15 @@ class TestCompareMeans:
             mu2=9.8,
             sigma1=2.0,
             delta=-0.5,
-            two_sides=False,
+            alternative="greater",
             alpha=0.025,
             power=0.80,
         )
-        assert ss.size.n0 == (698, 698)
+        assert ss.size[0].n0 == (698, 698)
 
     def test_alloc_ratio(self):
         ss = SampleSize().compare_means(mu1=10.0, mu2=12.0, sigma1=5.0, alloc_ratio=2.0)
-        n1, n2 = ss.size.n0
+        n1, n2 = ss.size[0].n0
         assert n2 == 2 * n1
 
     def test_stratified(self):
@@ -69,9 +69,9 @@ class TestCompareMeans:
         with pytest.raises(TypeError):
             SampleSize().compare_means(mu1=10.0, mu2=12.0)
 
-    def test_invalid_method_raises(self):
-        with pytest.raises(SelectionError):
-            SampleSize().compare_means(mu1=10.0, mu2=12.0, sigma1=5.0, method="fleiss")
+    def test_takes_no_method(self):
+        with pytest.raises(TypeError, match="method"):
+            SampleSize().compare_means(mu1=10.0, mu2=12.0, sigma1=5.0, method="wald")
 
 
 # =============================================================================
@@ -136,16 +136,16 @@ class TestNonInferioritySigned:
             p1=0.60,
             p2=0.58,
             delta=-0.05,
-            two_sides=False,
+            alternative="greater",
             alpha=0.025,
             power=0.80,
         )
-        assert ss.size.n0 == (4218, 4218)
+        assert ss.size[0].n0 == (4218, 4218)
 
     def test_superiority_unchanged(self):
         """delta=0: signed eps changes nothing (denominator squared)."""
-        ss = SampleSize().compare_props(p1=0.3, p2=0.5, two_sides=False)
-        assert ss.size.n0 == (72, 72)
+        ss = SampleSize().compare_props(p1=0.3, p2=0.5, alternative="greater")
+        assert ss.size[0].n0 == (72, 72)
 
     def test_equivalence_branch_keeps_delta_minus_abs_eps(self):
         """Two-sided delta!=0 equivalence: denom = delta - |eps| = 0.4.
@@ -207,7 +207,7 @@ def test_pooled_prop_unequal_allocation():
     var_factor = v + v/3 = 0.3325; n1 = 0.3325*((za2+zb)/0.1)^2 -> 261
     (the swapped weights gave 256)."""
     ss = SampleSize().compare_props(p1=0.6, p2=0.5, alloc_ratio=3.0, var_mode="pooled-prop")
-    assert ss.size.n0 == (261, 783)
+    assert ss.size[0].n0 == (261, 783)
 
 
 # =============================================================================
@@ -224,7 +224,7 @@ class TestCrashGuards:
     def test_delta_equals_epsilon_raises(self):
         """delta == eps used to crash with OverflowError."""
         with pytest.raises(SelectionError):
-            SampleSize().compare_props(p1=0.6, p2=0.5, delta=-0.10, two_sides=False)
+            SampleSize().compare_props(p1=0.6, p2=0.5, delta=-0.10, alternative="greater")
 
 
 # =============================================================================
