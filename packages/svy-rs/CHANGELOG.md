@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Fixed
+
+- The joint negative binomial variance applies the calibration adjustment to each score column before aggregating by sampling unit.
+
 ## [0.21.0] — 2026-11-09
 
 ### Added
