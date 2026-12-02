@@ -7,6 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-svylab.com-0b7285)](https://svylab.com/docs/svy)
 [![SPEC 0 — Minimum Supported Dependencies](https://img.shields.io/badge/SPEC-0-green?labelColor=%23004811&color=%235CA038)](https://scientific-python.org/specs/spec-0000/)
+[![SPEC 7 — Seeding pseudo-random number generation](https://img.shields.io/badge/SPEC-7-green?labelColor=%23004811&color=%235CA038)](https://scientific-python.org/specs/spec-0007/)
 
 svy is a design-based, production-oriented library covering the full survey workflow: sample size, selection, weighting, estimation, testing, and modeling. It is [validated against R's `survey` package](https://svylab.com/learn/notes/posts/svy-vs-r-comparison/) to six significant digits and powered by a Rust engine.
 
@@ -155,7 +156,10 @@ svy is validated against R's `survey` package across design specification, Taylo
 
 ## Standards
 
-svy follows the Scientific Python ecosystem's [SPEC 0](https://scientific-python.org/specs/spec-0000/) for its minimum versions: numpy and scipy releases are supported for two years, and a Python version for three years or until numpy and scipy drop it, whichever is later.
+svy follows two of the Scientific Python ecosystem's standards:
+
+- [SPEC 0](https://scientific-python.org/specs/spec-0000/) for its minimum versions: numpy and scipy releases are supported for two years, and a Python version for three years or until numpy and scipy drop it, whichever is later.
+- [SPEC 7](https://scientific-python.org/specs/spec-0007/) for random numbers: every random step (sample selection, replicate weights, singleton collapsing) takes `rng=`, which accepts anything `numpy.random.default_rng` does, such as a seed or a `Generator`.
 
 ## Ecosystem
 

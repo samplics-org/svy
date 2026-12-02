@@ -132,12 +132,14 @@ _MOVED: dict[str, str] = {
     ),
     **dict.fromkeys(["GLM", "GLMFit", "GLMPred"], "svy.glm"),
     **dict.fromkeys(enums.__all__, "svy.enums"),
-    **dict.fromkeys(typing.__all__, "svy.typing"),
+    **dict.fromkeys(
+        ["Category", "DF", "DT", "Number", "Target", "RepWgts", "Feature"], "svy.typing"
+    ),
     **dict.fromkeys(
         ["DatasetError", "LabelError", "ModelError", "SerializationError"], "svy.errors"
     ),
     **dict.fromkeys(
-        ["enable_logging", "enable_debug", "temporary_log_level", "seed_from_random_state"],
+        ["enable_logging", "enable_debug", "temporary_log_level"],
         "svy.utils",
     ),
     "register_sample_accessor": "svy.extensions",

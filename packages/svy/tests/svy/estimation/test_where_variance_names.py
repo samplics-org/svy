@@ -39,14 +39,14 @@ def test_every_result_with_a_domain_names_it_where(sample):
 
 def test_variance_names_the_method(sample):
     assert sample.estimation.mean("y").variance == "Taylor"
-    boot = sample.weighting.create_bs_wgts(n_reps=10, rstate=3)
+    boot = sample.weighting.create_bs_wgts(n_reps=10, rng=3)
     est = boot.estimation.mean("y", by="g", method="replication")
     assert est.variance == "Bootstrap"
     assert est.contrast({"d": {1: 1, 2: -1}}).variance == "Bootstrap"
 
 
 def test_a_glm_contrast_carries_the_fit_variance(sample):
-    boot = sample.weighting.create_bs_wgts(n_reps=10, rstate=3)
+    boot = sample.weighting.create_bs_wgts(n_reps=10, rng=3)
     fit = boot.glm.fit("y", x=["x"], method="replication")
     assert fit.contrast({"slope": {"x": 1}}).variance == fit.variance == "Bootstrap"
 

@@ -26,14 +26,14 @@ def _frame() -> svy.Sample:
 
 
 DRAWS = {
-    "srs": lambda s, **k: s.sampling.srs(3, rstate=1, **k),
-    "pps_sys": lambda s, **k: s.sampling.pps_sys(3, rstate=1, **k),
-    "pps_wr": lambda s, **k: s.sampling.pps_wr(3, rstate=1, **k),
-    "pps_brewer": lambda s, **k: s.sampling.pps_brewer(3, rstate=1, **k),
-    "pps_murphy": lambda s, **k: s.sampling.pps_murphy(2, rstate=1, **k),
-    "pps_rs": lambda s, **k: s.sampling.pps_rs(3, rstate=1, **k),
+    "srs": lambda s, **k: s.sampling.srs(3, rng=1, **k),
+    "pps_sys": lambda s, **k: s.sampling.pps_sys(3, rng=1, **k),
+    "pps_wr": lambda s, **k: s.sampling.pps_wr(3, rng=1, **k),
+    "pps_brewer": lambda s, **k: s.sampling.pps_brewer(3, rng=1, **k),
+    "pps_murphy": lambda s, **k: s.sampling.pps_murphy(2, rng=1, **k),
+    "pps_rs": lambda s, **k: s.sampling.pps_rs(3, rng=1, **k),
     "multistage": lambda s, **k: s.sampling.multistage(
-        [Stage("id", n=3), Stage(None, n=1)], rstate=1, **k
+        [Stage("id", n=3), Stage(None, n=1)], rng=1, **k
     ),
 }
 WITH_N_DRAWS = [m for m in DRAWS if m != "multistage"]
@@ -76,7 +76,7 @@ def test_failed_inplace_draw_leaves_the_frame():
     frame = _frame()
     data, design = frame.data.clone(), frame.design
     with pytest.raises(SelectionError):
-        frame.sampling.srs(3, prob_name="y", rstate=1, inplace=True)
+        frame.sampling.srs(3, prob_name="y", rng=1, inplace=True)
     assert frame.data.equals(data) and frame.design == design
 
 

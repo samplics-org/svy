@@ -126,35 +126,20 @@ pub(crate) fn compute_svyranktest_single(
         let n_obs = level_counts(&w_arr, &g_arr, &levels, frame)
             .iter()
             .sum::<u32>();
-        return if frame.len() == 2 {
-            Ok(df![
-                "type" => vec!["two-sample"],
-                "method" => vec![method_name],
-                "y" => vec![y_col],
-                "group" => vec![group_col],
-                "level_0" => vec![frame[0].as_str()],
-                "level_1" => vec![frame[1].as_str()],
-                "delta" => vec![nan],
-                "se" => vec![nan],
-                "t" => vec![nan],
-                "df" => vec![nan],
-                "p_value" => vec![nan],
-                "n" => vec![n_obs],
-            ]?)
+        let row = if frame.len() == 2 {
+            RankRow::two(
+                (frame[0].clone(), frame[1].clone()),
+                nan,
+                nan,
+                nan,
+                nan,
+                nan,
+                n_obs,
+            )
         } else {
-            Ok(df![
-                "type" => vec!["k-sample"],
-                "method" => vec![method_name],
-                "y" => vec![y_col],
-                "group" => vec![group_col],
-                "ndf" => vec![(frame.len() - 1) as u32],
-                "ddf" => vec![nan],
-                "chisq" => vec![nan],
-                "f_stat" => vec![nan],
-                "p_value" => vec![nan],
-                "n" => vec![n_obs],
-            ]?)
+            RankRow::k((frame.len() - 1) as u32, nan, nan, nan, nan, n_obs)
         };
+        return row.frame(method_name, y_col, group_col);
     }
 
     if n_groups == 2 {
@@ -181,20 +166,16 @@ pub(crate) fn compute_svyranktest_single(
             )?,
         };
 
-        Ok(df![
-            "type" => vec!["two-sample"],
-            "method" => vec![method_name],
-            "y" => vec![y_col],
-            "group" => vec![group_col],
-            "level_0" => vec![level_0],
-            "level_1" => vec![level_1],
-            "delta" => vec![res.delta],
-            "se" => vec![res.se],
-            "t" => vec![res.t_stat],
-            "df" => vec![res.df],
-            "p_value" => vec![res.p_value],
-            "n" => vec![res.n_obs as u32],
-        ]?)
+        RankRow::two(
+            (level_0, level_1),
+            res.delta,
+            res.se,
+            res.t_stat,
+            res.df,
+            res.p_value,
+            res.n_obs as u32,
+        )
+        .frame(method_name, y_col, group_col)
     } else {
         let res = match rep {
             Some(spec) => ranktest_k_sample_rep(
@@ -219,17 +200,102 @@ pub(crate) fn compute_svyranktest_single(
             )?,
         };
 
+        RankRow::k(
+            res.ndf as u32,
+            res.ddf,
+            res.chisq,
+            res.f_stat,
+            res.p_value,
+            res.n_obs as u32,
+        )
+        .frame(method_name, y_col, group_col)
+    }
+}
+
+/// A rank-test result row. It has the columns of both tests, null where one does not apply,
+/// so by-domain rows stack when domains compare different numbers of groups.
+struct RankRow {
+    levels: Option<(String, String)>,
+    delta: Option<f64>,
+    se: Option<f64>,
+    t: Option<f64>,
+    df: Option<f64>,
+    ndf: Option<u32>,
+    ddf: Option<f64>,
+    chisq: Option<f64>,
+    f_stat: Option<f64>,
+    p_value: f64,
+    n: u32,
+}
+
+impl RankRow {
+    fn two(
+        levels: (String, String),
+        delta: f64,
+        se: f64,
+        t: f64,
+        df: f64,
+        p_value: f64,
+        n: u32,
+    ) -> Self {
+        Self {
+            levels: Some(levels),
+            delta: Some(delta),
+            se: Some(se),
+            t: Some(t),
+            df: Some(df),
+            ndf: None,
+            ddf: None,
+            chisq: None,
+            f_stat: None,
+            p_value,
+            n,
+        }
+    }
+
+    fn k(ndf: u32, ddf: f64, chisq: f64, f_stat: f64, p_value: f64, n: u32) -> Self {
+        Self {
+            levels: None,
+            delta: None,
+            se: None,
+            t: None,
+            df: None,
+            ndf: Some(ndf),
+            ddf: Some(ddf),
+            chisq: Some(chisq),
+            f_stat: Some(f_stat),
+            p_value,
+            n,
+        }
+    }
+
+    fn frame(self, method: &str, y: &str, group: &str) -> CResult<DataFrame> {
+        let kind = if self.levels.is_some() {
+            "two-sample"
+        } else {
+            "k-sample"
+        };
+        let (level_0, level_1) = match self.levels {
+            Some((a, b)) => (Some(a), Some(b)),
+            None => (None, None),
+        };
         Ok(df![
-            "type" => vec!["k-sample"],
-            "method" => vec![method_name],
-            "y" => vec![y_col],
-            "group" => vec![group_col],
-            "ndf" => vec![res.ndf as u32],
-            "ddf" => vec![res.ddf],
-            "chisq" => vec![res.chisq],
-            "f_stat" => vec![res.f_stat],
-            "p_value" => vec![res.p_value],
-            "n" => vec![res.n_obs as u32],
+            "type" => vec![kind],
+            "method" => vec![method],
+            "y" => vec![y],
+            "group" => vec![group],
+            "level_0" => vec![level_0],
+            "level_1" => vec![level_1],
+            "delta" => vec![self.delta],
+            "se" => vec![self.se],
+            "t" => vec![self.t],
+            "df" => vec![self.df],
+            "ndf" => vec![self.ndf],
+            "ddf" => vec![self.ddf],
+            "chisq" => vec![self.chisq],
+            "f_stat" => vec![self.f_stat],
+            "p_value" => vec![self.p_value],
+            "n" => vec![self.n],
         ]?)
     }
 }

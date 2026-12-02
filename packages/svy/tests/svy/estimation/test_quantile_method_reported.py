@@ -62,7 +62,7 @@ def jk_sample(sample) -> svy.Sample:
 
 @pytest.fixture(scope="module")
 def bs_sample(sample) -> svy.Sample:
-    return sample.weighting.create_bs_wgts(n_reps=30, rstate=11)
+    return sample.weighting.create_bs_wgts(n_reps=30, rng=11)
 
 
 def _members(res) -> list:

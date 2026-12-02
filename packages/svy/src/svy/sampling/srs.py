@@ -52,10 +52,10 @@ from svy.sampling.combine_stages import _apply_chaining_writeback
 from svy.utils.checks import assert_no_missing, drop_missing
 from svy.utils.helpers import _colspec_to_list
 from svy.utils.random_state import (
-    RandomState,
+    RNGLike,
     advance_generator,
-    resolve_random_state,
-    seed_from_random_state,
+    resolve_rng,
+    seed_from_rng,
 )
 from svy.utils.where import _compile_where
 
@@ -102,12 +102,10 @@ def _kernel_arrays(sel, hits, probs) -> tuple[np.ndarray, np.ndarray, np.ndarray
     )
 
 
-def _select_srs(frame, n, *, stratum, wr, rstate):
+def _select_srs(frame, n, *, stratum, wr, rng):
     """One SRS draw from the Rust kernel."""
     return _kernel_arrays(
-        *_select_srs_rs(
-            **_srs_kernel_args(frame, n, stratum), wr=wr, seed=seed_from_random_state(rstate)
-        )
+        *_select_srs_rs(**_srs_kernel_args(frame, n, stratum), wr=wr, seed=seed_from_rng(rng))
     )
 
 
@@ -250,7 +248,7 @@ def srs(
     prob_name: str | None = None,
     wgt_name: str | None = None,
     hit_name: str | None = None,
-    rstate: RandomState = None,
+    rng: RNGLike = None,
     drop_nulls: bool = False,
     n_draws: int | None = None,
 ) -> "Sample | list[Sample]":
@@ -275,11 +273,11 @@ def srs(
                  Defaults to svy_sample_weight.
     hit_name   : name for the number-of-hits column.
                  Defaults to svy_number_of_hits.
-    rstate     : random state / seed
+    rng     : random state / seed
     drop_nulls : drop rows with missing values in design columns before
                  drawing (applied only within the eligible subset)
     n_draws    : draw this many samples, returned as a list; draw r equals a
-                 single call with child r of ``SeedSequence(rstate).spawn(n_draws)``
+                 single call with child r of ``SeedSequence(rng).spawn(n_draws)``
 
     ``n`` semantics
     ---------------
@@ -309,10 +307,10 @@ def srs(
             prob_name=prob_name,
             wgt_name=wgt_name,
             hit_name=hit_name,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
         )
-    rstate = advance_generator(rstate)
+    rng = advance_generator(rng)
     prep = _srs_prepare(
         sample,
         n,
@@ -325,7 +323,7 @@ def srs(
         wgt_name=wgt_name,
         hit_name=hit_name,
         drop_nulls=drop_nulls,
-        seed=seed_from_random_state(rstate),
+        seed=seed_from_rng(rng),
     )
     if not isinstance(prep, _Prepared):
         return prep
@@ -334,7 +332,7 @@ def srs(
         n=prep.n,
         stratum=prep.stratum,
         wr=wr,
-        rstate=resolve_random_state(rstate),
+        rng=resolve_rng(rng),
     )
     return _srs_writeback(
         sample,
@@ -471,16 +469,16 @@ def _srs_draws(
     n: int | Mapping[Category, Number],
     *,
     n_draws: int,
-    rstate: RandomState,
+    rng: RNGLike,
     order_type: Literal["ascending", "descending", "random"],
     **kwargs: Any,
 ) -> "list[Sample]":
     """``n_draws`` samples; the input is left as it was."""
-    children = _child_seeds(rstate, n_draws, where="Sample.sampling.srs")
+    children = _child_seeds(rng, n_draws, where="Sample.sampling.srs")
     if order_type == "random":
         # The shuffle depends on the seed, so each draw prepares its own frame.
         return [
-            cast("Sample", srs(sample._fork(), n, order_type=order_type, rstate=c, **kwargs))
+            cast("Sample", srs(sample._fork(), n, order_type=order_type, rng=c, **kwargs))
             for c in children
         ]
     base = sample._fork()
@@ -488,7 +486,7 @@ def _srs_draws(
     prep = _srs_prepare(base, n, order_type=order_type, seed=None, **{k: kwargs[k] for k in keep})
     if not isinstance(prep, _Prepared):
         return [prep._fork() for _ in children]
-    seeds = [seed_from_random_state(resolve_random_state(c)) for c in children]
+    seeds = [seed_from_rng(resolve_rng(c)) for c in children]
     draws = _select_srs_draws(
         prep.frame, prep.n, stratum=prep.stratum, wr=kwargs["wr"], seeds=seeds
     )

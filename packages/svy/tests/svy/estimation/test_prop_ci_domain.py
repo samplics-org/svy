@@ -328,7 +328,7 @@ def _rep_sample(kind: str) -> Sample:
     if kind == "jackknife":
         return s.weighting.create_jk_wgts()
     if kind == "bootstrap":
-        return s.weighting.create_bs_wgts(20, rstate=3)
+        return s.weighting.create_bs_wgts(20, rng=3)
     return s.weighting.create_sdr_wgts(8)
 
 

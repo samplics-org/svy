@@ -239,7 +239,7 @@ def test_with_replacement(strat):
     "make",
     [
         lambda s: s.weighting.create_jk_wgts(),
-        lambda s: s.weighting.create_bs_wgts(n_reps=20, rstate=7),
+        lambda s: s.weighting.create_bs_wgts(n_reps=20, rng=7),
         lambda s: s.weighting.create_sdr_wgts(),
     ],
     ids=["jackknife", "bootstrap", "sdr"],
@@ -359,7 +359,7 @@ def test_singleton_with_replicates_and_record(strat):
     s = _declare(
         svy.Sample(strat, svy.Design(stratum="h", psu="psu", wgt="w")), "collapse", using={4: 3}
     )
-    s = s.weighting.create_bs_wgts(n_reps=10, rstate=2)
+    s = s.weighting.create_bs_wgts(n_reps=10, rng=2)
     s = s.weighting.poststratify({"a": 60.0, "b": 50.0}, cells="g")
     code = s.to_code()
     assert "rep_wgts=" in code and "wgt_adjustment=" in code and "singleton=" in code

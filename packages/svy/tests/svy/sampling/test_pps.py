@@ -85,7 +85,7 @@ class TestPPSSysProbs:
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
         n = 3
-        samp2 = samp.sampling.pps_sys(n=n, drop_nulls=True, rstate=np.random.default_rng(0))
+        samp2 = samp.sampling.pps_sys(n=n, drop_nulls=True, rng=np.random.default_rng(0))
 
         assert int(samp2.data["svy_number_of_hits"].sum()) == n
 
@@ -101,7 +101,7 @@ class TestPPSSysProbs:
         design = Design(mos="income", stratum="education")
         samp = Sample(DF.clone(), design)
         n = 3
-        samp2 = samp.sampling.pps_sys(n=n, drop_nulls=True, rstate=np.random.default_rng(123))
+        samp2 = samp.sampling.pps_sys(n=n, drop_nulls=True, rng=np.random.default_rng(123))
 
         strata = DF["education"].unique().to_list()
         assert int(samp2.data["svy_number_of_hits"].sum()) == n * len(strata)
@@ -122,7 +122,7 @@ class TestPPSSysProbs:
         DF2 = DF.with_columns(pl.lit(0.5).alias("prev_prob"))
         design = Design(mos="income", prob="prev_prob")
         samp = Sample(DF2, design)
-        samp2 = samp.sampling.pps_sys(n=2, drop_nulls=True, rstate=np.random.default_rng(7))
+        samp2 = samp.sampling.pps_sys(n=2, drop_nulls=True, rng=np.random.default_rng(7))
 
         assert (samp2.data["svy_prob_selection"] <= 0.5 + 1e-10).all()
 
@@ -143,7 +143,7 @@ class TestPPSSysProbs:
         """svy_sample_weight == 1 / svy_prob_selection for all rows."""
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
-        samp2 = samp.sampling.pps_sys(n=4, drop_nulls=True, rstate=np.random.default_rng(5))
+        samp2 = samp.sampling.pps_sys(n=4, drop_nulls=True, rng=np.random.default_rng(5))
         for row in samp2.data.iter_rows(named=True):
             assert np.isclose(
                 row["svy_sample_weight"],
@@ -155,7 +155,7 @@ class TestPPSSysProbs:
         """svy_certainty column must always be present and boolean."""
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
-        samp2 = samp.sampling.pps_sys(n=3, drop_nulls=True, rstate=np.random.default_rng(0))
+        samp2 = samp.sampling.pps_sys(n=3, drop_nulls=True, rng=np.random.default_rng(0))
         assert "svy_certainty" in samp2.data.columns
         assert samp2.data["svy_certainty"].dtype == pl.Boolean
 
@@ -175,14 +175,14 @@ class TestPPSSysOrdering:
             order_by="age",
             order_type="ascending",
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
         s2 = Sample(DF.clone(), design).sampling.pps_sys(
             n=n,
             order_by="age",
             order_type="descending",
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
         assert int(s1.data["svy_number_of_hits"].sum()) == n * 2
         assert int(s2.data["svy_number_of_hits"].sum()) == n * 2
@@ -195,7 +195,7 @@ class TestPPSSysOrdering:
             n=n,
             order_type="random",
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
         assert int(s1.data["svy_number_of_hits"].sum()) == n * 2
 
@@ -206,13 +206,13 @@ class TestPPSSysOrdering:
             n=3,
             order_type="random",
             drop_nulls=True,
-            rstate=np.random.default_rng(42),
+            rng=np.random.default_rng(42),
         )
         s2 = Sample(DF.clone(), design).sampling.pps_sys(
             n=3,
             order_type="random",
             drop_nulls=True,
-            rstate=np.random.default_rng(42),
+            rng=np.random.default_rng(42),
         )
         assert sorted(s1._data[SVY_ROW_INDEX].to_list()) == sorted(
             s2._data[SVY_ROW_INDEX].to_list()
@@ -226,7 +226,7 @@ class TestPPSSysOrdering:
             .sampling.pps_sys(
                 n=3,
                 drop_nulls=True,
-                rstate=np.random.default_rng(0),
+                rng=np.random.default_rng(0),
             )
             ._data[SVY_ROW_INDEX]
             .to_list()
@@ -239,7 +239,7 @@ class TestPPSSysOrdering:
                     n=3,
                     order_type="random",
                     drop_nulls=True,
-                    rstate=np.random.default_rng(seed),
+                    rng=np.random.default_rng(seed),
                 )
                 ._data[SVY_ROW_INDEX]
                 .to_list()
@@ -253,7 +253,7 @@ class TestPPSSysOrdering:
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
         samp2 = samp.sampling.pps_sys(
-            n=3, order_by="age", drop_nulls=True, rstate=np.random.default_rng(0)
+            n=3, order_by="age", drop_nulls=True, rng=np.random.default_rng(0)
         )
         assert int(samp2.data["svy_number_of_hits"].sum()) == 3
 
@@ -283,7 +283,7 @@ class TestPPSSysCertainty:
         """Units detected as certainty must have prob=1.0."""
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
-        samp2 = samp.sampling.pps_sys(n=5, drop_nulls=True, rstate=np.random.default_rng(0))
+        samp2 = samp.sampling.pps_sys(n=5, drop_nulls=True, rng=np.random.default_rng(0))
         for row in samp2.data.iter_rows(named=True):
             if row["svy_certainty"]:
                 assert row["svy_prob_selection"] == 1.0
@@ -296,13 +296,13 @@ class TestPPSSysCertainty:
             n=3,
             certainty_threshold=1.0,
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
         samp_low = Sample(DF.clone(), design).sampling.pps_sys(
             n=3,
             certainty_threshold=0.5,
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
         n_cert_default = int(samp_default.data["svy_certainty"].sum())
         n_cert_low = int(samp_low.data["svy_certainty"].sum())
@@ -328,7 +328,7 @@ def test_sample_select_pps_sys_sublevel_mapping_broadcasts_by_component():
         n=n_map,
         by="education",
         drop_nulls=True,
-        rstate=np.random.default_rng(42),
+        rng=np.random.default_rng(42),
         certainty_threshold=1.0,
     )
 
@@ -379,7 +379,7 @@ def test_sample_select_pps_sys_sublevel_unrecognized_keys_raises():
             n={"ZZZ": 2},
             by="education",
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
 
 
@@ -393,7 +393,7 @@ def test_sample_select_pps_sys_sublevel_ambiguous_keys_raises():
             n={"North": 1, "Less than HS": 2},
             by="education",
             drop_nulls=True,
-            rstate=np.random.default_rng(0),
+            rng=np.random.default_rng(0),
         )
 
 
@@ -409,7 +409,7 @@ class TestOtherPPSMethods:
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
         n = 4
-        samp2 = samp.sampling.pps_brewer(n=n, drop_nulls=True, rstate=np.random.default_rng(1))
+        samp2 = samp.sampling.pps_brewer(n=n, drop_nulls=True, rng=np.random.default_rng(1))
         assert int(samp2.data["svy_number_of_hits"].sum()) == n
         assert (samp2.data["svy_prob_selection"] > 0).all()
         assert (samp2.data["svy_prob_selection"] <= 1.0 + 1e-10).all()
@@ -418,21 +418,21 @@ class TestOtherPPSMethods:
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
         n = 4
-        samp2 = samp.sampling.pps_rs(n=n, drop_nulls=True, rstate=np.random.default_rng(2))
+        samp2 = samp.sampling.pps_rs(n=n, drop_nulls=True, rng=np.random.default_rng(2))
         assert int(samp2.data["svy_number_of_hits"].sum()) == n
         assert (samp2.data["svy_prob_selection"] > 0).all()
 
     def test_pps_murphy_hits(self):
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
-        samp2 = samp.sampling.pps_murphy(n=2, drop_nulls=True, rstate=np.random.default_rng(3))
+        samp2 = samp.sampling.pps_murphy(n=2, drop_nulls=True, rng=np.random.default_rng(3))
         assert int(samp2.data["svy_number_of_hits"].sum()) == 2
 
     def test_pps_wr_hits(self):
         design = Design(mos="income")
         samp = Sample(DF.clone(), design)
         n = 5
-        samp2 = samp.sampling.pps_wr(n=n, drop_nulls=True, rstate=np.random.default_rng(4))
+        samp2 = samp.sampling.pps_wr(n=n, drop_nulls=True, rng=np.random.default_rng(4))
         assert int(samp2.data["svy_number_of_hits"].sum()) == n
 
     def test_pps_brewer_no_order_params(self):
@@ -473,9 +473,9 @@ def test_pps_sys_order_by_walks_ties_in_frame_order():
     )
     design = Design(mos="size")
     ordered = Sample(df, design).sampling.pps_sys(
-        n=40, order_by=["a", "b"], rstate=np.random.default_rng(3)
+        n=40, order_by=["a", "b"], rng=np.random.default_rng(3)
     )
     presorted = Sample(df.sort(["a", "b"], maintain_order=True), design).sampling.pps_sys(
-        n=40, rstate=np.random.default_rng(3)
+        n=40, rng=np.random.default_rng(3)
     )
     assert ordered.data["id"].sort().to_list() == presorted.data["id"].sort().to_list()

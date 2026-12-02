@@ -630,7 +630,7 @@ class SingletonData(msgspec.Struct, kw_only=True, frozen=True):
     within: list[str] | msgspec.UnsetType = msgspec.UNSET
     order_by: list[str] | msgspec.UnsetType = msgspec.UNSET
     descending: bool | msgspec.UnsetType = msgspec.UNSET
-    rstate: int | msgspec.UnsetType = msgspec.UNSET
+    rng: int | msgspec.UnsetType = msgspec.UNSET
     name: str | msgspec.UnsetType = msgspec.UNSET
 
 

@@ -16,10 +16,10 @@ from svy.errors import DataError, WeightingError
 
 
 BUILDERS = {
-    "brr": lambda s, **kw: s.weighting.create_brr_wgts(rstate=3, **kw),
-    "jk2": lambda s, **kw: s.weighting.create_jk_wgts(paired=True, rstate=3, **kw),
+    "brr": lambda s, **kw: s.weighting.create_brr_wgts(rng=3, **kw),
+    "jk2": lambda s, **kw: s.weighting.create_jk_wgts(paired=True, rng=3, **kw),
     "jk1": lambda s, **kw: s.weighting.create_jk_wgts(**kw),
-    "bootstrap": lambda s, **kw: s.weighting.create_bs_wgts(n_reps=6, rstate=3, **kw),
+    "bootstrap": lambda s, **kw: s.weighting.create_bs_wgts(n_reps=6, rng=3, **kw),
 }
 
 
@@ -108,7 +108,7 @@ def test_poisson_bootstrap_ignores_missing_units():
     df = _null_first_row(_null_first_row(_frame(), "stratum"), "psu")
     s = Sample(df, Design(stratum="stratum", psu="psu", wgt="w"))
 
-    out = s.weighting.create_bs_wgts(n_reps=6, kind="poisson", rstate=3)
+    out = s.weighting.create_bs_wgts(n_reps=6, kind="poisson", rng=3)
 
     assert out.data.height == df.height
 

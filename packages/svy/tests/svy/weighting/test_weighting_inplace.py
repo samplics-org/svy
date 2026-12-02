@@ -96,7 +96,7 @@ def test_non_transform_has_no_inplace(name):
 @pytest.mark.parametrize(
     "call",
     [
-        pytest.param(lambda s: s.weighting.create_bs_wgts(n_reps=4, rstate=1), id="bootstrap"),
+        pytest.param(lambda s: s.weighting.create_bs_wgts(n_reps=4, rng=1), id="bootstrap"),
         pytest.param(lambda s: s.weighting.create_jk_wgts(), id="jackknife"),
         pytest.param(lambda s: s.weighting.create_jk_wgts(paired=True), id="jackknife-paired"),
         pytest.param(lambda s: s.weighting.create_brr_wgts(), id="brr"),
@@ -120,7 +120,7 @@ def test_default_does_not_touch_the_caller(sample, call):
     "call",
     [
         pytest.param(
-            lambda s: s.weighting.create_bs_wgts(n_reps=4, rstate=1, inplace=True), id="bootstrap"
+            lambda s: s.weighting.create_bs_wgts(n_reps=4, rng=1, inplace=True), id="bootstrap"
         ),
         pytest.param(lambda s: s.weighting.create_jk_wgts(inplace=True), id="jackknife"),
         pytest.param(
@@ -141,7 +141,7 @@ def test_inplace_true_rewrites_the_caller_and_returns_it(sample, call):
 
 
 def test_two_generators_can_branch_off_one_sample(sample):
-    boot = sample.weighting.create_bs_wgts(n_reps=4, rep_prefix="bs", rstate=1)
+    boot = sample.weighting.create_bs_wgts(n_reps=4, rep_prefix="bs", rng=1)
     jack = sample.weighting.create_jk_wgts(rep_prefix="jk")
 
     assert sample.design.rep_wgts is None
@@ -163,13 +163,13 @@ def test_chaining_is_unaffected_by_the_mode(sample):
     controls = {"urb": {"U": 90.0, "R": 90.0}}
 
     forked = (
-        sample.weighting.create_bs_wgts(n_reps=4, rep_prefix="bw", rstate=1)
+        sample.weighting.create_bs_wgts(n_reps=4, rep_prefix="bw", rng=1)
         .weighting.adjust(resp_status="status", cells="urb", wgt_name="nr_wgt")
         .weighting.rake(controls=controls, wgt_name="final_wgt")
     )
     mutated = (
         Sample(data=sample.data, design=sample._design)
-        .weighting.create_bs_wgts(n_reps=4, rep_prefix="bw", rstate=1, inplace=True)
+        .weighting.create_bs_wgts(n_reps=4, rep_prefix="bw", rng=1, inplace=True)
         .weighting.adjust(resp_status="status", cells="urb", wgt_name="nr_wgt", inplace=True)
         .weighting.rake(controls=controls, wgt_name="final_wgt", inplace=True)
     )

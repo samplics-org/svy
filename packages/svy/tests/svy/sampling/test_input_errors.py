@@ -103,7 +103,7 @@ def test_n_of_wrong_type(df, n):
 
 @pytest.mark.parametrize("n", [0, 2, 2.0, np.int64(2), {"a": 1, "b": 0, "c": 2.0}])
 def test_whole_counts_of_any_numeric_type_draw(df, n):
-    out = _sample(df).sampling.srs(n=n, by="g" if isinstance(n, dict) else None, rstate=1)
+    out = _sample(df).sampling.srs(n=n, by="g" if isinstance(n, dict) else None, rng=1)
     expected = 3 if isinstance(n, dict) else int(n)
     assert out.data["svy_prob_selection"].drop_nulls().len() == expected
 
@@ -131,7 +131,7 @@ def test_n_beyond_the_group_without_replacement(df, design, by, n, group, availa
 
 
 def test_n_equal_to_the_group_draws_every_unit(df):
-    out = _sample(df).sampling.srs(n=10, by="g", rstate=1)
+    out = _sample(df).sampling.srs(n=10, by="g", rng=1)
     assert out.data["svy_prob_selection"].to_list() == [1.0] * N
 
 
@@ -173,7 +173,7 @@ def test_missing_order_by_column(df, draw):
     )
 
 
-# ---- order_type and rstate -----------------------------------------------------------
+# ---- order_type and rng -----------------------------------------------------------
 
 
 @pytest.mark.parametrize("draw", ["srs", "pps_sys"])
@@ -188,14 +188,14 @@ def test_unknown_order_type(df, draw):
     assert e.got == "up" and e.expected == ["ascending", "descending", "random"]
 
 
-@pytest.mark.parametrize("rstate", ["x", 1.5, [1, 2]], ids=["str", "float", "list"])
-def test_rstate_of_wrong_type(df, rstate):
+@pytest.mark.parametrize("rng", ["x", 1.5, [1, 2]], ids=["str", "float", "list"])
+def test_rng_of_wrong_type(df, rng):
     _raises(
         UsageError,
         TypeError,
         Code.INVALID_TYPE,
-        lambda: _sample(df).sampling.srs(n=2, rstate=rstate),
-        param="rstate",
+        lambda: _sample(df).sampling.srs(n=2, rng=rng),
+        param="rng",
     )
 
 
@@ -204,16 +204,16 @@ def test_negative_seed(df):
         UsageError,
         ValueError,
         Code.INVALID_RANGE,
-        lambda: _sample(df).sampling.srs(n=2, rstate=-1),
-        param="rstate",
+        lambda: _sample(df).sampling.srs(n=2, rng=-1),
+        param="rng",
     )
 
 
 @pytest.mark.parametrize(
-    "rstate",
+    "rng",
     [0, np.int64(7), np.random.default_rng(7), np.random.SeedSequence(7)],
     ids=["zero", "numpy int", "Generator", "SeedSequence"],
 )
-def test_accepted_seeds_draw(df, rstate):
-    out = _sample(df).sampling.srs(n=4, rstate=rstate)
+def test_accepted_seeds_draw(df, rng):
+    out = _sample(df).sampling.srs(n=4, rng=rng)
     assert out.data["svy_prob_selection"].drop_nulls().len() == 4

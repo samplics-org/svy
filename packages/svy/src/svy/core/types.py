@@ -52,7 +52,10 @@ ControlsType: TypeAlias = dict[str, DomainScalarMap]  # {"region": {...}, "age":
 ControlsLike: TypeAlias = Mapping[str, Mapping[Category, Number]]
 
 # --- Random state (sklearn-style) ---
-RandomState: TypeAlias = np.random.Generator | np.random.RandomState | int | None
+# What numpy.random.default_rng accepts (SPEC 7); a legacy RandomState included.
+RNGLike: TypeAlias = (
+    int | np.integer | np.random.SeedSequence | np.random.Generator | np.random.RandomState | None
+)
 
 
 # -----------------------------

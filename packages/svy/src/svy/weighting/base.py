@@ -21,7 +21,7 @@ from svy.core.repwgts import BootstrapKind
 from svy.core.terms import Feature
 from svy.core.types import Category, ControlsType, DomainScalarMap, Number, WhereArg
 from svy.errors._api import guided_getattr
-from svy.utils.random_state import RandomState
+from svy.utils.random_state import RNGLike
 from svy.weighting.adjustment import adjust as _adjust
 from svy.weighting.calibration import build_aux_matrix as _build_aux_matrix
 from svy.weighting.calibration import calibrate as _calibrate
@@ -126,7 +126,7 @@ class Weighting:
         shuffle: bool = False,
         rep_prefix: str | None = None,
         fay_coef: float = 0.0,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         inplace: bool = False,
     ) -> Sample:
@@ -159,7 +159,7 @@ class Weighting:
             weight column's name.
         fay_coef : float
             Fay coefficient in [0, 1). 0 is classic BRR.
-        rstate : RandomState
+        rng : RNGLike
             Seed or generator for ``shuffle``.
         drop_nulls : bool
             Drop rows with a null or non-finite weight, stratum or PSU first.
@@ -177,7 +177,7 @@ class Weighting:
             shuffle=shuffle,
             rep_prefix=rep_prefix,
             fay_coef=fay_coef,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
         )
 
@@ -191,7 +191,7 @@ class Weighting:
         order_by: str | Sequence[str] | None = None,
         shuffle: bool = False,
         rep_prefix: str | None = None,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         drop_nulls: bool = False,
         inplace: bool = False,
     ) -> Sample:
@@ -216,7 +216,7 @@ class Weighting:
         rep_prefix : str | None
             Prefix of the replicate columns (``<prefix>1..R``). None uses the
             weight column's name.
-        rstate : RandomState
+        rng : RNGLike
             Seed or generator for ``shuffle``.
         drop_nulls : bool
             Drop rows with a null or non-finite weight, stratum or PSU first.
@@ -233,7 +233,7 @@ class Weighting:
             order_by=order_by,
             shuffle=shuffle,
             rep_prefix=rep_prefix,
-            rstate=rstate,
+            rng=rng,
             drop_nulls=drop_nulls,
         )
 
@@ -246,7 +246,7 @@ class Weighting:
         psu: str | None = None,
         rep_prefix: str | None = None,
         drop_nulls: bool = False,
-        rstate: RandomState = None,
+        rng: RNGLike = None,
         inplace: bool = False,
     ) -> Sample:
         """Create bootstrap replicate weights.
@@ -271,7 +271,7 @@ class Weighting:
         drop_nulls : bool
             Drop rows with a null or non-finite weight (and stratum and PSU for
             ``"rao-wu"``) first.
-        rstate : RandomState
+        rng : RNGLike
             Seed or generator for the draws.
         inplace : bool
             Adopt the result on this Sample instead of returning a new one.
@@ -289,7 +289,7 @@ class Weighting:
             psu=psu,
             rep_prefix=rep_prefix,
             drop_nulls=drop_nulls,
-            rstate=rstate,
+            rng=rng,
         )
 
     def create_sdr_wgts(

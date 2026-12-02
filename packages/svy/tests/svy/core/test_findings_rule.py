@@ -225,7 +225,7 @@ def test_with_replacement_repeats_are_recorded_not_raised():
     frame = Sample(pl.DataFrame({"id": list(range(5)), "g": ["a"] * 3 + ["b"] * 2}), Design())
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = frame.sampling.srs(4, by="g", wr=True, rstate=1)
+        out = frame.sampling.srs(4, by="g", wr=True, rng=1)
     found = out.warnings.list(code="SELECTION_N_EXCEEDS_GROUP")
     assert [f.got["group"] for f in found] == ["a", "b"]  # both groups hold fewer than 4
     assert all(f.level == Severity.INFO for f in found)
@@ -234,7 +234,7 @@ def test_with_replacement_repeats_are_recorded_not_raised():
 def test_without_replacement_too_large_n_is_still_an_error():
     frame = Sample(pl.DataFrame({"id": list(range(5)), "g": ["a"] * 3 + ["b"] * 2}), Design())
     with pytest.raises(ValueError, match="exceeds the available population"):
-        frame.sampling.srs(4, by="g", rstate=1)
+        frame.sampling.srs(4, by="g", rng=1)
 
 
 def test_allocation_without_a_sample_is_raised_only():

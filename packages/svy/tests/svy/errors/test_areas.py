@@ -210,11 +210,11 @@ SHARED = {
         "GROUP_LEVELS_MISMATCH",
     ),
     "weight_overwrite": (
-        dict(where="w", columns={"w": "the weight"}),
+        dict(where="w", cols={"w": "the weight"}),
         ValueError,
         "WEIGHT_OVERWRITE",
     ),
-    "reserved_columns": (dict(where="w", columns=["__svy_x"]), ValueError, "RESERVED_COLUMN"),
+    "reserved_columns": (dict(where="w", cols=["__svy_x"]), ValueError, "RESERVED_COLUMN"),
     "data_rows_changed": (dict(where="w", n_old=3, n_new=4), ValueError, "DATA_ROWS_CHANGED"),
     "no_rep_wgts": (dict(where="w"), ValueError, "REP_WGTS_MISSING"),
     "invalid_rep_prefix": (dict(where="w", got=""), ValueError, "REP_WGTS_PREFIX_INVALID"),
@@ -462,7 +462,7 @@ def _stage_takes_all(s: svy.Sample) -> svy.Sample:
         }
     )
     return svy.Sample(frame, svy.Design(stratum="region")).sampling.multistage(
-        [Stage("district", n=1), Stage("ea", n=5)], rstate=1
+        [Stage("district", n=1), Stage("ea", n=5)], rng=1
     )
 
 

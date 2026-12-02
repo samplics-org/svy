@@ -63,7 +63,7 @@ def api_bs(api):
     """apiclus1 with bootstrap replicates of ``pw``."""
 
     def build():
-        return api().weighting.create_bs_wgts(n_reps=20, rstate=np.random.default_rng(7))
+        return api().weighting.create_bs_wgts(n_reps=20, rng=np.random.default_rng(7))
 
     return build
 
@@ -161,7 +161,7 @@ def test_received_replicates_pair_with_the_design_weight(small):
 @pytest.mark.parametrize(
     "create",
     [
-        lambda s: s.weighting.create_bs_wgts(n_reps=6, rstate=np.random.default_rng(1)),
+        lambda s: s.weighting.create_bs_wgts(n_reps=6, rng=np.random.default_rng(1)),
         lambda s: s.weighting.create_jk_wgts(),
         lambda s: s.weighting.create_brr_wgts(),
         lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_by="id"),

@@ -402,8 +402,8 @@ def _tied_frame(n=600):
 
 def test_srs_order_by_walks_ties_in_frame_order():
     df = _tied_frame()
-    ordered = Sample(df).sampling.srs(n=40, order_by=["a", "b"], rstate=np.random.default_rng(3))
+    ordered = Sample(df).sampling.srs(n=40, order_by=["a", "b"], rng=np.random.default_rng(3))
     presorted = Sample(df.sort(["a", "b"], maintain_order=True)).sampling.srs(
-        n=40, rstate=np.random.default_rng(3)
+        n=40, rng=np.random.default_rng(3)
     )
     assert ordered.data["id"].sort().to_list() == presorted.data["id"].sort().to_list()

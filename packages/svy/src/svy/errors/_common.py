@@ -92,15 +92,15 @@ class _Constructors:
         cls,
         *,
         where: Optional[str],
-        columns: dict[str, str],
+        cols: dict[str, str],
     ) -> Self:
         """A wrangling step would write new values into a weight column.
 
-        ``columns`` maps each column to what depends on it, as a phrase that
+        ``cols`` maps each column to what depends on it, as a phrase that
         completes "'<column>' is ...".
         """
-        roles = "; ".join(f"{c!r} is {why}" for c, why in columns.items())
-        col = next(iter(columns))
+        roles = "; ".join(f"{c!r} is {why}" for c, why in cols.items())
+        col = next(iter(cols))
         return cls.ValueError(
             title="Weight columns cannot be overwritten",
             detail=(
@@ -111,7 +111,7 @@ class _Constructors:
             code=Code.WEIGHT_OVERWRITE,
             where=where,
             param=col,
-            got=list(columns),
+            got=list(cols),
             hint=(
                 f"Write the new values under a new name, e.g. "
                 f"sample.wrangling.mutate({{{col + '_new'!r}: ...}}), or rename first, "
@@ -121,25 +121,25 @@ class _Constructors:
         )
 
     @classmethod
-    def reserved_columns(cls, *, where: Optional[str], columns: list[str]) -> Self:
+    def reserved_columns(cls, *, where: Optional[str], cols: list[str]) -> Self:
         """User columns named like svy's bookkeeping, which svy rebuilds."""
-        col = columns[0]
+        col = cols[0]
         return cls.ValueError(
             title="Column names reserved by svy",
             detail=(
-                f"{', '.join(map(repr, columns))}: svy builds columns of these names from "
+                f"{', '.join(map(repr, cols))}: svy builds columns of these names from "
                 "the data and design and would overwrite them. Names starting with "
                 "'__svy_' are svy's."
             ),
             code=Code.RESERVED_COLUMN,
             where=where,
             param=col,
-            got=columns,
+            got=cols,
             hint=(
                 f"Use another name, e.g. {col.removeprefix('__svy_').strip('_')!r}. "
                 "If the frame came from svy "
                 "(sample._data, or a file an earlier version saved), drop them, svy "
-                f"rebuilds them: data.drop({columns!r})."
+                f"rebuilds them: data.drop({cols!r})."
             ),
         )
 
