@@ -159,17 +159,31 @@ that affect `native/readstat-sys/wrapper.h` before merging.
 
 ## Versioning & releases
 
-- **SemVer** per package; breaking changes require a major bump.
+- **svy** uses calendar versions from 2026.0: `YYYY.MINOR`, with patches as
+  `YYYY.MINOR.MICRO`. The year names the API generation, not the release date, so
+  2026.x releases may ship in 2027. Only a new year (`2027.0`) may break code;
+  releases within a year add features and fix bugs.
+- To rename or remove part of svy's API, deprecate it during the year with
+  `svy.utils.deprecated` or `deprecated_param`, naming the replacement, and remove
+  it no earlier than the next `YYYY.0`.
+- Estimates are part of the API: a change to an R-validated reference value gets
+  a CHANGELOG entry under **Fixed** giving the old and new values.
+- **svy-rs**, **svy-io** and **svy-sae** use SemVer. svy pins svy-rs exactly, and
+  svy-rs is not a public API.
 - Document user-facing changes in the affected package's `CHANGELOG.md`
-  (`packages/svy/`, `packages/svy-io/`, or `packages/svy-rs/`), Keep a Changelog
-  style. Add each entry under `[Unreleased]` in the same PR that makes the
+  (`packages/svy/`, `packages/svy-io/`, `packages/svy-rs/` or `packages/svy-sae/`),
+  Keep a Changelog style. Add each entry under `[Unreleased]` in the same PR that makes the
   change, written for readers — *what changed and why it matters*, not a raw
   commit summary.
 - On release, rename that package's `[Unreleased]` section to the new version +
   date, open a fresh empty `[Unreleased]`, and update the compare/tag links at
   the bottom of the file.
-- Packages are published separately; tagging a release (e.g. `svy-v0.19.0`)
-  triggers CI wheel builds (manylinux/macOS/Windows for native packages).
+- Packages are published separately; tagging a release (e.g. `svy-v2026.0`,
+  `svy-rs-v0.22.0`) triggers CI wheel builds (manylinux/macOS/Windows for native
+  packages).
+- Every `YYYY.0` of svy is first tagged as a release candidate (`svy-v2026.0rc1`).
+  PyPI marks it a pre-release, so `pip install svy` skips it unless asked with
+  `--pre` or an exact version.
 
 ---
 
