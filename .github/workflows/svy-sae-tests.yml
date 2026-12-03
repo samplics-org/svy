@@ -84,12 +84,13 @@ jobs:
         id: cpu
         run: |
           echo "target=$(uv run python -c '
-          import hashlib, jax
+          import jax
           from jax._src.lib import xla_client
-          topology = xla_client.get_topology_for_devices(jax.devices()).serialize()
-          print(topology[-80:])
-          print(hashlib.sha256(topology).hexdigest()[:16])
-          ' | tee /dev/stderr | tail -1)" >> "$GITHUB_OUTPUT"
+          try:  # what jax._src.cache_key hashes, with its fallback
+              print(f"{xla_client.get_topology_for_devices(jax.devices()).fingerprint():016x}")
+          except Exception:
+              print(jax.devices()[0].device_kind)
+          ')" | tee -a "$GITHUB_OUTPUT"
       - name: Restore compiled kernels
         id: kernels
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
