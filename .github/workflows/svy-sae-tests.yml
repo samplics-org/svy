@@ -95,9 +95,12 @@ jobs:
         run: |
           uv run python -c "import svy_sae; svy_sae.warmup()" 2>&1 | tee warmup.log
           ! grep -q "supported on the host machine" warmup.log
+      # Test times vary several-fold by runner; the CPU line tells which kind ran.
       - name: Run tests
         working-directory: packages/svy-sae
-        run: uv run pytest --durations=30 ${{ matrix.suite == 'slow' && '-m slow' || '' }}
+        run: |
+          lscpu | grep -E "^(Model name|CPU\(s\)|Thread\(s\) per core|Core\(s\) per socket):"
+          uv run pytest --durations=30 ${{ matrix.suite == 'slow' && '-m slow' || '' }}
       # Saved even when tests fail or the run is cancelled, so compile work is never thrown away.
       - name: Save compiled kernels
         if: always() && steps.kernels.outputs.cache-hit != 'true'
