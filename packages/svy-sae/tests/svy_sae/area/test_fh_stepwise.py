@@ -180,7 +180,7 @@ def _select_spatial(spatial, model, random, **kw):
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "ref",
-    SPATIAL_REFERENCE.iter_rows(named=True),
+    list(SPATIAL_REFERENCE.iter_rows(named=True)),
     ids=lambda r: "-".join([r["model"], r["criterion"], r["direction"]]),
 )
 def test_sar_search_matches_an_exact_ml_search(spatial, sar, ref):
