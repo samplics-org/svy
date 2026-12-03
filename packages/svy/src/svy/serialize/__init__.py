@@ -15,6 +15,7 @@ Public API::
 
     js     = to_json(sample.design)        # a design, too
     design = to_design(from_json(js))      # -> the live Design back
+    store  = to_meta(from_json(to_json(sample.meta)))  # and a sample's metadata
 
 A payload records ``schema_version``; reading refuses one from another major version.
 """
@@ -26,9 +27,11 @@ from svy.serialize.serializers import (
     to_design,
     to_dict,
     to_json,
+    to_meta,
 )
 from svy.serialize.structs import (
     DESIGN_SCHEMA_VERSION,
+    META_SCHEMA_VERSION,
     SCHEMA_VERSION,
     BootstrapWgtsData,
     BrrWgtsData,
@@ -50,6 +53,7 @@ from svy.serialize.structs import (
     GroupLevelsData,
     JackknifeWgtsData,
     LevelLabelData,
+    MetaData,
     ParamEstData,
     PopSizeData,
     PowerData,
@@ -85,6 +89,7 @@ __all__ = [
     "SingletonData",
     "PopSizeData",
     "DesignData",
+    "MetaData",
     # Public API
     "serialize",
     "to_json",
@@ -93,8 +98,10 @@ __all__ = [
     "from_dict",
     "to_polars",
     "to_design",
+    "to_meta",
     # Constants
     "SCHEMA_VERSION",
+    "META_SCHEMA_VERSION",
     # Top-level structs (kind-tagged)
     "ResultData",
     "EstimateData",

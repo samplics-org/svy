@@ -9,8 +9,9 @@ import time
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, TypeVar
 
+import msgspec
 import polars as pl
 
 from svy.core.design import Design
@@ -26,7 +27,10 @@ from svy.engine.io import (
     import_labels_from_svyio_meta,
 )
 from svy.errors import Code
-from svy.errors._io import IoError, map_os_error
+from svy.errors._findings import emit_finding
+from svy.errors._io import IoError, IoWarning, map_os_error
+from svy.errors._serialization import SerializationError
+from svy.serialize import from_json, to_design, to_json, to_meta
 
 
 log = logging.getLogger(__name__)
@@ -95,7 +99,7 @@ def _wrap_io_op(op_name: str, fmt: str, path: str | Path, engine_fn: Callable, *
     path_obj = Path(path)
     reading = op_name in ("read", "scan")
 
-    safe_kw = {k: v for k, v in kwargs.items() if k not in {"df", "store"}}
+    safe_kw = {k: v for k, v in kwargs.items() if k not in {"df", "store", "metadata"}}
     log.debug("%s: path=%s, opts=%s", where, path_obj, safe_kw)
 
     # Not for scan: it takes glob patterns, which name no single file.
@@ -210,6 +214,11 @@ def read_csv(
     return _sample(df, design)
 
 
+# Parquet key-value metadata keys; each value is the payload svy.serialize.to_json writes.
+_PARQUET_DESIGN = "svy-design"
+_PARQUET_META = "svy-meta"
+
+
 def read_parquet(
     path: str | Path,
     *,
@@ -217,12 +226,81 @@ def read_parquet(
     cols: ColumnsArg = None,
     n_rows: int | None = None,
 ) -> Sample:
-    """Read a Parquet file into a ``Sample``."""
+    """Read a Parquet file into a ``Sample``, with the design and metadata ``write_parquet`` saved.
+
+    ``design`` replaces the saved design. A file written by another tool reads as its data alone.
+    """
     columns = _cols(cols, where="io.read_parquet")
     df = _wrap_io_op(
         "read", "parquet", path, pl.read_parquet, source=path, columns=columns, n_rows=n_rows
     )
-    return _sample(df, design)
+    saved = _wrap_io_op("read", "parquet", path, pl.read_parquet_metadata, source=path)
+    if design is None:
+        design = _saved_design(saved.get(_PARQUET_DESIGN), df.columns)
+    store = _saved(
+        saved.get(_PARQUET_META),
+        to_meta,
+        lambda reason: IoWarning(
+            code=Code.IO_METADATA_NOT_READ,
+            title="Saved labels not read",
+            detail=f"{reason} The data is read without its labels.",
+            where="io.read_parquet",
+        ),
+    )
+    if store is None:
+        return _sample(df, design)
+    sample = Sample(df, design, catalog=store.catalog)
+    for var in store.variables:
+        meta = store.get(var)
+        if meta is not None and var in df.columns:
+            sample.meta.set(var, meta)
+    return sample
+
+
+def _saved_design(raw: str | None, columns: list[str]) -> Design | None:
+    design = _saved(
+        raw,
+        to_design,
+        lambda reason: IoWarning(
+            code=Code.IO_DESIGN_NOT_READ,
+            title="Saved design not read",
+            detail=f"{reason} The data is read without it.",
+            where="io.read_parquet",
+        ),
+    )
+    if design is None:
+        return None
+    left_out = [c for c in design.columns(columns) if c not in columns]
+    if left_out:
+        emit_finding(
+            IoWarning(
+                code=Code.IO_DESIGN_NOT_READ,
+                title="Saved design not read",
+                detail=f"It uses {', '.join(left_out)}, which cols= leaves out, "
+                "so the data is read without it.",
+                where="io.read_parquet",
+                hint="Add those columns to cols=, or pass design=.",
+            )
+        )
+        return None
+    return None if design == Design() else design
+
+
+_T = TypeVar("_T")
+
+
+def _saved(
+    raw: str | None, build: Callable[[Any], _T], warning: Callable[[str], IoWarning]
+) -> _T | None:
+    """The live object a saved payload holds; one that cannot be read is dropped with a warning."""
+    if raw is None:
+        return None
+    try:
+        return build(from_json(raw.encode()))
+    except (SerializationError, msgspec.MsgspecError) as e:
+        reason = e.detail if isinstance(e, SerializationError) else f"It is malformed: {e}."
+        emit_finding(warning(reason))
+        return None
 
 
 def read_spss(
@@ -291,9 +369,22 @@ def write_csv(sample: Sample, path: str | Path) -> None:
 
 
 def write_parquet(sample: Sample, path: str | Path) -> None:
-    """Write the sample's data to Parquet; labels and design are not kept."""
+    """Write the sample's data to Parquet, with its design and metadata, which ``read_parquet`` restores."""
     df = _sample_frame(sample, where="io.write_parquet")
-    _wrap_io_op("write", "parquet", path, df.write_parquet, file=path)
+    saved = {_PARQUET_META: to_json(sample.meta).decode()}
+    try:
+        saved[_PARQUET_DESIGN] = to_json(sample.design).decode()
+    except SerializationError as e:
+        emit_finding(
+            IoWarning(
+                code=Code.IO_DESIGN_NOT_WRITTEN,
+                title="Design not written",
+                detail=f"{e.detail} The data and labels are written without it.",
+                where="io.write_parquet",
+                hint=e.hint,
+            )
+        )
+    _wrap_io_op("write", "parquet", path, df.write_parquet, file=path, metadata=saved)
 
 
 def write_spss(

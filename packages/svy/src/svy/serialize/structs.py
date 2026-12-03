@@ -1,6 +1,6 @@
 # src/svy/serialize/structs.py
 """
-Versioned, JSON-safe structs: the saved form of svy results and designs.
+Versioned, JSON-safe structs: the saved form of svy results, designs and sample metadata.
 
 - The contract consumers read; svy's result classes can change behind it, the serializers adapt.
 - ``SCHEMA_VERSION`` minors only add fields; a new major is refused on read.
@@ -12,6 +12,8 @@ from typing import Any, Literal
 
 import msgspec
 
+from svy.metadata import CategoryScheme, VariableMeta
+
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -21,6 +23,9 @@ SCHEMA_VERSION = "svy-result/1.0"
 
 #: A design is an input, read back into a live ``Design``: its own schema.
 DESIGN_SCHEMA_VERSION = "svy-design/1.0"
+
+#: A sample's metadata is read back into a live ``MetadataStore``: its own schema too.
+META_SCHEMA_VERSION = "svy-meta/1.0"
 
 # JSON-safe alias for svy's Category type (str | int | float | bool).
 CatValue = str | int | float | bool
@@ -662,6 +667,21 @@ class DesignData(msgspec.Struct, kw_only=True, frozen=True):
     singleton: SingletonData | None = None
     #: Saved forms of design parts with no field of their own, by part name.
     parts: dict[str, Any] | None = None
+
+
+@_kinded("meta")
+class MetaData(msgspec.Struct, kw_only=True, frozen=True):
+    """
+    Serialization struct for a sample's ``MetadataStore`` (``sample.meta``).
+
+    Read back into a live store with ``svy.serialize.to_meta``. ``schemes``
+    holds the catalog schemes the variables reference, so the payload stands alone.
+    """
+
+    kind: Literal["meta"] = "meta"
+    schema_version: str = META_SCHEMA_VERSION
+    variables: list[VariableMeta] = []
+    schemes: list[CategoryScheme] = []
 
 
 class ContrastEstData(msgspec.Struct, kw_only=True, frozen=True):
