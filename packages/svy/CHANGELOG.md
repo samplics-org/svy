@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Fixed
+
+- **A two-way table's plain-text print sets its Rao-Scott tests apart from the table with a blank line,** as the rich print and t-tests already did.
+
 ## [2026.0rc1] — 2026-12-03
 
 The first stable release, as a release candidate. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.
