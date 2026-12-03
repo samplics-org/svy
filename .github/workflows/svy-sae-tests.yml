@@ -93,6 +93,7 @@ jobs:
             jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
             jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
             jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-
       # XLA flags kernels built for a CPU feature this runner lacks; they could die with SIGILL.
       - name: Check cached kernels fit this CPU
         shell: bash  # adds pipefail, so a crashed warmup is not hidden by tee
