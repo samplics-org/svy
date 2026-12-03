@@ -12,14 +12,17 @@ on:
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
       - ".github/workflows/native-wheels.yml"
-  # A PR to svy, svy-rs or svy-io is checked here once merged, by the push above.
   pull_request:
     branches: [main]
     paths:
       - "packages/svy-sae/**"
+      - "packages/svy/**"
+      - "packages/svy-io/**"
+      - "packages/svy-rs/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
+      - ".github/workflows/native-wheels.yml"
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
