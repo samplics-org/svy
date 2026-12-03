@@ -568,7 +568,7 @@ class MetadataStore:
     >>> sample.meta.value_labels["q1"]  # from the "satisfaction" scheme
     """
 
-    __slots__ = ("_vars", "_catalog", "_resolved_cache", "_bound")
+    __slots__ = ("_vars", "_catalog", "_resolved_cache", "_bound", "_frame")
 
     def __init__(self, catalog: LabellingCatalog | None = None):
         self._vars: dict[str, VariableMeta] = {}
@@ -576,6 +576,7 @@ class MetadataStore:
         self._resolved_cache: dict[str, ResolvedLabels] = {}
         # True once aligned to a sample's data: its variables are then the data's columns.
         self._bound = False
+        self._frame: pl.DataFrame | None = None  # the data it was last aligned to
 
     def __deepcopy__(self, memo: dict[int, Any]) -> MetadataStore:
         # Records are frozen, so sharing them isolates the copy; the catalog is
@@ -584,6 +585,7 @@ class MetadataStore:
         new._vars = dict(self._vars)
         new._resolved_cache = dict(self._resolved_cache)
         new._bound = self._bound
+        new._frame = self._frame
         return new
 
     # =========================================================================
@@ -840,6 +842,23 @@ class MetadataStore:
         self._known([var], where="meta.set_categories", param="var")
         self.set(var, self._vars[var]._with_categories(categories, ordered=ordered))
 
+    def import_labels(self, meta: Mapping[str, Any]) -> None:
+        """Apply the labels and types in ``svy_io.read_*``'s metadata, as ``svy.io.read_*`` does."""
+        from svy.engine.io.core import import_labels_from_svyio_meta
+
+        if not isinstance(meta, Mapping) or not ("vars" in meta or "variables" in meta):
+            raise LabelError.invalid_type(
+                where="meta.import_labels",
+                param="meta",
+                got=meta,
+                expected="the metadata dict svy_io.read_* returns, with 'vars' and 'value_labels'",
+            )
+        frame = self._frame if self._frame is not None else pl.DataFrame()
+        import_labels_from_svyio_meta(self, dict(meta), frame)
+        if self._frame is not None:
+            for var in set(self._vars) - set(self._frame.columns):
+                self._remove(var)
+
     def _rename_variables(self, renames: Mapping[str, str]) -> Self:
         """
         Rename variables in the store.
@@ -1078,6 +1097,7 @@ class MetadataStore:
             For method chaining.
         """
         self._bound = True
+        self._frame = df
         df_cols = set(df.columns)
         existing_cols = set(self._vars.keys())
 

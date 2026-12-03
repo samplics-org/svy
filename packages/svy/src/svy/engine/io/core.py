@@ -173,11 +173,26 @@ def _resolve_mtype(
     return None
 
 
+_NONE_OBSERVED = pl.Series(dtype=pl.Null)
+
+
+def _distinct_values(df: pl.DataFrame, cols: list[str]) -> dict[str, pl.Series]:
+    """Each column's distinct non-null values, in one pass polars runs across columns."""
+    # polars cannot take distinct Object values; those columns count as unlabelled.
+    schema = df.schema
+    cols = [c for c in cols if schema[c] != pl.Object]
+    if not cols:
+        return {}
+    out = df.select(pl.col(c).drop_nulls().unique().implode() for c in cols)
+    return {s.name: s[0] for s in out.get_columns()}
+
+
 def _mtype_for(
     var: str,
     measure: str | None,
     values: dict[Category, str],
-    df: pl.DataFrame,
+    present: set[str],
+    distinct: dict[str, pl.Series],
     store: MetadataStore,
 ) -> MeasurementType | None:
     """
@@ -186,12 +201,28 @@ def _mtype_for(
     A type the user set by hand outranks anything the file claims, so those are
     left untouched.
     """
-    if var not in df.columns:
+    if var not in present:
         return None
     existing = store.get(var)
     if existing is not None and existing.source == MetadataSource.USER:
         return None
-    return _resolve_mtype(measure, values, df.get_column(var))
+    return _resolve_mtype(measure, values, distinct.get(var, _NONE_OBSERVED))
+
+
+def _svyio_entries(meta: Dict[str, Any]) -> list[tuple[str, str | None, dict, str | None]]:
+    """(name, label, value labels, measure) per variable, from either svy-io layout."""
+    variables = meta.get("variables")
+    if isinstance(variables, dict) and variables:
+        return [
+            (var, v.get("label") or None, v.get("values") or {}, v.get("measure"))
+            for var, v in variables.items()
+        ]
+    sets = {vl.get("set_name"): (vl.get("mapping") or {}) for vl in meta.get("value_labels") or []}
+    return [
+        (v["name"], v.get("label") or None, sets.get(v.get("label_set")) or {}, v.get("measure"))
+        for v in meta.get("vars") or []
+        if v.get("name")
+    ]
 
 
 def import_labels_from_svyio_meta(
@@ -220,76 +251,34 @@ def import_labels_from_svyio_meta(
         resolved partly from how well the value labels cover the observed
         values, which cannot be judged without the data.
     """
-    # New/normalized form (A)
-    variables = meta.get("variables")
-    if isinstance(variables, dict) and variables:
-        for var, vmeta in variables.items():
-            var_label = vmeta.get("label") or None
-            values = vmeta.get("values") or {}
-            mtype = _mtype_for(var, vmeta.get("measure"), values, df, store)
-
-            existing = store.get(var)
-            if existing is not None:
-                # Update existing metadata
-                new_meta = existing._clone(
+    entries = _svyio_entries(meta)
+    present = set(df.columns)
+    labelled = {var: None for var, _, values, _ in entries if values and var in present}
+    distinct = _distinct_values(df, list(labelled))
+    for var, var_label, values, measure in entries:
+        mtype = _mtype_for(var, measure, values, present, distinct, store)
+        existing = store.get(var)
+        if existing is not None:
+            store.set(
+                var,
+                existing._clone(
                     label=var_label if var_label else existing.label,
                     value_labels=dict(values) if values else existing.value_labels,
                     mtype=mtype if mtype is not None else existing.mtype,
                     source=MetadataSource.IMPORTED,
-                )
-                store.set(var, new_meta)
-            else:
-                # Create new metadata
-                store.set(
-                    var,
-                    VariableMeta(
-                        name=var,
-                        label=var_label,
-                        value_labels=dict(values) if values else None,
-                        **({"mtype": mtype} if mtype is not None else {}),
-                        source=MetadataSource.IMPORTED,
-                    ),
-                )
-        return
-
-    # Classic split form (B)
-    vars_list = meta.get("vars") or []
-    vlabels = meta.get("value_labels") or []
-    if vars_list or vlabels:
-        lblsets: dict[str, dict[Category, str]] = {
-            vl.get("set_name"): (vl.get("mapping") or {}) for vl in vlabels
-        }
-        for v in vars_list:
-            var = v.get("name")
-            if not var:
-                continue
-            var_label = v.get("label") or None
-            set_name = v.get("label_set")
-            values = lblsets.get(set_name) or {}
-            mtype = _mtype_for(var, v.get("measure"), values, df, store)
-
-            existing = store.get(var)
-            if existing is not None:
-                # Update existing metadata
-                new_meta = existing._clone(
-                    label=var_label if var_label else existing.label,
-                    value_labels=dict(values) if values else existing.value_labels,
-                    mtype=mtype if mtype is not None else existing.mtype,
+                ),
+            )
+        else:
+            store.set(
+                var,
+                VariableMeta(
+                    name=var,
+                    label=var_label,
+                    value_labels=dict(values) if values else None,
+                    **({"mtype": mtype} if mtype is not None else {}),
                     source=MetadataSource.IMPORTED,
-                )
-                store.set(var, new_meta)
-            else:
-                # Create new metadata
-                store.set(
-                    var,
-                    VariableMeta(
-                        name=var,
-                        label=var_label,
-                        value_labels=dict(values) if values else None,
-                        **({"mtype": mtype} if mtype is not None else {}),
-                        source=MetadataSource.IMPORTED,
-                    ),
-                )
+                ),
+            )
 
 
 def build_metadata_for_export(
