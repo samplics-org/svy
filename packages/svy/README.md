@@ -80,6 +80,10 @@ svy follows two of the Scientific Python ecosystem's standards:
 - [SPEC 0](https://scientific-python.org/specs/spec-0000/) for its minimum versions: numpy and scipy releases are supported for two years, and a Python version for three years or until numpy and scipy drop it, whichever is later.
 - [SPEC 7](https://scientific-python.org/specs/spec-0007/) for random numbers: every random step (sample selection, replicate weights, singleton collapsing) takes `rng=`, which accepts anything `numpy.random.default_rng` does, such as a seed or a `Generator`.
 
+## Versioning
+
+From 2026.0, svy uses calendar versions, `YYYY.MINOR`. The year names the API generation, not the release date, so 2026.x releases may ship in 2027. Only a new year (`2027.0`) may break code: the releases within a year add features and fix bugs, and a rename or removal is announced by a `DeprecationWarning` during the year before it. Pin `svy>=2026.0,<2027` to get every fix without a breaking change. When a new year ships, the previous year's last release still gets bug and security fixes for six months.
+
 ## Related Packages
 
 | Package                                     | Purpose                         | Install               |
