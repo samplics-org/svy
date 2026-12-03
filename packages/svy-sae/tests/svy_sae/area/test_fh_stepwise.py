@@ -49,7 +49,7 @@ def _select(smp, pop, model, **kw):
 
 @pytest.mark.parametrize(
     "ref",
-    REFERENCE.iter_rows(named=True),
+    list(REFERENCE.iter_rows(named=True)),
     ids=lambda r: "-".join([r["model"], r["criterion"], r["direction"]]),
 )
 def test_matches_an_exact_ml_search(smp, pop, ref):
@@ -71,7 +71,7 @@ def test_matches_an_exact_ml_search(smp, pop, ref):
 
 @pytest.mark.parametrize(
     "ref",
-    VIF_REFERENCE.iter_rows(named=True),
+    list(VIF_REFERENCE.iter_rows(named=True)),
     ids=lambda r: f"{r['model']}-{r['direction']}-vif{r['vif_max']:g}",
 )
 def test_vif_cap_matches_an_exact_ml_search(smp, pop, ref):
