@@ -19,6 +19,8 @@ pass `design=` to set the design in the same call. The frame is `sample.data`.
 the design and labels, which `read_parquet` restores; `design=` replaces the saved
 one. A supporting file you want as a plain frame: `.data` of the reader, or polars
 for CSV and Parquet.
+A frame and metadata from `svy_io.read_*` (`data, meta`): `sample = svy.Sample(data)`,
+then `sample.meta.import_labels(meta)`.
 
 ## One file
 

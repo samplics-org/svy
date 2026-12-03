@@ -23402,6 +23402,17 @@
      ],
      "returns": "VariableMeta | None"
     },
+    "import_labels": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "meta",
+       "kind": "positional_or_keyword",
+       "annotation": "Mapping[str, Any]"
+      }
+     ],
+     "returns": "None"
+    },
     "set": {
      "kind": "method",
      "params": [

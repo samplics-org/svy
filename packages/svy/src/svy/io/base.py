@@ -24,7 +24,6 @@ from svy.engine.io import (
     _write_sas,
     _write_spss,
     _write_stata,
-    import_labels_from_svyio_meta,
 )
 from svy.errors import Code
 from svy.errors._findings import emit_finding
@@ -177,7 +176,7 @@ def _cols(cols: ColumnsArg, *, where: str) -> list[str] | None:
 def _sample(df: pl.DataFrame, design: Design | None, raw_meta: dict | None = None) -> Sample:
     sample = Sample(df, design)
     if raw_meta:
-        import_labels_from_svyio_meta(sample.meta, raw_meta, df)
+        sample.meta.import_labels(raw_meta)
     return sample
 
 
