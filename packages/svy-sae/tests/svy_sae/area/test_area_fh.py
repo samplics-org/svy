@@ -162,7 +162,7 @@ def test_fh_bootstrap(area_data_paths):
         method="reml",
         mse="bootstrap",
         n_reps=50,
-        rstate=42,
+        rng=42,
     )
 
     # This assertion should now pass with the string format fix

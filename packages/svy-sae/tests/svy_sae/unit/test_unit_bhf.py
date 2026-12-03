@@ -136,7 +136,7 @@ def test_eblup_bhf_bootstrap_pipeline(corn_soybean_paths):
         mse="bootstrap",
         drop_nulls=True,
         n_reps=10,
-        rstate=42,
+        rng=42,
     )
 
     assert result_boot.model_type == "BHF (EBLUP) - MSE: Bootstrap"

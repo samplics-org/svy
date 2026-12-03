@@ -48,7 +48,7 @@ def _ebp(smp, pop, **kw):
         indicators=["mean"],
         n_mc=N_MC,
         n_reps=0,
-        rstate=1,
+        rng=1,
         transformation="none",
     )
     return UnitLevel(smp).ebp(**(args | kw)).to_polars("predictions").sort("area", "indicator")
@@ -130,7 +130,7 @@ def test_fully_sampled_area_is_its_observed_mean_with_no_error(smp, pop, nonsamp
 
 @pytest.mark.slow
 def test_bootstrap_mse_matches_sae_in_sampled_areas(smp, pop, ref):
-    res = _ebp(smp, pop, **LINKED, n_mc=50, n_reps=200, rstate=3)
+    res = _ebp(smp, pop, **LINKED, n_mc=50, n_reps=200, rng=3)
     got = res.filter(pl.col("in_sample"))
     expected = ref["mse"].join(got.select(county_id="area"), on="county_id").sort("county_id")
     ratio = got["mse"].to_numpy() / expected["mean"].to_numpy()

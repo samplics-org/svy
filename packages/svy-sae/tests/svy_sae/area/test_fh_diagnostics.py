@@ -15,7 +15,7 @@ from svy_sae.results import Diagnostics
 
 DATA_DIR = Path(__file__).parents[1] / "data"
 MODEL = dict(y="Mean", x=["cash", "self_empl"], area="Domain", variance="Var_Mean")
-CASES = {"none": {}, "log": dict(transformation="log", mse="bootstrap", n_reps=20, rstate=1)}
+CASES = {"none": {}, "log": dict(transformation="log", mse="bootstrap", n_reps=20, rng=1)}
 
 
 @pytest.fixture(scope="module")

@@ -28,7 +28,7 @@ print(f"rho = {rho.est:.3f} (SE {rho.se:.3f})")
 print(sfh.to_polars("components"))
 
 # Analytical (Singh-Shukla-Kundu) against parametric bootstrap MSE.
-boot = AreaLevel(grapes).fh(**model, random=sar, mse="bootstrap", n_reps=500, rstate=1)
+boot = AreaLevel(grapes).fh(**model, random=sar, mse="bootstrap", n_reps=500, rng=1)
 compare = (
     sfh.to_polars("predictions")
     .select("area", "pred", analytical="mse")

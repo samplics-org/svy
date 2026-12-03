@@ -147,7 +147,7 @@ def test_ebp_refits_within_a_bucket_reuse_the_compiled_bootstrap(sample_df, cens
             transformation="none",
             n_mc=5,
             n_reps=4,
-            rstate=1,
+            rng=1,
         )
 
     fit(sample_df, ["age", "education"])

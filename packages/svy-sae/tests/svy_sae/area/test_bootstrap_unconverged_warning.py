@@ -26,7 +26,7 @@ def _fit(seed, model, **controls):
         variance="D",
         mse="bootstrap",
         n_reps=100,
-        rstate=1,
+        rng=1,
         **RANDOM[model],
         **controls,
     )

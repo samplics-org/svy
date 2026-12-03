@@ -41,7 +41,7 @@ def test_refit_equals_the_explicit_call(fit, smp, pop):
     sizes = pop.select("Domain", "ratio_n")
     bench = Benchmark(method="ratio", targets=targets["target"][0], sizes=sizes,
                       area="Domain", size="ratio_n")  # fmt: skip
-    change = dict(benchmark=bench, mse="bootstrap", n_reps=20, rstate=7)
+    change = dict(benchmark=bench, mse="bootstrap", n_reps=20, rng=7)
     _same(fit.refit(**change), AreaLevel(smp).fh(pop_data=pop, **MODEL, **change))
 
 

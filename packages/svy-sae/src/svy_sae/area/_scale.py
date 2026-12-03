@@ -71,7 +71,7 @@ def _check_transform_mse(spec, method: str, mse_method: str) -> None:
         param="mse",
         got="analytical",
         expected="bootstrap",
-        hint="Pass mse='bootstrap' (n_reps=1000 by default; set rstate= to reproduce).",
+        hint="Pass mse='bootstrap' (n_reps=1000 by default; set rng= to reproduce).",
     )
 
 

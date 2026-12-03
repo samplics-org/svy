@@ -20,7 +20,7 @@ def _fh(n_reps):
         variance="Var_Mean",
         mse="bootstrap",
         n_reps=n_reps,
-        rstate=1,
+        rng=1,
     )
 
 
@@ -35,7 +35,7 @@ def _bhf(n_reps):
         pop_size="PopnSegments",
         mse="bootstrap",
         n_reps=n_reps,
-        rstate=1,
+        rng=1,
     )
 
 
@@ -51,7 +51,7 @@ def _ebp(n_reps):
         transformation="none",
         n_mc=5,
         n_reps=n_reps,
-        rstate=1,
+        rng=1,
     )
 
 

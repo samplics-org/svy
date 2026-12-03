@@ -32,7 +32,7 @@ results = model.ebp(
     threshold=poverty_line,
     n_reps=500,
     n_mc=200,
-    rstate=123,
+    rng=123,
 )
 
 print(
