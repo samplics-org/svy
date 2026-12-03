@@ -3,7 +3,7 @@ name: svy-sae Tests
 on:
   push:
     branches: [main]
-    paths: &paths
+    paths:
       - "packages/svy-sae/**"
       - "packages/svy/**"
       - "packages/svy-io/**"
@@ -12,12 +12,20 @@ on:
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
       - ".github/workflows/native-wheels.yml"
+  # A PR to svy, svy-rs or svy-io is checked here once merged, by the push above.
   pull_request:
     branches: [main]
-    paths: *paths
+    paths:
+      - "packages/svy-sae/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/svy-sae-tests.yml"
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.workflow }}
+  # A new push to a PR supersedes its last run; every main run finishes, so each merge is checked.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -39,14 +47,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13", "3.14", "3.15"]
-        suite: [main]
+        python: ${{ fromJSON(github.event_name == 'schedule' && '["3.12"]' || '["3.12", "3.13", "3.14", "3.15"]') }}
+        suite: ${{ fromJSON(github.event_name == 'schedule' && '["slow"]' || '["main"]') }}
         # lowest: each direct dependency at the oldest version its pyproject allows.
-        # slow: the R reference comparisons, over an hour here, so on main and on demand only.
+        # slow: the R reference comparisons, over an hour here, so nightly and on demand only.
         include: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"python": "3.12", "suite": "lowest"}]'
-          || '[{"python": "3.12", "suite": "lowest"}, {"python": "3.12", "suite": "slow"}]') }}
+          ${{ fromJSON(github.event_name == 'schedule'
+          && '[{"python": "3.12", "suite": "slow"}]'
+          || github.event_name == 'workflow_dispatch'
+          && '[{"python": "3.12", "suite": "lowest"}, {"python": "3.12", "suite": "slow"}]'
+          || '[{"python": "3.12", "suite": "lowest"}]') }}
     steps:
       - name: Require the native wheels
         if: needs.native.result != 'success'
