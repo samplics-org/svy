@@ -159,7 +159,7 @@ def test_integer_key_widths_are_reconciled(direct, pop):
 
 def test_bootstrap_covers_out_of_sample_areas(direct, pop):
     analytical = _preds(_fit(direct, pop)).filter(~pl.col("in_sample"))
-    boot = _preds(_fit(direct, pop, mse="bootstrap", n_reps=2000, rstate=11)).filter(
+    boot = _preds(_fit(direct, pop, mse="bootstrap", n_reps=2000, rng=11)).filter(
         ~pl.col("in_sample")
     )
     # Per-area Monte Carlo sd of a mean of B squared normal errors is sqrt(2/B) ~ 3%;
@@ -170,7 +170,7 @@ def test_bootstrap_covers_out_of_sample_areas(direct, pop):
 
 def test_bootstrap_in_sample_draws_unchanged_by_pop_data(direct, pop):
     joined = direct.join(pop, on="Domain")
-    kw = dict(mse="bootstrap", n_reps=200, rstate=3)
+    kw = dict(mse="bootstrap", n_reps=200, rng=3)
     without = _preds(_fit(joined, **kw))
     with_pop = _preds(_fit(joined, pop, **kw)).filter(pl.col("in_sample"))
     # Same draws; the larger compiled graph can differ in the last bit.

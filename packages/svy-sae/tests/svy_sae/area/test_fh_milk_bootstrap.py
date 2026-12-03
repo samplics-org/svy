@@ -46,7 +46,7 @@ def test_fh_milk_bootstrap_execution(milk_data):
         method="reml",
         mse="bootstrap",
         n_reps=50,
-        rstate=12345,
+        rng=12345,
     )
 
     # 2. Run with Analytical (Prasad-Rao) for comparison baseline

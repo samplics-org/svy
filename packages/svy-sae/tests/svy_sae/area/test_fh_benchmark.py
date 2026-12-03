@@ -16,7 +16,7 @@ from svy_sae import ArcsinTransform, AreaLevel, Benchmark
 
 DATA_DIR = Path(__file__).parents[1] / "data"
 MODEL = dict(y="Mean", x=["cash", "self_empl"], area="Domain", variance="Var_Mean")
-BOOT = dict(mse="bootstrap", n_reps=20, rstate=1)
+BOOT = dict(mse="bootstrap", n_reps=20, rng=1)
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +124,7 @@ def test_bootstrap_mse_is_for_the_benchmarked_estimator(smp, pop, reference, siz
     w = d["ratio_n"].to_numpy() / d["ratio_n"].sum()
     target = reference["national_target"][0]  # 5% above the fitted mean
 
-    res = _fit(s, pop, _bm("ratio", target, sizes), n_reps=2000, rstate=4)
+    res = _fit(s, pop, _bm("ratio", target, sizes), n_reps=2000, rng=4)
     beta = np.array([fe.est for fe in res.fixed_effects])
     s2 = res.component("area").est
 
@@ -172,7 +172,7 @@ def test_direct_targets_of_single_areas_give_the_direct_mse(smp, pop):
         group="group",
         direct_weight="one",
     )
-    got = _preds(_fit(s, pop, bm, n_reps=2000, rstate=5))
+    got = _preds(_fit(s, pop, bm, n_reps=2000, rng=5))
     np.testing.assert_allclose(got["pred"], s["Mean"], rtol=1e-12)
     ratio = got["mse"].to_numpy() / s["Var_Mean"].to_numpy()
     # Each MSE averages 2000 squared normal errors: relative sd sqrt(2/2000) = 3.2%.
@@ -191,7 +191,7 @@ def test_direct_targets_match_an_independent_monte_carlo(smp, pop, sizes):
     target = float(w @ d["Mean"].to_numpy())  # the size-weighted direct mean
 
     bm = _bm("ratio", target, sizes, direct_weight="ratio_n")
-    res = _fit(s, pop, bm, n_reps=2000, rstate=4)
+    res = _fit(s, pop, bm, n_reps=2000, rng=4)
     beta = np.array([fe.est for fe in res.fixed_effects])
     s2 = res.component("area").est
 

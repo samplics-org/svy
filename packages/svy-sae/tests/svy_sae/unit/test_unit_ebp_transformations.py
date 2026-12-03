@@ -123,7 +123,7 @@ def test_ebp_runs_and_inverts_correctly(transformation, synth_frames, true_area_
         threshold=0.0,
         n_mc=20,
         n_reps=0,
-        rstate=7,
+        rng=7,
         max_iter=200,
         tol=1e-4,
     )
@@ -169,6 +169,6 @@ def test_ebp_model_type_names_lambda_and_mse(synth_frames, options, model_type):
         threshold=0.0,
         n_mc=5,
         n_reps=0,
-        rstate=7,
+        rng=7,
     )
     assert UnitLevel(sample).ebp(**(args | options)).model_type == model_type

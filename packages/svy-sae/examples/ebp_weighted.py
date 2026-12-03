@@ -21,7 +21,7 @@ model = dict(
     transformation="log",  # weights work with "none" or "log"
     n_mc=200,
     n_reps=100,
-    rstate=1,
+    rng=1,
 )
 
 unweighted = UnitLevel(sample).ebp(**model)

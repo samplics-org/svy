@@ -51,7 +51,7 @@ results = model.ebp(
     threshold=poverty_line,
     n_reps=50,
     n_mc=20,
-    rstate=99,
+    rng=99,
 )
 
 # 4. Print Results

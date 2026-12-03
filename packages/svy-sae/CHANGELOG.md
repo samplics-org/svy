@@ -35,6 +35,9 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 - Requires svy 2026 (`svy[report]>=2026.0rc1,<2027`).
 - The source is public and MIT licensed, in the svy repository under
   `packages/svy-sae`.
+- **`rng=` replaces `rstate=`** on `fh`, `eblup`, `ebp` and `warmup`, per
+  Scientific Python SPEC 7, as in svy. Seeded results are unchanged; `rstate=` is
+  now a `TypeError`.
 - EBP groups census areas into size buckets with the fewest padded cells, not
   equal counts. A census with a few large areas among many small ones simulated
   3x its units and now about 1.1x, making the point estimate and each bootstrap

@@ -160,7 +160,7 @@ def test_a_single_fit_has_its_criteria(fh):
 @pytest.mark.parametrize(
     "change, comparable",
     [
-        (dict(mse="bootstrap", n_reps=20, rstate=1), True),
+        (dict(mse="bootstrap", n_reps=20, rng=1), True),
         (dict(x=[]), False),  # REML, other fixed effects
         (dict(method="ml"), False),
         (dict(transformation=LogTransform(backtransform="crude")), False),

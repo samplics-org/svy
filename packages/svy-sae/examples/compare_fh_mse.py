@@ -34,7 +34,7 @@ res_boot = model.fh(
     method="reml",
     mse="bootstrap",
     n_reps=1000,
-    rstate=123,
+    rng=123,
 )
 
 # 3. Compare

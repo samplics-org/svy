@@ -47,7 +47,7 @@ def warmup(
     transformations: Sequence[str] = ("boxcox",),
     threshold=None,
     n_mc: int = 200,
-    rstate: int = 0,
+    rng: int = 0,
     verbose: bool = True,
 ) -> dict[str, float]:
     """Run every estimator path once, populating the persistent compile cache.
@@ -69,7 +69,7 @@ def warmup(
     n_mc
         As for `UnitLevel.ebp`. It is compiled into the simulation kernels, so pass
         the value the real fits will use.
-    rstate
+    rng
         Seed for the warmup fits.
     verbose
         Log each path's time.
@@ -127,7 +127,7 @@ def warmup(
             x=x,
             variance="_var",
             area=area,
-            rstate=rstate,
+            rng=rng,
         ),
     )
 
@@ -150,7 +150,7 @@ def warmup(
             pop_data=pop_data,
             mse="bootstrap",
             n_reps=_WARM_REPS,
-            rstate=rstate,
+            rng=rng,
         ),
     )
 
@@ -166,7 +166,7 @@ def warmup(
                 threshold=threshold,
                 n_mc=n_mc,
                 n_reps=_WARM_REPS,
-                rstate=rstate,
+                rng=rng,
             ),
         )
 

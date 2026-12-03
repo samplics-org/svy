@@ -120,6 +120,6 @@ def test_ebp_names_collinear_covariates(income, x, bad, transformation):
             transformation=transformation,
             n_mc=5,
             n_reps=0,
-            rstate=1,
+            rng=1,
         )
     assert f"{bad} " in str(exc.value)

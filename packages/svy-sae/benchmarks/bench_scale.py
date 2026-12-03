@@ -48,7 +48,7 @@ t0 = time.perf_counter()
 UnitLevel(smp).ebp(
     y="log_pc", x=["hhsize", "rooms"], area=cfg["area"], pop_data=cen,
     transformation="none", threshold=8.0,
-    n_mc=cfg["n_mc"], n_reps=cfg["n_reps"], rstate=1,
+    n_mc=cfg["n_mc"], n_reps=cfg["n_reps"], rng=1,
 )
 print(json.dumps({
     "rows": cen.height,

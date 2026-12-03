@@ -64,7 +64,7 @@ def fits(smp, pop, ref):
             boxcox_param=lam,
             n_mc=5,
             n_reps=0,
-            rstate=1,
+            rng=1,
         ),
     }
 
