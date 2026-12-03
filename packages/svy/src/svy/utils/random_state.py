@@ -112,6 +112,9 @@ def resolve_seed_sequence(rng: RNGLike) -> np.random.SeedSequence:
     if isinstance(rng, (int, np.integer)):
         return np.random.SeedSequence(rng)
 
+    if isinstance(rng, np.random.RandomState):
+        rng = np.random.default_rng(rng)
+
     if isinstance(rng, np.random.Generator):
         # Extract the state from the generator to create a stable seed.
         # Note: This is a heavy operation but ensures we don't disturb the generator.
@@ -161,8 +164,11 @@ def spawn_child_rngs(
 
 
 def advance_generator(rng: RNGLike) -> RNGLike:
-    """A caller's Generator as a SeedSequence drawn from it, which advances it; else unchanged."""
+    """A caller's Generator or RandomState as a SeedSequence drawn from it, which advances it; else unchanged."""
     # Entry points hash state into a seed; without this a reused generator gave the same draw.
+    if isinstance(rng, np.random.RandomState):
+        # default_rng wraps the RandomState's own bit generator, so this draw advances it.
+        rng = np.random.default_rng(rng)
     if isinstance(rng, np.random.Generator):
         return np.random.SeedSequence(rng.integers(0, 2**32, size=4, dtype=np.uint32))
     return rng

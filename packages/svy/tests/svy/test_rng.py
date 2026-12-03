@@ -103,3 +103,24 @@ def test_an_rng_alias_is_not_called_moved():
     with pytest.raises(UnknownNameError) as e:
         svy.RNGLike
     assert "moved" not in e.value.detail
+
+
+def test_a_random_state_gives_a_reproducible_seed():
+    seeds = [svy.utils.seed_from_rng(np.random.RandomState(s)) for s in (5, 5, 6)]
+    assert seeds[0] == seeds[1] != seeds[2]
+
+
+# numpy.random.default_rng wraps a RandomState's own bit generator, so both must draw alike.
+@pytest.mark.parametrize(
+    "draw",
+    [
+        lambda f, rng: [d.data["x"].to_list() for d in f.sampling.srs(n=5, n_draws=2, rng=rng)],
+        lambda f, rng: f.show_data(n=5, order_type="random", rng=rng)["x"].to_list(),
+    ],
+    ids=["n_draws", "show_data"],
+)
+def test_a_random_state_draws_as_default_rng_of_it(frame, draw):
+    expected = draw(frame, np.random.default_rng(np.random.RandomState(7)))
+    assert draw(frame, np.random.RandomState(7)) == expected
+    rs = np.random.RandomState(7)
+    assert draw(frame, rs) == expected and draw(frame, rs) != expected
