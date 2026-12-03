@@ -91,7 +91,7 @@ def test_matches_reference(smp, pop, reference, case):
         _unsampled(reference, case),
         tol=1e-10,
         max_iter=1000,
-        rstate=1,
+        rng=1,
         **kw,
     )
     got = _preds(res)
@@ -124,7 +124,7 @@ def test_emdi_arcsin_bc_is_far_off_near_one(reference):
 def test_bootstrap_mse_matches_emdi(smp, pop, boot_reference, case, transformation):
     ref = boot_reference.filter(pl.col("case") == case).sort("Domain")
     unsampled = ref.filter(pl.col("out_of_sample"))["Domain"].to_list()
-    res = _fit(smp, pop, RATE, transformation, unsampled, mse="bootstrap", n_reps=4000, rstate=5)
+    res = _fit(smp, pop, RATE, transformation, unsampled, mse="bootstrap", n_reps=4000, rng=5)
     ratio = (_preds(res)["mse"] / ref["mse"]).to_numpy()
     # Two independent B=4000 bootstraps differ by ~5% per area; over ~94 areas the
     # mean ratio has sd ~0.5%, so 3% is six of them.
@@ -135,7 +135,7 @@ def test_bootstrap_mse_matches_emdi(smp, pop, boot_reference, case, transformati
 def test_log_bootstrap_mse_tracks_slud_maiti(smp, pop):
     kw = dict(method="ml", tol=1e-10, max_iter=1000)
     analytical = _preds(_fit(smp, pop, MEAN, "log", **kw))["mse"]
-    boot = _preds(_fit(smp, pop, MEAN, "log", mse="bootstrap", n_reps=4000, rstate=2, **kw))
+    boot = _preds(_fit(smp, pop, MEAN, "log", mse="bootstrap", n_reps=4000, rng=2, **kw))
     ratio = (boot["mse"] / analytical).to_numpy()
     # A brute-force Monte Carlo of the true MSE here puts the bootstrap at 0.997 of it
     # and Slud-Maiti, a second-order approximation, 5% above it. On the log scale the
@@ -205,7 +205,7 @@ def test_bias_correction_direction(smp, pop, kind):
 def test_names_give_the_default_spec(smp, pop, name, cls):
     model = MEAN if cls is LogTransform else RATE
     unsampled = ["Eisenstadt (Stadt)", "Rust (Stadt)"]
-    kw = dict(mse="bootstrap", n_reps=2, rstate=1)
+    kw = dict(mse="bootstrap", n_reps=2, rng=1)
     by_name = _preds(_fit(smp, pop, model, name, unsampled, **kw))
     by_spec = _preds(_fit(smp, pop, model, cls(), unsampled, **kw))
     np.testing.assert_array_equal(by_name["pred"], by_spec["pred"])

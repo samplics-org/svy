@@ -21,7 +21,7 @@ def data():
     return smp, census
 
 
-def _mse(smp, pop, rstate):
+def _mse(smp, pop, rng):
     res = UnitLevel(smp).ebp(
         y="y",
         x=["x"],
@@ -31,7 +31,7 @@ def _mse(smp, pop, rstate):
         indicators=["mean"],
         n_mc=20,
         n_reps=N_REPS,
-        rstate=rstate,
+        rng=rng,
         transformation="none",
     )
     preds = res.to_polars("predictions").filter(pl.col("area") < 2).sort("area")
@@ -43,7 +43,7 @@ def test_census_eb_mse_refits_on_sample_areas_missing_from_the_census(data):
     # Covering every sampled area changes nothing for the census areas' MSE.
     covered = pl.concat([census, smp.filter(pl.col("area") >= 2).select("area", "x")])
 
-    ratio = _mse(smp, census, rstate=1) / _mse(smp, covered, rstate=2)
+    ratio = _mse(smp, census, rng=1) / _mse(smp, covered, rng=2)
 
     # Each B=400 MSE is off by ~sqrt(2/400) = 7%, so a ratio by 10%; two areas average it.
     # Refitting on the census areas alone inflates it about 7x.

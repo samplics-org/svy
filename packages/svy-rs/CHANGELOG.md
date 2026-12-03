@@ -4,6 +4,8 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-03
+
 ### Changed
 
 - **Breaking: svy-rs needs Python 3.12 or later,** as svy does; its wheels are built for the stable ABI from 3.12 (`abi3-py312`).
@@ -369,7 +371,8 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 Baseline for this changelog. For earlier history, see the [Git tags](https://github.com/samplics-org/svy/tags).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-rs-v0.21.0...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-rs-v0.22.0...HEAD
+[0.22.0]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.22.0
 [0.21.0]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.21.0
 [0.20.0]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.20.0
 [0.19.1]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.19.1

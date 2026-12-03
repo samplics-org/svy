@@ -114,7 +114,7 @@ class UnitLevel:
         # Vmapped replicates are nearly free, and fewer leave visible Monte Carlo error.
         n_reps: int = 1000,
         drop_nulls: bool = False,
-        rstate: int | RNGLike | None = None,
+        rng: int | RNGLike | None = None,
         tol: float = 1e-5,
         max_iter: int = 100,
     ) -> SAEResults:
@@ -146,8 +146,8 @@ class UnitLevel:
             Bootstrap replicates; used with ``mse="bootstrap"``.
         drop_nulls
             Drop rows with nulls in the model's columns. Otherwise a null raises.
-        rstate
-            Seed or random state for the bootstrap.
+        rng
+            Seed or generator for the bootstrap.
         tol
             The optimizer stops when the gradient per observation is below this.
         max_iter
@@ -361,12 +361,12 @@ class UnitLevel:
         if mse_type == "bootstrap":
             log.info(f"Computing Parametric Bootstrap MSE (BHF) with {n_reps} reps...")
 
-            if rstate is None:
+            if rng is None:
                 seed_val = np.random.randint(0, 2**30)
-            elif isinstance(rstate, int):
-                seed_val = rstate
+            elif isinstance(rng, int):
+                seed_val = rng
             else:
-                seed_val = seed_from_rng(rstate)
+                seed_val = seed_from_rng(rng)
             rng_key = jax.random.PRNGKey(seed_val)
 
             pop_area_map = {a: i for i, a in enumerate(pop_areas)}
@@ -559,7 +559,7 @@ class UnitLevel:
         n_reps: int = 100,
         weights: str | None = None,
         drop_nulls: bool = False,
-        rstate: int | RNGLike | None = None,
+        rng: int | RNGLike | None = None,
         max_iter: int = 100,
         tol: float = 1e-5,
     ) -> SAEResults:
@@ -620,8 +620,8 @@ class UnitLevel:
             components stay unweighted. Needs "log" or "none".
         drop_nulls
             Drop rows with nulls in the model's columns. Otherwise a null raises.
-        rstate
-            Seed or random state for the simulation and the bootstrap.
+        rng
+            Seed or generator for the simulation and the bootstrap.
         max_iter
             Iteration limit of the optimizer.
         tol
@@ -942,12 +942,12 @@ class UnitLevel:
             if a_val in sample_u_dict:
                 gamma_pop[i], u_eblup_pop[i] = sample_u_dict[a_val]
 
-        if rstate is None:
+        if rng is None:
             seed_val = np.random.randint(0, 2**30)
-        elif isinstance(rstate, int):
-            seed_val = rstate
+        elif isinstance(rng, int):
+            seed_val = rng
         else:
-            seed_val = seed_from_rng(rstate)
+            seed_val = seed_from_rng(rng)
 
         rng_key = jax.random.PRNGKey(seed_val)
 

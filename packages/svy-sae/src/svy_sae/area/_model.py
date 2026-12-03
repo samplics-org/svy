@@ -98,7 +98,7 @@ class AreaLevel:
         mse: Literal["analytical", "bootstrap"] = "analytical",
         n_reps: int = 1000,  # 100 leaves visible Monte Carlo error in the MSE
         drop_nulls: bool = False,
-        rstate: int | RNGLike | None = None,
+        rng: int | RNGLike | None = None,
         tol: float = 1e-5,
         max_iter: int = 100,
     ) -> SAEResults:
@@ -146,8 +146,8 @@ class AreaLevel:
             Bootstrap replicates; used with ``mse="bootstrap"``.
         drop_nulls
             Drop rows with nulls in the model's columns. Otherwise a null raises.
-        rstate
-            Seed or random state for the bootstrap.
+        rng
+            Seed or generator for the bootstrap.
         tol
             The optimizer stops when the gradient per area is below this.
         max_iter
@@ -208,7 +208,7 @@ class AreaLevel:
             mse_method=mse,
             B=n_reps,
             drop_nulls=drop_nulls,
-            random_state=rstate,
+            rng=rng,
             tol=tol,
             max_iter=max_iter,
         )
@@ -342,7 +342,7 @@ class AreaLevel:
         mse_method,
         B,
         drop_nulls,
-        random_state,
+        rng,
         tol,
         max_iter,
     ) -> SAEResults:
@@ -473,7 +473,7 @@ class AreaLevel:
                 method=method.upper().strip(),
                 mse_method=mse_method,
                 B=B,
-                random_state=random_state,
+                rng=rng,
                 tol=tol,
                 max_iter=max_iter,
             )
@@ -558,12 +558,8 @@ class AreaLevel:
         if mse_method.lower() == "bootstrap":
             from svy_sae.kernels.area.bootstrap import mse_bootstrap_area_fh
 
-            # Not `or`: rstate=0 is a valid seed.
-            seed_val = (
-                seed_from_rng(random_state)
-                if random_state is not None
-                else np.random.randint(0, 2**30)
-            )
+            # Not `or`: rng=0 is a valid seed.
+            seed_val = seed_from_rng(rng) if rng is not None else np.random.randint(0, 2**30)
             rng_key = jax.random.PRNGKey(seed_val)
 
             mse_boot_scaled, n_failed = mse_bootstrap_area_fh(

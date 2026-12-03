@@ -46,7 +46,7 @@ def test_ebp_flags_unsampled_areas():
         threshold=0.0,
         n_mc=5,
         n_reps=0,
-        rstate=1,
+        rng=1,
     )
 
     sampled = set(smp["county_id"].cast(pl.Utf8)) - {dropped}
@@ -84,7 +84,7 @@ def test_ebp_counts_the_areas_it_fits():
         threshold=0.0,
         n_mc=5,
         n_reps=0,
-        rstate=1,
+        rng=1,
     )
 
     assert result.stats.n_areas == smp["county_id"].n_unique() - 1

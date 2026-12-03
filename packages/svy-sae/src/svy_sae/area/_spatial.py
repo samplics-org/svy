@@ -110,7 +110,7 @@ def fit(
     method,
     mse_method,
     B,
-    random_state,
+    rng,
     tol,
     max_iter,
 ) -> SAEResults:
@@ -151,11 +151,7 @@ def fit(
 
     seed = None
     if mse_method == "bootstrap":
-        seed = (
-            seed_from_rng(random_state)
-            if random_state is not None
-            else np.random.randint(0, 2**30)
-        )
+        seed = seed_from_rng(rng) if rng is not None else np.random.randint(0, 2**30)
         mse, n_failed = mse_bootstrap_sar(
             X_s,
             D_s,

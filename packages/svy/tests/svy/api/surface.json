@@ -141,6 +141,8 @@
    "GroupLevelsData": "svy.serialize.GroupLevelsData",
    "JackknifeWgtsData": "svy.serialize.JackknifeWgtsData",
    "LevelLabelData": "svy.serialize.LevelLabelData",
+   "META_SCHEMA_VERSION": "svy.serialize.META_SCHEMA_VERSION",
+   "MetaData": "svy.serialize.MetaData",
    "ParamEstData": "svy.serialize.ParamEstData",
    "PopSizeData": "svy.serialize.PopSizeData",
    "PowerData": "svy.serialize.PowerData",
@@ -168,6 +170,7 @@
    "to_design": "svy.serialize.to_design",
    "to_dict": "svy.serialize.to_dict",
    "to_json": "svy.serialize.to_json",
+   "to_meta": "svy.serialize.to_meta",
    "to_polars": "svy.serialize.to_polars"
   },
   "svy.datasets": {
@@ -7719,7 +7722,10 @@
     "ARCHIVE_MEMBER_NOT_FOUND": "'ARCHIVE_MEMBER_NOT_FOUND'",
     "FILE_NOT_FOUND": "'FILE_NOT_FOUND'",
     "IO_BLANK_ROWS_LOST": "'IO_BLANK_ROWS_LOST'",
+    "IO_DESIGN_NOT_READ": "'IO_DESIGN_NOT_READ'",
+    "IO_DESIGN_NOT_WRITTEN": "'IO_DESIGN_NOT_WRITTEN'",
     "IO_LABELS_NOT_WRITTEN": "'IO_LABELS_NOT_WRITTEN'",
+    "IO_METADATA_NOT_READ": "'IO_METADATA_NOT_READ'",
     "IO_READ_FAILED": "'IO_READ_FAILED'",
     "IO_TEMPORAL_AS_NUMBER": "'IO_TEMPORAL_AS_NUMBER'",
     "IO_WRITE_FAILED": "'IO_WRITE_FAILED'",
@@ -7740,6 +7746,7 @@
     "REMOTE_UNAVAILABLE": "'REMOTE_UNAVAILABLE'",
     "PAYLOAD_MISSING_KIND": "'PAYLOAD_MISSING_KIND'",
     "PAYLOAD_NOT_A_DESIGN": "'PAYLOAD_NOT_A_DESIGN'",
+    "PAYLOAD_NOT_A_META": "'PAYLOAD_NOT_A_META'",
     "PAYLOAD_NO_TABLE": "'PAYLOAD_NO_TABLE'",
     "PAYLOAD_SCHEMA_MISMATCH": "'PAYLOAD_SCHEMA_MISMATCH'",
     "PAYLOAD_UNKNOWN_KIND": "'PAYLOAD_UNKNOWN_KIND'",
@@ -16207,6 +16214,23 @@
        "name": "hint",
        "kind": "keyword_only",
        "default": "'Pass the DesignData from serialize(design) or from_json().'",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "'SerializationError'"
+    },
+    "not_a_meta": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "got_type",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Pass the MetaData from serialize(sample.meta) or from_json().'",
        "annotation": "Optional[str]"
       }
      ],
@@ -26334,6 +26358,63 @@
     }
    }
   },
+  "svy.serialize.META_SCHEMA_VERSION": {
+   "kind": "value",
+   "type": "str",
+   "repr": "'svy-meta/1.0'"
+  },
+  "svy.serialize.MetaData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'meta'",
+      "annotation": "Literal['meta']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-meta/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "variables",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.metadata.VariableMeta]"
+     },
+     {
+      "name": "schemes",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.metadata.CategoryScheme]"
+     }
+    ]
+   },
+   "attributes": {
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['meta']"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "schemes": {
+     "kind": "field",
+     "annotation": "list[CategoryScheme]"
+    },
+    "variables": {
+     "kind": "field",
+     "annotation": "list[VariableMeta]"
+    }
+   }
+  },
   "svy.serialize.ParamEstData": {
    "kind": "class",
    "bases": [
@@ -27911,7 +27992,7 @@
      "annotation": "Mapping[str, Any]"
     }
    ],
-   "returns": "ResultData | DesignData"
+   "returns": "ResultData | DesignData | MetaData"
   },
   "svy.serialize.from_json": {
    "kind": "function",
@@ -27922,7 +28003,7 @@
      "annotation": "bytes"
     }
    ],
-   "returns": "ResultData | DesignData"
+   "returns": "ResultData | DesignData | MetaData"
   },
   "svy.serialize.serialize": {
    "kind": "function",
@@ -27933,7 +28014,7 @@
      "annotation": "Any"
     }
    ],
-   "returns": "ResultData | DesignData"
+   "returns": "ResultData | DesignData | MetaData"
   },
   "svy.serialize.to_design": {
    "kind": "function",
@@ -27967,6 +28048,17 @@
     }
    ],
    "returns": "bytes"
+  },
+  "svy.serialize.to_meta": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "data",
+     "kind": "positional_or_keyword",
+     "annotation": "MetaData"
+    }
+   ],
+   "returns": "MetadataStore"
   },
   "svy.serialize.to_polars": {
    "kind": "function",

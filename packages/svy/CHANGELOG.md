@@ -6,6 +6,129 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+## [2026.0rc1] — 2026-12-03
+
+The first stable release, as a release candidate. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.
+
+### Migrating from 0.37
+
+The renames and removals below fail loudly: an old keyword is Python's `TypeError`, and most old names raise an error naming their replacement. The first table is the exception. Those changes raise nothing, so check them first. Each row is described in full under **Changed** or **Removed**.
+
+**Changes that raise nothing**
+
+| 0.37 | 2026.0 |
+| --- | --- |
+| `frame.sampling.srs()`, the `pps_*` methods and `multistage` drew into `frame` | They return a new `Sample` and leave `frame` as it was: `sample = frame.sampling.srs(...)`, or `inplace=True` |
+| `update_data()`, `set_design()` and `update_design()` changed the sample | They return a new `Sample`: `sample = sample.update_design(...)`, or `inplace=True` |
+| A `SampleSize` or `Power` goal, and `allocate()`, wrote into the object | Each returns a new object |
+| A one-sided `SampleSize` or `Power` test took the side the effect was on | It takes the side `alternative=` names |
+| `fit.margins(variables="x")` gave a list of one | One `GLMMargins`; `variables=["x"]` keeps the list |
+| `create_sdr_wgts` sorted a non-integer order column by its integer part | It sorts by the values |
+| A legacy `RandomState` gave a new seed on each `n_draws=` or `show_data` call | It draws as `numpy.random.default_rng` of it does |
+
+**Requirements:** Python 3.12, numpy 2.3 and scipy 1.15 or later.
+
+**Saved results:** a 0.x payload raises `PAYLOAD_SCHEMA_MISMATCH`. Read it with `svy<2026`, or rerun the analysis.
+
+**Modules and names**
+
+| 0.37 | 2026.0 |
+| --- | --- |
+| `svy.selection`, `Selection` | `svy.sampling`, `Sampling` |
+| `svy.regression` | `svy.glm` |
+| `svy.TargetMean`, `TargetProp`, `TargetTwoMeans`, `TargetTwoProps` | `svy.size.TargetMean`, ... |
+| `EstimateList`, `GLMMarginsList` | `svy.estimation.ResultList`, also `svy.glm.ResultList` |
+| `TTestOneGroup`, `TTestTwoGroups`, `TTestByResult` | `TTest` |
+| `RankTestTwoSample`, `RankTestKSample`, `RankTestByResult` | `RankTest` |
+| `TtestEst`; `DiffEst`, `TTestStats` | `TTestEst`; `TTestRow` in `result.tests` |
+| `svy.RandomState`, `svy.typing.RandomState`, `svy.utils.RandomState` | `svy.typing.RNGLike` |
+| `svy.utils.seed_from_random_state` | `svy.utils.seed_from_rng` |
+| `svy.core.Sample` and other re-exports | `svy.Sample`, `svy.enums.X`, `svy.typing.X` |
+| `svy.Cap` | `svy.Threshold` |
+| `svy.metadata.MetadataSource` | `svy.enums.MetadataSource` |
+| `svy.datasets.DatasetError` | `svy.errors.DatasetError` |
+
+**Parameters**
+
+| Call | 0.37 | 2026.0 |
+| --- | --- | --- |
+| Every random step: draws, replicate weights, `show_data`, `Singleton` | `rstate=` | `rng=` |
+| `median`, `quantile` | `q_method=` | `quantile_rule=` |
+| `tabulate` | `rowvar=`, `colvar=` | `row=`, `col=` |
+| `remove_columns`, `keep_columns`, `describe`, `show_data`, `svy.io.read_*` | `columns=` | `cols=` |
+| `top_code`, `bottom_code`, `bottom_and_top_code`, `recode`, `categorize` | `replace=True` | `into="<column>"` |
+| `lag` | `name=` | `into=` |
+| `create_sdr_wgts` | `order_col=` | `order_by=` |
+| `allocate` | `power=` | `exponent=` |
+| `SampleSize` and `Power` tests and comparisons | `two_sides=` | `alternative=` |
+| `glm.fit` | `family="nb"`, `"negativebinomial"`, `"inversegaussian"` | `"negative_binomial"`, `"inverse_gaussian"` |
+| `svy.datasets.info`, `load` | `use_cache=`, `force_download=` | `refresh=` |
+| `svy.datasets` lookups | `slug` | `name` |
+| Estimation calls | `fay_coef=`, `variance_center=` | On the design's replicate weights: `design.update_rep_weights(...)` |
+
+**Attributes**
+
+| 0.37 | 2026.0 |
+| --- | --- |
+| `ParamEst.prob` | `ParamEst.p` |
+| `Estimate.q_method` | `Estimate.quantile_rule` |
+| `Estimate.method`, `Contrast.method`, `Design.method` | `.variance` |
+| `where_clause` on results | `where` |
+| `Table.rowvar`, `colvar`, `rowvals`, `colvals` | `row`, `col`, `row_levels`, `col_levels` |
+| `GLMFit.cov_matrix` | `covariance` |
+| `GLMPred.yhat`, `GLMMargins.margin` | `est` |
+| `model.fitted.coefs` and the fit's other fields | `fit.coefs`: `glm.fit()` returns the `GLMFit` |
+| `result.stats.t`, `result.diff[0].diff` | `result.tests[0].t`, `result.tests[0].diff` |
+| A rank test's `method_name` | `score` |
+| `TargetAllocation.power` | `exponent` |
+| `Dataset.slug`, `DatasetCatalog.slugs` | `name`, `names` |
+| `sample.rep_wgts`, `n_reps` | On `sample.design` |
+| `sample.dtypes`, `n_columns` | `sample.data.schema`, `sample.data.width` |
+| `Design.specified_fields` | `Design.columns()` |
+
+**Calls**
+
+| 0.37 | 2026.0 |
+| --- | --- |
+| `sample.glm.predict()`, `sample.glm.margins()` | `fit = sample.glm.fit(...)`, then `fit.predict()`, `fit.margins()` |
+| `sample.set_var_label(s)`, `set_value_labels`, `use_scheme`, `set_categories`, `set_type`, `wrangling.apply_labels` | `sample.meta.set_var_labels({...})`, `set_value_labels`, `set_scheme`, `set_categories`, `set_type` |
+| `meta.inspect`, `coverage`, `unlabeled`, `orphaned` | `meta.summary()` |
+| `LabellingCatalog.pick` | `get` |
+| `read_*_with_labels`, `create_from_*` | `svy.io.read_*`, which returns a labelled `Sample` |
+| `read_sav`, `read_dta`, `read_xpt` and the other `sav`/`dta`/`xpt` names | `read_spss`, `read_stata`, `read_sas` |
+| `scan_csv`, `scan_parquet` | `pl.scan_*`, then `svy.Sample` |
+| `write_csv(frame)`, `write_parquet(frame)` | polars' own writers; svy's take a `Sample` |
+| `set_data`, `use_weight` | `update_data`, `update_design(wgt=)` |
+| `clone(data=)`, `clone(design=)`, `clone(rep_wgts=)` | `update_data`, `set_design`, `update_design(rep_wgts=)` |
+| `wrangling.drop`, `select` | `remove_columns`, `keep_columns` |
+| `controls_margins_template`, `control_aux_template` | `rake_template`, `calibrate_template` |
+| `set_default_print_width`, `set_print_width`, `Table.set_decimals`, `PRINT_WIDTH`/`DECIMALS`/`USE_LABELS` | `svy.set_print_options(...)`, or `result.style(...)` for one object |
+| `show()` on results and designs | `print()`; `print(fit.style(exponentiate=True))` |
+| `Estimate.to_polars_printable()` | `to_polars()`, or `str()` |
+| `Table.to_dataframe()`, `to_records()`, `to_dict()` | `crosstab()`, `to_polars().to_dicts()`, `svy.serialize.to_dict()` |
+| `SampleSize.to_polars(order_by=, ...)` | `to_polars(component="sizes" \| "allocation")`, then sort with polars |
+| `SampleSize.to_rich_table()` | `print()` |
+| `Design.fill_missing` | `Design.update` |
+
+**Removed**
+
+| 0.37 | Use |
+| --- | --- |
+| `mean(as_factor=True)` | `prop()` |
+| `prop(ci_method="beta")` | `ci_method="korn-graubard"` |
+| `use_labels=` on `tabulate`, `ttest`, `ranktest`, `glm.fit` | `result.style(use_labels=)` or `to_polars(use_labels=)` |
+| `method=None` | Leave it out: `"taylor"` is the default |
+| `glm.fit` dropping incomplete rows by default | `drop_nulls=True` |
+| `filter_records(None)`, `check_singletons=` | A `where=`; `on_singletons=` |
+| `predict(y_col=)` | Residuals come whenever `new_data` holds the response |
+| `calibrate_matrix(weights_only=)` | `out.data["calib_wgt"]` |
+| `rake(display_iter=)`, `corr(kind=)`, `Estimate(rstate=)`, `Table` builder methods | Nothing |
+
+### Added
+
+- **`write_parquet` keeps the sample's design and metadata in the file, and `read_parquet` restores them,** so a sample saved to Parquet reads back with its weights, strata, replicate weights, variable and value labels. They are stored as Parquet key-value metadata, `svy-design` (a `svy-design/1.0` payload) and `svy-meta` (`svy-meta/1.0`), which other tools can read. `design=` replaces the saved design; when `cols=` leaves out a column the design needs, or a payload cannot be read, the data reads without it and `IO_DESIGN_NOT_READ` or `IO_METADATA_NOT_READ` says why. A design that cannot be saved, such as a collapse rule with a `Generator` `rng`, is left out with `IO_DESIGN_NOT_WRITTEN`. A file written by another tool reads as before.
+- **`svy.serialize` saves a sample's metadata,** as it saves designs: `to_json(sample.meta)` writes `svy-meta/1.0` (each variable's record and the label schemes they reference), and `to_meta(from_json(...))` gives the `MetadataStore` back, to apply with `sample.meta.update(store, overwrite=True)`. A pandas adapter can carry it in `DataFrame.attrs`.
+
 ### Changed
 
 - **Breaking: svy needs Python 3.12 or later, numpy 2.3 or later and scipy 1.15 or later,** following the Scientific Python ecosystem's SPEC 0: numpy and scipy are supported for two years from their release, and a Python version for three years or until numpy and scipy drop it, whichever is later. Python 3.11, numpy 2.0 to 2.2 and scipy 1.13 and 1.14 are no longer supported.
@@ -15,7 +138,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - `ranktest(score=)` is annotated with the score names only, without the internal enum.
 - Estimation methods given several variables are annotated as returning a `ResultList`; `estd()` as returning a `ContrastExpr`.
 - Batched Taylor means, totals, and proportions partition their result rows once. This reduces the time spent returning estimates for surveys with many outcome columns.
-- **Breaking: `sample.glm.fit()` returns the `GLMFit`,** not the `GLM` accessor holding it in `.fitted`. `predict()` and `margins()` move onto the fit, which already had `contrast()`, `term_test()`, `keys()` and `to_polars()`; the accessor keeps only `fit()`. `model.fitted.x` becomes `model.x`. Before, `sample.glm.predict()` raised because `sample.glm` builds a new accessor each time, and refitting a held `GLM` replaced the fit other code still read.
+- **Breaking: `sample.glm.fit()` returns the `GLMFit`,** not the `GLM` accessor holding it in `.fitted`. `predict()` and `margins()` move onto the fit, which already had `contrast()`, `term_test()`, `keys()` and `to_polars()`; the accessor keeps only `fit()`. `model.fitted.coefs` becomes `model.coefs`, and so on for every field of the fit. Before, `sample.glm.predict()` raised because `sample.glm` builds a new accessor each time, and refitting a held `GLM` replaced the fit other code still read.
 - **Breaking: `GLMFit.cov_matrix` is `covariance`,** as on `Estimate` and `Contrast`; `GLMPred.yhat` and `GLMMargins.margin` are `est`, as their frames already named them.
 - **Breaking: `fit(family=)` takes one spelling per family** (`"inverse_gaussian"`, `"negative_binomial"`); `"inversegaussian"`, `"negativebinomial"` and `"nb"` raise `INVALID_CHOICE` naming it. `GLMFit.family` and the `family` column hold that spelling, so it goes straight back into `fit()`; `"NegativeBinomial"` and the other printed names are print-only. `family=` and `link=` are annotated with the names only, without the internal enums.
 - **Breaking: `predict(new_data, *, alpha=None)`.** `alpha` is keyword-only and, with `margins(alpha=)` and `contrast(alpha=)`, defaults to the fit's. `y_col=` goes: residuals come whenever `new_data` holds the fit's response.
@@ -102,6 +225,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **`glm.fit` with a design column as a covariate.** Using the weight, the offset or a replicate weight as a covariate (`glm.fit("y", x=["pw"])` with `pw` the weight) raised `ValueError: Failed to prepare data` from a duplicate column in the model frame. The fit now runs and matches R's `svyglm`.
 - **BRR and paired jackknife undercounted variance strata when PSU IDs repeat across strata.** This could halve the degrees of freedom and pair PSUs from different strata. Contributed by @chenyangsu (#470).
 - **`ranktest(by=)` where domains compare different numbers of groups.** A domain left with two levels of `group` (by `where=`, or by its data) beside domains with three raised an internal shape error; each domain now gets its own test, a t test for two groups and an F test for more, matching R's `svyranktest` on each domain.
 - **Taylor SEs of totals after `poststratify(shares=)` and `rake(shares=)` carry the variance of the free weight total.** `poststratify(shares=)` and a bounded `rake(shares=)` linearized a different estimator (the SE of a total could be 20% low to 45% high), and an unbounded `rake(shares=)` held the total fixed, so `total("one")` had SE 0. Totals now match the delta method and R's `svycontrast`; means, proportions and ratios are unchanged. Thanks to @soodoku for the report and the fix (#452).
@@ -1462,7 +1586,8 @@ Builds on [`svy-rs`](../svy-rs/CHANGELOG.md) 0.11.0 and [`svy-io`](../svy-io/CHA
 
 First release tracked in this changelog. For the history prior to 0.18.2, see the [Git tags](https://github.com/samplics-org/svy/tags) and [GitHub Releases](https://github.com/samplics-org/svy/releases).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v0.37.0...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.0rc1...HEAD
+[2026.0rc1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0rc1
 [0.37.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.37.0
 [0.36.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.36.0
 [0.35.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.35.0

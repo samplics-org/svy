@@ -95,7 +95,7 @@ results_boot = model.eblup(
     method="reml",
     mse="bootstrap",
     n_reps=500,
-    rstate=12345,
+    rng=12345,
     max_iter=500,
     tol=1e-4,
 )

@@ -126,7 +126,7 @@ def test_ebp_without_covariates_matches_nlme(ref, sample_df, census_df):
         transformation="none",
         n_mc=N_MC,
         n_reps=0,
-        rstate=1,
+        rng=1,
         tol=1e-9,
         max_iter=1000,
     )

@@ -41,7 +41,7 @@ def _ebp(smp, pop, **kw):
         indicators=["mean"],
         n_mc=N_MC,
         n_reps=0,
-        rstate=1,
+        rng=1,
         weights="survey_weight",
         transformation="none",
     )
@@ -103,7 +103,7 @@ def test_equal_weights_reproduce_the_unweighted_ebp(smp, pop):
 def test_bootstrap_mse_matches_emdi_out_of_sample(smp, pop, ref):
     # In sampled areas emdi draws the bootstrap sample's errors apart from its census;
     # out of sample the two designs agree in expectation.
-    res = _ebp(smp, pop, transformation="none", n_mc=50, n_reps=200, rstate=3)
+    res = _ebp(smp, pop, transformation="none", n_mc=50, n_reps=200, rng=3)
     got = res.to_polars("predictions").filter(~pl.col("in_sample")).sort("area")
     expected = ref["mse"].join(got.select(county_id="area"), on="county_id").sort("county_id")
     ratio = got["mse"].to_numpy() / expected["mean"].to_numpy()

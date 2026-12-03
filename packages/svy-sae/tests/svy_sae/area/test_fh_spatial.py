@@ -93,7 +93,7 @@ def test_matches_sae(grapes, sar, method):
 @pytest.mark.slow
 def test_bootstrap_mse_matches_sae_pbmse(grapes, sar):
     ref = pl.read_csv(DATA_DIR / "grapes_sfh_pbmse_reference.csv").sort("area_id")["mse"]
-    res = _fit(grapes, sar, mse="bootstrap", n_reps=400, rstate=7)
+    res = _fit(grapes, sar, mse="bootstrap", n_reps=400, rng=7)
     ratio = res.to_polars("predictions").sort("area")["mse"].to_numpy() / ref.to_numpy()
     # Independent B=400 and B=2000 estimates differ per area by ~sqrt(2/400 + 2/2000) = 7.7%.
     assert ratio.mean() == pytest.approx(1.0, abs=0.02)
@@ -324,7 +324,7 @@ def test_transformed_estimates_match_sae_with_the_posterior_back_transform(sim, 
     ref = pl.read_csv(DATA_DIR / "spatial_transformation_reference.csv").filter(
         pl.col("transformation") == kind
     )
-    res = _fit_sim(sim, sar, kind, mse="bootstrap", n_reps=2, rstate=1, tol=1e-9, max_iter=1000)
+    res = _fit_sim(sim, sar, kind, mse="bootstrap", n_reps=2, rng=1, tol=1e-9, max_iter=1000)
     # As test_matches_sae: both fits converge to ~1e-9.
     assert res.component("area").est == pytest.approx(ref["sigma2u"][0], rel=1e-6)
     assert res.component("rho_spatial").est == pytest.approx(ref["rho"][0], rel=1e-6)
@@ -338,7 +338,7 @@ def test_benchmarked_estimates_match_and_meet_the_targets(sim, sar):
     )
     bm = _direct_benchmark(sim)
     res = _fit_sim(
-        sim, sar, "arcsin", benchmark=bm, mse="bootstrap", n_reps=2, rstate=1,
+        sim, sar, "arcsin", benchmark=bm, mse="bootstrap", n_reps=2, rng=1,
         tol=1e-9, max_iter=1000,
     )  # fmt: skip
     preds = res.to_polars("predictions").sort("area")
@@ -358,7 +358,7 @@ def test_transformed_bootstrap_mse_matches_an_r_bootstrap(sim, sar, benchmarked,
     ref = pl.read_csv(DATA_DIR / "spatial_transformation_pbmse_reference.csv").sort("area_id")
     n_reps = 1000
     res = _fit_sim(
-        sim, sar, "arcsin", mse="bootstrap", n_reps=n_reps, rstate=11,
+        sim, sar, "arcsin", mse="bootstrap", n_reps=n_reps, rng=11,
         benchmark=_direct_benchmark(sim) if benchmarked else None,
     )  # fmt: skip
     got = res.to_polars("predictions").sort("area")["mse"].to_numpy()

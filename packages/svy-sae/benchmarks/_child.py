@@ -82,7 +82,7 @@ def _eblup(area: str, scale: int, reps: int) -> float:
     if reps:
         # Seeded, so the work is identical run to run — a bootstrap whose replicate
         # count is stable but whose draws are not would make every comparison noise.
-        kwargs.update(mse="Bootstrap", n_reps=reps, rstate=42)
+        kwargs.update(mse="Bootstrap", n_reps=reps, rng=42)
     else:
         kwargs.update(mse="Analytical")
 
@@ -124,7 +124,7 @@ def case_ebp(scale: int, reps: int) -> float:
     UnitLevel(smp).ebp(
         y=_fixtures.OUTCOME, x=_fixtures.COVARIATES, area="geo2", pop_data=cen,
         transformation="boxcox", threshold=threshold, n_mc=reps, n_reps=0,
-        rstate=42, max_iter=200, tol=1e-4,
+        rng=42, max_iter=200, tol=1e-4,
     )
     return time.perf_counter() - t0
 
@@ -170,7 +170,7 @@ def case_fh_sar(scale: int, reps: int) -> float:
     from svy_sae import SAR, AreaLevel, ContiguityProx
 
     df = _sar_grid(scale)
-    kwargs = dict(mse="bootstrap", n_reps=reps, rstate=42) if reps else {}
+    kwargs = dict(mse="bootstrap", n_reps=reps, rng=42) if reps else {}
     t0 = time.perf_counter()
     AreaLevel(df).fh(
         y="y", x=["x1", "x2"], area="area", variance="D",

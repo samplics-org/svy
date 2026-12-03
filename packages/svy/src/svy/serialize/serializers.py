@@ -28,15 +28,18 @@ from svy.core.containers import ChiSquare
 from svy.core.describe import DescribeResult
 from svy.core.design import Design, PopSize
 from svy.core.result_list import ResultList
+from svy.errors._label import LabelError
 from svy.errors._serialization import SerializationError
 from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, as_df
 from svy.glm.glm import GLMFit
 from svy.glm.margins import GLMMargins
 from svy.glm.prediction import GLMPred
+from svy.metadata import CategoryScheme, LabellingCatalog, MetadataStore
 from svy.serialize.structs import (
     _KIND_TO_STRUCT,
     DESIGN_SCHEMA_VERSION,
+    META_SCHEMA_VERSION,
     SCHEMA_VERSION,
     CellEstData,
     ChiSquareData,
@@ -55,6 +58,7 @@ from svy.serialize.structs import (
     GLMStatsData,
     GroupLevelsData,
     LevelLabelData,
+    MetaData,
     ParamEstData,
     PopSizeData,
     PowerData,
@@ -582,14 +586,15 @@ def _serialize_describe_result(result: DescribeResult) -> DescribeResultData:
 # ---------------------------------------------------------------------------
 
 
-def serialize(result: Any) -> ResultData | DesignData:
+def serialize(result: Any) -> ResultData | DesignData | MetaData:
     """
     Serialize a svy result object, or a ``Design``, to a stable ``Data`` struct.
 
     Parameters
     ----------
     result
-        A ``Design`` (gives a ``DesignData``; see ``to_design``), or a svy
+        A ``Design`` (gives a ``DesignData``; see ``to_design``), a sample's
+        ``MetadataStore`` (gives a ``MetaData``; see ``to_meta``), or a svy
         result object: ``Estimate``, ``ResultList``, ``TTest``, ``RankTest``,
         ``ChiSquare``, ``Table``, ``GLMFit``, ``GLMPred``, ``GLMMargins``,
         ``Contrast``, ``DescribeResult``, ``SampleSize`` or ``Power``.
@@ -607,6 +612,8 @@ def serialize(result: Any) -> ResultData | DesignData:
     """
     if isinstance(result, Design):
         return _serialize_design(result)
+    if isinstance(result, MetadataStore):
+        return _serialize_meta(result)
 
     cls = type(result)
     serializer = _SERIALIZERS.get(cls)
@@ -723,6 +730,44 @@ def to_design(data: DesignData) -> Design:
     )
 
 
+# ---------------------------------------------------------------------------
+# Sample metadata: both ways
+# ---------------------------------------------------------------------------
+
+
+def _serialize_meta(store: MetadataStore) -> MetaData:
+    variables = [meta for var in store.variables if (meta := store.get(var)) is not None]
+    schemes: dict[str, CategoryScheme] = {}
+    for meta in variables:
+        if meta.scheme_ref is None or store.catalog is None:
+            continue
+        try:
+            scheme = store.catalog.get(meta.scheme_ref.concept)
+        except LabelError:
+            continue  # an unresolved reference is saved as the live store holds it
+        schemes[scheme.concept] = scheme
+    return MetaData(variables=variables, schemes=list(schemes.values()))
+
+
+def to_meta(data: MetaData) -> MetadataStore:
+    """
+    Rebuild the ``MetadataStore`` a ``MetaData`` was serialized from.
+
+    Apply it to a sample with ``sample.meta.update(store, overwrite=True)``.
+
+    Raises
+    ------
+    SerializationError
+        If ``data`` is not a ``MetaData`` (code ``PAYLOAD_NOT_A_META``).
+    """
+    if not isinstance(data, MetaData):
+        raise SerializationError.not_a_meta(got_type=type(data).__name__)
+    store = MetadataStore(catalog=LabellingCatalog(data.schemes) if data.schemes else None)
+    for meta in data.variables:
+        store.set(meta.name, meta)
+    return store
+
+
 def to_json(result: Any) -> bytes:
     """Serialize a svy result object to JSON bytes.
 
@@ -802,7 +847,7 @@ def to_dict(result: Any) -> dict[str, Any]:
     return msgspec.to_builtins(serialize(result))
 
 
-def from_json(data: bytes) -> ResultData | DesignData:
+def from_json(data: bytes) -> ResultData | DesignData | MetaData:
     """
     Decode JSON bytes produced by ``to_json`` back into a ``Data`` struct.
 
@@ -820,7 +865,7 @@ def from_json(data: bytes) -> ResultData | DesignData:
     return _decode(msgspec.json.decode(data), where="from_json")
 
 
-def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData:
+def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData | MetaData:
     """
     Decode a dict back into a ``Data`` struct: the output of ``to_dict``, or
     ``to_json`` read by any JSON parser.
@@ -837,7 +882,7 @@ def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData:
     return _decode(copy.deepcopy(dict(data)), where="from_dict")
 
 
-def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
+def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData | MetaData:
     kind = raw.get("kind")
     if kind is None:
         raise SerializationError.missing_kind(where=where)
@@ -857,7 +902,7 @@ def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData:
     # msgspec allows no date beside str in a union, so the ISO strings decode
     # as str and are converted here.
     _put_special(data, temporal, lambda tag, s: msgspec.convert(s, type=_TEMPORAL[tag]))
-    return cast(ResultData | DesignData, data)
+    return cast(ResultData | DesignData | MetaData, data)
 
 
 def _major(version: str) -> tuple[str, str]:
@@ -870,7 +915,13 @@ def _check_schema(version: Any, cls: type, *, where: str) -> None:
     """A payload written under another schema or major version is refused; minors add only."""
     if version is None:  # nothing to compare
         return
-    expected = DESIGN_SCHEMA_VERSION if cls is DesignData else SCHEMA_VERSION
+    expected = (
+        DESIGN_SCHEMA_VERSION
+        if cls is DesignData
+        else META_SCHEMA_VERSION
+        if cls is MetaData
+        else SCHEMA_VERSION
+    )
     if not isinstance(version, str) or _major(version) != _major(expected):
         raise SerializationError.schema_mismatch(got=str(version), expected=expected, where=where)
 

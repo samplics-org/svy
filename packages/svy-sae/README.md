@@ -93,7 +93,7 @@ result = UnitLevel(sample).ebp(
     indicators=[Indicator.MEAN, Indicator.POVERTY_HEADCOUNT],
     threshold=100.0,            # absolute; pass a callable for e.g. 0.6 x median
     n_mc=200,
-    rstate=42,
+    rng=42,
 )
 
 for pred in result.prediction[:4]:
@@ -113,7 +113,7 @@ The default `predictor="ceb"` (census EB, as in emdi) simulates every census uni
 | **Non-linear** | Molina–Rao EBP with Box–Cox, log, or no transformation |
 | **Indicators** | Mean, poverty headcount, poverty gap, poverty severity, Gini, quintile share ratio, plus custom callables |
 | **Inputs** | Polars frames or a `svy.Sample`, with the survey design carried through |
-| **Reproducibility** | Explicit `rstate` seeds; typed, serializable result objects |
+| **Reproducibility** | Explicit `rng` seeds; typed, serializable result objects |
 
 ## First-run performance
 

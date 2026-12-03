@@ -719,26 +719,33 @@ class GLM:
             if c
         ]
 
-        # Build final selection — include the by_col when domain is set
+        # Design roles get their own names in the frame: a covariate may be the
+        # weight, stratum, PSU, offset or a replicate column itself.
+        w_f = "__svy_glm_wgt__"
+        s_f = "__svy_glm_stratum__" if s_col and s_col in df.columns else None
+        p_f = "__svy_glm_psu__" if p_col and p_col in df.columns else None
+        off_f = "__svy_glm_offset__" if offset and offset in df.columns else None
+        rep_f = [f"__svy_glm_rep{i}__" for i in range(len(rep_cols))]
+
         final_selects = (
-            [pl.col(y).cast(pl.Float64)] + feature_exprs + [pl.col(w_col).cast(pl.Float64)]
+            [pl.col(y).cast(pl.Float64)]
+            + feature_exprs
+            + [pl.col(w_col).cast(pl.Float64).alias(w_f)]
         )
-        if s_col and s_col in df.columns:
-            final_selects.append(pl.col(s_col))
-        if p_col and p_col in df.columns:
-            final_selects.append(pl.col(p_col))
+        if s_col and s_f:
+            final_selects.append(pl.col(s_col).alias(s_f))
+        if p_col and p_f:
+            final_selects.append(pl.col(p_col).alias(p_f))
         if dom_col and dom_col in df.columns:
             final_selects.append(pl.col(dom_col))
         if fpc_name and fpc_name in df.columns:
             final_selects.append(pl.col(fpc_name))
-        if offset and offset in df.columns:
-            final_selects.append(pl.col(offset).cast(pl.Float64))
-        for rc in rep_cols:
-            if rc in df.columns:
-                final_selects.append(pl.col(rc).cast(pl.Float64))
-        _already = {y, w_col, s_col, p_col, dom_col, fpc_name}
+        if offset and off_f:
+            final_selects.append(pl.col(offset).cast(pl.Float64).alias(off_f))
+        for rc, rf in zip(rep_cols, rep_f):
+            final_selects.append(pl.col(rc).cast(pl.Float64).alias(rf))
+        _already = {y, dom_col, fpc_name}
         _already.update(feature_names)
-        _already.update(rep_cols)
         for cc in calib_cols:
             if cc in df.columns and cc not in _already:
                 _already.add(cc)
@@ -787,10 +794,10 @@ class GLM:
                 y_name=y,
                 x_names=feature_names,
                 weight_name=weight_name,
-                stratum_name=s_col,
-                psu_name=p_col,
+                stratum_name=s_f,
+                psu_name=p_f,
                 fpc_name=fpc,
-                offset_name=offset,
+                offset_name=off_f,
                 where_col=dom_col,
                 family=family_name or fam_str,
                 link=link_str,
@@ -798,15 +805,15 @@ class GLM:
                 tol=tol,
                 max_iter=max_iter,
                 data=eng_df,
-                singleton_method=prep.singleton_method if weight_name == w_col else None,
-                **(calib_kw if weight_name == w_col else {}),
+                singleton_method=prep.singleton_method if weight_name == w_f else None,
+                **(calib_kw if weight_name == w_f else {}),
             )
             if not res:
                 raise RuntimeError("GLM engine returned no results.")
             return res[0]
 
         try:
-            chosen = _run_engine(w_col, fpc_name)
+            chosen = _run_engine(w_f, fpc_name)
         except Exception as e:
             mapped = _as_model_error(e)
             if mapped is not None:
@@ -848,7 +855,7 @@ class GLM:
         # normalizes over the fitted rows only. Deviance and the model-based
         # information are linear in that scale; rho converts to R's scale
         # (rho == 1 for full-sample fits with no zero-weight rows).
-        w_all = eng_df.get_column(w_col).to_numpy().astype(float)
+        w_all = eng_df.get_column(w_f).to_numpy().astype(float)
         if dom_col is not None:
             in_dom_mask = eng_df.get_column(dom_col).to_numpy() & (w_all > 0)
         else:
@@ -878,7 +885,7 @@ class GLM:
         # Restricted to in-domain, positive-weight rows (Rust returns its
         # own df_resid; we recompute here for the t-quantile convention).
         in_dom_df = eng_df.filter(pl.Series(in_dom_mask))
-        df_design = _residual_df(self._compute_design_df(in_dom_df, s_col, p_col, n), k)
+        df_design = _residual_df(self._compute_design_df(in_dom_df, s_f, p_f, n), k)
 
         # ── Replicate variance (R svrepglm) ──────────────────────────────
         # When the design carries replicate weights, V(beta) comes from the
@@ -908,11 +915,11 @@ class GLM:
                 rep_fits = rs.fit_glm_reps_rs(
                     y_name=y,
                     x_names=feature_names,
-                    rep_weight_names=rep_cols,
+                    rep_weight_names=rep_f,
                     data=eng_df,
-                    stratum_name=s_col,
-                    psu_name=p_col,
-                    offset_name=offset,
+                    stratum_name=s_f,
+                    psu_name=p_f,
+                    offset_name=off_f,
                     where_col=dom_col,
                     family=fam_str,
                     link=link_str,
@@ -922,9 +929,9 @@ class GLM:
                 )
             else:
                 rep_fits = []
-                for rc in rep_cols:
+                for rf in rep_f:
                     try:
-                        r_chosen = _run_engine(rc, None)
+                        r_chosen = _run_engine(rf, None)
                     except Exception as e:
                         rep_fits.append((None, None, str(e)))
                         break
@@ -986,7 +993,7 @@ class GLM:
                 naive_cov=naive_cov,
                 cov=cov_mat,
                 intercept=intercept,
-                offset_col=offset,
+                offset_col=off_f,
             )
         else:
             aic_val = dev + 2.0 * eff_p if eff_p is not None else None

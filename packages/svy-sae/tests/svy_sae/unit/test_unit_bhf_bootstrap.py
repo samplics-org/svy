@@ -117,7 +117,7 @@ def test_bootstrap_mse_matches_r(corn_soybean):
         intercept=True,
         max_iter=500,
         tol=1e-4,
-        rstate=42,
+        rng=42,
     )
 
     ratios = [p.mse / R_BOOTSTRAP_MSE[p.area] for p in result.prediction]
@@ -150,13 +150,13 @@ def test_bootstrap_mse_refits_on_sample_areas_missing_from_the_census(two_area_c
     # Covering every sampled area changes nothing for the census areas' MSE.
     covered = pl.concat([census, smp.filter(pl.col("area") >= 2).select("area", "x")])
 
-    def mse(pop, rstate):
+    def mse(pop, rng):
         res = UnitLevel(smp).eblup(
-            y="y", x=["x"], area="area", pop_data=pop, mse="bootstrap", n_reps=400, rstate=rstate
+            y="y", x=["x"], area="area", pop_data=pop, mse="bootstrap", n_reps=400, rng=rng
         )
         return np.array([p.mse for p in sorted(res.prediction, key=lambda p: p.area)[:2]])
 
-    ratio = mse(census, rstate=1) / mse(covered, rstate=2)
+    ratio = mse(census, rng=1) / mse(covered, rng=2)
 
     # Each B=400 MSE is off by ~sqrt(2/400) = 7%, so a ratio by 10%; two areas average it.
     assert ratio.mean() == pytest.approx(1.0, abs=3 * 0.10 / np.sqrt(2))
