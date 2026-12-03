@@ -1,15 +1,9 @@
-from pathlib import Path
-
 import jax
 import numpy as np
-import polars as pl
 import pytest
 
 from svy_sae.kernels.area.bootstrap import mse_bootstrap_area_fh
 from svy_sae.kernels.area.spatial import fit_sar, mse_bootstrap_sar
-
-
-DATA_DIR = Path(__file__).parents[1] / "data"
 
 
 def _fh_mse(**controls):
@@ -31,12 +25,14 @@ def _fh_mse(**controls):
 
 
 def _sar_mse(**controls):
-    grapes = pl.read_csv(DATA_DIR / "grapes.csv")
-    pairs = pl.read_csv(DATA_DIR / "grapes_W.csv")
-    W = np.zeros((grapes.height, grapes.height))
-    W[pairs["from"].to_numpy() - 1, pairs["to"].to_numpy() - 1] = pairs["weight"].to_numpy()
-    X = np.column_stack([np.ones(grapes.height), grapes["area"], grapes["workdays"]])
-    y, D = grapes["grapehect"].to_numpy(), grapes["var"].to_numpy()
+    m = 20
+    rng = np.random.default_rng(7)
+    W = np.zeros((m, m))
+    W[np.arange(m), (np.arange(m) + 1) % m] = W[np.arange(m), (np.arange(m) - 1) % m] = 0.5
+    X = np.column_stack([np.ones(m), rng.normal(size=m)])
+    D = rng.uniform(0.5, 2.0, m)
+    y = X @ [1.0, 1.0] + np.linalg.solve(np.eye(m) - 0.5 * W, rng.normal(size=m))
+    y = y + rng.normal(size=m) * np.sqrt(D)
     mse, _ = mse_bootstrap_sar(X, D, W, fit_sar(X, y, D, W), 5, jax.random.PRNGKey(0), **controls)
     return mse
 

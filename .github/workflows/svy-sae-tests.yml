@@ -35,6 +35,7 @@ jobs:
       UV_NO_SYNC: "1"  # a sync would rebuild svy-rs and svy-io from source
       # Runners vary in CPU; one instruction-set ceiling lets them all share one kernel cache.
       XLA_FLAGS: --xla_cpu_max_isa=AVX2
+      SVY_SAE_TEST_BUDGET: "60"  # seconds; a slower default-tier test fails
     strategy:
       fail-fast: false
       matrix:

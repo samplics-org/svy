@@ -83,6 +83,13 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+svy-sae has two test tiers. The default tier runs on every svy-sae PR and must stay fast:
+CI sets `SVY_SAE_TEST_BUDGET=60`, which fails any default test whose setup or call takes
+longer than 60 s. Set the same variable locally to check a new test. Long reference runs
+(R sae/emdi comparisons, large bootstraps) are marked `@pytest.mark.slow`, and each should
+keep a small default-tier counterpart. The slow tier runs nightly in CI, before every
+svy-sae release, and locally with `make test-slow` in `packages/svy-sae`.
+
 Lint/format/type-check settings (ruff, mypy, pytest) are configured once in the root
 `pyproject.toml` and apply to all packages. Keep PRs green in CI by running these locally.
 
@@ -170,6 +177,8 @@ that affect `native/readstat-sys/wrapper.h` before merging.
   the bottom of the file.
 - Packages are published separately; tagging a release (e.g. `svy-v0.19.0`)
   triggers CI wheel builds (manylinux/macOS/Windows for native packages).
+- Before tagging svy-sae, run its slow tier on the release commit: `make test-slow`
+  in `packages/svy-sae`, or the svy-sae Tests workflow by manual dispatch.
 
 ---
 
