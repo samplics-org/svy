@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+## [2026.0rc1] — 2026-12-03
+
+The first stable release, as a release candidate. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.
+
 ### Migrating from 0.37
 
 The renames and removals below fail loudly: an old keyword is Python's `TypeError`, and most old names raise an error naming their replacement. The first table is the exception. Those changes raise nothing, so check them first. Each row is described in full under **Changed** or **Removed**.
@@ -1582,7 +1586,8 @@ Builds on [`svy-rs`](../svy-rs/CHANGELOG.md) 0.11.0 and [`svy-io`](../svy-io/CHA
 
 First release tracked in this changelog. For the history prior to 0.18.2, see the [Git tags](https://github.com/samplics-org/svy/tags) and [GitHub Releases](https://github.com/samplics-org/svy/releases).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v0.37.0...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.0rc1...HEAD
+[2026.0rc1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0rc1
 [0.37.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.37.0
 [0.36.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.36.0
 [0.35.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.35.0
