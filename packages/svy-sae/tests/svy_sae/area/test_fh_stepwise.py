@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
+
+from scipy.optimize import minimize
 
 from svy.errors import UsageError
 from svy_sae import AR1, SAR, ArcsinTransform, AreaLevel, Independent, PairsProx
@@ -46,7 +49,7 @@ def _select(smp, pop, model, **kw):
 
 @pytest.mark.parametrize(
     "ref",
-    REFERENCE.iter_rows(named=True),
+    list(REFERENCE.iter_rows(named=True)),
     ids=lambda r: "-".join([r["model"], r["criterion"], r["direction"]]),
 )
 def test_matches_an_exact_ml_search(smp, pop, ref):
@@ -68,7 +71,7 @@ def test_matches_an_exact_ml_search(smp, pop, ref):
 
 @pytest.mark.parametrize(
     "ref",
-    VIF_REFERENCE.iter_rows(named=True),
+    list(VIF_REFERENCE.iter_rows(named=True)),
     ids=lambda r: f"{r['model']}-{r['direction']}-vif{r['vif_max']:g}",
 )
 def test_vif_cap_matches_an_exact_ml_search(smp, pop, ref):
@@ -174,21 +177,10 @@ def _select_spatial(spatial, model, random, **kw):
     )  # fmt: skip
 
 
-# Both responses, criteria and two directions on every PR; the other cases run with -m slow.
-_PR_SEARCHES = {("y", "AIC", "both"), ("y_arcsin", "BIC", "backward")}
-
-
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "ref",
-    [
-        pytest.param(
-            r,
-            marks=()
-            if (r["model"], r["criterion"], r["direction"]) in _PR_SEARCHES
-            else pytest.mark.slow,
-        )
-        for r in SPATIAL_REFERENCE.iter_rows(named=True)
-    ],
+    list(SPATIAL_REFERENCE.iter_rows(named=True)),
     ids=lambda r: "-".join([r["model"], r["criterion"], r["direction"]]),
 )
 def test_sar_search_matches_an_exact_ml_search(spatial, sar, ref):
@@ -217,6 +209,47 @@ def test_sar_drops_a_covariate_that_stands_in_for_the_spatial_effects(spatial, s
     kw = dict(criterion="bic", tol=1e-10, max_iter=1000)
     assert "z1" in _select_spatial(spatial, "y", Independent(), **kw).terms
     assert "z1" not in _select_spatial(spatial, "y", sar, **kw).terms
+
+
+def _dense_sar_ml_bic(X, y, D, W):
+    def neg_loglik(q):
+        s2, rho = np.exp(2 * q[0]), np.tanh(q[1])
+        B = np.eye(len(y)) - rho * W
+        V = s2 * np.linalg.inv(B.T @ B) + np.diag(D)
+        Vi = np.linalg.inv(V)
+        r = y - X @ np.linalg.solve(X.T @ Vi @ X, X.T @ Vi @ y)
+        return 0.5 * (len(y) * np.log(2 * np.pi) + np.linalg.slogdet(V)[1] + r @ Vi @ r)
+
+    opts = dict(xatol=1e-10, fatol=1e-12, maxiter=5000)
+    starts = [(s, z) for s in (-1.0, 0.0, 1.0) for z in (-1.0, 0.0, 1.0)]
+    best = min((minimize(neg_loglik, x0, method="Nelder-Mead", options=opts) for x0 in starts),
+               key=lambda r: r.fun)  # fmt: skip
+    return 2 * best.fun + (X.shape[1] + 2) * np.log(len(y))
+
+
+def test_sar_forward_search_picks_the_planted_covariate_by_its_ml_bic():
+    m = 30
+    rng = np.random.default_rng(2)
+    W = np.zeros((m, m))
+    W[np.arange(m), (np.arange(m) + 1) % m] = W[np.arange(m), (np.arange(m) - 1) % m] = 0.5
+    x1, x2, D = rng.normal(size=m), rng.normal(size=m), rng.uniform(0.3, 1.0, m)
+    u = np.linalg.solve(np.eye(m) - 0.5 * W, rng.normal(size=m))
+    y = 1 + 2 * x1 + u + rng.normal(size=m) * np.sqrt(D)
+    ring = pl.DataFrame({"a": np.arange(m), "b": (np.arange(m) + 1) % m})
+    ring = pl.concat([ring, ring.select(a="b", b="a")])
+
+    got = AreaLevel(pl.DataFrame({"a": np.arange(m), "y": y, "x1": x1, "x2": x2, "D": D})).stepwise(
+        "y", x=["x1", "x2"], area="a", variance="D", criterion="bic", direction="forward",
+        random=SAR(PairsProx(neighbors=ring, area="a", neighbor="b")), tol=1e-10, max_iter=1000,
+    )  # fmt: skip
+    assert got.terms == ["x1"]
+    # Both optimise the same smooth likelihood to ~1e-10 in the parameters.
+    assert got.path[0].criterion == pytest.approx(
+        _dense_sar_ml_bic(np.ones((m, 1)), y, D, W), rel=1e-8
+    )
+    assert got.value == pytest.approx(
+        _dense_sar_ml_bic(np.column_stack([np.ones(m), x1]), y, D, W), rel=1e-8
+    )
 
 
 def test_temporal_effects_are_refused(spatial):

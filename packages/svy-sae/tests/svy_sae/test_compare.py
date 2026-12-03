@@ -295,11 +295,15 @@ def test_panels_keep_their_periods():
 
 
 def test_spatial_fits_compare_with_independent_ones():
-    grapes = pl.read_csv(DATA_DIR / "grapes.csv")
-    pairs = pl.read_csv(DATA_DIR / "grapes_W.csv")
-    sar = SAR(PairsProx(neighbors=pairs, area="from", neighbor="to", value="weight"))
-    model = dict(y="grapehect", x=["area", "workdays"], area="area_id", variance="var")
-    spatial = AreaLevel(grapes).fh(**model, random=sar, method="ml")
+    m = 30
+    rng = np.random.default_rng(3)
+    x, D = rng.normal(size=m), rng.uniform(0.3, 1.0, m)
+    y = 1 + x + rng.normal(size=m) + rng.normal(size=m) * np.sqrt(D)
+    ring = pl.DataFrame({"a": np.arange(m), "b": (np.arange(m) + 1) % m})
+    ring = pl.concat([ring, ring.select(a="b", b="a")])
+    sar = SAR(PairsProx(neighbors=ring, area="a", neighbor="b"))
+    data = pl.DataFrame({"a": np.arange(m), "y": y, "x": x, "D": D})
+    spatial = AreaLevel(data).fh(y="y", x="x", area="a", variance="D", random=sar, method="ml")
     independent = spatial.refit(random=Independent())
     table = _no_warning(compare, spatial, independent, labels=["sar", "independent"])
     assert table["aic"].null_count() == 0

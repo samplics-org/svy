@@ -25,7 +25,7 @@ def _fit(seed, model, **controls):
         area="area",
         variance="D",
         mse="bootstrap",
-        n_reps=100,
+        n_reps=20,
         rng=1,
         **RANDOM[model],
         **controls,
@@ -36,7 +36,7 @@ def _fit(seed, model, **controls):
 @pytest.mark.parametrize("model, max_iter", [("fh", 2), ("sar", 4)])
 def test_unconverged_refits_warn_with_their_count_at_the_caller(model, max_iter):
     with pytest.warns(
-        ModelWarning, match=r"[1-9]\d* of 100 bootstrap refits did not converge"
+        ModelWarning, match=r"[1-9]\d* of 20 bootstrap refits did not converge"
     ) as rec:
         _fit(0, model, max_iter=max_iter)
     assert any(w.filename == __file__ for w in rec if "refits" in str(w.message))

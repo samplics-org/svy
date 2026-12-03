@@ -1,3 +1,5 @@
+import os
+
 from pathlib import Path
 
 import polars as pl
@@ -5,6 +7,24 @@ import pytest
 
 
 DATA_DIR = Path(__file__).parent / "data"
+# Seconds a default-tier test may take (setup and call each); unset means no limit.
+_BUDGET = float(os.environ.get("SVY_SAE_TEST_BUDGET", "inf"))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = (yield).get_result()
+    if (
+        report.when in ("setup", "call")
+        and report.passed
+        and report.duration > _BUDGET
+        and item.get_closest_marker("slow") is None
+    ):
+        report.outcome = "failed"
+        report.longrepr = (
+            f"{report.when} took {report.duration:.1f} s, over the {_BUDGET:g} s budget "
+            "of the default tier: shrink the test or mark it slow"
+        )
 
 
 @pytest.fixture(scope="session")

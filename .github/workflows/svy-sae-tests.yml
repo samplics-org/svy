@@ -12,14 +12,17 @@ on:
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
       - ".github/workflows/native-wheels.yml"
-  # A PR to svy, svy-rs or svy-io is checked here once merged, by the push above.
   pull_request:
     branches: [main]
     paths:
       - "packages/svy-sae/**"
+      - "packages/svy/**"
+      - "packages/svy-io/**"
+      - "packages/svy-rs/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
+      - ".github/workflows/native-wheels.yml"
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
@@ -43,6 +46,7 @@ jobs:
       UV_NO_SYNC: "1"  # a sync would rebuild svy-rs and svy-io from source
       # Runners vary in CPU; one instruction-set ceiling lets them all share one kernel cache.
       XLA_FLAGS: --xla_cpu_max_isa=AVX2
+      SVY_SAE_TEST_BUDGET: "90"  # seconds; cold-compile runs reach ~50 s, so 90 leaves headroom
     strategy:
       fail-fast: false
       matrix:
@@ -74,17 +78,29 @@ jobs:
           uv sync --package svy-sae --no-install-package svy-rs --no-install-package svy-io \
             ${{ matrix.suite == 'lowest' && '--resolution lowest-direct' || '--locked' }}
           uv pip install --python .venv --no-deps wheels/*/*.whl
-      # Falls back to any earlier cache for this Python; JAX skips entries it cannot use.
+      # JAX keys compiled kernels by the CPU as LLVM sees it, which can differ between hosts
+      # reporting the same model; a cache from another target is all misses.
+      - name: Name the kernel target
+        id: cpu
+        run: |
+          echo "target=$(uv run python -c '
+          import jax
+          from jax._src.lib import xla_client
+          try:  # what jax._src.cache_key hashes, with its fallback
+              print(f"{xla_client.get_topology_for_devices(jax.devices()).fingerprint():016x}")
+          except Exception:
+              print(jax.devices()[0].device_kind)
+          ')" | tee -a "$GITHUB_OUTPUT"
       - name: Restore compiled kernels
         id: kernels
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/svy_sae/jax_cache
-          key: jax-${{ runner.os }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
+          key: jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
           restore-keys: |
-            jax-${{ runner.os }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
-            jax-${{ runner.os }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
-            jax-${{ runner.os }}-avx2-py${{ matrix.python }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-
       # XLA flags kernels built for a CPU feature this runner lacks; they could die with SIGILL.
       - name: Check cached kernels fit this CPU
         shell: bash  # adds pipefail, so a crashed warmup is not hidden by tee

@@ -44,7 +44,33 @@ def _fit(grapes, sar, **kw):
     return AreaLevel(grapes).fh(**MODEL, random=sar, **kw)
 
 
-@pytest.mark.parametrize("method", ["REML", "ML"])
+# Rook contiguity on a grid: areas have 2 to 4 neighbours, so row standardising matters.
+def _grid(rows, cols):
+    m = rows * cols
+    r, c = np.divmod(np.arange(m), cols)
+    link = np.abs(r[:, None] - r) + np.abs(c[:, None] - c) == 1
+    W = link / link.sum(axis=1, keepdims=True)
+    src, dst = np.nonzero(link)
+    pairs = pl.DataFrame({"from": src + 1, "to": dst + 1, "weight": W[src, dst]})
+    rng = np.random.default_rng(5)
+    x1, x2, v = rng.normal(size=m), rng.normal(size=m), rng.uniform(0.3, 1.0, m)
+    u = np.linalg.solve(np.eye(m) - 0.6 * W, rng.normal(size=m))
+    y = 1 + x1 - x2 + u + rng.normal(size=m) * np.sqrt(v)
+    frame = pl.DataFrame({"area_id": np.arange(1, m + 1), "y": y, "x1": x1, "x2": x2, "v": v})
+    return frame, pairs, W
+
+
+@pytest.fixture(scope="module")
+def grid():
+    return _grid(5, 8)
+
+
+def _fit_grid(frame, pairs, **kw):
+    sar = SAR(PairsProx(neighbors=pairs, area="from", neighbor="to", value="weight"))
+    return AreaLevel(frame).fh(**SIM, random=sar, **kw)
+
+
+@pytest.mark.parametrize("method", ["REML", pytest.param("ML", marks=pytest.mark.slow)])
 def test_matches_sae(grapes, sar, method):
     ref = pl.read_csv(DATA_DIR / "grapes_sfh_reference.csv").filter(pl.col("method") == method)
     res = _fit(grapes, sar, method=method.lower(), tol=1e-9, max_iter=1000)
@@ -83,14 +109,12 @@ def _reml_loglik(s2, rho, X, y, D, W):
     return -0.5 * (np.linalg.slogdet(V)[1] + np.linalg.slogdet(A)[1] + r @ Vi @ r)
 
 
-def test_component_ses_are_the_inverse_observed_information(grapes, sar, pairs):
-    res = _fit(grapes, sar, tol=1e-9, max_iter=1000)
+def test_component_ses_are_the_inverse_observed_information(grid):
+    frame, pairs, W = grid
+    res = _fit_grid(frame, pairs, tol=1e-9, max_iter=1000)
     s2, rho = res.component("area").est, res.component("rho_spatial").est
-    m = grapes.height
-    W = np.zeros((m, m))
-    W[pairs["from"].to_numpy() - 1, pairs["to"].to_numpy() - 1] = pairs["weight"].to_numpy()
-    X = np.column_stack([np.ones(m), grapes["area"], grapes["workdays"]])
-    args = (X, grapes["grapehect"].to_numpy(), grapes["var"].to_numpy(), W)
+    X = np.column_stack([np.ones(frame.height), frame["x1"], frame["x2"]])
+    args = (X, frame["y"].to_numpy(), frame["v"].to_numpy(), W)
 
     theta, h = np.array([s2, rho]), np.array([1e-3 * s2, 1e-4])
     H = np.zeros((2, 2))
@@ -109,26 +133,24 @@ def test_component_ses_are_the_inverse_observed_information(grapes, sar, pairs):
     np.testing.assert_allclose(got, se, rtol=1e-3)
 
 
-def test_contiguity_pairs_are_row_standardised(grapes, sar, pairs):
-    # grapesprox is contiguity with each row normalised, so plain pairs give the same W.
-    plain = SAR(PairsProx(neighbors=pairs.drop("weight"), area="from", neighbor="to"))
-    a, b = _fit(grapes, sar), _fit(grapes, plain)
+def test_contiguity_pairs_are_row_standardised(grid):
+    frame, pairs, _ = grid
+    a = _fit_grid(frame, pairs)
+    b = AreaLevel(frame).fh(
+        **SIM, random=SAR(PairsProx(neighbors=pairs.drop("weight"), area="from", neighbor="to"))
+    )
     np.testing.assert_allclose(
         b.to_polars("predictions")["pred"], a.to_polars("predictions")["pred"], rtol=1e-12
     )
 
 
-def test_neighbour_rows_can_come_in_any_order(grapes, sar, pairs):
-    shuffled = SAR(
-        PairsProx(
-            neighbors=pairs.sample(fraction=1.0, shuffle=True, seed=3),
-            area="from",
-            neighbor="to",
-            value="weight",
-        )
+def test_neighbour_rows_can_come_in_any_order(grid):
+    frame, pairs, _ = grid
+    a = _fit_grid(frame, pairs).to_polars("predictions")["pred"]
+    b = _fit_grid(
+        frame.sample(fraction=1.0, shuffle=True, seed=4),
+        pairs.sample(fraction=1.0, shuffle=True, seed=3),
     )
-    a = _fit(grapes, sar).to_polars("predictions")["pred"]
-    b = _fit(grapes.sample(fraction=1.0, shuffle=True, seed=4), shuffled)
     np.testing.assert_allclose(b.to_polars("predictions").sort("area")["pred"], a, rtol=1e-10)
 
 
@@ -233,25 +255,18 @@ def test_fit_reaches_the_global_reml_maximum_past_a_local_one():
     assert res.component("rho_spatial").est == pytest.approx(np.tanh(ref.x[1]), rel=1e-6)
 
 
-def test_rho_is_a_correlation_component(grapes, sar):
-    res = _fit(grapes, sar)
+def test_rho_is_a_correlation_component(grid):
+    res = _fit_grid(*grid[:2])
     comps = res.to_polars("components")
     assert comps["name"].to_list() == ["area", "rho_spatial"]
     assert comps["kind"].to_list() == ["variance", "correlation"]
     assert "Spatial Fay-Herriot" in res.model_type
 
 
-def test_sizes_within_a_bucket_share_one_compilation(grapes, pairs):
-    def subset(m):
-        keep = pairs.filter((pl.col("from") <= m) & (pl.col("to") <= m))
-        connected = set(keep["from"].to_list())
-        g = grapes.filter(pl.col("area_id").is_in(connected))
-        k = keep.filter(pl.col("to").is_in(connected))
-        return g, SAR(PairsProx(neighbors=k, area="from", neighbor="to"))
-
-    _fit(*subset(270))
+def test_sizes_within_a_bucket_share_one_compilation():
+    _fit_grid(*_grid(5, 8)[:2])
     compiled = _fit_jit._cache_size()
-    _fit(*subset(262))
+    _fit_grid(*_grid(5, 7)[:2])  # 40 and 35 areas both pad to 64
     assert _fit_jit._cache_size() == compiled
 
 
@@ -302,7 +317,9 @@ def _fit_sim(sim, sar, kind, **kw):
     return AreaLevel(sim).fh(**SIM, random=sar, transformation=TRANSFORMS[kind], **kw)
 
 
-@pytest.mark.parametrize("kind", list(TRANSFORMS))
+@pytest.mark.parametrize(
+    "kind", ["arcsin", *(pytest.param(k, marks=pytest.mark.slow) for k in ("logit", "log"))]
+)
 def test_transformed_estimates_match_sae_with_the_posterior_back_transform(sim, sar, kind):
     ref = pl.read_csv(DATA_DIR / "spatial_transformation_reference.csv").filter(
         pl.col("transformation") == kind
