@@ -78,29 +78,30 @@ jobs:
           uv sync --package svy-sae --no-install-package svy-rs --no-install-package svy-io \
             ${{ matrix.suite == 'lowest' && '--resolution lowest-direct' || '--locked' }}
           uv pip install --python .venv --no-deps wheels/*/*.whl
-      # Falls back to any earlier cache for this Python; JAX skips entries it cannot use.
+      # JAX keys compiled kernels by CPU model, so another model's cache is all misses.
+      - name: Name the runner CPU
+        id: cpu
+        run: |
+          echo "model=$(lscpu | sed -n 's/^Model name: *//p' | tr -d '\n' | tr -cs 'A-Za-z0-9' '-')" | tee -a "$GITHUB_OUTPUT"
       - name: Restore compiled kernels
         id: kernels
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/svy_sae/jax_cache
-          key: jax-${{ runner.os }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
+          key: jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
           restore-keys: |
-            jax-${{ runner.os }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
-            jax-${{ runner.os }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
-            jax-${{ runner.os }}-avx2-py${{ matrix.python }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-
       # XLA flags kernels built for a CPU feature this runner lacks; they could die with SIGILL.
       - name: Check cached kernels fit this CPU
         shell: bash  # adds pipefail, so a crashed warmup is not hidden by tee
         run: |
           uv run python -c "import svy_sae; svy_sae.warmup()" 2>&1 | tee warmup.log
           ! grep -q "supported on the host machine" warmup.log
-      # Test times vary several-fold by runner; the CPU line tells which kind ran.
       - name: Run tests
         working-directory: packages/svy-sae
-        run: |
-          lscpu | grep -E "^(Model name|CPU\(s\)|Thread\(s\) per core|Core\(s\) per socket):"
-          uv run pytest --durations=30 ${{ matrix.suite == 'slow' && '-m slow' || '' }}
+        run: uv run pytest --durations=30 ${{ matrix.suite == 'slow' && '-m slow' || '' }}
       # Saved even when tests fail or the run is cancelled, so compile work is never thrown away.
       - name: Save compiled kernels
         if: always() && steps.kernels.outputs.cache-hit != 'true'
