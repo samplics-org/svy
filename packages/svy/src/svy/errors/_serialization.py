@@ -59,6 +59,24 @@ class SerializationError(SvyError):
             docs_url=_DOCS_URL,
         )
 
+    @classmethod
+    def not_a_meta(
+        cls,
+        *,
+        got_type: str,
+        hint: Optional[str] = "Pass the MetaData from serialize(sample.meta) or from_json().",
+    ) -> "SerializationError":
+        return cls.ValueError(
+            title="Not a metadata payload",
+            detail=f"to_meta() needs a MetaData, got '{got_type}'.",
+            code=Code.PAYLOAD_NOT_A_META,
+            where="to_meta",
+            expected=["MetaData"],
+            got=got_type,
+            hint=hint,
+            docs_url=_DOCS_URL,
+        )
+
     # ---- Table view (payload -> DataFrame) ----------------------------------
 
     @classmethod

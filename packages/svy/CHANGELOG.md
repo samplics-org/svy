@@ -6,6 +6,11 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`write_parquet` keeps the sample's design and metadata in the file, and `read_parquet` restores them,** so a sample saved to Parquet reads back with its weights, strata, replicate weights, variable and value labels. They are stored as Parquet key-value metadata, `svy-design` (a `svy-design/1.0` payload) and `svy-meta` (`svy-meta/1.0`), which other tools can read. `design=` replaces the saved design; when `cols=` leaves out a column the design needs, or a payload cannot be read, the data reads without it and `IO_DESIGN_NOT_READ` or `IO_METADATA_NOT_READ` says why. A design that cannot be saved, such as a collapse rule with a `Generator` `rng`, is left out with `IO_DESIGN_NOT_WRITTEN`. A file written by another tool reads as before.
+- **`svy.serialize` saves a sample's metadata,** as it saves designs: `to_json(sample.meta)` writes `svy-meta/1.0` (each variable's record and the label schemes they reference), and `to_meta(from_json(...))` gives the `MetadataStore` back, to apply with `sample.meta.update(store, overwrite=True)`. A pandas adapter can carry it in `DataFrame.attrs`.
+
 ### Changed
 
 - **Breaking: svy needs Python 3.12 or later, numpy 2.3 or later and scipy 1.15 or later,** following the Scientific Python ecosystem's SPEC 0: numpy and scipy are supported for two years from their release, and a Python version for three years or until numpy and scipy drop it, whichever is later. Python 3.11, numpy 2.0 to 2.2 and scipy 1.13 and 1.14 are no longer supported.

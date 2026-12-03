@@ -15,8 +15,10 @@ pass `design=` to set the design in the same call. The frame is `sample.data`.
 | `svy.io.read_sas(path)` | SAS `.sas7bdat` or `.xpt`; `catalog=` for value labels |
 
 `svy.io.write_csv`, `write_parquet`, `write_stata`, `write_spss` and
-`write_sas` (SAS Transport, `.xpt`) write a `Sample`. A supporting file you want
-as a plain frame: `.data` of the reader, or polars for CSV and Parquet.
+`write_sas` (SAS Transport, `.xpt`) write a `Sample`. `write_parquet` also keeps
+the design and labels, which `read_parquet` restores; `design=` replaces the saved
+one. A supporting file you want as a plain frame: `.data` of the reader, or polars
+for CSV and Parquet.
 
 ## One file
 
