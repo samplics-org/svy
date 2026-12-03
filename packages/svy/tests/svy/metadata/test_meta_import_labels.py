@@ -172,3 +172,41 @@ def test_metadata_not_from_svy_io_raises(meta):
 
     with pytest.raises(LabelError, match=r"svy_io\.read_\*"):
         sample.meta.import_labels(meta)
+
+
+def _meta(*vars_):
+    return {
+        "vars": [{"name": v, "label": f"{v} label", "label_set": v} for v in vars_],
+        "value_labels": [{"set_name": v, "mapping": {"1": "One", "2": "Two"}} for v in vars_],
+    }
+
+
+def test_nulls_do_not_stop_a_fully_labelled_variable_being_nominal():
+    sample = svy.Sample(pl.DataFrame({"x": [1.0, None, 2.0, None]}))
+
+    sample.meta.import_labels(_meta("x"))
+
+    assert sample.meta.get("x").mtype == MeasurementType.NOMINAL
+
+
+def test_variable_listed_twice_is_imported_once():
+    sample = svy.Sample(pl.DataFrame({"x": [1.0, 2.0]}))
+    meta = _meta("x")
+    meta["vars"] = meta["vars"] * 2
+
+    sample.meta.import_labels(meta)
+
+    assert dict(sample.meta.var_labels) == {"x": "x label"}
+    assert sample.meta.get("x").mtype == MeasurementType.NOMINAL
+
+
+def test_object_column_takes_labels_and_keeps_its_type():
+    data = pl.DataFrame({"o": pl.Series([object(), object()], dtype=pl.Object), "x": [1.0, 2.0]})
+    sample = svy.Sample(data)
+    o_type = sample.meta.get("o").mtype
+
+    sample.meta.import_labels(_meta("o", "x"))
+
+    assert sample.meta.var_labels["o"] == "o label"
+    assert sample.meta.get("o").mtype == o_type
+    assert sample.meta.get("x").mtype == MeasurementType.NOMINAL
