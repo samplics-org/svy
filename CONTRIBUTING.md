@@ -84,8 +84,8 @@ cargo test
 ```
 
 svy-sae has two test tiers. The default tier runs on every svy-sae PR and must stay fast:
-CI sets `SVY_SAE_TEST_BUDGET=60`, which fails any default test whose setup or call takes
-longer than 60 s. Set the same variable locally to check a new test. Long reference runs
+CI sets `SVY_SAE_TEST_BUDGET=90`, which fails any default test whose setup or call takes
+longer than 90 s. Set the same variable locally to check a new test. Long reference runs
 (R sae/emdi comparisons, large bootstraps) are marked `@pytest.mark.slow`, and each should
 keep a small default-tier counterpart. The slow tier runs nightly in CI, before every
 svy-sae release, and locally with `make test-slow` in `packages/svy-sae`.
