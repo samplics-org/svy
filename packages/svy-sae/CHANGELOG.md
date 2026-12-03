@@ -32,6 +32,7 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Changed
 
+- Requires svy 2026 (`svy[report]>=2026.0rc1,<2027`).
 - The source is public and MIT licensed, in the svy repository under
   `packages/svy-sae`.
 - EBP groups census areas into size buckets with the fewest padded cells, not
