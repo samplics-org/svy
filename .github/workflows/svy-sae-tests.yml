@@ -78,22 +78,28 @@ jobs:
           uv sync --package svy-sae --no-install-package svy-rs --no-install-package svy-io \
             ${{ matrix.suite == 'lowest' && '--resolution lowest-direct' || '--locked' }}
           uv pip install --python .venv --no-deps wheels/*/*.whl
-      # JAX keys compiled kernels by CPU model, so another model's cache is all misses.
-      - name: Name the runner CPU
+      # JAX keys compiled kernels by the CPU as LLVM sees it, which can differ between hosts
+      # reporting the same model; a cache from another target is all misses.
+      - name: Name the kernel target
         id: cpu
         run: |
-          echo "model=$(lscpu | sed -n 's/^Model name: *//p' | tr -d '\n' | tr -cs 'A-Za-z0-9' '-')" | tee -a "$GITHUB_OUTPUT"
+          echo "target=$(uv run python -c '
+          import hashlib, jax
+          from jax._src.lib import xla_client
+          topology = xla_client.get_topology_for_devices(jax.devices()).serialize()
+          print(topology[-80:])
+          print(hashlib.sha256(topology).hexdigest()[:16])
+          ' | tee /dev/stderr | tail -1)" >> "$GITHUB_OUTPUT"
       - name: Restore compiled kernels
         id: kernels
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/svy_sae/jax_cache
-          key: jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
+          key: jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
           restore-keys: |
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-py${{ matrix.python }}-
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.model }}-avx2-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
+            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-
       # XLA flags kernels built for a CPU feature this runner lacks; they could die with SIGILL.
       - name: Check cached kernels fit this CPU
         shell: bash  # adds pipefail, so a crashed warmup is not hidden by tee
