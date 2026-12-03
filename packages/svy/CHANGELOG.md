@@ -221,6 +221,7 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 
 ### Fixed
 
+- **`glm.fit` with a design column as a covariate.** Using the weight, the offset or a replicate weight as a covariate (`glm.fit("y", x=["pw"])` with `pw` the weight) raised `ValueError: Failed to prepare data` from a duplicate column in the model frame. The fit now runs and matches R's `svyglm`.
 - **BRR and paired jackknife undercounted variance strata when PSU IDs repeat across strata.** This could halve the degrees of freedom and pair PSUs from different strata. Contributed by @chenyangsu (#470).
 - **`ranktest(by=)` where domains compare different numbers of groups.** A domain left with two levels of `group` (by `where=`, or by its data) beside domains with three raised an internal shape error; each domain now gets its own test, a t test for two groups and an F test for more, matching R's `svyranktest` on each domain.
 - **Taylor SEs of totals after `poststratify(shares=)` and `rake(shares=)` carry the variance of the free weight total.** `poststratify(shares=)` and a bounded `rake(shares=)` linearized a different estimator (the SE of a total could be 20% low to 45% high), and an unbounded `rake(shares=)` held the total fixed, so `total("one")` had SE 0. Totals now match the delta method and R's `svycontrast`; means, proportions and ratios are unchanged. Thanks to @soodoku for the report and the fix (#452).
