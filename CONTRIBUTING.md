@@ -160,7 +160,8 @@ that affect `native/readstat-sys/wrapper.h` before merging.
 ## Versioning & releases
 
 - **svy** uses calendar versions from 2026.0: `YYYY.MINOR`, with patches as
-  `YYYY.MINOR.MICRO`. Only the first release of a year (`2027.0`) may break code;
+  `YYYY.MINOR.MICRO`. The year names the API generation, not the release date, so
+  2026.x releases may ship in 2027. Only a new year (`2027.0`) may break code;
   releases within a year add features and fix bugs.
 - To rename or remove part of svy's API, deprecate it during the year with
   `svy.utils.deprecated` or `deprecated_param`, naming the replacement, and remove

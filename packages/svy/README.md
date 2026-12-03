@@ -82,7 +82,7 @@ svy follows two of the Scientific Python ecosystem's standards:
 
 ## Versioning
 
-From 2026.0, svy uses calendar versions, `YYYY.MINOR`. Only the first release of a year (`2027.0`) may break code: the releases within a year add features and fix bugs, and a rename or removal is announced by a `DeprecationWarning` during the year before it. Pin `svy>=2026.0,<2027` to get every fix without a breaking change. When a year's first release ships, the previous year's last release still gets bug and security fixes for six months.
+From 2026.0, svy uses calendar versions, `YYYY.MINOR`. The year names the API generation, not the release date, so 2026.x releases may ship in 2027. Only a new year (`2027.0`) may break code: the releases within a year add features and fix bugs, and a rename or removal is announced by a `DeprecationWarning` during the year before it. Pin `svy>=2026.0,<2027` to get every fix without a breaking change. When a new year ships, the previous year's last release still gets bug and security fixes for six months.
 
 ## Related Packages
 

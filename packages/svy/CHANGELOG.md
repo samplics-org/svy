@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **svy**, the Python package for design-based analysis of complex survey data — means, totals, ratios, proportions, regression, weighting, and sample selection — are recorded here. 0.x releases follow [Semantic Versioning](https://semver.org/); from 2026.0, releases use calendar versions, `YYYY.MINOR`: only the first release of a year may break code, and a rename or removal is announced by a `DeprecationWarning` during the year before it. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to **svy**, the Python package for design-based analysis of complex survey data — means, totals, ratios, proportions, regression, weighting, and sample selection — are recorded here. 0.x releases follow [Semantic Versioning](https://semver.org/); from 2026.0, releases use calendar versions, `YYYY.MINOR`, where the year names the API generation, not the release date: only a new year (`2027.0`) may break code, and a rename or removal is announced by a `DeprecationWarning` during the year before it. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (SAS/SPSS/Stata I/O) and [`svy-rs`](../svy-rs/CHANGELOG.md) (internal Rust extension).
 
