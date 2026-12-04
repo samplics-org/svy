@@ -167,3 +167,62 @@ def test_sample_given_other_data_guides():
 
 def test_module_docstring_points_to_sample():
     assert "svy.Sample(data, svy.Design(" in svy.__doc__
+
+
+@pytest.mark.parametrize("name", ["group_by", "shape", "schema", "columns", "height", "to_pandas"])
+def test_sample_dataframe_name_points_to_its_data(sample, name):
+    with pytest.raises(UnknownNameError, match="UNKNOWN_NAME") as info:
+        getattr(sample, name)
+    assert info.value.detail == f"A Sample is not a DataFrame: use sample.data.{name}."
+    assert hasattr(sample.data, name)
+    assert not hasattr(sample, name)
+
+
+@pytest.mark.parametrize(
+    "name, home, method",
+    [
+        ("with_columns", "wrangling", "mutate"),
+        ("select", "wrangling", "keep_columns"),
+        ("drop", "wrangling", "remove_columns"),
+        ("rename", "wrangling", "rename_columns"),
+        ("write_parquet", "io", "write_parquet"),
+        ("write_csv", "io", "write_csv"),
+    ],
+)
+def test_sample_dataframe_name_with_a_design_keeping_counterpart(sample, name, home, method):
+    with pytest.raises(UnknownNameError) as info:
+        getattr(sample, name)
+    owner = svy.io if home == "io" else getattr(sample, home)
+    assert callable(getattr(owner, method))
+    assert info.value.detail.startswith(
+        f"Use {'svy.io' if home == 'io' else 'sample.' + home}.{method}("
+    )
+
+
+def test_sample_namespace_name_still_wins_over_dataframe(sample):
+    with pytest.raises(UnknownNameError) as info:
+        sample.mean  # noqa: B018
+    assert info.value.detail == "It is sample.estimation.mean."
+
+
+def test_sample_given_sample_guides(sample):
+    with pytest.raises(UsageError, match="DATA_NOT_POLARS") as info:
+        svy.Sample(sample, svy.Design(wgt="w"))
+    assert "a Sample already" in info.value.hint
+    assert "sample.set_design(" in info.value.hint
+    assert "sample.data" in info.value.hint
+
+
+@pytest.mark.parametrize(
+    "name", ["read_csv", "read_parquet", "read_spss", "read_stata", "read_sas"]
+)
+def test_moved_reader_says_it_returns_a_sample(name):
+    with pytest.raises(UnknownNameError, match="NAME_MOVED") as info:
+        getattr(svy, name)
+    assert info.value.hint.endswith("It returns a Sample: the frame is .data.")
+
+
+def test_moved_writer_hint_names_only_its_home():
+    with pytest.raises(UnknownNameError) as info:
+        svy.write_csv  # noqa: B018
+    assert info.value.hint == "Use svy.io.write_csv, or `from svy.io import write_csv`."

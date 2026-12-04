@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any, Callable, ClassVar, Iterable
 
+import polars as pl
+
 from ._base import SvyError, SvyWarning
 from ._codes import Code
 
@@ -22,6 +24,7 @@ _FILTER = (
     "wrangling.filter_records(...) to drop rows; for a subpopulation estimate pass where= instead"
 )
 _TO_POLARS = "result.to_polars()"
+_READERS = frozenset({"read_csv", "read_parquet", "read_spss", "read_stata", "read_sas"})
 
 # Names other software uses, or that are commonly guessed, mapped to svy's.
 _ALIASES: dict[str, dict[str, str]] = {
@@ -177,6 +180,13 @@ _ALIASES: dict[str, dict[str, str]] = {
         "dtypes": "sample.data.schema",
         "n_columns": "sample.data.width",
         "internal_columns": "the columns svy wrote are named in sample.design.wgt_adjustment",
+        # DataFrame methods with a svy counterpart that keeps the design.
+        "with_columns": "sample.wrangling.mutate(...), which keeps the design",
+        "select": "sample.wrangling.keep_columns(...), which keeps the design",
+        "drop": "sample.wrangling.remove_columns(...), which keeps the design",
+        "rename": "sample.wrangling.rename_columns(...), which keeps the design",
+        "write_parquet": "svy.io.write_parquet(sample, path), which keeps the design and labels",
+        "write_csv": "svy.io.write_csv(sample, path)",
     },
     "Estimation": {
         "proportion": "prop",
@@ -363,16 +373,24 @@ class UsageError(SvyError):
 
     @classmethod
     def not_polars(cls, *, where: str, got: Any) -> "UsageError":
-        is_pandas = type(got).__module__.split(".")[0] == "pandas"
+        from svy.core.sample import Sample
+
+        if isinstance(got, Sample):
+            hint = (
+                "It is a Sample already: use it as it is, sample.set_design(...) for another "
+                "design, or sample.data for its frame."
+            )
+        elif type(got).__module__.split(".")[0] == "pandas":
+            hint = "Convert with polars.from_pandas(df), or read with svy.io.read_csv and the other svy readers."
+        else:
+            hint = "Read files with svy.io.read_csv, svy.io.read_parquet, svy.io.read_stata, ..."
         return cls.TypeError(
             title="Data must be a polars DataFrame",
             detail=f"{where} takes a polars DataFrame or LazyFrame.",
             code=Code.DATA_NOT_POLARS,
             where=where,
             got=f"{type(got).__module__}.{type(got).__name__}",
-            hint="Convert with polars.from_pandas(df), or read with svy.io.read_csv and the other svy readers."
-            if is_pandas
-            else "Read files with svy.io.read_csv, svy.io.read_parquet, svy.io.read_stata, ...",
+            hint=hint,
         )
 
 
@@ -403,6 +421,8 @@ class UnknownNameError(UsageError, AttributeError):
             ).strip()
         elif homes:
             detail = "It is " + " or ".join(f"sample.{ns}.{name}" for ns in homes) + "."
+        elif owner == "Sample" and hasattr(pl.DataFrame, name):
+            detail = f"A Sample is not a DataFrame: use sample.data.{name}."
         else:
             detail = did_you_mean or f"{label} has no {name!r}."
         if owner == "svy":
@@ -431,7 +451,8 @@ class UnknownNameError(UsageError, AttributeError):
             where=label,
             got=name,
             expected=f"{home}.{name}",
-            hint=f"Use {home}.{name}, or `from {home} import {name}`.",
+            hint=f"Use {home}.{name}, or `from {home} import {name}`."
+            + (" It returns a Sample: the frame is .data." if name in _READERS else ""),
         )
 
     @classmethod
