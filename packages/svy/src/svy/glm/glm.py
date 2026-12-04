@@ -478,7 +478,11 @@ class GLMFit(msgspec.Struct, frozen=True):
             (lci_header, "right"),
             (uci_header, "right"),
         ]:
-            coef_tbl.add_column(name, justify=justify)  # type: ignore[arg-type]
+            coef_tbl.add_column(
+                name,
+                justify=justify,  # type: ignore[arg-type]
+                overflow="fold" if justify == "right" else "ellipsis",
+            )
 
         for row in self.coefs:
             t_val = row.wald.value if row.wald else 0.0

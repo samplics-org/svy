@@ -508,6 +508,14 @@ def rich_available() -> bool:
 # -----------------------------------------------------------------------------
 # Console + rendering helpers
 # -----------------------------------------------------------------------------
+def color_settings() -> dict[str, Any]:
+    """Colours as rich would use them on sys.stdout: none in a file or pipe, honouring NO_COLOR."""
+    from rich.console import Console
+
+    target = Console()
+    return {"color_system": target.color_system, "no_color": target.no_color}
+
+
 def _console(width: int):
     from rich.console import Console
 
@@ -516,7 +524,7 @@ def _console(width: int):
         record=True,
         width=width,
         force_terminal=True,
-        color_system="auto",
+        **color_settings(),
         emoji=False,
         # soft_wrap=False ensures Tables calculate wrapping correctly within the width
         soft_wrap=False,

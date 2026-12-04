@@ -1092,7 +1092,9 @@ class Estimate:
         for col in shown:
             justify = "right" if col in _DECIMAL_KEYS else "left"
             header = f"{col} (%)" if col == "cv" else col
-            table.add_column(header, justify=justify)
+            # A number too wide for its column folds; an ellipsis would hide digits.
+            overflow = "fold" if justify == "right" else "ellipsis"
+            table.add_column(header, justify=justify, overflow=overflow)
 
         for row in df.iter_rows(named=True):
             vals = [self._format_val(col, row[col]) for col in shown]
@@ -1314,7 +1316,10 @@ class _EstimateStack:
         shown = _display_columns(df)
         for col in shown:
             justify = "right" if col in _DECIMAL_KEYS else "left"
-            table.add_column(f"{col} (%)" if col == "cv" else col, justify=justify)
+            overflow = "fold" if justify == "right" else "ellipsis"
+            table.add_column(
+                f"{col} (%)" if col == "cv" else col, justify=justify, overflow=overflow
+            )
 
         fmt = members[0]._format_val
         for row in df.iter_rows(named=True):

@@ -12,6 +12,8 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **Printed results carry colour codes only on a terminal or in a notebook.** Printed to a file, a pipe or a log, they are plain text, as rich decides for `sys.stdout`; `NO_COLOR` and `FORCE_COLOR` apply.
+- **A number too wide for its column folds onto the next line instead of losing its last digits to "…",** in estimates, result lists, contrasts, GLM coefficients, margins and sample sizes, as tables and t-tests already did. A total near 1e11 lost digits at the default width.
 - **A two-way table's plain-text print sets its Rao-Scott tests apart from the table with a blank line,** as the rich print and t-tests already did.
 
 ## [2026.0rc1] — 2026-12-03

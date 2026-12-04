@@ -521,7 +521,10 @@ class Power:
         headers, rows = self._table()
         table = Table(box=box.SIMPLE_HEAVY, header_style="bold", pad_edge=False, show_edge=True)
         for c in headers:
-            table.add_column(c, justify="left" if c in ("stratum", "group") else "right")
+            if c in ("stratum", "group"):
+                table.add_column(c, justify="left")
+            else:
+                table.add_column(c, justify="right", overflow="fold")
         for r in rows:
             table.add_row(*r)
         yield make_panel([table], title=self._PANEL_TITLE, obj=self, kind="size")
