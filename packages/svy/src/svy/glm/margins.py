@@ -144,7 +144,7 @@ class GLMMargins(msgspec.Struct, frozen=True):
         )
         headers, rows = self._table()
         for h in headers:
-            table.add_column(h, justify="right")
+            table.add_column(h, justify="right", overflow="fold")
         for row in rows:
             table.add_row(*row)
 

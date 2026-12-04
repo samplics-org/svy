@@ -449,7 +449,10 @@ class Contrast:
         )
         headers, rows = self._rows()
         for h in headers:
-            table.add_column(h, justify="left" if h == "contrast" else "right")
+            if h == "contrast":
+                table.add_column(h, justify="left")
+            else:
+                table.add_column(h, justify="right", overflow="fold")
         for r in rows:
             table.add_row(*r)
 

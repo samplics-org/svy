@@ -213,7 +213,10 @@ class SampleSize:
             return
         table = Table(box=box.SIMPLE_HEAVY, header_style="bold", pad_edge=False, show_edge=True)
         for h in headers:
-            table.add_column(h, justify="left" if h in ("stratum", "group") else "right")
+            if h in ("stratum", "group"):
+                table.add_column(h, justify="left")
+            else:
+                table.add_column(h, justify="right", overflow="fold")
         for r in rows:
             table.add_row(*r)
         yield make_panel([table], title="Sample Size", obj=self, kind="size")

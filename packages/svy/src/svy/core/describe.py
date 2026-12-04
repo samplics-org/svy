@@ -269,6 +269,8 @@ class DescribeResult(msgspec.Struct, frozen=True):
 
             from rich.console import Console
 
+            from svy.ui.printing import color_settings
+
             buf = io.StringIO()
             Console(
                 file=buf,
@@ -276,6 +278,7 @@ class DescribeResult(msgspec.Struct, frozen=True):
                 emoji=False,
                 soft_wrap=True,
                 force_terminal=True,
+                **color_settings(),
                 width=_resolve_width_for(self),
             ).print(self)
             return buf.getvalue().rstrip("\r\n")
