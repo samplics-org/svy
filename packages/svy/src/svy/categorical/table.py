@@ -460,8 +460,9 @@ class Table:
         else:
             title = f"Table: {row_label}"
         body = render_plain_table(headers, rows)
+        tests = self._test_lines()
         return "\n".join(
-            [f"{title}\n\n{body}", *self._test_lines(), *finding_notes(self.findings)]
+            [f"{title}\n\n{body}", *([""] + tests if tests else []), *finding_notes(self.findings)]
         )
 
     def __str__(self) -> str:

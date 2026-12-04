@@ -1,4 +1,5 @@
 import math
+import re
 
 import numpy as np
 import polars as pl
@@ -60,3 +61,18 @@ class TestTablePrint:
         t = sample.categorical.tabulate("a")
         assert "Rao-Scott" not in t.__plain_str__()
         assert "Rao-Scott" not in str(t)
+
+    @pytest.mark.parametrize("render", [lambda t: t.__plain_str__(), str], ids=["plain", "rich"])
+    def test_one_blank_line_sets_the_tests_apart_from_the_table(self, sample, render):
+        lines = [
+            re.sub(r"\x1b\[[0-9;]*m", "", line).strip(" │")
+            for line in render(sample.categorical.tabulate("a", "b")).splitlines()
+        ]
+        first = next(i for i, line in enumerate(lines) if line.startswith("Rao-Scott"))
+
+        assert lines[first - 1] == ""
+        assert lines[first - 2] != ""
+
+    def test_one_way_ends_with_the_table(self, sample):
+        t = sample.categorical.tabulate("a")
+        assert t.__plain_str__().splitlines()[-1].strip() != ""
