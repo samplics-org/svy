@@ -66,7 +66,7 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 | `median`, `quantile` | `q_method=` | `quantile_rule=` |
 | `tabulate` | `rowvar=`, `colvar=` | `row=`, `col=` |
 | `remove_columns`, `keep_columns`, `describe`, `show_data`, `svy.io.read_*` | `columns=` | `cols=` |
-| `top_code`, `bottom_code`, `bottom_and_top_code`, `recode`, `categorize` | `replace=True` | `into="<column>"` |
+| `top_code`, `bottom_code`, `bottom_and_top_code`, `recode`, `categorize` | `replace=True` (Python suggests `inplace`) | `into="<column>"` |
 | `lag` | `name=` | `into=` |
 | `create_sdr_wgts` | `order_col=` | `order_by=` |
 | `allocate` | `power=` | `exponent=` |
@@ -74,6 +74,7 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 | `glm.fit` | `family="nb"`, `"negativebinomial"`, `"inversegaussian"` | `"negative_binomial"`, `"inverse_gaussian"` |
 | `svy.datasets.info`, `load` | `use_cache=`, `force_download=` | `refresh=` |
 | `svy.datasets` lookups | `slug` | `name` |
+| t-test `to_polars` | `component="test"` | `component="tests"` |
 | Estimation calls | `fay_coef=`, `variance_center=` | On the design's replicate weights: `design.update_rep_weights(...)` |
 
 **Attributes**
@@ -89,12 +90,14 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 | `GLMPred.yhat`, `GLMMargins.margin` | `est` |
 | `model.fitted.coefs` and the fit's other fields | `fit.coefs`: `glm.fit()` returns the `GLMFit` |
 | `result.stats.t`, `result.diff[0].diff` | `result.tests[0].t`, `result.tests[0].diff` |
+| A rank test's `stats.value`, `stats.df` | `tests[0].t`, `tests[0].df`; with more than two groups `tests[0].f`, `df_num`, `df_den` |
 | A rank test's `method_name` | `score` |
 | `TargetAllocation.power` | `exponent` |
 | `Dataset.slug`, `DatasetCatalog.slugs` | `name`, `names` |
 | `sample.rep_wgts`, `n_reps` | On `sample.design` |
 | `sample.dtypes`, `n_columns` | `sample.data.schema`, `sample.data.width` |
 | `Design.specified_fields` | `Design.columns()` |
+| Saved-result fields: `EstimateData.method`, `ParamEstData.prob`, `EstimateListData.estimates`, ... | The live result's names: `variance`, `p`, `ResultListData.members`, ... |
 
 **Calls**
 
@@ -104,6 +107,7 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 | `sample.set_var_label(s)`, `set_value_labels`, `use_scheme`, `set_categories`, `set_type`, `wrangling.apply_labels` | `sample.meta.set_var_labels({...})`, `set_value_labels`, `set_scheme`, `set_categories`, `set_type` |
 | `meta.inspect`, `coverage`, `unlabeled`, `orphaned` | `meta.summary()` |
 | `LabellingCatalog.pick` | `get` |
+| `svy.io.read_*(path)` returned a DataFrame | It returns a labelled `Sample`; the frame is `svy.io.read_*(path).data` |
 | `read_*_with_labels`, `create_from_*` | `svy.io.read_*`, which returns a labelled `Sample` |
 | `read_sav`, `read_dta`, `read_xpt` and the other `sav`/`dta`/`xpt` names | `read_spss`, `read_stata`, `read_sas` |
 | `scan_csv`, `scan_parquet` | `pl.scan_*`, then `svy.Sample` |
@@ -111,6 +115,7 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 | `set_data`, `use_weight` | `update_data`, `update_design(wgt=)` |
 | `clone(data=)`, `clone(design=)`, `clone(rep_wgts=)` | `update_data`, `set_design`, `update_design(rep_wgts=)` |
 | `wrangling.drop`, `select` | `remove_columns`, `keep_columns` |
+| Iterating a `by=` t-test or rank test: `for r in result`, `result[i]`, `len(result)` | `result.tests`, a row per domain |
 | `controls_margins_template`, `control_aux_template` | `rake_template`, `calibrate_template` |
 | `set_default_print_width`, `set_print_width`, `Table.set_decimals`, `PRINT_WIDTH`/`DECIMALS`/`USE_LABELS` | `svy.set_print_options(...)`, or `result.style(...)` for one object |
 | `show()` on results and designs | `print()`; `print(fit.style(exponentiate=True))` |
