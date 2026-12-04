@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Changed
+
+- **Errors on a `Sample` used as a DataFrame name the fix.** `svy.Sample(sample)` says it is a `Sample` already; `sample.shape`, `group_by`, `columns` and other DataFrame names point to `sample.data`, and `with_columns`, `select`, `drop`, `rename` and `write_parquet` to the svy call that keeps the design; `svy.read_stata` and the other moved readers say they return a `Sample`.
+
 ### Fixed
 
 - **A two-way table's plain-text print sets its Rao-Scott tests apart from the table with a blank line,** as the rich print and t-tests already did.
