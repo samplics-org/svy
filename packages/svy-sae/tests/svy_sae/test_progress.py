@@ -11,7 +11,7 @@ DATA_DIR = Path(__file__).parent / "data"
 N_REPS = 7
 
 
-def _fh(n_reps):
+def _fh(n_reps, progress_bar=True):
     smp = pl.read_csv(DATA_DIR / "eusilcA_smpAgg.csv")
     AreaLevel(smp).fh(
         y="Mean",
@@ -21,10 +21,11 @@ def _fh(n_reps):
         mse="bootstrap",
         n_reps=n_reps,
         rng=1,
+        progress_bar=progress_bar,
     )
 
 
-def _bhf(n_reps):
+def _bhf(n_reps, progress_bar=True):
     smp = pl.read_csv(DATA_DIR / "cornsoybean.csv")
     pop = pl.read_csv(DATA_DIR / "cornsoybeanmeans.csv")
     UnitLevel(smp).eblup(
@@ -36,10 +37,11 @@ def _bhf(n_reps):
         mse="bootstrap",
         n_reps=n_reps,
         rng=1,
+        progress_bar=progress_bar,
     )
 
 
-def _ebp(n_reps):
+def _ebp(n_reps, progress_bar=True):
     smp = pl.read_csv(DATA_DIR / "sae_sample_20251230.csv")
     pop = pl.read_csv(DATA_DIR / "sae_census_20251230.csv")
     UnitLevel(smp).ebp(
@@ -52,6 +54,7 @@ def _ebp(n_reps):
         n_mc=5,
         n_reps=n_reps,
         rng=1,
+        progress_bar=progress_bar,
     )
 
 
@@ -71,4 +74,11 @@ def test_bootstrap_counts_every_replicate(name, monkeypatch, capsys):
 def test_bootstrap_shorter_than_the_delay_prints_nothing(name, monkeypatch, capsys):
     monkeypatch.setattr(_progress, "_DELAY", 600.0)
     FITS[name](N_REPS)
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("name", FITS)
+def test_progress_bar_false_prints_nothing(name, monkeypatch, capsys):
+    monkeypatch.setattr(_progress, "_DELAY", 0.0)
+    FITS[name](N_REPS, progress_bar=False)
     assert capsys.readouterr().err == ""

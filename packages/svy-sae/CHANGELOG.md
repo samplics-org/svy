@@ -14,6 +14,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ## [Unreleased]
 
+### Added
+
+- **`progress_bar=` on `fh`, `eblup` and `ebp`.** `progress_bar=False` turns off
+  the bootstrap progress bar for one call; `TQDM_DISABLE=1` still turns it off
+  everywhere.
+
 ## [0.8.0] — 2026-12-05
 
 ### Added

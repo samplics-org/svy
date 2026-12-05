@@ -101,6 +101,7 @@ class AreaLevel:
         rng: int | RNGLike | None = None,
         tol: float = 1e-5,
         max_iter: int = 100,
+        progress_bar: bool = True,
     ) -> SAEResults:
         """Fit the Fay-Herriot model and predict every area.
 
@@ -152,6 +153,8 @@ class AreaLevel:
             The optimizer stops when the gradient per area is below this.
         max_iter
             Iteration limit of the optimizer.
+        progress_bar
+            Show bootstrap progress on stderr once a bootstrap runs past 2 s.
         """
         call = Call("fh", locals())
         area_col = area.name if hasattr(area, "name") else str(area)
@@ -211,6 +214,7 @@ class AreaLevel:
             rng=rng,
             tol=tol,
             max_iter=max_iter,
+            progress_bar=progress_bar,
         )
         return call.attach(results)
 
@@ -345,6 +349,7 @@ class AreaLevel:
         rng,
         tol,
         max_iter,
+        progress_bar,
     ) -> SAEResults:
         keys = [area_id_col] + ([time] if time else [])
         raw_cols = _raw_columns(x)
@@ -570,6 +575,7 @@ class AreaLevel:
                 method=method_upper,
                 B=B,
                 rng_key=rng_key,
+                progress_bar=progress_bar,
                 X_out=jnp.array(X_out_mat / X_scales) if df_oos.height else None,
                 y_scale=float(y_scale),
                 kind=spec.kind if spec is not None else "none",
