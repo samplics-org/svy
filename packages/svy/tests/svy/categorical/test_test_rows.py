@@ -104,7 +104,7 @@ def test_domains_comparing_other_levels_say_which(sample):
     assert (r.levels, p.levels, q.levels) == ((1, 2, 3), (2, 3), (1, 2))
     shown = r.__plain_str__()
     assert "Groups: k (3 levels)" in shown
-    assert "k = [2 vs 3]" in shown and "k = [1 vs 2]" in shown
+    assert "k = [3 - 2]" in shown and "k = [2 - 1]" in shown
 
 
 @pytest.mark.parametrize(
@@ -142,8 +142,8 @@ def test_a_score_function_is_named_by_its_name(sample):
 def test_style_prints_codes(sample, build):
     res = build(sample)
     shown, coded = res.__plain_str__(), res.style(use_labels=False).__plain_str__()
-    assert "[Men vs Women]" in shown and "a = Pea" in shown
-    assert "[1 vs 2]" in coded and "a = p " in coded and "Pea" not in coded
+    assert "[Women - Men]" in shown and "a = Pea" in shown
+    assert "[2 - 1]" in coded and "a = p " in coded and "Pea" not in coded
     assert res._use_labels is None
 
 

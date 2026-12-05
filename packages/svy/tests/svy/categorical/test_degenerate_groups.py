@@ -99,7 +99,7 @@ def test_ttest_zero_weight_by_group_is_a_nan_row(group, golden):
 def test_two_sample_nan_row_keeps_the_group_labels():
     out = str(_sample().categorical.ttest(y="y", group="g", by="s"))
 
-    assert "['a' vs 'b']" in out
+    assert "['b' - 'a']" in out
 
 
 def test_ranktest_zero_weight_by_group_is_a_nan_row():
@@ -112,7 +112,7 @@ def test_ranktest_zero_weight_by_group_is_a_nan_row():
     assert {k: _row(out, "2")[k] for k in ("t", "df", "p_value")} == pytest.approx(
         alone.select("t", "df", "p_value").row(0, named=True), rel=1e-12
     )
-    assert "['a' vs 'b']" in str(by)
+    assert "['b' - 'a']" in str(by)
 
 
 @pytest.mark.parametrize(
