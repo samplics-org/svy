@@ -27,13 +27,13 @@ def sample():
 
 def test_labelled_group_prints_its_labels(sample):
     out = sample.categorical.ttest("y", group="area").__plain_str__()
-    assert "Groups: area = [URBANA vs RURAL]" in out
+    assert "Groups: area = [RURAL - URBANA]" in out
     assert "\n  URBANA " in out and "\n  RURAL " in out
 
 
 def test_rich_print_uses_labels(sample):
     out = str(sample.categorical.ttest("y", group="area"))
-    assert "URBANA vs RURAL" in out
+    assert "RURAL - URBANA" in out
 
 
 def test_result_keeps_the_codes(sample):
@@ -45,7 +45,7 @@ def test_result_keeps_the_codes(sample):
 def test_unlabelled_group_unchanged(sample):
     t = sample.categorical.ttest("y", group="reg")
     assert t.groups.labels is None
-    assert "Groups: reg = [1 vs 2]" in t.__plain_str__()
+    assert "Groups: reg = [2 - 1]" in t.__plain_str__()
 
 
 def test_to_polars_carries_a_label_column(sample):
@@ -71,7 +71,7 @@ def test_unlabelled_code_falls_back_to_the_code(sample):
 def test_by_result_header_and_frames_use_labels(sample):
     r = sample.categorical.ttest("y", group="area", by="reg")
     out = r.__plain_str__()
-    assert "Groups: area = [URBANA vs RURAL]" in out
+    assert "Groups: area = [RURAL - URBANA]" in out
     assert out.count("\n  RURAL ") == 2
     assert set(r.to_polars("estimates")["area_label"].to_list()) == {"URBANA", "RURAL"}
 
@@ -93,3 +93,14 @@ def test_multi_by_headers_use_each_variables_labels(sample):
     sample.meta.set_value_labels({"sex": {1: "M", 2: "F"}})
     out = sample.categorical.ttest("y", group="area", by=["reg", "sex"]).__plain_str__()
     assert "── reg = Sul, sex = F " in out
+
+
+def test_header_names_the_levels_in_the_order_diff_subtracts(sample):
+    t = sample.categorical.ttest("y", group="area")
+    df = sample.data
+    means = {
+        a: (d["w"] * d["y"]).sum() / d["w"].sum()
+        for a, d in ((a, df.filter(pl.col("area") == a)) for a in (1.0, 2.0))
+    }
+    assert t.tests[0].diff == pytest.approx(means[2.0] - means[1.0], rel=1e-12)
+    assert "Groups: area = [RURAL - URBANA]" in t.__plain_str__()

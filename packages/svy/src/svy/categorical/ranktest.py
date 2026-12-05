@@ -129,7 +129,7 @@ class RankTest(msgspec.Struct, kw_only=True, frozen=True):
         lines = [("", f"Y = {self.y!r}")]
         if self._two_sample() and len(self.levels) == 2:
             a, b = (self._level_text(v) for v in self.levels)
-            lines.append(("", f"Groups: {self.group} = [{a} vs {b}]"))
+            lines.append(("", f"Groups: {self.group} = [{b} - {a}]"))
         else:
             lines.append(("", f"Groups: {self.group} ({len(self.levels)} levels)"))
         if self.by:
@@ -143,7 +143,7 @@ class RankTest(msgspec.Struct, kw_only=True, frozen=True):
         if not row._two_sample or tuple(row.levels) == tuple(self.levels):
             return None
         a, b = (self._level_text(v) for v in row.levels)
-        return f"Groups: {self.group} = [{a} vs {b}]"
+        return f"Groups: {self.group} = [{b} - {a}]"
 
     def _domain_title(self, row: RankTestRow) -> str | None:
         if self.by is None or row.by_level is None:

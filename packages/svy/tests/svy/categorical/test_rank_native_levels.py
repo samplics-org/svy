@@ -43,7 +43,7 @@ class TestRankTestLevels:
         r = sample.categorical.ranktest("y", group="b", score="kruskal-wallis")
         assert r.levels == (False, True)
         assert all(type(v) is bool for v in r.levels)
-        assert "[false vs true]" in _plain(r)
+        assert "[true - false]" in _plain(r)
 
     def test_k_sample_groups(self, sample):
         r = sample.categorical.ranktest("y", group="zone", score="kruskal-wallis")
@@ -81,13 +81,13 @@ class TestRankTestLevels:
     def test_string_group_unchanged(self, sample):
         r = sample.categorical.ranktest("y", group="g", score="kruskal-wallis")
         assert r.levels == ("a", "b")
-        assert "['a' vs 'b']" in _plain(r)
+        assert "['b' - 'a']" in _plain(r)
 
 
 class TestTtestPrinting:
     def test_false_group_level_is_printed(self, sample):
         text = _plain(sample.categorical.ttest("y", group="b"))
-        assert "[false vs true]" in text
+        assert "[true - false]" in text
         first_cells = [line.split()[0] for line in text.splitlines() if line.strip()]
         assert "false" in first_cells and "true" in first_cells
 
