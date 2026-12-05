@@ -75,6 +75,10 @@ class WeightCheck(_Report, frozen=True, kw_only=True):
     ``ratio`` is ``max / min``, ``deff`` the Kish design effect due to
     weighting ``n * sum(w^2) / sum(w)^2`` and ``ess`` the effective sample
     size ``sum(w)^2 / sum(w^2)``.
+
+    ``Sample()`` stores NaN as null, so a NaN in the data it was built from
+    counts in ``n_null``; one written later, e.g. by ``wrangling.mutate``,
+    counts in ``n_nonfinite``.
     """
 
     wgt: str
