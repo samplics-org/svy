@@ -3194,7 +3194,7 @@ requires-dist = [{ name = "polars", extras = ["pyarrow"], specifier = ">=2.0.0" 
 
 [[package]]
 name = "svy-sae"
-version = "0.7.2"
+version = "0.8.0"
 source = { editable = "packages/svy-sae" }
 dependencies = [
     { name = "jax" },
