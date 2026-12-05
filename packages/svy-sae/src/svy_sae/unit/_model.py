@@ -117,6 +117,7 @@ class UnitLevel:
         rng: int | RNGLike | None = None,
         tol: float = 1e-5,
         max_iter: int = 100,
+        progress_bar: bool = True,
     ) -> SAEResults:
         """Fit the Battese-Harter-Fuller nested-error model and predict area means.
 
@@ -152,6 +153,8 @@ class UnitLevel:
             The optimizer stops when the gradient per observation is below this.
         max_iter
             Iteration limit of the optimizer.
+        progress_bar
+            Show bootstrap progress on stderr once a bootstrap runs past 2 s.
         """
         call = Call("eblup", locals())
         from scipy import stats
@@ -415,6 +418,7 @@ class UnitLevel:
                 jnp.array(beta_hat),
                 sigma_u_raw,
                 sigma_e_raw,
+                progress_bar=progress_bar,
                 has_intercept=intercept,
             )
             mse_est = np.array(mse_vals)
@@ -562,6 +566,7 @@ class UnitLevel:
         rng: int | RNGLike | None = None,
         max_iter: int = 100,
         tol: float = 1e-5,
+        progress_bar: bool = True,
     ) -> SAEResults:
         """Molina-Rao empirical best prediction of area indicators.
 
@@ -626,6 +631,8 @@ class UnitLevel:
             Iteration limit of the optimizer.
         tol
             The optimizer stops when the gradient per observation is below this.
+        progress_bar
+            Show bootstrap progress on stderr once a bootstrap runs past 2 s.
         """
         call = Call("ebp", locals())
         from scipy import stats
@@ -1081,6 +1088,7 @@ class UnitLevel:
                 transform_shift,
                 z_val,
                 indicators=list(zip(resolved_names, resolved_fns)),
+                progress_bar=progress_bar,
                 transformation=transformation,
                 pop_buckets=tuple(
                     (jnp.array(i), jnp.array(X), jnp.array(m)) for i, X, m in pop_buckets
