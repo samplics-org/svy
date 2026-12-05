@@ -6,20 +6,9 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
-### Changed
+## [2026.0] — 2026-12-05
 
-- **Errors on a `Sample` used as a DataFrame name the fix.** `svy.Sample(sample)` says it is a `Sample` already; `sample.shape`, `group_by`, `columns` and other DataFrame names point to `sample.data`, and `with_columns`, `select`, `drop`, `rename` and `write_parquet` to the svy call that keeps the design; `svy.read_stata` and the other moved readers say they return a `Sample`.
-
-### Fixed
-
-- **Printed results carry colour codes only on a terminal or in a notebook.** Printed to a file, a pipe or a log, they are plain text, as rich decides for `sys.stdout`; `NO_COLOR` and `FORCE_COLOR` apply.
-- **A number too wide for its column folds onto the next line instead of losing its last digits to "…",** in estimates, result lists, contrasts, GLM coefficients, margins and sample sizes, as tables and t-tests already did. A total near 1e11 lost digits at the default width.
-- **A two-way table's plain-text print sets its Rao-Scott tests apart from the table with a blank line,** as the rich print and t-tests already did.
-- **An accessor from `register_sample_accessor` acts on the sample it is read from.** A sample derived after the accessor was first used (`update_data`, `update_design`, `clone`, `wrangling` calls) answered with the parent's accessor and worked on the parent's data.
-
-## [2026.0rc1] — 2026-12-03
-
-The first stable release, as a release candidate. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.
+The first stable release, first published as 2026.0rc1 on 2026-12-03. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.
 
 ### Migrating from 0.37
 
@@ -220,6 +209,7 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 - **Breaking: a result's domain is `where`, not `where_clause`,** on `Estimate`, `GLMFit` and the t-test and rank-test `by=` results, and on their saved records (`EstimateData.where`, ...). **`Estimate.method` and `Contrast.method` are `variance`,** as the other results and every frame already name it; `Contrast(variance=)`. The old names raise naming the new.
 - A contrast of a GLM fit carries the fit's variance method (`"Taylor"`, `"Bootstrap"`, ...) in `variance`; it said `"GLM"`.
 - **Breaking: `glm.fit(drop_nulls=)` defaults to `False`,** as on every other analysis: a missing response or covariate raises `MISSING_VALUES` naming the columns instead of leaving the row out of the fit unannounced. Pass `drop_nulls=True` to fit the complete rows, as before; they keep their place in the variance.
+- **Errors on a `Sample` used as a DataFrame name the fix.** `svy.Sample(sample)` says it is a `Sample` already; `sample.shape`, `group_by`, `columns` and other DataFrame names point to `sample.data`, and `with_columns`, `select`, `drop`, `rename` and `write_parquet` to the svy call that keeps the design; `svy.read_stata` and the other moved readers say they return a `Sample`.
 
 ### Removed
 
@@ -252,6 +242,10 @@ The renames and removals below fail loudly: an old keyword is Python's `TypeErro
 - **The adjusted Wald F of a GLM (`stats.wald_adj`) reports the denominator df its p-value uses,** `d - p + 1`, instead of the design df `d`. The statistic and p-value were already right.
 - **Every weighting method checks that its replicate columns `<wgt_name>1..R` are free, not just `<wgt_name>`, before any work.** `trim` silently overwrote an existing `<wgt_name>1`, and no method checked those names. `WGT_NAME_EXISTS` names the taken columns, and its suggested name avoids them.
 - **Replicate weights from a frame with a missing stratum or PSU.** BRR, jackknife and Rao-Wu bootstrap raise `MISSING_VALUES` naming the column, instead of a `TypeError` or a false singleton or odd-PSU-count error. With `drop_nulls=True` those rows are left out before PSUs are paired and singletons checked, as they already were before the replicates were computed; the paired jackknife no longer fails on a variance stratum left with one PSU. A missing value in one column of a multi-column stratum or PSU is now dropped too.
+- **Printed results carry colour codes only on a terminal or in a notebook.** Printed to a file, a pipe or a log, they are plain text, as rich decides for `sys.stdout`; `NO_COLOR` and `FORCE_COLOR` apply.
+- **A number too wide for its column folds onto the next line instead of losing its last digits to "…",** in estimates, result lists, contrasts, GLM coefficients, margins and sample sizes, as tables and t-tests already did. A total near 1e11 lost digits at the default width.
+- **A two-way table's plain-text print sets its Rao-Scott tests apart from the table with a blank line,** as the rich print and t-tests already did.
+- **An accessor from `register_sample_accessor` acts on the sample it is read from.** A sample derived after the accessor was first used (`update_data`, `update_design`, `clone`, `wrangling` calls) answered with the parent's accessor and worked on the parent's data.
 
 ## [0.37.0] — 2026-11-09
 
@@ -1603,8 +1597,8 @@ Builds on [`svy-rs`](../svy-rs/CHANGELOG.md) 0.11.0 and [`svy-io`](../svy-io/CHA
 
 First release tracked in this changelog. For the history prior to 0.18.2, see the [Git tags](https://github.com/samplics-org/svy/tags) and [GitHub Releases](https://github.com/samplics-org/svy/releases).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.0rc1...HEAD
-[2026.0rc1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0rc1
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.0...HEAD
+[2026.0]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0
 [0.37.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.37.0
 [0.36.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.36.0
 [0.35.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.35.0
