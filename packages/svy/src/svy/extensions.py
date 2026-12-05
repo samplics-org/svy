@@ -37,11 +37,14 @@ def register_sample_accessor(name):
 
         # This is the magic:We create a property on the Sample class dynamically
         def accessor_getter(self):
-            # Cache the accessor instance on the object so we don't recreate it every time
+            # Derived samples are shallow copies that inherit this cache; the owner check
+            # keeps them from answering with an accessor bound to the parent.
             cache_name = f"_accessor_{name}"
-            if not hasattr(self, cache_name):
-                setattr(self, cache_name, accessor_class(self))
-            return getattr(self, cache_name)
+            cached = self.__dict__.get(cache_name)
+            if cached is None or cached[0] is not self:
+                cached = (self, accessor_class(self))
+                self.__dict__[cache_name] = cached
+            return cached[1]
 
         # Attach the property to the Sample class
         setattr(Sample, name, property(accessor_getter))
