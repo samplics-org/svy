@@ -14,6 +14,8 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-05
+
 ### Added
 
 - **`predictor="eb"` on `ebp`.** The EB of R's `sae::ebBHF`: sampled units keep
@@ -32,7 +34,7 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Changed
 
-- Requires svy 2026 (`svy[report]>=2026.0rc1,<2027`).
+- Requires svy 2026 (`svy[report]>=2026.0,<2027`).
 - The source is public and MIT licensed, in the svy repository under
   `packages/svy-sae`.
 - **`rng=` replaces `rstate=`** on `fh`, `eblup`, `ebp` and `warmup`, per
