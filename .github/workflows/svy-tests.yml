@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "packages/svy/**"
+      - "packages/svy-rs/**"
+      - "packages/svy-io/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/svy-tests.yml"
@@ -54,3 +56,46 @@ jobs:
         env:
           UV_NO_SYNC: "1"  # a sync would rebuild svy-rs and svy-io from source
         run: make test-svy
+
+  # Main only: building the native wheels takes ~10 minutes per platform when they change.
+  native-other-os:
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    uses: ./.github/workflows/native-wheels.yml
+    with:
+      os: ${{ matrix.os }}
+
+  test-other-os:
+    name: Test svy (${{ matrix.os }})
+    needs: native-other-os
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "latest"
+          python-version: "3.14"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-wheels-${{ matrix.os }}
+          path: wheels
+      - name: Install deps
+        run: |
+          uv sync --all-packages --no-install-package svy-rs --no-install-package svy-io
+          uv pip install --python .venv --no-deps wheels/*/*.whl
+      # make is not on the Windows runners.
+      - name: Run tests
+        env:
+          UV_NO_SYNC: "1"
+        working-directory: packages/svy
+        run: uv run pytest
