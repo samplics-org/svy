@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Changed
+
+- The two-sample `ttest` and `ranktest` header names the groups in the order `diff` subtracts them: `Groups: sex = [Male - Female]` instead of `[Female vs Male]`. The numbers are unchanged.
+
 ## [2026.0] — 2026-12-05
 
 The first stable release, first published as 2026.0rc1 on 2026-12-03. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.

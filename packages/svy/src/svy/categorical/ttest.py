@@ -41,7 +41,7 @@ def _level_text(value: Any) -> str:
 
 
 def _level_repr(value: Any) -> str:
-    """A level in a ``Groups: [a vs b]`` header: text quoted, bools lowercase."""
+    """A level in a ``Groups: [b - a]`` header: text quoted, bools lowercase."""
     return repr(value) if isinstance(value, str) else _level_text(value)
 
 
@@ -263,7 +263,7 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
             a, b = groups.labels
         else:
             a, b = _level_repr(a), _level_repr(b)
-        return f"Groups: {groups.var} = [{a} vs {b}]"
+        return f"Groups: {groups.var} = [{b} - {a}]"
 
     def _header(self) -> list[tuple[str, str]]:
         lines = [("", _y_header(self.y, self.pair))]
