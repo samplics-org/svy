@@ -1369,21 +1369,21 @@ class Estimation:
     @staticmethod
     def _design_strata_labels(d_cache: dict[str, Any]) -> list[Any] | None:
         """Sorted unique stratum labels, or None when the design is unstratified."""
-        if d_cache["stratum"] is None:
+        strata_info = d_cache["stratum"]
+        # An undeclared component is cached as (None, None), not None.
+        arr = strata_info[0] if isinstance(strata_info, tuple) else strata_info
+        if arr is None:
             return None
         if "_strata_labels" not in d_cache:
-            strata_info = d_cache["stratum"]
             if isinstance(strata_info, tuple) and strata_info[1] is not None:
                 d_cache["_strata_labels"] = strata_info[1]
             else:
-                arr = strata_info[0] if isinstance(strata_info, tuple) else strata_info
                 d_cache["_strata_labels"] = np.unique(arr).tolist()
         return d_cache["_strata_labels"]
 
     @staticmethod
     def _design_n_psus(d_cache: dict[str, Any]) -> int | None:
         """Number of (stratum, PSU) pairs, falling back to the row count when no PSU is set."""
-        # An undeclared component is cached as (None, None), not None.
         psu = d_cache["psu"][0] if isinstance(d_cache["psu"], tuple) else d_cache["psu"]
         if psu is None:
             return len(d_cache["wgt"]) if d_cache["wgt"] is not None else None
