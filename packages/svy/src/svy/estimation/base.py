@@ -1382,16 +1382,18 @@ class Estimation:
 
     @staticmethod
     def _design_n_psus(d_cache: dict[str, Any]) -> int | None:
-        """Number of distinct PSUs, falling back to the row count when no PSU is set."""
-        if d_cache["psu"] is None:
+        """Number of (stratum, PSU) pairs, falling back to the row count when no PSU is set."""
+        # An undeclared component is cached as (None, None), not None.
+        psu = d_cache["psu"][0] if isinstance(d_cache["psu"], tuple) else d_cache["psu"]
+        if psu is None:
             return len(d_cache["wgt"]) if d_cache["wgt"] is not None else None
         if "_n_psus" not in d_cache:
-            psu_info = d_cache["psu"]
-            if isinstance(psu_info, tuple) and psu_info[1] is not None:
-                d_cache["_n_psus"] = len(psu_info[1])
+            stratum_info = d_cache["stratum"]
+            stratum = stratum_info[0] if isinstance(stratum_info, tuple) else stratum_info
+            if stratum is None:
+                d_cache["_n_psus"] = len(np.unique(psu))
             else:
-                arr = psu_info[0] if isinstance(psu_info, tuple) else psu_info
-                d_cache["_n_psus"] = len(np.unique(arr))
+                d_cache["_n_psus"] = pl.DataFrame({"s": stratum, "p": psu}).n_unique()
         return d_cache["_n_psus"]
 
     _normalize_method = staticmethod(normalize_variance_method)
