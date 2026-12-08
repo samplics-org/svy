@@ -30,6 +30,7 @@ python-packages = ["svy_io"]
 include = [
   "native/readstat-sys/build.rs",
   "native/readstat-sys/wrapper.h",
+  "native/readstat-sys/win-iconv/*",
   "ReadStat/src/**/*",
   "ReadStat/LICENSE",
   "ReadStat/README.md",
@@ -45,6 +46,7 @@ cache-keys = [
   { file = "native/**/Cargo.toml" },
   { file = "native/**/Cargo.lock" },
   { file = "native/**/*.h" },
+  { file = "native/**/*.c" },
   { file = "ReadStat/src/**/*.c" },
   { file = "ReadStat/src/**/*.h" },
 ]
