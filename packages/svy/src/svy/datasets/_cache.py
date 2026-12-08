@@ -351,20 +351,22 @@ def _download(*, url: str, dest: Path, sha256: str, slug: str) -> str:
     h = hashlib.sha256()
 
     try:
-        with httpx.Client(
-            timeout=httpx.Timeout(**_DOWNLOAD_TIMEOUT), follow_redirects=True
-        ) as client:
-            with client.stream("GET", url) as r:
-                r.raise_for_status()
-                _require_https(str(r.url), slug=slug, where=_WHERE)
-                with os.fdopen(tmp_fd, "wb") as f:
-                    for chunk in r.iter_bytes(chunk_size=_DOWNLOAD_CHUNK):
-                        h.update(chunk)
-                        f.write(chunk)
+        # Opened first so it is closed before cleanup: Windows cannot unlink an open file.
+        with (
+            os.fdopen(tmp_fd, "wb") as f,
+            httpx.Client(
+                timeout=httpx.Timeout(**_DOWNLOAD_TIMEOUT), follow_redirects=True
+            ) as client,
+            client.stream("GET", url) as r,
+        ):
+            r.raise_for_status()
+            _require_https(str(r.url), slug=slug, where=_WHERE)
+            for chunk in r.iter_bytes(chunk_size=_DOWNLOAD_CHUNK):
+                h.update(chunk)
+                f.write(chunk)
 
         actual = h.hexdigest()
         if expected and actual != expected:
-            tmp_path.unlink(missing_ok=True)
             raise DatasetError.sha_mismatch(
                 where=_WHERE,
                 name=slug,
@@ -378,6 +380,7 @@ def _download(*, url: str, dest: Path, sha256: str, slug: str) -> str:
         return actual
 
     except DatasetError:
+        tmp_path.unlink(missing_ok=True)
         raise
     except Exception as ex:
         tmp_path.unlink(missing_ok=True)

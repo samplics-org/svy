@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import threading
 
 from pathlib import Path
@@ -180,6 +182,51 @@ class TestDownloadFailure:
         # No leftover tempfiles.
         assert not list(_cache.CACHE_DIR.glob("*.tmp*"))
         assert not list(_cache.CACHE_DIR.glob(".gone*"))
+
+    def test_http_error_closes_tempfile(self, routes, monkeypatch):
+        """Windows cannot remove a file left open, so the cleanup itself would fail there."""
+        fds = []
+        mkstemp = tempfile.mkstemp
+
+        def recording_mkstemp(*args, **kwargs):
+            fd, name = mkstemp(*args, **kwargs)
+            fds.append(fd)
+            return fd, name
+
+        monkeypatch.setattr(tempfile, "mkstemp", recording_mkstemp)
+        routes.add_status("/data/gone.parquet", 500)
+
+        with pytest.raises(DatasetError):
+            _cache.ensure_cached(
+                slug="gone",
+                version="1.0.0",
+                url="https://svylab.test/data/gone.parquet",
+                sha256="0" * 64,
+            )
+        assert len(fds) == 1
+        with pytest.raises(OSError):
+            os.fstat(fds[0])
+
+    def test_insecure_redirect_cleans_up_tempfile(self, routes, make_parquet):
+        import httpx
+
+        data, _sha = make_parquet(n_rows=5)
+        routes.add(
+            "/data/redirect.parquet",
+            lambda req: httpx.Response(
+                302, headers={"location": "http://evil.test/data/payload.parquet"}
+            ),
+        )
+        routes.add_bytes("/data/payload.parquet", data)
+        with pytest.raises(DatasetError) as exc_info:
+            _cache.ensure_cached(
+                slug="toy",
+                version="1.0",
+                url="https://svylab.test/data/redirect.parquet",
+                sha256="",
+            )
+        assert exc_info.value.code == "DATASET_INSECURE_URL"
+        assert not list(_cache.CACHE_DIR.glob(".toy*"))
 
 
 # --------------------------------------------------------------------------- #
