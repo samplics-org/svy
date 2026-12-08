@@ -257,6 +257,15 @@ fn materialise(
         })
         .collect();
 
+    // The sums weight these rows by 0, and 0 * NaN is NaN.
+    for (i, _) in w.iter().enumerate().filter(|(_, wi)| !contributing(**wi)) {
+        for j in 0..k {
+            if !x[j * n + i].is_finite() {
+                x[j * n + i] = 0.0;
+            }
+        }
+    }
+
     let offset_vals = match offset {
         Some(s) => {
             let cast = s.cast(&DataType::Float64)?;
