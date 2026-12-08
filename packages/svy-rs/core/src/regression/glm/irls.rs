@@ -424,7 +424,7 @@ pub(crate) fn fit_glm_domain(
     }
 
     let y_vals = cols_to_vec(&[y_ca], n)?;
-    let x = cols_to_vec(&x_ca_list, n)?;
+    let mut x = cols_to_vec(&x_ca_list, n)?;
 
     // Known link-scale term with coefficient 1; all zero when absent.
     let offset_vals: Vec<f64> = match offset {
@@ -470,6 +470,12 @@ pub(crate) fn fit_glm_domain(
     // `f64::max` drops a NaN, so `.max(1e-12)` on the variance would carry one to a NaN beta.
     for i in 0..n {
         if !(domain_mask.is_none_or(|m| m[i]) && w_samp[i] > 0.0) {
+            // The sums weight this row by 0, and 0 * NaN is NaN.
+            for j in 0..k {
+                if !x[j * n + i].is_finite() {
+                    x[j * n + i] = 0.0;
+                }
+            }
             continue;
         }
         if !y_vals[i].is_finite() {

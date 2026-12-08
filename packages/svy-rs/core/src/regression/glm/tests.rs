@@ -199,3 +199,172 @@ fn cols_to_vec_copies_every_chunk_and_refuses_other_lengths() {
         );
     }
 }
+
+const HELD_N: usize = 140;
+
+fn held(i: usize) -> bool {
+    i.is_multiple_of(7)
+}
+
+/// y and [1, x1, x2]; x2 is `x2_held` on the `held` rows when given.
+fn held_inputs(family: &str, x2_held: Option<f64>) -> (Series, Vec<Series>) {
+    let x1: Vec<f64> = (0..HELD_N).map(|i| ((i as f64) * 1.3).sin()).collect();
+    let x2: Vec<f64> = (0..HELD_N)
+        .map(|i| match x2_held {
+            Some(v) if held(i) => v,
+            _ => ((i as f64) * 0.7).cos(),
+        })
+        .collect();
+    let y: Vec<f64> = (0..HELD_N)
+        .map(|i| {
+            let s = x1[i] + 0.5 * ((i as f64) * 2.9).cos();
+            if family == "binomial" {
+                f64::from(s > 0.1)
+            } else {
+                (2.0 + 3.0 * s).round().max(0.0)
+            }
+        })
+        .collect();
+    let x = vec![
+        Series::new("one".into(), vec![1.0; HELD_N]),
+        Series::new("x1".into(), x1),
+        Series::new("x2".into(), x2),
+    ];
+    (Series::new("y".into(), y), x)
+}
+
+/// Held rows leave the fit by the domain mask, or by a zero weight when `zero_weight`.
+fn held_fit(
+    family: &str,
+    with_psu: bool,
+    zero_weight: bool,
+    x2_held: Option<f64>,
+) -> RResult<GlmResult> {
+    let (y, x) = held_inputs(family, x2_held);
+    let w: Vec<f64> = (0..HELD_N)
+        .map(|i| {
+            if zero_weight && held(i) {
+                0.0
+            } else {
+                1.0 + (i % 5) as f64 * 0.25
+            }
+        })
+        .collect();
+    let strata = Series::new(
+        "st".into(),
+        (0..HELD_N).map(|i| (i / 35) as i64).collect::<Vec<_>>(),
+    );
+    let psu = Series::new(
+        "psu".into(),
+        (0..HELD_N).map(|i| (i / 5) as i64).collect::<Vec<_>>(),
+    );
+    let mask: Vec<bool> = (0..HELD_N).map(|i| zero_weight || !held(i)).collect();
+    fit_one(
+        &y,
+        x,
+        &Series::new("w".into(), w),
+        Some(&strata),
+        with_psu.then_some(&psu),
+        None,
+        None,
+        Some(&mask),
+        family,
+        if family == "binomial" { "logit" } else { "log" },
+        None,
+        1e-10,
+        100,
+        None,
+        SingletonRule::NONE,
+    )
+}
+
+/// Rows outside the fit add exact zeros whatever their predictor, so the fits agree exactly.
+#[test]
+fn nonfinite_predictor_on_rows_outside_the_fit_changes_nothing() {
+    for family in ["binomial", "poisson", "negativebinomial"] {
+        for with_psu in [false, true] {
+            for zero_weight in [false, true] {
+                let want = held_fit(family, with_psu, zero_weight, None).unwrap();
+                for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                    let case =
+                        format!("{family} psu={with_psu} zero_weight={zero_weight} x2={bad}");
+                    let got = held_fit(family, with_psu, zero_weight, Some(bad))
+                        .unwrap_or_else(|e| panic!("{case}: {e}"));
+                    assert_eq!(got.params, want.params, "{case}");
+                    assert_eq!(got.cov_params, want.cov_params, "{case}");
+                    assert_eq!(got.theta_se, want.theta_se, "{case}");
+                    assert_eq!(got.n_obs, want.n_obs, "{case}");
+                    assert_eq!(got.n_obs, HELD_N - HELD_N / 7, "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nonfinite_predictor_on_rows_a_replicate_zeroes_changes_nothing() {
+    for family in ["binomial", "poisson", "negativebinomial"] {
+        let rep_fit = |x2_held: Option<f64>| {
+            let (y, x) = held_inputs(family, x2_held);
+            let reps: Vec<Series> = (0..4)
+                .map(|r| {
+                    let w: Vec<f64> = (0..HELD_N)
+                        .map(|i| if held(i) || i % 4 == r { 0.0 } else { 1.0 })
+                        .collect();
+                    Series::new(format!("rep{r}").into(), w)
+                })
+                .collect();
+            let link = if family == "binomial" { "logit" } else { "log" };
+            fit_glm_reps(
+                &y, &x, &reps, None, None, None, None, family, link, None, 1e-10, 100,
+            )
+        };
+        let want: Vec<Vec<f64>> = rep_fit(None)
+            .into_iter()
+            .map(|r| r.unwrap().params)
+            .collect();
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let got: Vec<Vec<f64>> = rep_fit(Some(bad))
+                .into_iter()
+                .map(|r| {
+                    r.unwrap_or_else(|e| panic!("{family} x2={bad}: {e}"))
+                        .params
+                })
+                .collect();
+            assert_eq!(got, want, "{family} x2={bad}");
+        }
+    }
+}
+
+#[test]
+fn nonfinite_predictor_on_a_contributing_row_still_raises() {
+    use crate::errors::Coded;
+    let (y, x) = held_inputs("poisson", Some(f64::NAN));
+    for family in ["poisson", "negativebinomial"] {
+        let err = fit_one(
+            &y,
+            x.clone(),
+            &Series::new("w".into(), vec![1.0; HELD_N]),
+            None,
+            None,
+            None,
+            None,
+            None,
+            family,
+            "log",
+            None,
+            1e-10,
+            100,
+            None,
+            SingletonRule::NONE,
+        )
+        .err()
+        .expect("a NaN predictor in the fit must raise");
+        assert_eq!(
+            err.to_string(),
+            "GLM predictor column 'x2' contains a non-finite value at row 0",
+            "{family}"
+        );
+        assert_eq!(err.code(), "NON_FINITE_INPUT", "{family}");
+    }
+}
