@@ -170,7 +170,7 @@ def test_reference_page_shows_class_and_message(render_codes, entries):
 
 def test_render_check_mode(render_codes, tmp_path, monkeypatch):
     out = tmp_path / "codes.qmd"
-    out.write_text(render_codes.render(render_codes.collect()))
+    out.write_text(render_codes.render(render_codes.collect()), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["render_codes", str(out), "--check"])
     assert render_codes.main() == 0
     out.write_text("stale")
