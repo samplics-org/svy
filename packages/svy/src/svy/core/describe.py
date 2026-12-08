@@ -279,6 +279,7 @@ class DescribeResult(msgspec.Struct, frozen=True):
                 soft_wrap=True,
                 force_terminal=True,
                 **color_settings(),
+                legacy_windows=False,  # a string: same borders whatever Windows' stdout is
                 width=_resolve_width_for(self),
             ).print(self)
             return buf.getvalue().rstrip("\r\n")

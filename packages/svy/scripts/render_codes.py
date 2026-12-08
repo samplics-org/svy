@@ -58,7 +58,7 @@ def _groups() -> dict[str, str]:
     """Each code's section title, from the comment heading its group in _codes.py."""
     out: dict[str, str] = {}
     section = ""
-    for line in CODES_FILE.read_text().splitlines():
+    for line in CODES_FILE.read_text(encoding="utf-8").splitlines():
         head = re.match(r"\s*# ── (.+?) ─", line)
         if head:
             section = head.group(1).split(":")[0]
@@ -123,7 +123,7 @@ def collect(src: Path = SRC) -> dict[str, Entry]:
     groups = _groups()
     entries = {code: Entry(code, area) for code, area in groups.items()}
     for path in sorted(src.rglob("*.py")):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
         _defaults(tree, entries)
         # Codes kept in a table reach their raise through a variable: credit them
@@ -197,12 +197,12 @@ def main() -> int:
     args = parser.parse_args()
     page = render(collect())
     if args.check:
-        current = args.path.read_text() if args.path.exists() else ""
+        current = args.path.read_text(encoding="utf-8") if args.path.exists() else ""
         if current != page:
             print(f"{args.path} is stale; rerun scripts/render_codes.py", file=sys.stderr)
             return 1
         return 0
-    args.path.write_text(page)
+    args.path.write_text(page, encoding="utf-8")
     return 0
 
 

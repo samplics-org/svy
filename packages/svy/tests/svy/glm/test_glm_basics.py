@@ -159,7 +159,7 @@ def test_glm_design_handling(survey_data):
     # Make stratum 'C' have only 1 PSU
     extra_row = df.head(1).with_columns(
         pl.lit("C").alias("stratum"),
-        pl.lit(999, dtype=pl.Int64).alias("psu"),
+        pl.lit(999, dtype=df.schema["psu"]).alias("psu"),
         pl.lit(999999, dtype=pl.UInt32).alias("id"),
     )
 
