@@ -11,6 +11,7 @@ All notable changes to **svy-io**, high-speed reading and writing of survey file
 ### Fixed
 
 - **Reading a file on Windows no longer crashes Python.** The Windows build left ReadStat without file I/O, so every SAS, SPSS and Stata read hit an access violation; writing was unaffected.
+- **Reading on Windows converts character sets.** The Windows build stubbed out iconv, so reads failed with "File has an unsupported character set" and SAS catalogs gave no value labels. It now bundles [win-iconv](https://github.com/win-iconv/win-iconv) 0.0.11 (public domain), which converts through the Windows code-page API.
 
 ### Security
 

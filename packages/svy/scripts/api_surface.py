@@ -47,7 +47,7 @@ NAMESPACES = (
     "svy.core",
 )
 
-_ADDRESS = re.compile(r" at 0x[0-9a-f]+")
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _SIMPLE = (bool, int, float, str, bytes, type(None))
 # Slots (msgspec structs) and NamedTuple fields.
 _FIELD_TYPES = (types.MemberDescriptorType, type(collections.namedtuple("_T", "a").a))
@@ -235,12 +235,12 @@ def main() -> int:
     args = parser.parse_args()
     text = render()
     if args.check:
-        if SNAPSHOT.read_text() != text:
+        if SNAPSHOT.read_text(encoding="utf-8") != text:
             print(f"{SNAPSHOT} is stale; run scripts/api_surface.py", file=sys.stderr)
             return 1
         return 0
     SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
-    SNAPSHOT.write_text(text)
+    SNAPSHOT.write_text(text, encoding="utf-8")
     return 0
 
 

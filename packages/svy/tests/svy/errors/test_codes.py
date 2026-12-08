@@ -64,7 +64,7 @@ def entries(render_codes):
 
 def _trees():
     for path in SRC.rglob("*.py"):
-        yield path, ast.parse(path.read_text())
+        yield path, ast.parse(path.read_text(encoding="utf-8"))
 
 
 def _area(raised_as: str) -> str:

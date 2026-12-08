@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -256,8 +256,6 @@ fn build_vendored(rs_dir: &Path) {
         src_dir.display()
     );
 
-    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-
     let mut build = cc::Build::new();
 
     let target = env::var("TARGET").unwrap_or_default();
@@ -285,8 +283,6 @@ fn build_vendored(rs_dir: &Path) {
     diag!("Using ReadStat sources at {}", rs_dir.display());
     diag!("Compiling for TARGET={target} (host={host})");
 
-    // OUT_DIR first so our stubs win where needed
-    build.include(&out_dir);
     build.include(&inc_dir);
     build.include(rs_dir);
 
@@ -319,49 +315,16 @@ fn build_vendored(rs_dir: &Path) {
         diag!("Building WITHOUT zlib support (.zsav disabled)");
     }
 
+    build.define("HAVE_ICONV", Some("1"));
     if cfg!(target_os = "windows") {
-        build.define("HAVE_ICONV", Some("0"));
-        let stub_h = out_dir.join("iconv.h");
-        fs::write(
-            &stub_h,
-            r#"
-#ifndef ICONV_STUB_H
-#define ICONV_STUB_H
-#include <stddef.h>
-typedef void* iconv_t;
-#define ICONV_CONST const
-#endif
-"#,
-        )
-        .expect("write iconv.h stub");
-
-        let stub_c = out_dir.join("posix_stubs.c");
-        fs::write(
-            &stub_c,
-            r#"
-#include <stddef.h>
-#include <errno.h>
-
-typedef void* iconv_t;
-
-iconv_t iconv_open(const char* tocode, const char* fromcode) {
-    (void)tocode; (void)fromcode; return (iconv_t)-1;
-}
-int iconv_close(iconv_t cd) { (void)cd; return 0; }
-size_t iconv(iconv_t cd, const char** inbuf, size_t* inbytesleft,
-             char** outbuf, size_t* outbytesleft) {
-    (void)cd; (void)inbuf; (void)inbytesleft; (void)outbuf; (void)outbytesleft;
-    errno = EINVAL; return (size_t)-1;
-}
-"#,
-        )
-        .expect("write posix_stubs.c");
-
-        build.file(&stub_c);
-        println!("cargo:rerun-if-changed={}", stub_c.display());
-        diag!("Created POSIX stubs for Windows");
+        // Windows has no iconv; ReadStat converts text through it on almost every read.
+        let win_iconv = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("win-iconv");
+        build.define("ICONV_CONST", Some("const"));
+        build.include(&win_iconv);
+        build.file(win_iconv.join("win_iconv.c"));
+        println!("cargo:rerun-if-changed={}", win_iconv.display());
+        diag!("Using win-iconv at {}", win_iconv.display());
     } else {
-        build.define("HAVE_ICONV", Some("1"));
         #[cfg(target_os = "macos")]
         {
             println!("cargo:rustc-link-lib=iconv");

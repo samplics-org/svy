@@ -37,3 +37,15 @@ def test_surface_matches_snapshot():
         "the public API changed; review it, then run scripts/api_surface.py and commit "
         f"surface.json\n  namespaces: {namespaces}\n  objects: {objects}"
     )
+
+
+@pytest.mark.skipif(not _SCRIPT.exists(), reason="scripts/ not shipped in sdist")
+@pytest.mark.parametrize(
+    "address", ["0x7f3a2c1b9e40", "0x00000214D414E2A0"], ids=["posix", "windows"]
+)
+def test_a_sentinel_default_drops_its_address(address):
+    class Sentinel:
+        def __repr__(self) -> str:
+            return f"<svy.core.design._MissingType object at {address}>"
+
+    assert _load_script()._default(Sentinel()) == "<svy.core.design._MissingType object>"
