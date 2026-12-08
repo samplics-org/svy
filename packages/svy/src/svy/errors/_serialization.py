@@ -117,6 +117,17 @@ class SerializationError(SvyError):
         )
 
     @classmethod
+    def invalid_payload(cls, *, problem: str, where: str) -> "SerializationError":
+        return cls.ValueError(
+            title="Payload does not decode",
+            detail=f"The payload is not one svy wrote: {problem}.",
+            code=Code.PAYLOAD_INVALID,
+            where=where,
+            hint="Only decode payloads from svy.serialize.to_json() or to_dict(), unedited.",
+            docs_url=_DOCS_URL,
+        )
+
+    @classmethod
     def schema_mismatch(cls, *, got: str, expected: str, where: str) -> "SerializationError":
         # 0.x is every svy before 2026.0; 1.0 renamed fields, so those payloads cannot be read.
         before = got.partition("/")[2].startswith("0.")

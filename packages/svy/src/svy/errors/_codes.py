@@ -304,6 +304,7 @@ class Code(StrEnum):
     REMOTE_UNAVAILABLE = "REMOTE_UNAVAILABLE"
 
     # ── Serialization ─────────────────────────────────────────────────────────
+    PAYLOAD_INVALID = "PAYLOAD_INVALID"
     PAYLOAD_MISSING_KIND = "PAYLOAD_MISSING_KIND"
     PAYLOAD_NOT_A_DESIGN = "PAYLOAD_NOT_A_DESIGN"
     PAYLOAD_NOT_A_META = "PAYLOAD_NOT_A_META"
