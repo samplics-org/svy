@@ -525,6 +525,8 @@ def _console(width: int):
         width=width,
         force_terminal=True,
         **color_settings(),
+        # Renders to a string, so borders must not follow how Windows' stdout is attached.
+        legacy_windows=False,
         emoji=False,
         # soft_wrap=False ensures Tables calculate wrapping correctly within the width
         soft_wrap=False,

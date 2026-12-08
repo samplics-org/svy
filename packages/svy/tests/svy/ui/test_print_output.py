@@ -8,6 +8,7 @@ from collections import Counter
 
 import polars as pl
 import pytest
+import rich.console
 
 import svy
 
@@ -110,3 +111,14 @@ def test_narrowing_the_width_never_drops_a_digit(sample, make, width):
     svy.set_print_options(width=width)
     narrow = ANSI.sub("", str(result))
     assert Counter(c for c in narrow if c.isdigit()) == wide
+
+
+@pytest.mark.parametrize(
+    "make", [*RESULTS.values(), lambda s: s.describe()], ids=[*RESULTS.keys(), "describe"]
+)
+def test_borders_do_not_depend_on_a_windows_console(sample, make, monkeypatch):
+    """rich takes a Windows stdout that is no console (a pipe, CI) as legacy and swaps borders."""
+    monkeypatch.setattr(sys, "stdout", io.StringIO())
+    expected = str(make(sample))
+    monkeypatch.setattr(rich.console, "detect_legacy_windows", lambda: True)
+    assert str(make(sample)) == expected

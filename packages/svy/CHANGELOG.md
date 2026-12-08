@@ -16,6 +16,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **`to_json` and `to_dict` accept numpy numbers.** A `SampleSize` or `Power` goal given a numpy float (`estimate_prop(p=np.float64(0.3), ...)`) raised `TypeError: Encoding objects of type numpy.float64 is unsupported`.
 - **A payload that does not decode raises `SerializationError` (`PAYLOAD_INVALID`), naming where.** Invalid JSON, a non-object, a field of the wrong type or a bad `"nonfinite"` or `"temporal"` entry raised `AttributeError`, `IndexError` or msgspec's errors; a null level read back as NaN.
 - **A failed dataset download raises `DatasetError` (`DATASET_DOWNLOAD_FAILED`) on Windows.** The temp file was still open when svy removed it, which Windows refuses, so a `PermissionError` came out instead and `source="auto"` did not fall back to the bundled subset. A download refused for an insecure redirect no longer leaves its temp file in the cache.
+- **Printed results keep their borders on Windows when output is not a console.** In a pipe, a file or CI, rich took Windows for a legacy console and swapped the heavy header rule and rounded corners for plain ones, so `str(result)` and `describe()` differed from every other platform.
 
 ## [2026.0] — 2026-12-05
 

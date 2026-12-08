@@ -83,6 +83,7 @@ def _console(width: int | None, *, color: bool):
         file=io.StringIO(),
         force_terminal=color,
         color_system="truecolor" if color else None,
+        legacy_windows=False,  # else a Windows CI run draws other borders than the README shows
         emoji=False,
         soft_wrap=False,
     )

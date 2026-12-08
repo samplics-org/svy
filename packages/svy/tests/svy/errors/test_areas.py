@@ -543,7 +543,7 @@ _AREA_ERRORS = {f"{a}Error" for a in AREA_CODES}
 
 def _calls():
     for path in SRC.rglob("*.py"):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 yield path, node
@@ -561,7 +561,7 @@ def test_no_area_error_is_built_without_a_kind():
 def test_constructors_return_a_kind():
     plain = []
     for path in (SRC / "errors").glob("_*.py"):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
             named_kind = any(
                 isinstance(s, ast.AnnAssign) and getattr(s.target, "id", "") == "_IS_KIND"

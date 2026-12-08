@@ -10,6 +10,7 @@ the live sample, with warnings as errors.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import warnings
 
 from pathlib import Path
@@ -166,7 +167,8 @@ def test_parquet_path_is_read_back(base, tmp_path, kind):
 
 
 def test_uppercase_extension_and_awkward_path(base, tmp_path):
-    folder = tmp_path / "o'brien \\ data"
+    # A backslash is a separator on Windows, where every path already holds one.
+    folder = tmp_path / ("o'brien data" if os.name == "nt" else "o'brien \\ data")
     folder.mkdir()
     path = folder / "SURVEY.PARQUET"
     svy.io.write_parquet(base, path)
