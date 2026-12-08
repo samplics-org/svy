@@ -353,9 +353,6 @@ size_t iconv(iconv_t cd, const char** inbuf, size_t* inbytesleft,
     (void)cd; (void)inbuf; (void)inbytesleft; (void)outbuf; (void)outbytesleft;
     errno = EINVAL; return (size_t)-1;
 }
-// Fallback for Windows I/O init (real symbol lives in readstat_io_win.c)
-typedef struct readstat_io_s readstat_io_t;
-readstat_io_t* unistd_io_init(void) { return NULL; }
 "#,
         )
         .expect("write posix_stubs.c");
@@ -404,16 +401,6 @@ readstat_io_t* unistd_io_init(void) { return NULL; }
         }
 
         let name = rel.file_name().and_then(|s| s.to_str()).unwrap_or("");
-
-        if cfg!(target_os = "windows") {
-            if name == "readstat_io_unistd.c" {
-                skipped_files.push(format!("{name} (Unix I/O)"));
-                continue;
-            }
-        } else if name == "readstat_io_win.c" {
-            skipped_files.push(format!("{name} (Windows I/O)"));
-            continue;
-        }
 
         if !has_zlib
             && (name == "readstat_zsav_compress.c"

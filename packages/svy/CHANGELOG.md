@@ -10,6 +10,13 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 - The two-sample `ttest` and `ranktest` header names the groups in the order `diff` subtracts them: `Groups: sex = [Male - Female]` instead of `[Female vs Male]`. The numbers are unchanged.
 
+### Fixed
+
+- **`svy.serialize.to_dict` gives the JSON `to_json` writes.** It kept NaN and infinities, so `json.dumps(..., allow_nan=False)` failed, and wrote dates as bare strings, so `from_dict` read a date level, or a design's date strata in `Singleton("collapse", using=)`, back as text. NaN now reads `null` with its value under `"nonfinite"`, as in `to_json`.
+- **`to_json` and `to_dict` accept numpy numbers.** A `SampleSize` or `Power` goal given a numpy float (`estimate_prop(p=np.float64(0.3), ...)`) raised `TypeError: Encoding objects of type numpy.float64 is unsupported`.
+- **A payload that does not decode raises `SerializationError` (`PAYLOAD_INVALID`), naming where.** Invalid JSON, a non-object, a field of the wrong type or a bad `"nonfinite"` or `"temporal"` entry raised `AttributeError`, `IndexError` or msgspec's errors; a null level read back as NaN.
+- **A failed dataset download raises `DatasetError` (`DATASET_DOWNLOAD_FAILED`) on Windows.** The temp file was still open when svy removed it, which Windows refuses, so a `PermissionError` came out instead and `source="auto"` did not fall back to the bundled subset. A download refused for an insecure redirect no longer leaves its temp file in the cache.
+
 ## [2026.0] — 2026-12-05
 
 The first stable release, first published as 2026.0rc1 on 2026-12-03. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.22.0, which carries the kernel changes below.

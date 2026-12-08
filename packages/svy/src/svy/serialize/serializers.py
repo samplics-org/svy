@@ -780,15 +780,21 @@ def to_json(result: Any) -> bytes:
     written as its ISO 8601 string and its type recorded under
     ``"temporal"``, e.g. ``{"/estimates/0/by_level/0": "date"}``.
     """
+    return msgspec.json.encode(_json_ready(result))
+
+
+def _json_ready(result: Any) -> dict[str, Any]:
     nonfinite: dict[str, str] = {}
     temporal: dict[str, str] = {}
-    builtins = msgspec.to_builtins(serialize(result), builtin_types=tuple(_TEMPORAL.values()))
+    builtins = msgspec.to_builtins(
+        serialize(result), builtin_types=tuple(_TEMPORAL.values()), enc_hook=_enc_hook
+    )
     raw = _pull_special(builtins, "", nonfinite, temporal)
     if nonfinite:
         raw[NONFINITE_FIELD] = nonfinite
     if temporal:
         raw[TEMPORAL_FIELD] = temporal
-    return msgspec.json.encode(raw)
+    return raw
 
 
 def _pull_special(obj: Any, path: str, nonfinite: dict[str, str], temporal: dict[str, str]) -> Any:
@@ -817,7 +823,10 @@ def _put_special(root: Any, found: dict[str, str], restore: Callable[[str, Any],
     """Replace the value at each pointer in ``found`` by ``restore`` (in place)."""
     for pointer, tag in found.items():
         parts = [p.replace("~1", "/").replace("~0", "~") for p in pointer.split("/")[1:]]
-        _set_at(root, parts, lambda old, tag=tag: restore(tag, old))
+        try:
+            _set_at(root, parts, lambda old, tag=tag: restore(tag, old))
+        except (LookupError, ValueError, TypeError, AttributeError) as e:
+            raise ValueError(f"cannot restore {tag!r} at {pointer!r}") from e
 
 
 def _set_at(node: Any, parts: list[str], fn: Callable[[Any], Any]) -> Any:
@@ -843,8 +852,12 @@ def _set_at(node: Any, parts: list[str], fn: Callable[[Any], Any]) -> Any:
 
 
 def to_dict(result: Any) -> dict[str, Any]:
-    """Serialize a svy result object to a JSON-safe dict."""
-    return msgspec.to_builtins(serialize(result))
+    """Serialize a svy result object to the dict ``to_json`` writes as JSON.
+
+    NaN, infinities and dates are written as ``to_json`` writes them, so
+    ``from_dict`` reads them back exactly.
+    """
+    return _json_ready(result)
 
 
 def from_json(data: bytes) -> ResultData | DesignData | MetaData:
@@ -859,10 +872,15 @@ def from_json(data: bytes) -> ResultData | DesignData | MetaData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
-        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``), or
+        does not decode (code ``PAYLOAD_INVALID``).
     """
-    return _decode(msgspec.json.decode(data), where="from_json")
+    try:
+        raw = msgspec.json.decode(data)
+    except msgspec.DecodeError as e:
+        raise SerializationError.invalid_payload(problem=str(e), where="from_json") from e
+    return _decode(raw, where="from_json")
 
 
 def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData | MetaData:
@@ -876,22 +894,37 @@ def from_dict(data: Mapping[str, Any]) -> ResultData | DesignData | MetaData:
     ------
     SerializationError
         If the payload has no ``kind`` field (code ``PAYLOAD_MISSING_KIND``)
-        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), or was written under
-        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``).
+        or an unrecognized one (code ``PAYLOAD_UNKNOWN_KIND``), was written under
+        another schema or major version (code ``PAYLOAD_SCHEMA_MISMATCH``), or
+        does not decode (code ``PAYLOAD_INVALID``).
     """
-    return _decode(copy.deepcopy(dict(data)), where="from_dict")
+    raw = dict(data) if isinstance(data, Mapping) else data
+    return _decode(copy.deepcopy(raw), where="from_dict")
 
 
-def _decode(raw: dict[str, Any], *, where: str) -> ResultData | DesignData | MetaData:
+def _decode(raw: Any, *, where: str) -> ResultData | DesignData | MetaData:
+    if not isinstance(raw, dict):
+        raise SerializationError.invalid_payload(
+            problem=f"expected an object, got {type(raw).__name__}", where=where
+        )
     kind = raw.get("kind")
     if kind is None:
         raise SerializationError.missing_kind(where=where)
-    cls = _KIND_TO_STRUCT.get(kind)
+    cls = _KIND_TO_STRUCT.get(kind) if isinstance(kind, str) else None
     if cls is None:
         raise SerializationError.unknown_kind(
             kind=kind, known=sorted(_KIND_TO_STRUCT), where=where
         )
     _check_schema(raw.get("schema_version"), cls, where=where)
+    try:
+        return _convert(raw, cls, where=where)
+    except SerializationError:
+        raise
+    except (ValueError, TypeError, AttributeError) as e:
+        raise SerializationError.invalid_payload(problem=str(e), where=where) from e
+
+
+def _convert(raw: dict[str, Any], cls: type, *, where: str) -> ResultData | DesignData | MetaData:
     _put_special(raw, raw.pop(NONFINITE_FIELD, None) or {}, lambda tag, _: float(tag))
     temporal = raw.pop(TEMPORAL_FIELD, None) or {}
     data = msgspec.convert(_null_to_nan(raw, mi.type_info(cls)), type=cls)
@@ -927,11 +960,11 @@ def _check_schema(version: Any, cls: type, *, where: str) -> None:
 
 
 def _is_float(t: mi.Type) -> bool:
-    """A plain ``float``, or a union with one that does not admit ``None``."""
+    """A ``float``, or a union of numbers only: a level (``str | int | float | bool``) is not."""
     if isinstance(t, mi.UnionType):
         members = t.types
-        return any(isinstance(u, mi.FloatType) for u in members) and not any(
-            isinstance(u, mi.NoneType) for u in members
+        return any(isinstance(u, mi.FloatType) for u in members) and all(
+            isinstance(u, (mi.FloatType, mi.IntType)) for u in members
         )
     return isinstance(t, mi.FloatType)
 

@@ -8,9 +8,10 @@ import pytest
 
 import svy
 
+from svy.enums import PopParam
 from svy.errors import Code, SelectionError, SerializationError
-from svy.estimation import ResultList
-from svy.serialize import from_json, serialize, to_json, to_polars
+from svy.estimation import Estimate, ParamEst, ResultList
+from svy.serialize import from_json, serialize, to_dict, to_json, to_polars
 from svy.size import Power, SampleSize
 
 
@@ -98,3 +99,40 @@ def test_a_list_holding_what_cannot_be_saved_names_it(sample):
         serialize(ResultList([sample]))
     assert e.value.code == Code.UNSUPPORTED_RESULT_TYPE
     assert "'Sample'" in e.value.detail
+
+
+GOALS = {
+    "sizes": lambda p: SampleSize().estimate_prop(p=p, moe=0.05),
+    "stratified_sizes": lambda p: SampleSize().estimate_prop(p={"a": p, "b": 0.5}, moe=0.05),
+    "power": lambda p: Power().compare_props(p1=p, p2=0.45, n=200),
+}
+
+
+@pytest.mark.parametrize("goal", GOALS.values(), ids=GOALS.keys())
+def test_numpy_inputs_save_as_python_numbers(goal):
+    with_numpy, plain = goal(np.float64(0.3)), goal(0.3)
+    assert to_dict(with_numpy) == to_dict(plain)
+    assert to_polars(_back(with_numpy)).equals(plain.to_polars())
+
+
+@pytest.mark.parametrize(
+    "level,expected", [(np.int64(2), 2), (np.bool_(True), True)], ids=["int64", "bool_"]
+)
+def test_numpy_levels_and_counts_save_as_python_values(level, expected):
+    est = Estimate(PopParam.MEAN)
+    est.estimates = [
+        ParamEst(
+            y="y",
+            est=1.0,
+            se=0.1,
+            cv=0.1,
+            lci=0.8,
+            uci=1.2,
+            by=("g",),
+            by_level=(level,),
+            n=np.int64(5),
+        )
+    ]
+    row = _back(est).estimates[0]
+    assert row.by_level == [expected] and type(row.by_level[0]) is type(expected)
+    assert row.n == 5 and type(row.n) is int
