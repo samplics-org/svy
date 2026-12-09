@@ -1,4 +1,4 @@
-# examples/fh_spatial_grapes.py
+# examples/area/fh_spatial_grapes.py
 # Spatial Fay-Herriot on the grapes data from R's sae package (274 municipalities).
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import polars as pl
 from svy_sae import SAR, AreaLevel, PairsProx
 
 
-DATA_DIR = Path(__file__).parents[1] / "tests" / "svy_sae" / "data"
+DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
 
 grapes = pl.read_csv(DATA_DIR / "grapes.csv")  # area_id, grapehect, var, area, workdays
 pairs = pl.read_csv(DATA_DIR / "grapes_W.csv")  # one row per (area, neighbour)

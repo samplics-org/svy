@@ -8,7 +8,7 @@ import svy
 from svy_sae import Indicator, UnitLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 
 
 df_sample = svy.io.read_csv(DATA_DIR / "R/eusilcA_smp.csv", infer_schema_length=10000)

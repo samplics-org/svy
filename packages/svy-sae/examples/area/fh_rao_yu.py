@@ -1,4 +1,4 @@
-# examples/fh_rao_yu.py
+# examples/area/fh_rao_yu.py
 # Rao-Yu Fay-Herriot on a panel (60 areas x 5 periods) against fitting each period alone.
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import polars as pl
 from svy_sae import AR1, AreaLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "tests" / "svy_sae" / "data"
+DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
 
 panel = pl.read_csv(DATA_DIR / "rao_yu_panel.csv")  # area, time, y, x1, x2, vardir
 model = dict(y="y", x=["x1", "x2"], area="area", variance="vardir")

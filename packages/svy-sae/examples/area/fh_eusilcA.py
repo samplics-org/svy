@@ -1,4 +1,4 @@
-# examples/fh_eusilcA.py
+# examples/area/fh_eusilcA.py
 from pathlib import Path
 
 import polars as pl
@@ -8,7 +8,7 @@ import svy
 from svy_sae import AreaLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 
 # Direct estimates of mean income per district, and district covariates.
 smp_agg = svy.io.read_csv(DATA_DIR / "R/eusilcA_smpAgg.csv").select("Domain", "Mean", "Var_Mean")

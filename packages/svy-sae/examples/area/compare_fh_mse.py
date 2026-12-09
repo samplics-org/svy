@@ -1,4 +1,4 @@
-# examples/compare_fh_mse.py
+# examples/area/compare_fh_mse.py
 from pathlib import Path
 
 import polars as pl
@@ -9,7 +9,7 @@ from svy_sae import AreaLevel
 
 
 # Load Data
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 milk_df = svy.io.read_csv(DATA_DIR / "R/milk.csv").with_columns(variance=pl.col("SD") ** 2)
 
 model = AreaLevel(milk_df)

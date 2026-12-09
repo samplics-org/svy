@@ -1,4 +1,4 @@
-# examples/proximity_polygons.py
+# examples/proximity/proximity_polygons.py
 # Spatial Fay-Herriot on county polygons kept in the data (needs svy-sae[spatial]).
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import polars_st as st
 from svy_sae import SAR, AreaLevel, ContiguityProx, Proximity
 
 
-DATA_DIR = Path(__file__).parents[1] / "tests" / "svy_sae" / "data"
+DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
 
 counties = st.read_file(DATA_DIR / "nc_counties.gpkg")  # FIPS, NAME, geom (metres)
 

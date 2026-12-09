@@ -1,4 +1,4 @@
-# examples/ebp_weighted.py
+# examples/unit/ebp_weighted.py
 # EBP with survey weights (pseudo-EB, Guadarrama, Molina and Rao 2018) next to the unweighted EBP.
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import polars as pl
 from svy_sae import UnitLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "tests" / "svy_sae" / "data"
+DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
 
 sample = pl.read_csv(DATA_DIR / "sae_sample_20251230.csv")  # has survey_weight
 census = pl.read_csv(DATA_DIR / "sae_census_20251230.csv")

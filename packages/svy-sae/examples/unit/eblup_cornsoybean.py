@@ -5,7 +5,7 @@ import svy
 from svy_sae import UnitLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 
 # 1. Load Data
 # Ensure you have the CSV files in data/R/
