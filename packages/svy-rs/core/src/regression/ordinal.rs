@@ -188,6 +188,7 @@ fn row_terms(link: OrdinalLink, lo: Option<f64>, up: Option<f64>) -> Option<RowT
 }
 
 /// The fit's inputs that do not depend on the weights.
+#[derive(Clone)]
 struct Prepared {
     n: usize,
     k: usize,
@@ -231,6 +232,22 @@ pub struct OrdinalRepFit {
     pub params: Vec<f64>,
     pub iterations: u32,
     pub converged: bool,
+}
+
+/// The parallel-lines test's binary fits, `Y <= j` against `Y > j` with the ordinal link, one per cut.
+pub struct ParallelResult {
+    /// Cut by cut: beta (k), then the cut's kappa.
+    pub params: Vec<f64>,
+    /// Row-major joint design-based covariance of `params`, (J-1)(k+1) square.
+    pub cov_params: Vec<f64>,
+    pub iterations: Vec<u32>,
+    pub n_obs: usize,
+    pub converged: Vec<bool>,
+}
+
+pub struct ParallelRepFit {
+    pub params: Vec<f64>,
+    pub converged: Vec<bool>,
 }
 
 fn values(s: &Series, what: &'static str) -> RResult<Vec<f64>> {
@@ -618,14 +635,14 @@ pub fn fit_ordinal(
     let fit = newton(&prep, &wt, null_start(&prep, &wt), tol, max_iter)?;
 
     let deviance = -2.0 * loglik(&prep, &wt, &fit.theta);
-    let cov_params = sandwich(
-        &prep,
-        &wt,
-        &fit.theta,
+    let cov_params = design_vcov(
+        &influence(&prep, &wt, &fit.theta, calib)?,
+        prep.n,
+        prep.k + prep.q,
         strata,
         psu,
         fpc,
-        calib,
+        calib.is_some(),
         singleton,
         domain_mask,
     )?;
@@ -678,18 +695,122 @@ pub fn fit_ordinal_reps(
         .collect())
 }
 
-/// `svyrecvar(U (-H)^-1)`: per-row weighted scores times the inverse information, as R's svyolr.
+/// Each cut's binary outcome on the ordinal fit's rows and weights: code 1 above the cut.
+fn cut_weightings(wt: &Weighted, q: usize) -> Vec<Weighted> {
+    (0..q)
+        .map(|j| Weighted {
+            w: wt.w.clone(),
+            codes: wt.codes.iter().map(|&c| usize::from(c > j)).collect(),
+            n_obs: wt.n_obs,
+        })
+        .collect()
+}
+
+/// Fit the J-1 binary models behind the parallel-lines test and their joint design-based covariance.
 #[allow(clippy::too_many_arguments)]
-fn sandwich(
-    prep: &Prepared,
-    wt: &Weighted,
-    theta: &[f64],
+pub fn fit_ordinal_parallel(
+    y: &Series,
+    x_cols: &[Series],
+    n_levels: usize,
+    weights: &Series,
     strata: Option<&Series>,
     psu: Option<&Series>,
     fpc: Option<&Series>,
+    offset: Option<&Series>,
+    domain_mask: Option<&[bool]>,
+    link_str: &str,
+    tol: f64,
+    max_iter: usize,
     calib: Option<&CalibSweep>,
     singleton: SingletonRule,
+) -> RResult<ParallelResult> {
+    check_lengths(y, x_cols, weights, [strata, psu, fpc, offset], domain_mask)?;
+    let prep = prepare(y, x_cols, n_levels, offset, link_str)?;
+    let wt = weigh(&prep, weights, domain_mask)?;
+    let cuts = cut_weightings(&wt, prep.q);
+    let bin = Prepared { q: 1, ..prep };
+    let fits = cuts
+        .par_iter()
+        .map(|cw| newton(&bin, cw, null_start(&bin, cw), tol, max_iter))
+        .collect::<RResult<Vec<_>>>()?;
+
+    let mut stacked = Vec::with_capacity(bin.n * (bin.k + 1) * cuts.len());
+    for (cw, fit) in cuts.iter().zip(&fits) {
+        stacked.extend(influence(&bin, cw, &fit.theta, calib)?);
+    }
+    let cov_params = design_vcov(
+        &stacked,
+        bin.n,
+        cuts.len() * (bin.k + 1),
+        strata,
+        psu,
+        fpc,
+        calib.is_some(),
+        singleton,
+        domain_mask,
+    )?;
+    Ok(ParallelResult {
+        params: fits.iter().flat_map(|f| f.theta.iter().copied()).collect(),
+        cov_params,
+        iterations: fits.iter().map(|f| f.iterations).collect(),
+        n_obs: wt.n_obs,
+        converged: fits.iter().map(|f| f.converged).collect(),
+    })
+}
+
+/// Refit each cut's binary model under each replicate weight from `start` (the full-sample cut fits).
+#[allow(clippy::too_many_arguments)]
+pub fn fit_ordinal_parallel_reps(
+    y: &Series,
+    x_cols: &[Series],
+    n_levels: usize,
+    rep_weights: &[Series],
+    offset: Option<&Series>,
     domain_mask: Option<&[bool]>,
+    link_str: &str,
+    start: &[f64],
+    tol: f64,
+    max_iter: usize,
+) -> RResult<Vec<RResult<ParallelRepFit>>> {
+    for w in rep_weights {
+        check_lengths(y, x_cols, w, [None, None, None, offset], domain_mask)?;
+    }
+    let prep = prepare(y, x_cols, n_levels, offset, link_str)?;
+    let m = prep.k + 1;
+    if start.len() != prep.q * m {
+        return Err(RegressionError::DimensionMismatch {
+            what: "start",
+            expected: prep.q * m,
+            got: start.len(),
+        });
+    }
+    let bin = Prepared {
+        q: 1,
+        ..prep.clone()
+    };
+    Ok(rep_weights
+        .par_iter()
+        .map(|w| {
+            let wt = weigh(&prep, w, domain_mask)?;
+            let fits = cut_weightings(&wt, prep.q)
+                .iter()
+                .zip(start.chunks(m))
+                .map(|(cw, s)| newton(&bin, cw, s.to_vec(), tol, max_iter))
+                .collect::<RResult<Vec<_>>>()?;
+            Ok(ParallelRepFit {
+                params: fits.iter().flat_map(|f| f.theta.iter().copied()).collect(),
+                converged: fits.iter().map(|f| f.converged).collect(),
+            })
+        })
+        .collect())
+}
+
+/// `U (-H)^-1`, column-major n x p: per-row weighted scores times the inverse information, as R's svyolr.
+fn influence(
+    prep: &Prepared,
+    wt: &Weighted,
+    theta: &[f64],
+    calib: Option<&CalibSweep>,
 ) -> RResult<Vec<f64>> {
     let (n, k) = (prep.n, prep.k);
     let p = k + prep.q;
@@ -747,7 +868,22 @@ fn sandwich(
             c.apply(&mut influence[col * n..(col + 1) * n]);
         }
     }
+    Ok(influence)
+}
 
+/// `svyrecvar` of column-major n x p influence functions: their row-major p x p design covariance.
+#[allow(clippy::too_many_arguments)]
+fn design_vcov(
+    influence: &[f64],
+    n: usize,
+    p: usize,
+    strata: Option<&Series>,
+    psu: Option<&Series>,
+    fpc: Option<&Series>,
+    calibrated: bool,
+    singleton: SingletonRule,
+    domain_mask: Option<&[bool]>,
+) -> RResult<Vec<f64>> {
     let (strata_idx, n_strata) = match strata {
         Some(_) => design_codes(strata, None, n)?,
         None => (vec![0usize; n], 1usize),
@@ -768,13 +904,13 @@ fn sandwich(
         None => None,
     };
     // The domain's rows whatever their weight, as `fit_glm_domain`; calibrated scores reach outside it.
-    let active = (calib.is_none() && singleton != SingletonRule::NONE).then(|| {
+    let active = (!calibrated && singleton != SingletonRule::NONE).then(|| {
         (0..n)
             .map(|i| domain_mask.is_none_or(|m| m[i]))
             .collect::<Vec<_>>()
     });
     Ok(design_vcov_of_totals(
-        &influence,
+        influence,
         n,
         p,
         &strata_idx,
@@ -791,6 +927,7 @@ fn sandwich(
 #[allow(clippy::excessive_precision)] // as R prints them
 mod tests {
     use super::*;
+    use crate::estimation::calib_sweep::SweepKind;
     use crate::test_fixtures::{COUNTS, G2, G3, N, PSU, ROW, STRATA, W, X2, Y, psu, strata};
     use approx::assert_relative_eq;
 
@@ -1846,5 +1983,526 @@ mod tests {
                 "{e}"
             );
         }
+    }
+
+    /// The parallel-lines fits on the fixture's full design.
+    fn parallel(
+        link: &str,
+        w: &[f64],
+        mask: Option<&[bool]>,
+        calib: Option<&CalibSweep>,
+    ) -> ParallelResult {
+        let st = strata().as_materialized_series().clone();
+        let ps = psu().as_materialized_series().clone();
+        fit_ordinal_parallel(
+            &series("o4", &o4()),
+            &predictors(),
+            4,
+            &series("w", w),
+            Some(&st),
+            Some(&ps),
+            None,
+            None,
+            mask,
+            link,
+            1e-10,
+            100,
+            calib,
+            SingletonRule::NONE,
+        )
+        .unwrap()
+    }
+
+    fn par_ses(r: &ParallelResult) -> Vec<f64> {
+        let p = r.params.len();
+        (0..p).map(|a| r.cov_params[a * p + a].sqrt()).collect()
+    }
+
+    /// Wald F on predictor `col`'s slope differences between adjacent cuts, as the reference script's `wald`.
+    fn wald_f(r: &ParallelResult, col: usize) -> f64 {
+        let (q, p) = (r.converged.len(), r.params.len());
+        let m = p / q;
+        let at = |j: usize| j * m + col;
+        let cov = |a: usize, b: usize| r.cov_params[a * p + b];
+        let d: Vec<f64> = (0..q - 1)
+            .map(|j| r.params[at(j)] - r.params[at(j + 1)])
+            .collect();
+        let cvc = Mat::<f64>::from_fn(q - 1, q - 1, |a, b| {
+            cov(at(a), at(b)) - cov(at(a), at(b + 1)) - cov(at(a + 1), at(b))
+                + cov(at(a + 1), at(b + 1))
+        });
+        let inv = invert_matrix(cvc.as_ref(), q - 1).unwrap();
+        let mut w = 0.0;
+        for a in 0..q - 1 {
+            for b in 0..q - 1 {
+                w += d[a] * inv[(a, b)] * d[b];
+            }
+        }
+        w / (q - 1) as f64
+    }
+
+    /// (params, SEs, Wald F of x2 and y) from tests/golden/kernel_unit_r.R's `parallel`.
+    type ParallelRef = ([f64; 9], [f64; 9], [f64; 2]);
+
+    fn assert_parallel_matches(r: &ParallelResult, (params, se, wald): &ParallelRef) {
+        assert!(r.converged.iter().all(|&c| c));
+        // Both sides stop on steps ~1e-10 relative, well inside 1e-8.
+        assert_all_close(&r.params, params, 1e-8);
+        assert_all_close(&par_ses(r), se, 1e-8);
+        assert_all_close(&[wald_f(r, 0), wald_f(r, 1)], wald, 1e-8);
+    }
+
+    const R_PARALLEL: [(&str, ParallelRef); 4] = [
+        (
+            "logit",
+            (
+                [
+                    2.54642025084033374,
+                    0.28993441799373165,
+                    4.05400877378323443,
+                    2.81216440829377268,
+                    -1.18409094733039377,
+                    1.65661436835025411,
+                    1.63990380295550575,
+                    1.32397326484502553,
+                    11.10401035075518195,
+                ],
+                [
+                    4.0441137915751790,
+                    2.5235839514409295,
+                    3.4216215939480779,
+                    2.4721246568653537,
+                    1.7120898363762340,
+                    2.0309547007366366,
+                    2.4568603084699183,
+                    1.0429134686958563,
+                    5.5633317330402194,
+                ],
+                [0.61424004262414877, 67.09195594467516344],
+            ),
+        ),
+        (
+            "probit",
+            (
+                [
+                    1.34014772706154028,
+                    0.27455216083002404,
+                    2.50645417050440678,
+                    1.57278277668847499,
+                    -0.64260976075957388,
+                    1.01525258912425254,
+                    0.95366616163118789,
+                    0.73374832323508743,
+                    6.36512245706443114,
+                ],
+                [
+                    1.67848673634196999,
+                    1.12556647875088611,
+                    1.94050825970215146,
+                    1.32462557054715280,
+                    0.98108425017137346,
+                    1.26249413773144514,
+                    1.33688142092258833,
+                    0.76145531776683206,
+                    2.41879726663867967,
+                ],
+                [0.7511455558821678, 19.2902603119330642],
+            ),
+        ),
+        (
+            "cloglog",
+            (
+                [
+                    0.78621373449143650,
+                    1.10040223462596498,
+                    3.88300945157628696,
+                    1.52451166393422799,
+                    -0.53023253809782456,
+                    0.91042949090295489,
+                    1.09282104626545973,
+                    1.41372409272194344,
+                    9.45056059940220905,
+                ],
+                [
+                    1.90196241143876033,
+                    1.73071679467580219,
+                    3.06973670501302109,
+                    1.15568553008497799,
+                    0.90146879105311961,
+                    1.23505859595825429,
+                    1.23974862797285712,
+                    0.78472345226662288,
+                    5.57923189188600599,
+                ],
+                [15.522367824976049, 20.575987132792484],
+            ),
+        ),
+        (
+            "loglog",
+            (
+                [
+                    2.031507317568733928,
+                    -0.017391857925629247,
+                    2.968025427783385517,
+                    2.064715511047683805,
+                    -1.001619783097434047,
+                    1.133642409338120327,
+                    1.052596224985411055,
+                    0.638288378718617544,
+                    6.745018167149191335,
+                ],
+                [
+                    2.06807936449330709,
+                    0.98049849469788641,
+                    1.84127674221614690,
+                    1.94170256654626194,
+                    1.53521717977571548,
+                    2.10641972864993177,
+                    1.77861928027641358,
+                    1.40046653310287761,
+                    2.92933254663734299,
+                ],
+                [0.20126801906488787, 1.50093144442549598],
+            ),
+        ),
+    ];
+
+    #[test]
+    fn parallel_fits_match_binary_glms_on_stacked_influence() {
+        for (link, want) in &R_PARALLEL {
+            let r = parallel(link, &W, None, None);
+            assert_eq!(r.n_obs, N, "{link}");
+            assert_parallel_matches(&r, want);
+        }
+    }
+
+    #[test]
+    fn parallel_covariance_matches_across_cuts() {
+        let want = [
+            16.35485635920856851,
+            -9.78807426773982669,
+            -8.32179483485331239,
+            8.01702630947549899,
+            -6.23350124635499725,
+            -7.65169870157796694,
+            0.37244201198302090,
+            3.31561161594565545,
+            17.55933356209239093,
+            -9.78807426773982669,
+            6.36847595997021454,
+            6.92578213372616602,
+            -5.82488966490841520,
+            4.22968287787277575,
+            4.27205753144215450,
+            -1.55240740813417677,
+            -1.82518106203973285,
+            -12.76132417752607928,
+            -8.32179483485331239,
+            6.92578213372616602,
+            11.70749433217178392,
+            -7.90880888295843576,
+            5.00980532020374092,
+            2.57521629849247935,
+            -4.86337357335770903,
+            -1.22882495539271175,
+            -17.15766215076655499,
+            8.01702630947549899,
+            -5.82488966490841520,
+            -7.90880888295843576,
+            6.11140031908164172,
+            -4.14797365263819717,
+            -3.33694473142917625,
+            3.40241334045909660,
+            1.09911389053044184,
+            13.63873981203574282,
+            -6.23350124635499725,
+            4.22968287787277575,
+            5.00980532020374092,
+            -4.14797365263819717,
+            2.93125160782280014,
+            2.77184037913523307,
+            -1.85792132896094420,
+            -0.95091978153984635,
+            -9.27646641878191325,
+            -7.65169870157796694,
+            4.27205753144215450,
+            2.57521629849247935,
+            -3.33694473142917625,
+            2.77184037913523307,
+            4.12477699644424067,
+            -0.33461843747175107,
+            -1.28418158791556691,
+            -7.74088152705971666,
+            0.37244201198302090,
+            -1.55240740813417677,
+            -4.86337357335770903,
+            3.40241334045909660,
+            -1.85792132896094420,
+            -0.33461843747175107,
+            6.03616257533490153,
+            -1.30776581586079454,
+            8.61988879828810539,
+            3.31561161594565545,
+            -1.82518106203973285,
+            -1.22882495539271175,
+            1.09911389053044184,
+            -0.95091978153984635,
+            -1.28418158791556691,
+            -1.30776581586079454,
+            1.08766850318722308,
+            1.96856102147861733,
+            17.55933356209239093,
+            -12.76132417752607928,
+            -17.15766215076655499,
+            13.63873981203574282,
+            -9.27646641878191325,
+            -7.74088152705971666,
+            8.61988879828810539,
+            1.96856102147861733,
+            30.95065997185229278,
+        ];
+        let r = parallel("logit", &W, None, None);
+        assert_all_close(&r.cov_params, &want, 1e-8);
+    }
+
+    #[test]
+    fn parallel_wald_matches_the_stacked_svyglm_route() {
+        // regTermTest on one svyglm(yb ~ split * (x2 + y)) over a copy of the data per cut.
+        let want = [0.61424004262423215, 67.09195594468427259];
+        let r = parallel("logit", &W, None, None);
+        assert_all_close(&[wald_f(&r, 0), wald_f(&r, 1)], &want, 1e-8);
+    }
+
+    #[test]
+    fn parallel_domain_keeps_the_full_design() {
+        let mask: Vec<bool> = G3.iter().map(|&g| g != 0).collect();
+        let r = parallel("logit", &W, Some(&mask), None);
+        assert_eq!(r.n_obs, 8);
+        assert_parallel_matches(
+            &r,
+            &(
+                [
+                    2.15706735654123394,
+                    0.41024997984942502,
+                    3.91647080444263862,
+                    5.90474522985489969,
+                    -3.84061864512288942,
+                    -1.46376188285655173,
+                    1.13697989201940786,
+                    0.55072566734347972,
+                    7.02639707841820105,
+                ],
+                [
+                    4.0417888092155287,
+                    2.5226282196965943,
+                    3.4804461890441298,
+                    5.3134805411477011,
+                    3.8121882726303329,
+                    4.3809816611924841,
+                    2.0519530832617652,
+                    1.1157898111503590,
+                    3.4507447602192824,
+                ],
+                [0.82941419679130957, 1.12086861531487880],
+            ),
+        );
+    }
+
+    #[test]
+    fn parallel_poststratified_matches() {
+        // postStratify(des, ~r, Freq = c(15, 13)): each row scaled to its cell's population.
+        let cell_w = |c: u32| (0..N).filter(|&i| ROW[i] == c).map(|i| W[i]).sum::<f64>();
+        let pop = [15.0, 13.0];
+        let ps_w: Vec<f64> = (0..N)
+            .map(|i| W[i] * pop[ROW[i] as usize] / cell_w(ROW[i]))
+            .collect();
+        let calib = CalibSweep::new(
+            SweepKind::Cells,
+            vec![ROW.to_vec()],
+            vec![2],
+            vec![],
+            W.to_vec(),
+            ps_w.clone(),
+            true,
+        );
+        let r = parallel("logit", &ps_w, None, Some(&calib));
+        assert_parallel_matches(
+            &r,
+            &(
+                [
+                    2.50694826886649436,
+                    0.25331171787658091,
+                    3.98153498754646229,
+                    2.77107840003564343,
+                    -1.02306888516338312,
+                    2.35580506891037533,
+                    1.66895675075962124,
+                    1.42456787979241462,
+                    11.68452422123475642,
+                ],
+                [
+                    3.9120413183465423,
+                    2.4270621688283112,
+                    3.3655472653180696,
+                    2.3314693061702259,
+                    1.5516694051862345,
+                    2.4464675603359693,
+                    2.4161636071109109,
+                    1.0013317564540820,
+                    6.0287528146384837,
+                ],
+                [0.7498853462944558, 33.8830739935241922],
+            ),
+        );
+    }
+
+    #[test]
+    fn each_cut_is_the_two_level_fit_of_its_split() {
+        for link in LINKS {
+            let r = parallel(link, &W, None, None);
+            let p = r.params.len();
+            for j in 0..3 {
+                let split = o4().map(|c| if c > j as f64 { 1.0 } else { 0.0 });
+                let mut inp = Inputs::new();
+                inp.y = series("split", &split);
+                inp.n_levels = 2;
+                inp.link = link;
+                let one = inp.fit().unwrap();
+                let block = j * 3..(j + 1) * 3;
+                assert_eq!(r.converged[j], one.converged, "{link} cut {j}");
+                assert_eq!(r.iterations[j], one.iterations, "{link} cut {j}");
+                assert_all_close(&r.params[block.clone()], &one.params, 1e-12);
+                for (a, ra) in block.clone().enumerate() {
+                    for (b, rb) in block.clone().enumerate() {
+                        assert_relative_eq!(
+                            r.cov_params[ra * p + rb],
+                            one.cov_params[a * 3 + b],
+                            max_relative = 1e-12
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// JKn replicate `r` of the fixture: PSU r dropped, its stratum's other PSU doubled.
+    fn jkn(r: i64) -> Vec<f64> {
+        let h = STRATA[PSU.iter().position(|&p| p == r).unwrap()];
+        (0..N)
+            .map(|i| match (PSU[i] == r, STRATA[i] == h) {
+                (true, _) => 0.0,
+                (false, true) => 2.0 * W[i],
+                (false, false) => W[i],
+            })
+            .collect()
+    }
+
+    fn parallel_reps(
+        rep_weights: &[Series],
+        start: &[f64],
+    ) -> RResult<Vec<RResult<ParallelRepFit>>> {
+        fit_ordinal_parallel_reps(
+            &series("o4", &o4()),
+            &predictors(),
+            4,
+            rep_weights,
+            None,
+            None,
+            "probit",
+            start,
+            1e-10,
+            100,
+        )
+    }
+
+    #[test]
+    fn parallel_replicate_refits_match_and_a_separated_one_is_flagged() {
+        let want = [
+            [
+                0.41061765003332901,
+                0.67251818627994508,
+                2.25801746882139032,
+                1.14596260610721101,
+                -0.16602729720895143,
+                2.06114781776406542,
+                2.02325618674524366,
+                -0.41805980965973222,
+                3.44504331987545465,
+            ],
+            [
+                0.66474744902075644,
+                0.80310537858136688,
+                3.48244295903108014,
+                1.09440409958160312,
+                -0.30295228137130142,
+                1.23863253333521062,
+                1.08321724357803695,
+                0.52263159971440964,
+                5.97203575564543332,
+            ],
+        ];
+        let start = parallel("probit", &W, None, None).params;
+        let reps = parallel_reps(
+            &[
+                series("r1", &jkn(1)),
+                series("r2", &jkn(2)),
+                series("r6", &jkn(6)),
+            ],
+            &start,
+        )
+        .unwrap();
+        for (got, want) in [&reps[0], &reps[2]].into_iter().zip(want) {
+            let got = got.as_ref().unwrap();
+            assert!(got.converged.iter().all(|&c| c));
+            assert_all_close(&got.params, &want, 1e-8);
+        }
+        // Dropping PSU 2 leaves the first cut separated by x2 and y; glm runs its slopes off to ~800.
+        assert_eq!(reps[1].as_ref().unwrap().converged, [false, true, true]);
+    }
+
+    #[test]
+    fn a_parallel_start_of_the_wrong_length_raises_shape_mismatch() {
+        let e = parallel_reps(&[series("r1", &W)], &[0.0; 5])
+            .err()
+            .expect("start has 5 of 9 parameters");
+        assert_eq!(e.to_string(), "start has length 5, expected 9");
+    }
+
+    #[test]
+    fn parallel_checks_the_ordinal_outcome() {
+        let st = strata().as_materialized_series().clone();
+        let ps = psu().as_materialized_series().clone();
+        let run = |y: &[f64], w: &[f64]| {
+            fit_ordinal_parallel(
+                &series("o4", y),
+                &predictors(),
+                4,
+                &series("w", w),
+                Some(&st),
+                Some(&ps),
+                None,
+                None,
+                None,
+                "logit",
+                1e-10,
+                100,
+                None,
+                SingletonRule::NONE,
+            )
+            .err()
+            .expect("invalid outcome")
+        };
+        let mut bad = o4();
+        bad[2] = 4.0;
+        let e = run(&bad, &W);
+        assert!(
+            matches!(e, RegressionError::OrdinalCode { row: 2, .. }),
+            "{e}"
+        );
+        let starved: Vec<f64> = (0..N)
+            .map(|i| if o4()[i] == 2.0 { 0.0 } else { W[i] })
+            .collect();
+        let e = run(&o4(), &starved);
+        assert!(matches!(e, RegressionError::OrdinalEmptyLevel(2)), "{e}");
     }
 }
