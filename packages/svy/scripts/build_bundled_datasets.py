@@ -114,11 +114,12 @@ IND_COLS = [
 ]
 
 _CITATION = (
-    "World Bank (2023). Synthetic Data for Household Surveys and Census "
-    "(World Bank Synthetic Data 2023). https://doi.org/10.48529/78M1-AE09"
+    "World Bank (2023). Synthetic Data for an Imaginary Country, Full Population, 2023 "
+    "(WLD_2023_SYNTH-CEN-EN_v01_M). Development Data Group. "
+    "https://doi.org/10.48529/78M1-AE09"
 )
-_SOURCE = "World Bank Microdata Library (catalog 5906)"
-_LICENSE = "World Bank synthetic microdata terms"
+_SOURCE = "World Bank Microdata Library (catalog 5908)"
+_LICENSE = "CC BY 4.0"
 _DESIGN_WGT = {"stratum": ["geo1", "urbrur"], "psu": "ea", "wgt": "hhweight"}
 _DESIGN_FRAME = {"stratum": ["geo1", "urbrur"], "psu": "ea", "mos": "n_hlds_census"}
 
