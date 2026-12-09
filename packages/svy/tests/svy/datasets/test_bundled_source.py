@@ -79,6 +79,19 @@ def test_info_bundled_lists_only_bundled(routes):
     assert routes.hits == []
 
 
+# Values from the census study page, microdata.worldbank.org catalog 5908.
+@pytest.mark.parametrize(
+    "slug", ["ea_frame_wb_2023", "hld_pop_wb_2023", "hld_sample_wb_2023", "ind_sample_wb_2023"]
+)
+def test_bundled_wb_provenance_names_the_census_study(slug):
+    info = d.info(slug, source="bundled")
+    assert info.source == "World Bank Microdata Library (catalog 5908)"
+    assert info.license == "CC BY 4.0"
+    assert "Synthetic Data for an Imaginary Country, Full Population, 2023" in info.citation
+    assert "WLD_2023_SYNTH-CEN-EN_v01_M" in info.citation
+    assert info.citation.endswith("https://doi.org/10.48529/78M1-AE09")
+
+
 def test_info_auto_falls_back_to_bundled_metadata(routes):
     _simulate_offline(routes)
     with pytest.warns(UserWarning):

@@ -9,9 +9,9 @@
     "size_bytes": 2883,
     "n_rows": 133,
     "n_cols": 5,
-    "license": "World Bank synthetic microdata terms",
-    "citation": "World Bank (2023). Synthetic Data for Household Surveys and Census (World Bank Synthetic Data 2023). https://doi.org/10.48529/78M1-AE09",
-    "source": "World Bank Microdata Library (catalog 5906)",
+    "license": "CC BY 4.0",
+    "citation": "World Bank (2023). Synthetic Data for an Imaginary Country, Full Population, 2023 (WLD_2023_SYNTH-CEN-EN_v01_M). Development Data Group. https://doi.org/10.48529/78M1-AE09",
+    "source": "World Bank Microdata Library (catalog 5908)",
     "design": {
       "stratum": [
         "geo1",
@@ -134,9 +134,9 @@
     "size_bytes": 1043524,
     "n_rows": 57867,
     "n_cols": 15,
-    "license": "World Bank synthetic microdata terms",
-    "citation": "World Bank (2023). Synthetic Data for Household Surveys and Census (World Bank Synthetic Data 2023). https://doi.org/10.48529/78M1-AE09",
-    "source": "World Bank Microdata Library (catalog 5906)",
+    "license": "CC BY 4.0",
+    "citation": "World Bank (2023). Synthetic Data for an Imaginary Country, Full Population, 2023 (WLD_2023_SYNTH-CEN-EN_v01_M). Development Data Group. https://doi.org/10.48529/78M1-AE09",
+    "source": "World Bank Microdata Library (catalog 5908)",
     "design": null,
     "variables": {
       "hid": {
@@ -322,9 +322,9 @@
     "size_bytes": 23751,
     "n_rows": 825,
     "n_cols": 16,
-    "license": "World Bank synthetic microdata terms",
-    "citation": "World Bank (2023). Synthetic Data for Household Surveys and Census (World Bank Synthetic Data 2023). https://doi.org/10.48529/78M1-AE09",
-    "source": "World Bank Microdata Library (catalog 5906)",
+    "license": "CC BY 4.0",
+    "citation": "World Bank (2023). Synthetic Data for an Imaginary Country, Full Population, 2023 (WLD_2023_SYNTH-CEN-EN_v01_M). Development Data Group. https://doi.org/10.48529/78M1-AE09",
+    "source": "World Bank Microdata Library (catalog 5908)",
     "design": {
       "stratum": [
         "geo1",
@@ -520,9 +520,9 @@
     "size_bytes": 29783,
     "n_rows": 3140,
     "n_cols": 15,
-    "license": "World Bank synthetic microdata terms",
-    "citation": "World Bank (2023). Synthetic Data for Household Surveys and Census (World Bank Synthetic Data 2023). https://doi.org/10.48529/78M1-AE09",
-    "source": "World Bank Microdata Library (catalog 5906)",
+    "license": "CC BY 4.0",
+    "citation": "World Bank (2023). Synthetic Data for an Imaginary Country, Full Population, 2023 (WLD_2023_SYNTH-CEN-EN_v01_M). Development Data Group. https://doi.org/10.48529/78M1-AE09",
+    "source": "World Bank Microdata Library (catalog 5908)",
     "design": {
       "stratum": [
         "geo1",

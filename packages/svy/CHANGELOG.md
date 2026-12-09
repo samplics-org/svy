@@ -12,6 +12,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **The bundled World Bank synthetic datasets cite the study they come from.** `ea_frame_wb_2023`, `hld_pop_wb_2023`, `hld_sample_wb_2023` and `ind_sample_wb_2023` named catalog 5906, the World Bank's synthetic survey sample, with the DOI of its census study. They are built from the census, so `info()` now gives catalog 5908, the study's title and ID with its DOI, and the license `CC BY 4.0` in place of "World Bank synthetic microdata terms". The data is unchanged.
 - **`svy.serialize.to_dict` gives the JSON `to_json` writes.** It kept NaN and infinities, so `json.dumps(..., allow_nan=False)` failed, and wrote dates as bare strings, so `from_dict` read a date level, or a design's date strata in `Singleton("collapse", using=)`, back as text. NaN now reads `null` with its value under `"nonfinite"`, as in `to_json`.
 - **`to_json` and `to_dict` accept numpy numbers.** A `SampleSize` or `Power` goal given a numpy float (`estimate_prop(p=np.float64(0.3), ...)`) raised `TypeError: Encoding objects of type numpy.float64 is unsupported`.
 - **A payload that does not decode raises `SerializationError` (`PAYLOAD_INVALID`), naming where.** Invalid JSON, a non-object, a field of the wrong type or a bad `"nonfinite"` or `"temporal"` entry raised `AttributeError`, `IndexError` or msgspec's errors; a null level read back as NaN.
