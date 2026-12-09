@@ -4,6 +4,8 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+## [0.22.1] — 2026-12-09
+
 ### Fixed
 
 - A GLM or negative binomial fit with a NaN or infinite predictor on rows outside the domain or with zero weight fits as if those values were finite. It raised a false rank-deficiency error, as those rows' zero weight times NaN is NaN. svy's `glm.fit` was not affected: it zeroes non-finite predictors before the kernel.
@@ -375,7 +377,8 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 Baseline for this changelog. For earlier history, see the [Git tags](https://github.com/samplics-org/svy/tags).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-rs-v0.22.0...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-rs-v0.22.1...HEAD
+[0.22.1]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.22.1
 [0.22.0]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.22.0
 [0.21.0]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.21.0
 [0.20.0]: https://github.com/samplics-org/svy/releases/tag/svy-rs-v0.20.0
