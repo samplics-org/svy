@@ -33,7 +33,7 @@ def milk_data():
 
 def test_fh_milk_reml_full_reproduction(milk_data):
     """
-    Integration Test: Replicates 'examples/fh_milk.py' and asserts
+    Integration Test: Replicates 'examples/area/fh_milk.py' and asserts
     exact numerical results against the known R 'sae' package baseline.
     """
 

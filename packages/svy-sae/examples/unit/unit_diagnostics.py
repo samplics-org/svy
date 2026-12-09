@@ -1,4 +1,4 @@
-# examples/unit_diagnostics.py
+# examples/unit/unit_diagnostics.py
 # Unit-level diagnostics for a BHF EBLUP and a Box-Cox EBP on the synthetic survey.
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import polars as pl
 from svy_sae import UnitLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "tests" / "svy_sae" / "data"
+DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
 
 sample = pl.read_csv(DATA_DIR / "sae_sample_20251230.csv")
 census = pl.read_csv(DATA_DIR / "sae_census_20251230.csv")

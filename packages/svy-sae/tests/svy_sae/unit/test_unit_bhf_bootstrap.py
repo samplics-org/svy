@@ -29,7 +29,7 @@ from svy_sae.kernels.unit.bootstrap import fit_lmm_reml_newton_batched
 DATA_DIR = Path(__file__).parents[1] / "data"
 
 #: MSE per county from R's sae::pbmseBHF on cornsoybean, as used in
-#: examples/eblup_cornsoybean.py.
+#: examples/unit/eblup_cornsoybean.py.
 R_BOOTSTRAP_MSE = {
     1: 79.98240,
     2: 74.29900,

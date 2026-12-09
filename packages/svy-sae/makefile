@@ -40,9 +40,9 @@ test-slow:
 .PHONY: examples
 examples:
 	@echo "▶ Running EBP Poverty Example..."
-	uv run examples/ebp_poverty.py
+	uv run examples/unit/ebp_poverty.py
 	@echo "▶ Running FH Milk Example..."
-	uv run examples/fh_milk.py
+	uv run examples/area/fh_milk.py
 
 # ====== benchmarks ======
 # Local only, never CI. The baseline stores absolute milliseconds, which mean

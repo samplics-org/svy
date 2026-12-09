@@ -1,4 +1,4 @@
-# examples/proximity_points.py
+# examples/proximity/proximity_points.py
 # Spatial Fay-Herriot with neighbours from district centroids (longitude, latitude).
 import numpy as np
 import polars as pl

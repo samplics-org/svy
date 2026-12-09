@@ -1,16 +1,16 @@
 from pathlib import Path
 
-import svy
+import polars as pl
 
 from svy_sae import UnitLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 
 # 1. Load Data
 # Ensure you have the CSV files in data/R/
-smp_df = svy.io.read_csv(DATA_DIR / "R/cornsoybean.csv")
-pop_df = svy.io.read_csv(DATA_DIR / "R/cornsoybeanmeans.csv")
+smp_df = pl.read_csv(DATA_DIR / "R/cornsoybean.csv")
+pop_df = pl.read_csv(DATA_DIR / "R/cornsoybeanmeans.csv")
 
 print(f"Fitting model on {smp_df.height} units...")
 

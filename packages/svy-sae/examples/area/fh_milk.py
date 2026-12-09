@@ -1,4 +1,4 @@
-# examples/fh_milk.py
+# examples/area/fh_milk.py
 from pathlib import Path
 
 import polars as pl
@@ -8,10 +8,10 @@ import svy
 from svy_sae import AreaLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 
 
-agg_df = svy.io.read_csv(DATA_DIR / "R/milk.csv").with_columns(variance=pl.col("SD") ** 2)
+agg_df = pl.read_csv(DATA_DIR / "R/milk.csv").with_columns(variance=pl.col("SD") ** 2)
 
 print(f"Fitting model on {agg_df.height} areas (Unscaled)...")
 model = AreaLevel(agg_df)

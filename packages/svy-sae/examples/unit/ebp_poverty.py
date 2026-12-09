@@ -2,16 +2,14 @@ from pathlib import Path
 
 import polars as pl
 
-import svy
-
 from svy_sae import Indicator, UnitLevel
 
 
-DATA_DIR = Path(__file__).parents[1] / "data"
+DATA_DIR = Path(__file__).parents[2] / "data"
 
 
-df_sample = svy.io.read_csv(DATA_DIR / "R/incomedata.csv")
-df_pop = svy.io.read_csv(DATA_DIR / "R/Xoutsamp.csv")
+df_sample = pl.read_csv(DATA_DIR / "R/incomedata.csv")
+df_pop = pl.read_csv(DATA_DIR / "R/Xoutsamp.csv")
 
 feature_cols = ["age2", "age3", "age4", "age5", "nat1", "educ1", "educ3", "labor1", "labor2"]
 
