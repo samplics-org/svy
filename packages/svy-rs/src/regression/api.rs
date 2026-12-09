@@ -52,13 +52,16 @@ fn to_tuple(level: String, r: GlmResult) -> GlmTuple {
     )
 }
 
-fn column_to_series(df: &DataFrame, name: &str) -> PyResult<Series> {
+pub(super) fn column_to_series(df: &DataFrame, name: &str) -> PyResult<Series> {
     df.column(name)
         .map_err(|e| to_py_err(&RegressionError::InputColumn(e)))
         .map(|c| c.as_materialized_series().clone())
 }
 
-fn optional_column_to_series(df: &DataFrame, name: &Option<String>) -> PyResult<Option<Series>> {
+pub(super) fn optional_column_to_series(
+    df: &DataFrame,
+    name: &Option<String>,
+) -> PyResult<Option<Series>> {
     match name {
         Some(n) => column_to_series(df, n).map(Some),
         None => Ok(None),

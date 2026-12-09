@@ -59,6 +59,22 @@ pub enum RegressionError {
     #[error("GLM needs more observations than parameters: n_obs={n_obs}, k={k}")]
     TooFewObservations { n_obs: usize, k: usize },
 
+    #[error("ordinal response needs at least 2 levels, got {0}")]
+    OrdinalLevels(usize),
+
+    #[error("ordinal response at row {row} is {value}, not a level code in 0..{n_levels}")]
+    OrdinalCode {
+        row: usize,
+        value: f64,
+        n_levels: usize,
+    },
+
+    #[error(
+        "ordinal response level {0} has no weight in the fit, so the cut points \
+         next to it are not identified"
+    )]
+    OrdinalEmptyLevel(usize),
+
     #[error("GLM failed on {n_failed} of {total} levels of '{by}' ({levels}): {source}")]
     LevelsFailed {
         n_failed: usize,
@@ -97,9 +113,13 @@ impl Coded for RegressionError {
     fn code(&self) -> &'static str {
         match self {
             Self::UnsupportedFamily(_) | Self::UnsupportedLink(_) => "INVALID_CHOICE",
-            Self::ThetaMissing | Self::WolsEmpty | Self::MissingData | Self::InputColumn(_) => {
-                "INVALID_VALUE"
-            }
+            Self::ThetaMissing
+            | Self::WolsEmpty
+            | Self::MissingData
+            | Self::InputColumn(_)
+            | Self::OrdinalLevels(_)
+            | Self::OrdinalCode { .. } => "INVALID_VALUE",
+            Self::OrdinalEmptyLevel(_) => "INSUFFICIENT_OBSERVATIONS",
             Self::ThetaInvalid(_) => "NB_THETA_INVALID",
             Self::PearsonZero => "NB_THETA_UNDEFINED",
             Self::ThetaDiverged(_) => "NB_THETA_DIVERGED",
@@ -130,7 +150,10 @@ impl Coded for RegressionError {
             | Self::DimensionMismatch { .. }
             | Self::WolsEmpty
             | Self::MissingData
-            | Self::InputColumn(_) => true,
+            | Self::InputColumn(_)
+            | Self::OrdinalLevels(_)
+            | Self::OrdinalCode { .. }
+            | Self::OrdinalEmptyLevel(_) => true,
             Self::PearsonZero
             | Self::ThetaDiverged(_)
             | Self::InfoNotInvertible

@@ -175,3 +175,49 @@ def test_glm_invalid_input_is_a_coded_value_error(glm_df, change, code, message)
         ps.fit_glm_rs(**kwargs)
     assert info.value.code == code
     assert message in str(info.value)
+
+
+@pytest.fixture
+def ordinal_df():
+    return pl.DataFrame(
+        {
+            "o": [0, 1, 2, 0, 1, 2, 1, 0],
+            "x": [1.0, 2.0, 3.0, 3.0, 1.0, 2.0, 2.0, 1.0],
+            "flat": [2.0] * 8,
+            "w": [1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0],
+        }
+    )
+
+
+ORDINAL_INVALID_INPUT = [
+    (
+        {"o": [0, 1, 3, 0, 1, 2, 1, 0]},
+        "INVALID_VALUE",
+        "ordinal response at row 2 is 3, not a level code in 0..3",
+    ),
+    (
+        {"n_levels": 4},
+        "INSUFFICIENT_OBSERVATIONS",
+        "ordinal response level 3 has no weight in the fit",
+    ),
+    ({"n_levels": 1}, "INVALID_VALUE", "ordinal response needs at least 2 levels, got 1"),
+    # R svyolr spells the logit link "logistic"
+    ({"link": "logistic"}, "INVALID_CHOICE", "Unsupported link: logistic"),
+    ({"x_names": ["x", "flat"]}, "RANK_DEFICIENT", "'flat' is collinear"),
+]
+
+
+@pytest.mark.parametrize(("change", "code", "message"), ORDINAL_INVALID_INPUT)
+def test_ordinal_invalid_input_is_a_coded_value_error(ordinal_df, change, code, message):
+    from svy_rs import _internal
+
+    change = dict(change)
+    data = ordinal_df
+    if "o" in change:
+        data = data.with_columns(o=pl.Series(change.pop("o")))
+    kwargs = {"y_name": "o", "x_names": ["x"], "n_levels": 3, "weight_name": "w", "data": data}
+    kwargs.update(change)
+    with pytest.raises(ps.KernelValueError) as info:
+        _internal.fit_ordinal_rs(**kwargs)
+    assert info.value.code == code
+    assert message in str(info.value)
