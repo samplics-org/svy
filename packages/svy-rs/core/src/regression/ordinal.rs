@@ -17,7 +17,8 @@ use crate::estimation::calib_sweep::CalibSweep;
 use crate::estimation::taylor::SingletonRule;
 use crate::regression::error::{RResult, RegressionError};
 use crate::regression::glm::{
-    check_lengths, check_rank, design_codes, design_vcov_of_totals, invert_matrix, norm_cdf,
+    SEPARATION_RESOLUTION, Separation, check_lengths, check_rank, design_codes,
+    design_vcov_of_totals, invert_matrix, norm_cdf,
 };
 
 /// Past this `exp` overflows; the CDFs are flat there anyway.
@@ -226,12 +227,15 @@ pub struct OrdinalResult {
     pub n_obs: usize,
     /// Whether the Newton step met the tolerance rather than exhausting `max_iter`.
     pub converged: bool,
+    /// Set when the fit pushed rows to probability 1; the Gram is over beta, then the cut points.
+    pub separation: Option<Separation>,
 }
 
 pub struct OrdinalRepFit {
     pub params: Vec<f64>,
     pub iterations: u32,
     pub converged: bool,
+    pub separation: Option<Separation>,
 }
 
 /// The parallel-lines test's binary fits, `Y <= j` against `Y > j` with the ordinal link, one per cut.
@@ -243,11 +247,14 @@ pub struct ParallelResult {
     pub iterations: Vec<u32>,
     pub n_obs: usize,
     pub converged: Vec<bool>,
+    /// Per cut, over that cut's beta and kappa.
+    pub separation: Vec<Option<Separation>>,
 }
 
 pub struct ParallelRepFit {
     pub params: Vec<f64>,
     pub converged: Vec<bool>,
+    pub separation: Vec<Option<Separation>>,
 }
 
 fn values(s: &Series, what: &'static str) -> RResult<Vec<f64>> {
@@ -646,6 +653,7 @@ pub fn fit_ordinal(
         singleton,
         domain_mask,
     )?;
+    let separation = separation_check(&prep, &wt, &fit.theta, deviance, tol);
     Ok(OrdinalResult {
         params: fit.theta,
         cov_params,
@@ -653,6 +661,7 @@ pub fn fit_ordinal(
         iterations: fit.iterations,
         n_obs: wt.n_obs,
         converged: fit.converged,
+        separation,
     })
 }
 
@@ -686,7 +695,9 @@ pub fn fit_ordinal_reps(
         .map(|w| {
             let wt = weigh(&prep, w, domain_mask)?;
             let fit = newton(&prep, &wt, start.to_vec(), tol, max_iter)?;
+            let deviance = -2.0 * loglik(&prep, &wt, &fit.theta);
             Ok(OrdinalRepFit {
+                separation: separation_check(&prep, &wt, &fit.theta, deviance, tol),
                 params: fit.theta,
                 iterations: fit.iterations,
                 converged: fit.converged,
@@ -755,6 +766,7 @@ pub fn fit_ordinal_parallel(
         iterations: fits.iter().map(|f| f.iterations).collect(),
         n_obs: wt.n_obs,
         converged: fits.iter().map(|f| f.converged).collect(),
+        separation: cut_separations(&bin, &cuts, &fits, tol),
     })
 }
 
@@ -792,7 +804,8 @@ pub fn fit_ordinal_parallel_reps(
         .par_iter()
         .map(|w| {
             let wt = weigh(&prep, w, domain_mask)?;
-            let fits = cut_weightings(&wt, prep.q)
+            let cuts = cut_weightings(&wt, prep.q);
+            let fits = cuts
                 .iter()
                 .zip(start.chunks(m))
                 .map(|(cw, s)| newton(&bin, cw, s.to_vec(), tol, max_iter))
@@ -800,9 +813,99 @@ pub fn fit_ordinal_parallel_reps(
             Ok(ParallelRepFit {
                 params: fits.iter().flat_map(|f| f.theta.iter().copied()).collect(),
                 converged: fits.iter().map(|f| f.converged).collect(),
+                separation: cut_separations(&bin, &cuts, &fits, tol),
             })
         })
         .collect())
+}
+
+fn cut_separations(
+    bin: &Prepared,
+    cuts: &[Weighted],
+    fits: &[Newton],
+    tol: f64,
+) -> Vec<Option<Separation>> {
+    cuts.iter()
+        .zip(fits)
+        .map(|(cw, f)| {
+            let deviance = -2.0 * loglik(bin, cw, &f.theta);
+            separation_check(bin, cw, &f.theta, deviance, tol)
+        })
+        .collect()
+}
+
+/// GLM's rule: rows whose deviance share is below what the fit resolves sit at probability 1.
+///
+/// A recession direction moves only those rows, so it keeps every other row's finite cut edges,
+/// `kappa_j - x'beta`, fixed: it is in the null space of the Gram of their `(-x, e_j)`, returned.
+fn separation_check(
+    prep: &Prepared,
+    wt: &Weighted,
+    theta: &[f64],
+    deviance: f64,
+    tol: f64,
+) -> Option<Separation> {
+    let (n, k, q) = (prep.n, prep.k, prep.q);
+    let p = k + q;
+    let resolution = SEPARATION_RESOLUTION * tol * (deviance + 0.1);
+    let partials = over_row_chunks(n, |rows| {
+        let mut acc = vec![0.0; p * p];
+        let mut boundary = 0usize;
+        for i in rows {
+            let wi = wt.w[i];
+            if wi == 0.0 {
+                continue;
+            }
+            let code = wt.codes[i];
+            if terms_at(prep, theta, code, i).is_some_and(|t| -2.0 * wi * t.log_p < resolution) {
+                boundary += 1;
+                continue;
+            }
+            let edges = [code.checked_sub(1), (code < q).then_some(code)];
+            for cut in edges.into_iter().flatten() {
+                let z = |a: usize| {
+                    if a < k {
+                        -prep.x[a * n + i]
+                    } else if a == k + cut {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                };
+                for a in 0..p {
+                    let wa = wi * z(a);
+                    if wa == 0.0 {
+                        continue;
+                    }
+                    for b in a..p {
+                        acc[a * p + b] += wa * z(b);
+                    }
+                }
+            }
+        }
+        (boundary, acc)
+    });
+    let boundary_rows: usize = partials.iter().map(|(b, _)| b).sum();
+    if boundary_rows == 0 {
+        return None;
+    }
+    let mut gram = vec![0.0; p * p];
+    for (_, acc) in &partials {
+        for a in 0..p {
+            for b in a..p {
+                gram[a * p + b] += acc[a * p + b];
+            }
+        }
+    }
+    for a in 0..p {
+        for b in 0..a {
+            gram[a * p + b] = gram[b * p + a];
+        }
+    }
+    Some(Separation {
+        boundary_rows,
+        gram,
+    })
 }
 
 /// `U (-H)^-1`, column-major n x p: per-row weighted scores times the inverse information, as R's svyolr.
@@ -2504,5 +2607,193 @@ mod tests {
             .collect();
         let e = run(&o4(), &starved);
         assert!(matches!(e, RegressionError::OrdinalEmptyLevel(2)), "{e}");
+    }
+
+    const SEP_N: usize = 90;
+
+    /// Three levels from x and noise; every third row has dummy `c` = 1 and sits at `c_level`.
+    fn sep_data(c_level: f64) -> (Series, Vec<Series>, Vec<bool>) {
+        let x: Vec<f64> = (0..SEP_N).map(|i| (i as f64 * 1.7).sin()).collect();
+        let is_c: Vec<bool> = (0..SEP_N).map(|i| i % 3 == 2).collect();
+        let y: Vec<f64> = (0..SEP_N)
+            .map(|i| {
+                let s = x[i] + (i as f64 * 2.3).cos();
+                match (is_c[i], s) {
+                    (true, _) => c_level,
+                    (false, s) if s < -0.4 => 0.0,
+                    (false, s) if s < 0.6 => 1.0,
+                    _ => 2.0,
+                }
+            })
+            .collect();
+        let c: Vec<f64> = is_c.iter().map(|&b| f64::from(u8::from(b))).collect();
+        (
+            series("y", &y),
+            vec![series("x", &x), series("c", &c)],
+            is_c,
+        )
+    }
+
+    fn sep_fit(c_level: f64, link: &str, x: &[Series], mask: Option<&[bool]>) -> OrdinalResult {
+        fit_ordinal(
+            &sep_data(c_level).0,
+            x,
+            3,
+            &series("w", &[1.0; SEP_N]),
+            None,
+            None,
+            None,
+            None,
+            mask,
+            link,
+            1e-10,
+            100,
+            None,
+            SingletonRule::NONE,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_level_holding_a_dummy_separates_and_the_rest_fit_the_other_rows() {
+        let codes = |c_level: f64| -> Vec<f64> {
+            let y = sep_data(c_level).0;
+            y.f64().unwrap().into_no_null_iter().collect()
+        };
+        for c_level in [0.0, 2.0] {
+            let (_, x, is_c) = sep_data(c_level);
+            let y = codes(c_level);
+            for link in LINKS {
+                let r = sep_fit(c_level, link, &x, None);
+                assert!(!r.converged, "{link}: the dummy runs off to infinity");
+                let sep = r.separation.as_ref().expect("separated");
+                assert_eq!(sep.boundary_rows, SEP_N / 3, "{link}");
+                // Gram over (x, c, kappa_0, kappa_1): c is 0 on every row left.
+                for a in 0..4 {
+                    assert_eq!(sep.gram[4 + a], 0.0);
+                    assert_eq!(sep.gram[a * 4 + 1], 0.0);
+                }
+                // kappa_j is an edge of the rows at levels j and j + 1.
+                for j in 0..2 {
+                    let rows = (0..SEP_N)
+                        .filter(|&i| !is_c[i] && (y[i] == j as f64 || y[i] == j as f64 + 1.0))
+                        .count();
+                    assert_eq!(sep.gram[(2 + j) * 4 + 2 + j], rows as f64, "{link}");
+                }
+                // The separated rows' likelihood is 1 in the limit: the rest is the fit without them.
+                let keep: Vec<bool> = is_c.iter().map(|&b| !b).collect();
+                let rest = sep_fit(c_level, link, &x[..1], Some(&keep));
+                assert!(rest.converged && rest.separation.is_none());
+                assert_all_close(&[r.params[0], r.params[2], r.params[3]], &rest.params, 1e-8);
+            }
+        }
+    }
+
+    #[test]
+    fn a_dummy_held_in_the_middle_level_is_identified_but_separates_each_cut() {
+        let (y, x, _) = sep_data(1.0);
+        for link in LINKS {
+            let r = sep_fit(1.0, link, &x, None);
+            assert!(r.converged && r.separation.is_none(), "{link}");
+            let par = fit_ordinal_parallel(
+                &y,
+                &x,
+                3,
+                &series("w", &[1.0; SEP_N]),
+                None,
+                None,
+                None,
+                None,
+                None,
+                link,
+                1e-10,
+                100,
+                None,
+                SingletonRule::NONE,
+            )
+            .unwrap();
+            // Above the first cut and below the second: c separates both binary fits.
+            assert_eq!(par.converged, [false, false], "{link}");
+            for sep in &par.separation {
+                let sep = sep.as_ref().expect("separated cut");
+                assert_eq!(sep.boundary_rows, SEP_N / 3, "{link}");
+                for a in 0..3 {
+                    assert_eq!(sep.gram[3 + a], 0.0);
+                    assert_eq!(sep.gram[a * 3 + 1], 0.0);
+                }
+            }
+        }
+    }
+
+    /// No coefficient is unidentified: no record, or rows at the boundary that leave the Gram full rank.
+    fn identifies_all(sep: &Option<Separation>) -> bool {
+        let Some(sep) = sep else {
+            return true;
+        };
+        let p = (sep.gram.len() as f64).sqrt() as usize;
+        let g = |a: usize, b: usize| sep.gram[a * p + b];
+        // svy's rule: eigenvalues of the diagonally normalized Gram, null below 1e-10.
+        let normalized = Mat::<f64>::from_fn(p, p, |a, b| g(a, b) / (g(a, a) * g(b, b)).sqrt());
+        let ev = normalized.self_adjoint_eigenvalues(Side::Lower).unwrap();
+        ev.iter().all(|&e| e > 1e-10)
+    }
+
+    #[test]
+    fn identified_fits_leave_every_coefficient_identified() {
+        for link in LINKS {
+            let r = fit(link, &W, None, None);
+            assert!(identifies_all(&r.separation), "{link}");
+            if link != "cauchit" {
+                let par = parallel(link, &W, None, None);
+                assert!(par.separation.iter().all(identifies_all), "{link}");
+            }
+        }
+        // cloglog's double-exponential tail puts ordinary rows at probability 1.
+        let par = parallel("cloglog", &W, None, None);
+        assert!(par.separation.iter().any(Option::is_some));
+    }
+
+    #[test]
+    fn replicate_and_cut_refits_carry_their_own_separation() {
+        let (y, x, _) = sep_data(2.0);
+        let start = sep_fit(2.0, "logit", &x, None).params;
+        let reps = fit_ordinal_reps(
+            &y,
+            &x,
+            3,
+            &[series("r1", &[1.0; SEP_N]), series("r2", &[2.0; SEP_N])],
+            None,
+            None,
+            "logit",
+            &start,
+            1e-10,
+            100,
+        )
+        .unwrap();
+        for fit in &reps {
+            let sep = fit
+                .as_ref()
+                .unwrap()
+                .separation
+                .as_ref()
+                .expect("separated");
+            assert_eq!(sep.boundary_rows, SEP_N / 3);
+        }
+
+        // JKn replicate 2 of the R fixture separates only its first cut.
+        let full = parallel("probit", &W, None, None).params;
+        let cut_reps =
+            parallel_reps(&[series("r2", &jkn(2)), series("r1", &jkn(1))], &full).unwrap();
+        let separated = cut_reps[0].as_ref().unwrap();
+        assert!(separated.separation[0].is_some());
+        assert!(separated.separation[1..].iter().all(Option::is_none));
+        assert!(
+            cut_reps[1]
+                .as_ref()
+                .unwrap()
+                .separation
+                .iter()
+                .all(Option::is_none)
+        );
     }
 }
