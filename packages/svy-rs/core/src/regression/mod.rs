@@ -2,5 +2,6 @@
 pub mod error;
 pub mod glm;
 pub mod negbin;
+pub mod ordinal;
 pub mod special;
 pub mod wols;

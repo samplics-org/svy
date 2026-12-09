@@ -614,7 +614,7 @@ pub fn design_vcov_of_totals(
 }
 
 /// Raise on aliased columns by R's "first columns win" pivot-free Cholesky, rather than reporting NA coefficients.
-pub(super) fn check_rank(XtWX: &Mat<f64>, k: usize, cols: &[Series]) -> RResult<()> {
+pub(crate) fn check_rank(XtWX: &Mat<f64>, k: usize, cols: &[Series]) -> RResult<()> {
     // An aliased column leaves ~1e-16 of its norm, one at R^2 = 0.999999 leaves 1e-6: five orders either side.
     const ALIAS_TOL: f64 = 1e-11;
 

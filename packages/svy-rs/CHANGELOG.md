@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Added
+
+- `fit_ordinal_rs` and `fit_ordinal_reps_rs`: cumulative-link (ordinal) regression, `P(Y <= j) = F(kappa_j - x'beta)`, on level codes `0..n_levels`. Links `logit`, `probit`, `cloglog`, `loglog` and `cauchit` with MASS `polr`'s meanings. Newton–Raphson on analytic derivatives from the null model's cut points, halving any step that unorders the cut points or lowers the likelihood. The covariance is R `svyolr`'s design-based sandwich, with domains (`where_col`), the calibration sweep and the singleton rule as the GLM fit takes them; replicate refits start from the full-sample fit, as `svyolr` on a replicate design. Matches `svyolr` to 1e-6 after two corrections to it: its `"cloglog"` fits `loglog`, and it bounds the cut points at ±100 instead of ±∞, which moves cauchit fits. A response code outside the levels, a level with no weight, fewer than two levels, or a predictor collinear with the cut points raises.
+
 ## [0.22.1] — 2026-12-09
 
 ### Fixed
