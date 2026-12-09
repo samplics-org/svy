@@ -3,16 +3,14 @@ from pathlib import Path
 
 import polars as pl
 
-import svy
-
 from svy_sae import AreaLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "data"
 
 # Direct estimates of mean income per district, and district covariates.
-smp_agg = svy.io.read_csv(DATA_DIR / "R/eusilcA_smpAgg.csv").select("Domain", "Mean", "Var_Mean")
-pop_agg = svy.io.read_csv(DATA_DIR / "R/eusilcA_popAgg.csv")
+smp_agg = pl.read_csv(DATA_DIR / "R/eusilcA_smpAgg.csv").select("Domain", "Mean", "Var_Mean")
+pop_agg = pl.read_csv(DATA_DIR / "R/eusilcA_popAgg.csv")
 
 # 1. Covariates are read from pop_data, so the two frames need no join.
 results = AreaLevel(smp_agg).fh(

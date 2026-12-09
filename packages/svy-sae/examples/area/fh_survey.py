@@ -10,9 +10,8 @@ from svy_sae import AreaLevel, smooth_variance
 
 DATA_DIR = Path(__file__).parents[2] / "data/WB"
 
-survey = svy.io.read_csv(DATA_DIR / "WLD_2023_SYNTH-SVY-HLD-EN_v01_M.csv")
-sample = svy.Sample(
-    data=survey,
+sample = svy.io.read_csv(
+    DATA_DIR / "WLD_2023_SYNTH-SVY-HLD-EN_v01_M.csv",
     design=svy.Design(stratum=["geo1", "urbrur"], psu="ea", wgt="hhweight", singleton="center"),
 )
 
