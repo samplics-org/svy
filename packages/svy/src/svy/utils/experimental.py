@@ -1,5 +1,5 @@
 # svy/utils/experimental.py
-"""Mark a function experimental: it may change in any release, without a deprecation period."""
+"""Mark a function or class experimental: it may change in any release, without a deprecation period."""
 
 from __future__ import annotations
 
@@ -25,18 +25,12 @@ def _marked(doc: str | None) -> str:
     return f"{summary}\n\n{_NOTE}\n{rest}" if rest else f"{summary}\n\n{_NOTE}"
 
 
-def experimental(fn: F) -> F:
-    """Warn on the first call, and note on every result, that ``fn`` is experimental.
-
-    The warning is not recorded in ``sample.warnings``: it is about svy, not the data.
-    """
-    name = fn.__qualname__
-
+def _warning_first(fn: Callable[..., Any], name: str, kind: str) -> Callable[..., Any]:
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         note = ExperimentalWarning(
             code=Code.EXPERIMENTAL,
-            title="Experimental method",
+            title=f"Experimental {kind}",
             detail=f"{name}() is experimental; it may change in any release, "
             "without a deprecation period.",
             hint="Silence it with warnings.filterwarnings('ignore', "
@@ -49,6 +43,22 @@ def experimental(fn: F) -> F:
         add_findings = getattr(result, "_add_findings", None)
         return add_findings([note]) if callable(add_findings) else result
 
-    wrapper.__doc__ = _marked(fn.__doc__)
+    return wrapper
+
+
+def experimental(obj: F) -> F:
+    """Warn on the first call, and note on every result, that ``obj`` is experimental.
+
+    A class warns on its first construction. The warning is not recorded in
+    ``sample.warnings``: it is about svy, not the data.
+    """
+    name = obj.__qualname__
+    if inspect.isclass(obj):
+        obj.__init__ = _warning_first(obj.__init__, name, "class")  # type: ignore[misc]
+        obj.__doc__ = _marked(obj.__doc__)
+        obj.__svy_experimental__ = True  # type: ignore[attr-defined]
+        return obj
+    wrapper = _warning_first(obj, name, "method")
+    wrapper.__doc__ = _marked(obj.__doc__)
     wrapper.__svy_experimental__ = True  # type: ignore[attr-defined]
     return wrapper  # type: ignore[return-value]

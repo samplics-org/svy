@@ -48,7 +48,7 @@ from svy.core.expr import (
 from svy.core.functions import combine_samples
 from svy.core.repwgts import BootstrapWgts, BrrWgts, JackknifeWgts, SdrWgts
 from svy.core.sample import Sample
-from svy.core.terms import RE, Cat, Cross
+from svy.core.terms import RE, Cat, Cross, Ord
 from svy.errors import SvyError, SvyWarning
 from svy.estimation import estd
 from svy.size import Power, SampleSize
@@ -97,6 +97,7 @@ __all__ = [
     "max_horizontal",
     # --- Model terms ---
     "Cat",
+    "Ord",
     "Cross",
     "RE",
     # --- Inputs ---

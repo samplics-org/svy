@@ -48,6 +48,7 @@ from svy.core.singleton import (
     singleton_config,
     taylor_singleton_method,
 )
+from svy.core.terms import Ord
 from svy.core.types import (
     Category,
     Number,
@@ -373,6 +374,13 @@ class Categorical:
         design = self._sample._design
 
         for param, value in (("row", row), ("col", col)):
+            if isinstance(value, Ord):
+                raise EstimationError.ord_not_accepted(
+                    where="Sample.categorical.tabulate",
+                    param=param,
+                    term=value,
+                    use=f"the column name {value.name!r}",
+                )
             if value is not None and not isinstance(value, str):
                 raise EstimationError.invalid_type(
                     where="Sample.categorical.tabulate",

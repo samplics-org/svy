@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`svy.Ord(name, levels=None)`, an ordered categorical term (experimental).** `levels=None` orders the values as `Cat` does (numeric codes ascend, an Enum keeps its order); `levels=[...]` gives the order and must list every observed value once, so a String column can be ordered. As a GLM predictor, `x=[svy.Ord("sat", levels=["low", "mid", "high"])]` gives `Cat`'s dummies with the first level as reference. Calibration, raking, poststratification cells and `tabulate` refuse it (`ORD_NOT_ACCEPTED`); a duplicate level raises `ORD_LEVEL_DUPLICATE` and an observed value missing from `levels` raises `ORD_LEVEL_MISSING`. `@experimental` now also marks a class, warning on its first construction.
+
 ### Changed
 
 - The two-sample `ttest` and `ranktest` header names the groups in the order `diff` subtracts them: `Groups: sex = [Male - Female]` instead of `[Female vs Male]`. The numbers are unchanged.

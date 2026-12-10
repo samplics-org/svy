@@ -173,6 +173,8 @@ class _Surface:
         elif (sig := self.signature(cls)) is not None:
             out["init"] = sig
         out["attributes"] = self.describe_attributes(cls)
+        if cls.__dict__.get("__svy_experimental__", False):
+            out["experimental"] = True
         return out
 
     def describe_attributes(self, cls: type) -> dict[str, Any]:

@@ -16,7 +16,7 @@ from typing import Any, Mapping
 import numpy as np
 import polars as pl
 
-from svy.core.terms import Cat, Cross, Feature
+from svy.core.terms import Cat, Cross, Feature, Ord
 from svy.core.types import Category
 from svy.errors import Code, DataError, WeightingError
 from svy.weighting._keys import _NOT_FOUND, LevelIndex, _Ambiguous, match_keys, target_vector
@@ -115,6 +115,10 @@ def _expand_term(
 
         return out_exprs, out_labs
 
+    if isinstance(term, Ord):
+        raise WeightingError.ord_not_accepted(
+            where=where, param="controls", term=term, use=f"svy.Cat({term.name!r})"
+        )
     raise WeightingError.term_invalid(where=where, term=term)
 
 
