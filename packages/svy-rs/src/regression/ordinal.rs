@@ -6,6 +6,7 @@ use pyo3_polars::PyDataFrame;
 use svy_core::estimation::calib_sweep::make_calib;
 use svy_core::estimation::taylor::SingletonRule;
 use svy_core::regression::error::RegressionError;
+use svy_core::regression::glm::Separation;
 use svy_core::regression::ordinal::{
     fit_ordinal, fit_ordinal_parallel, fit_ordinal_parallel_reps, fit_ordinal_reps,
 };
@@ -14,17 +15,38 @@ use super::api::{column_to_series, optional_column_to_series};
 use crate::errors::to_py_err;
 use crate::estimation::into_contiguous;
 
-/// (params: beta then cut points, row-major covariance, deviance, iterations, n_obs, converged).
-type OrdinalTuple = (Vec<f64>, Vec<f64>, f64, u32, usize, bool);
+/// The fit's (boundary rows, row-major Gram of the other rows), as the GLM's.
+type SeparationTuple = Option<(usize, Vec<f64>)>;
 
-/// One replicate refit: its parameters and whether it converged, or the error.
-type OrdinalRepFit = (Option<Vec<f64>>, bool, Option<String>);
+/// (params: beta then cut points, row-major covariance, deviance, iterations, n_obs, converged, separation).
+type OrdinalTuple = (Vec<f64>, Vec<f64>, f64, u32, usize, bool, SeparationTuple);
 
-/// (params: beta then kappa per cut, row-major joint covariance, iterations per cut, n_obs, converged per cut).
-type ParallelTuple = (Vec<f64>, Vec<f64>, Vec<u32>, usize, Vec<bool>);
+/// One replicate refit: its parameters, whether it converged and its separation, or the error.
+type OrdinalRepFit = (Option<Vec<f64>>, bool, SeparationTuple, Option<String>);
 
-/// One replicate's cut refits: their parameters and whether each converged, or the error.
-type ParallelRepFit = (Option<Vec<f64>>, Vec<bool>, Option<String>);
+/// (params: beta then kappa per cut, row-major joint covariance, then per cut: iterations, n_obs, converged, separation).
+type ParallelTuple = (
+    Vec<f64>,
+    Vec<f64>,
+    Vec<u32>,
+    usize,
+    Vec<bool>,
+    Vec<SeparationTuple>,
+);
+
+/// One replicate's cut refits: their parameters, and per cut whether it converged and its separation; or the error.
+type ParallelRepFit = (
+    Option<Vec<f64>>,
+    Vec<bool>,
+    Vec<SeparationTuple>,
+    Option<String>,
+);
+
+fn separation_tuples(seps: Vec<Option<Separation>>) -> Vec<SeparationTuple> {
+    seps.into_iter()
+        .map(|s| s.map(|s| (s.boundary_rows, s.gram)))
+        .collect()
+}
 
 fn domain_mask(df: &DataFrame, where_col: &Option<String>) -> PyResult<Option<Vec<bool>>> {
     let Some(name) = where_col else {
@@ -140,6 +162,7 @@ pub(crate) fn fit_ordinal_rs(
         r.iterations,
         r.n_obs,
         r.converged,
+        r.separation.map(|s| (s.boundary_rows, s.gram)),
     ))
 }
 
@@ -199,8 +222,13 @@ pub(crate) fn fit_ordinal_reps_rs(
     Ok(fits
         .into_iter()
         .map(|f| match f {
-            Ok(r) => (Some(r.params), r.converged, None),
-            Err(e) => (None, false, Some(e.to_string())),
+            Ok(r) => (
+                Some(r.params),
+                r.converged,
+                r.separation.map(|s| (s.boundary_rows, s.gram)),
+                None,
+            ),
+            Err(e) => (None, false, None, Some(e.to_string())),
         })
         .collect())
 }
@@ -295,7 +323,14 @@ pub(crate) fn fit_ordinal_parallel_rs(
             )
         })
         .map_err(|e| to_py_err(&e))?;
-    Ok((r.params, r.cov_params, r.iterations, r.n_obs, r.converged))
+    Ok((
+        r.params,
+        r.cov_params,
+        r.iterations,
+        r.n_obs,
+        r.converged,
+        separation_tuples(r.separation),
+    ))
 }
 
 /// Refit each cut's binary model under each replicate weight, in parallel, from `start` (the full-sample fits).
@@ -354,8 +389,13 @@ pub(crate) fn fit_ordinal_parallel_reps_rs(
     Ok(fits
         .into_iter()
         .map(|f| match f {
-            Ok(r) => (Some(r.params), r.converged, None),
-            Err(e) => (None, Vec::new(), Some(e.to_string())),
+            Ok(r) => (
+                Some(r.params),
+                r.converged,
+                separation_tuples(r.separation),
+                None,
+            ),
+            Err(e) => (None, Vec::new(), Vec::new(), Some(e.to_string())),
         })
         .collect())
 }

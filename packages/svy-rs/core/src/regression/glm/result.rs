@@ -28,4 +28,4 @@ pub struct Separation {
 }
 
 /// In tolerances: separated rows' deviance share stops near 1.6 (logit, log; ~3 cauchit), ordinary rows orders above.
-pub(super) const SEPARATION_RESOLUTION: f64 = 10.0;
+pub(crate) const SEPARATION_RESOLUTION: f64 = 10.0;
