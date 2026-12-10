@@ -34,6 +34,7 @@ from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, as_df
 from svy.glm.glm import GLMFit
 from svy.glm.margins import GLMMargins
+from svy.glm.ordinal import OrdinalFit
 from svy.glm.prediction import GLMPred
 from svy.metadata import CategoryScheme, LabellingCatalog, MetadataStore
 from svy.serialize.structs import (
@@ -59,6 +60,8 @@ from svy.serialize.structs import (
     GroupLevelsData,
     LevelLabelData,
     MetaData,
+    OrdinalFitData,
+    OrdinalStatsData,
     ParamEstData,
     PopSizeData,
     PowerData,
@@ -515,6 +518,43 @@ def _serialize_glm_fit(result: GLMFit) -> GLMFitData:
         stats=_glm_stats_to_data(result.stats),
         coefs=[_glm_coef_to_data(c, dummies) for c in result.coefs],
         feature_names=result.keys(),
+        alpha=_f(result.alpha),
+        variance=result.variance,
+        where=result.where,
+        offset=result.offset,
+        terms=_terms_to_data(term_info),
+        findings=_findings_to_data(result.findings),
+    )
+
+
+@_register(OrdinalFit)
+def _serialize_ordinal_fit(result: OrdinalFit) -> OrdinalFitData:
+    """Serialize ``svy.glm.OrdinalFit``."""
+    term_info = result._term_info or {}
+    dummies = {
+        dummy: (var, level)
+        for var, info in term_info.items()
+        for dummy, level in (info.get("dummies") or [])
+    }
+    st = result.stats
+    labels = result._level_labels
+    return OrdinalFitData(
+        y=result.y,
+        link=result.link,
+        levels=list(result.levels),
+        level_labels=(
+            [LevelLabelData(code=k, label=str(v)) for k, v in labels.items()] if labels else None
+        ),
+        stats=OrdinalStatsData(
+            n=_i(st.n),
+            wald=_fdist_to_data(st.wald),
+            wald_adj=_fdist_to_data(st.wald_adj),
+            deviance=_f(st.deviance),
+            iterations=_i(st.iterations),
+            converged=bool(st.converged),
+        ),
+        coefs=[_glm_coef_to_data(c, dummies) for c in result.coefs],
+        cuts=[_glm_coef_to_data(c) for c in result.cuts],
         alpha=_f(result.alpha),
         variance=result.variance,
         where=result.where,

@@ -1,0 +1,374 @@
+# src/svy/glm/ordinal.py
+"""Result container for ordinal (cumulative link) regression."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
+
+import msgspec
+import numpy as np
+import polars as pl
+
+from msgspec import field
+
+from svy.core.containers import FDist
+from svy.errors import Code, ModelError
+from svy.errors._api import guided_getattr
+from svy.errors._findings import SvyWarning, merge_findings
+from svy.estimation.estimate import with_settings
+from svy.glm.glm import (
+    RATIO_LINKS,
+    GLMCoef,
+    _print_width,
+    _ratio_labels,
+    coef_frame,
+    coef_plain_table,
+    coef_rich_table,
+    term_wald,
+)
+from svy.ui.options import print_option
+from svy.ui.printing import (
+    finding_notes,
+    make_panel,
+    render_rich_to_str,
+    resolve_width,
+)
+from svy.utils.experimental import experimental
+from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
+
+
+if TYPE_CHECKING:
+    from svy.core.terms import Cat
+    from svy.estimation.contrast import Contrast, ContrastExpr
+
+
+# exp(beta) is a cumulative odds ratio only on the logit scale; cut points never.
+ORDINAL_RATIO_LINKS: dict[str, tuple[str, str]] = {"logit": RATIO_LINKS["logit"]}
+
+_EXP_NOTE = (
+    "Std.Err., t and P>|t| are on the link scale; the interval is exp() of the "
+    "link-scale bounds. Cut points stay on the link scale."
+)
+
+
+class OrdinalStats(msgspec.Struct, frozen=True):
+    """Model-level statistics of an ordinal fit; the Wald tests are on the slopes."""
+
+    n: int
+    wald: FDist
+    wald_adj: FDist
+    deviance: float  # -2 sum(w l) / mean(w), as R's svyolr
+    iterations: int
+    converged: bool
+
+
+@experimental
+class OrdinalFit(msgspec.Struct, frozen=True):
+    """A fitted cumulative link model: slopes, cut points and model statistics.
+
+    The model is ``F^-1 P(Y <= j) = kappa_j - x'beta``, R ``svyolr``'s and Stata
+    ``ologit``'s sign convention: a positive slope moves mass to higher levels.
+    """
+
+    __getattr__ = guided_getattr("OrdinalFit", "OrdinalFit")
+
+    y: str
+    link: str
+    #: The outcome's levels, lowest first.
+    levels: tuple[Any, ...]
+    stats: OrdinalStats
+    coefs: list[GLMCoef] = field(default_factory=list)
+    #: One per adjacent pair of levels, named as R names them (``"1|2"``).
+    cuts: list[GLMCoef] = field(default_factory=list)
+    #: Over the slopes, then the cut points.
+    covariance: np.ndarray | None = None
+    offset: str | None = None
+    alpha: float = 0.05
+    variance: str = "Taylor"  # or the replicate method
+    where: str | None = None
+    findings: tuple[SvyWarning, ...] = ()
+    _term_info: dict | None = None
+    _level_labels: dict | None = None  # outcome level -> printed label
+    _exponentiate: bool = False
+    _decimals: int | None = None
+    _print_width: int | None = None
+
+    def style(
+        self,
+        *,
+        exponentiate: bool | None = None,
+        decimals: int | None = None,
+        print_width: int | None = None,
+    ) -> OrdinalFit:
+        """A copy that prints with these settings; the fit itself is unchanged.
+
+        ``exponentiate=True`` shows the slopes as cumulative odds ratios, exp(beta)
+        and exp(CI); it raises for links other than ``logit``. Cut points are
+        never exponentiated.
+        """
+        changes: dict[str, Any] = {}
+        if exponentiate is not None:
+            if exponentiate:
+                _ratio_labels(self.link, ORDINAL_RATIO_LINKS, where="OrdinalFit.style")
+            changes["_exponentiate"] = bool(exponentiate)
+        if decimals is not None:
+            if isinstance(decimals, bool) or not isinstance(decimals, int) or decimals < 0:
+                raise ModelError.invalid_type(
+                    where="OrdinalFit.style",
+                    param="decimals",
+                    got=decimals,
+                    expected="an int >= 0",
+                )
+            changes["_decimals"] = decimals
+        if print_width is not None:
+            changes["_print_width"] = _print_width(print_width, where="OrdinalFit.style")
+        return msgspec.structs.replace(self, **changes) if changes else self
+
+    def _dec(self) -> int:
+        if self._decimals is not None:
+            return self._decimals
+        every = print_option("decimals")
+        return 5 if every is None else every
+
+    def _add_findings(self, found: Sequence[SvyWarning]) -> OrdinalFit:
+        return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
+
+    def _ci_headers(self) -> tuple[str, str]:
+        return f"[{_fmt_level(self.alpha / 2)}", f"{_fmt_level(1 - self.alpha / 2)}]"
+
+    # --- Contrasts & term tests ---
+
+    def keys(self) -> list[str]:
+        """Contrast keys: the slopes' names, then the cut points', in covariance order."""
+        return [c.term for c in self.coefs] + [c.term for c in self.cuts]
+
+    def _estimates(self) -> list[float]:
+        return [c.est for c in self.coefs] + [c.est for c in self.cuts]
+
+    def _design_df(self) -> float:
+        return float(self.cuts[0].wald.df)  # type: ignore[union-attr]
+
+    def contrast(
+        self, contrasts: Mapping[Any, Any] | ContrastExpr, *, alpha: float | None = None
+    ) -> Contrast:
+        """Estimate linear contrasts between coefficients, cut points included.
+
+        ``contrasts`` is a contrast expression over the names in ``keys()``, a
+        sparse ``{name: coef}`` dict, or several named contrasts. Inference is
+        t-based on the fit's design df; ``alpha=None`` uses the fit's.
+        """
+        from svy.estimation.contrast import linear_contrast
+        from svy.utils.checks import validate_alpha
+
+        alpha = self.alpha if alpha is None else validate_alpha(alpha, where="OrdinalFit.contrast")
+        return linear_contrast(
+            self.keys(),
+            np.array(self._estimates(), dtype=float),
+            self.covariance,
+            contrasts,
+            df=self._design_df(),
+            alpha=alpha,
+            variance=self.variance,
+        )
+
+    def term_test(self, term: str | Cat) -> FDist:
+        """Joint Wald test that every slope of a model term is zero, on (q, design df).
+
+        ``term`` is a predictor as passed to ``ordinal`` -- a continuous column, a
+        categorical (by name, ``Cat`` or ``Ord``) -- or one exact coefficient name.
+        """
+        name = getattr(term, "name", term)
+        if not isinstance(name, str):
+            raise ModelError.invalid_type(
+                where="OrdinalFit.term_test", param="term", got=term, expected="a str or Cat"
+            )
+        return term_wald(
+            name,
+            names=self.keys(),
+            est=self._estimates(),
+            covariance=self.covariance,
+            term_info=self._term_info,
+            df_den=self._design_df,
+            where="OrdinalFit.term_test",
+        )
+
+    def to_polars(
+        self,
+        *,
+        component: Literal["coefs", "cuts", "stats"] = "coefs",
+        exponentiate: bool = False,
+    ) -> pl.DataFrame:
+        """
+        One row per slope, per cut point (``component="cuts"``), or one row of
+        model statistics (``component="stats"``).
+
+        ``exponentiate=True`` gives the slopes as cumulative odds ratios, with
+        exp() of the link-scale bounds; ``se``, ``t`` and the p-value stay on
+        the link scale. Logit only, and never for cut points.
+        """
+        return ordinal_frame(self, component=component, exponentiate=exponentiate)
+
+    # --- Printing ---
+
+    def _stats_rows(self, dec: int) -> list[tuple[str, str, str, str]]:
+        st = self.stats
+        return [
+            ("Observations", str(st.n), "Deviance", _fmt_smart(st.deviance)),
+            ("DF Residuals", str(st.wald.df_den), "Iterations", str(st.iterations)),
+            (
+                "F-stat (adj)",
+                _fmt_fixed(st.wald_adj.value, dec=dec),
+                "Prob (F-adj)",
+                _fmt_p(st.wald_adj.p_value),
+            ),
+        ]
+
+    def _coef_header(self) -> str:
+        if not self._exponentiate:
+            return "Coef."
+        return _ratio_labels(self.link, ORDINAL_RATIO_LINKS, where="OrdinalFit")[1]
+
+    def _title(self) -> str:
+        return f"GLM: Ordinal ({self.link})"
+
+    def __rich_console__(self, console, options):
+        yield from self._render_panel()
+
+    def _render_panel(self) -> Any:
+        from rich.console import Group
+        from rich.table import Table as RTable
+        from rich.text import Text
+
+        dec = self._dec()
+        stats_grid = RTable.grid(padding=(0, 2))
+        stats_grid.add_column(style="bold")
+        stats_grid.add_column(justify="right")
+        stats_grid.add_column(style="bold")
+        stats_grid.add_column(justify="right")
+        for r in self._stats_rows(dec):
+            stats_grid.add_row(*r)
+
+        parts: list[Any] = [Text(f"Modeling: {self.y}", style="dim")]
+        if self.where:
+            where_text = Text()
+            where_text.append("where: ", style="dim")
+            where_text.append(self.where)
+            parts.append(where_text)
+        parts += [Text(""), stats_grid, Text("")]
+        if self.coefs:
+            parts.append(
+                coef_rich_table(
+                    self.coefs,
+                    alpha=self.alpha,
+                    dec=dec,
+                    ci_headers=self._ci_headers(),
+                    coef_header=self._coef_header(),
+                    exponentiate=self._exponentiate,
+                )
+            )
+        parts += [
+            Text("Cut points", style="bold"),
+            coef_rich_table(self.cuts, alpha=self.alpha, dec=dec, ci_headers=self._ci_headers()),
+        ]
+        if self._exponentiate:
+            parts.append(Text(_EXP_NOTE, style="dim"))
+        parts.extend(Text(n, style="dim") for n in finding_notes(self.findings))
+        yield make_panel([Group(*parts)], title=self._title(), obj=self, kind="estimate")
+
+    def __plain_str__(self) -> str:
+        dec = self._dec()
+        _L, _V, _R = 13, 12, 13
+
+        def _row(lbl, val, rbl, rval):
+            return f"  {lbl:<{_L}}: {str(val):<{_V}}  {rbl:<{_R}}: {rval}".rstrip()
+
+        lines = [self._title(), f"  Modeling : {self.y}"]
+        if self.where:
+            lines.append(f"  where    : {self.where}")
+        lines += [_row(*r) for r in self._stats_rows(dec)]
+        if self.coefs:
+            lines += ["", "Coefficients:"]
+            lines.append(
+                coef_plain_table(
+                    self.coefs,
+                    dec=dec,
+                    ci_headers=self._ci_headers(),
+                    coef_header=self._coef_header(),
+                    exponentiate=self._exponentiate,
+                )
+            )
+        lines += ["", "Cut points:"]
+        lines.append(coef_plain_table(self.cuts, dec=dec, ci_headers=self._ci_headers()))
+        if self._exponentiate:
+            lines.append(_EXP_NOTE)
+        lines.extend(finding_notes(self.findings))
+        return "\n".join(lines)
+
+    def __str__(self) -> str:
+        return render_rich_to_str(self, width=resolve_width(self))
+
+    def __repr__(self) -> str:
+        return (
+            f"OrdinalFit(y={self.y!r}, link={self.link!r}, n={self.stats.n}, "
+            f"coefs={len(self.coefs)}, cuts={len(self.cuts)})"
+        )
+
+
+def ordinal_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -> pl.DataFrame:
+    """The tables of an ``OrdinalFit``, shared with its serialized form (same field names)."""
+    where = "OrdinalFit.to_polars"
+    if component not in ("coefs", "cuts", "stats"):
+        raise ModelError.invalid_choice(
+            where=where, param="component", got=component, allowed=["coefs", "cuts", "stats"]
+        )
+    if component == "stats":
+        return _stats_frame(r)
+    if component == "cuts":
+        if exponentiate:
+            raise ModelError.ValueError(
+                title="Not a ratio",
+                detail="exponentiate=True applies to the slopes: a cut point is a threshold "
+                "on the link scale, and exp() of it is not a ratio.",
+                code=Code.EXPONENTIATE_NOT_RATIO,
+                where=where,
+                param="exponentiate",
+                got=True,
+                hint="Leave exponentiate=False for component='cuts'.",
+            )
+        return coef_frame(r.y, r.cuts, _settings(r), where=where)
+    est_col = _ratio_labels(r.link, ORDINAL_RATIO_LINKS, where=where)[0] if exponentiate else "est"
+    return coef_frame(
+        r.y, r.coefs, _settings(r), est_col=est_col, exponentiate=exponentiate, where=where
+    )
+
+
+def _stats_frame(r: Any) -> pl.DataFrame:
+    st = r.stats
+    row: dict[str, Any] = {
+        "y_var": r.y,
+        "n": int(st.n),
+        "deviance": st.deviance,
+        "iterations": st.iterations,
+        "converged": bool(st.converged),
+    }
+    for prefix, f in (("", st.wald), ("adj_", st.wald_adj)):
+        row |= {
+            f"{prefix}f": f.value,
+            f"{prefix}df_num": float(f.df_num),
+            f"{prefix}df_den": float(f.df_den),
+            f"{prefix}p_value": f.p_value,
+        }
+    floats = [k for k in row if k not in ("y_var", "n", "iterations", "converged")]
+    df = pl.DataFrame([row]).with_columns(
+        pl.col(floats).cast(pl.Float64), pl.col("iterations").cast(pl.Int64)
+    )
+    return with_settings(df, _settings(r), where="OrdinalFit.to_polars")
+
+
+def _settings(r: Any) -> dict[str, Any]:
+    return {
+        "link": r.link,
+        "where": getattr(r, "where", None),
+        "variance": r.variance,
+        "alpha": float(r.alpha),
+    }
