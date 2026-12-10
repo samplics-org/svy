@@ -207,8 +207,9 @@ ORDINAL_INVALID_INPUT = [
 ]
 
 
+@pytest.mark.parametrize("kernel", ["fit_ordinal_rs", "fit_ordinal_parallel_rs"])
 @pytest.mark.parametrize(("change", "code", "message"), ORDINAL_INVALID_INPUT)
-def test_ordinal_invalid_input_is_a_coded_value_error(ordinal_df, change, code, message):
+def test_ordinal_invalid_input_is_a_coded_value_error(ordinal_df, change, code, message, kernel):
     from svy_rs import _internal
 
     change = dict(change)
@@ -218,6 +219,6 @@ def test_ordinal_invalid_input_is_a_coded_value_error(ordinal_df, change, code, 
     kwargs = {"y_name": "o", "x_names": ["x"], "n_levels": 3, "weight_name": "w", "data": data}
     kwargs.update(change)
     with pytest.raises(ps.KernelValueError) as info:
-        _internal.fit_ordinal_rs(**kwargs)
+        getattr(_internal, kernel)(**kwargs)
     assert info.value.code == code
     assert message in str(info.value)

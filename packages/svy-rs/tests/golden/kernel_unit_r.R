@@ -172,3 +172,76 @@ options(survey.lonely.psu = "adjust")
 fsd <- olr("logit", subset(one_des, g3 != "c"))
 out("olr_lonely_adjust_dom_coef", coef(fsd)); out("olr_lonely_adjust_dom_se", SE(fsd))
 options(survey.lonely.psu = "fail")
+
+# parallel lines: each cut's binary fit P(o4 <= j) = F(kappa_j - x'beta), stacked influence through svyrecvar.
+# Textbook binary-GLM scores and observed information in t = kappa - x'beta (numDeriv loses ~5e-5 here).
+# No cauchit: at the first cut Newton finds no maximum (the gradient stays at 9).
+des <- svydesign(ids = ~psu, strata = ~st, weights = ~w, data = d)
+on <- as.integer(d$o4)
+Z <- cbind(-d$x2, -d$y, 1)
+links <- list(
+  logit = list(F = plogis, f = dlogis, df = function(t) dlogis(t) * (1 - 2 * plogis(t)), Q = qlogis),
+  probit = list(F = pnorm, f = dnorm, df = function(t) -t * dnorm(t), Q = qnorm),
+  cloglog = list(F = function(t) -expm1(-exp(t)), f = function(t) exp(t - exp(t)),
+                 df = function(t) exp(t - exp(t)) * (1 - exp(t)), Q = function(p) log(-log1p(-p))),
+  loglog = list(F = function(t) exp(-exp(-t)), f = function(t) exp(-t - exp(-t)),
+                df = function(t) exp(-t - exp(-t)) * (exp(-t) - 1), Q = function(p) -log(-log(p))))
+# per row, weighted: l, dl/dt, d2l/dt2 at t; rows without weight are 0 even where F is 0 or 1
+terms <- function(L, t, yle, w) {
+  F <- L$F(t); S <- 1 - F; f <- L$f(t); g <- L$df(t)
+  r <- list(l = ifelse(yle, log(F), log(S)), d1 = ifelse(yle, f / F, -f / S),
+            d2 = ifelse(yle, (g * F - f^2) / F^2, -(g * S + f^2) / S^2))
+  lapply(r, function(v) ifelse(w > 0, w * v, 0))
+}
+fitcut <- function(L, yle, w, th = c(0, 0, L$Q(sum(w[yle]) / sum(w)))) {
+  ll <- function(th) sum(terms(L, drop(Z %*% th), yle, w)$l)
+  for (i in 1:200) {
+    r <- terms(L, drop(Z %*% th), yle, w)
+    step <- solve(-crossprod(Z * r$d2, Z), colSums(Z * r$d1))
+    a <- 1
+    while (!(ll(th + a * step) >= ll(th) - 1e-12 * abs(ll(th))) && a > 1e-12) a <- a / 2
+    th <- th + a * step
+    if (max(abs(a * step)) < 1e-15 * (1 + max(abs(th)))) break
+  }
+  th
+}
+# a domain zeroes the weights outside it on the full design, as subset() keeps the strata's PSU counts
+parallel <- function(L, design, keep = TRUE) {
+  w <- weights(design) * keep
+  fits <- lapply(1:3, function(j) {
+    yle <- on <= j
+    th <- fitcut(L, yle, w)
+    r <- terms(L, drop(Z %*% th), yle, w)
+    list(th = th, infl = (Z * r$d1) %*% solve(-crossprod(Z * r$d2, Z)))
+  })
+  infl <- do.call(cbind, lapply(fits, `[[`, "infl"))
+  list(params = unlist(lapply(fits, `[[`, "th")),
+       cov = svyrecvar(infl, design$cluster, design$strata, design$fpc, postStrata = design$postStrata))
+}
+# Wald F on one column's slope differences between adjacent cuts
+wald <- function(pl, col) {
+  C <- matrix(0, 2, 9)
+  for (j in 1:2) { C[j, 3 * (j - 1) + col] <- 1; C[j, 3 * j + col] <- -1 }
+  dd <- C %*% pl$params
+  drop(t(dd) %*% solve(C %*% pl$cov %*% t(C), dd)) / 2
+}
+show <- function(name, pl) {
+  out(paste0(name, "_params"), pl$params); out(paste0(name, "_se"), sqrt(diag(pl$cov)))
+  out(paste0(name, "_wald"), c(wald(pl, 1), wald(pl, 2)))
+}
+for (m in names(links)) show(paste0("par_", m), parallel(links[[m]], des))
+out("par_logit_cov", parallel(links$logit, des)$cov)
+show("par_dom", parallel(links$logit, des, d$g3 != "a"))
+show("par_ps", parallel(links$logit, postStratify(des, ~r, data.frame(r = c("x", "y"), Freq = c(15, 13)))))
+# the stacked route (one copy per cut, a PSU's copies in one cluster): the logit Wald F of each term.
+# Not both at once: 3 design df leave their covariance singular. Its p-value is NaN (no residual df).
+# svyglm's covariance uses its last IRLS pass's working weights: at epsilon 1e-14 they lag by ~1e-6 here.
+st <- do.call(rbind, lapply(1:3, function(j) transform(d, split = factor(j), yb = as.numeric(on > j))))
+sdes <- svydesign(ids = ~psu, strata = ~st, weights = ~w, data = st)
+sg <- svyglm(yb ~ split * (x2 + y), sdes, family = quasibinomial(), control = glm.control(epsilon = 1e-16, maxit = 200))
+out("par_stacked_wald", c(regTermTest(sg, ~split:x2)$Ftest, regTermTest(sg, ~split:y)$Ftest))
+# replicate refits under JKn weights; replicates 2 and 3 separate at a cut
+for (r in c(1, 6)) {
+  wr <- rw[, r]
+  out(paste0("par_rep", r, "_probit"), unlist(lapply(1:3, function(j) fitcut(links$probit, on <= j, wr))))
+}
