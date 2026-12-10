@@ -374,6 +374,18 @@ class _Constructors:
         )
 
     @classmethod
+    def ord_not_accepted(cls, *, where: Optional[str], param: str, term: Any, use: str) -> Self:
+        return cls.TypeError(
+            title="Ord term not accepted here",
+            detail=f"{term!r} orders the levels of a regression term; {param} does not take it.",
+            code=Code.ORD_NOT_ACCEPTED,
+            where=where,
+            param=param,
+            got=repr(term),
+            hint=f"Ord is accepted as a predictor in sample.glm (x=[...]). Here pass {use}.",
+        )
+
+    @classmethod
     def param_renamed(
         cls, *, where: Optional[str], method: str, old: str, new: str, note: str = ""
     ) -> Self:

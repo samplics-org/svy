@@ -203,6 +203,11 @@ SHARED = {
     "invalid_type": (dict(where="w", param="p", got=1, expected="str"), TypeError, "INVALID_TYPE"),
     "invalid_value": (dict(where="w", param="p", got="", detail="d"), ValueError, "INVALID_VALUE"),
     "missing_columns": (dict(where="w", param="p", missing=["z"]), KeyError, "MISSING_COLUMNS"),
+    "ord_not_accepted": (
+        dict(where="w", param="p", term="t", use="'t'"),
+        TypeError,
+        "ORD_NOT_ACCEPTED",
+    ),
     "empty_estimates": (dict(where="w"), ValueError, "EMPTY_ESTIMATES"),
     "group_levels_mismatch": (
         dict(where="w", var="v", expected_levels=[1, 2], got_levels=[3]),

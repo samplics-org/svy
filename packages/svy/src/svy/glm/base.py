@@ -28,7 +28,7 @@ from svy.core.containers import FDist, TDist
 from svy.core.data_prep import calib_kwargs, prepare_data
 from svy.core.enumerations import DistFamily
 from svy.core.singleton import domain_singleton_findings, require_singleton_rule
-from svy.core.terms import Cat, Cross, Feature
+from svy.core.terms import Cat, Cross, Feature, Ord
 from svy.core.types import WhereArg
 from svy.core.variance_method import resolve_variance_method
 from svy.errors._api import guided_getattr
@@ -845,7 +845,7 @@ class GLM:
                 term_info[feat] = {"type": "continuous"}
                 return [pl.col(feat).cast(pl.Float64)], [feat]
 
-            elif isinstance(feat, Cat):
+            elif isinstance(feat, (Cat, Ord)):
                 # Levels enumerated over the rows the fit will use (in-domain
                 # under where=), so out-of-domain-only levels cannot create
                 # phantom all-zero dummies that inflate df and zero the Wald F.
@@ -854,6 +854,8 @@ class GLM:
                     .to_series()
                     .to_list()
                 )
+                if isinstance(feat, Ord):
+                    levels = feat._order(levels, where=caller)
 
                 if len(levels) < 2:
                     self._sample.warn(
@@ -872,7 +874,11 @@ class GLM:
                     return [], []
 
                 value_labels = self._sample.meta._resolve(feat.name)
-                ref = _ref_from_label(feat, levels, value_labels, caller=caller)
+                ref = (
+                    _ref_from_label(feat, levels, value_labels, caller=caller)
+                    if isinstance(feat, Cat)
+                    else None
+                )
                 if ref is not None and ref not in levels:
                     raise ModelError.ValueError(
                         title="Reference level not found",
@@ -1507,7 +1513,7 @@ class GLM:
         for feat in feature_specs:
             if isinstance(feat, str):
                 cols.append(feat)
-            elif isinstance(feat, Cat):
+            elif isinstance(feat, (Cat, Ord)):
                 cols.append(feat.name)
             elif isinstance(feat, Cross):
                 cols.extend(self._collect_feature_cols([feat.left, feat.right], caller=caller))
