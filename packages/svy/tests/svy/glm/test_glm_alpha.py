@@ -272,7 +272,7 @@ class TestValidation:
             sample.glm.continuous("y_num", x=["x"], alpha=alpha)
         assert exc.value.code == "INVALID_RANGE"
         assert exc.value.param == "alpha"
-        assert exc.value.where == "GLM.fit"
+        assert exc.value.where == "GLM.continuous"
         assert "0.05 gives 95%" in str(exc.value)
 
     @pytest.mark.parametrize("alpha", ["0.05", True, False, None, [0.05]])

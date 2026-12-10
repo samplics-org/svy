@@ -113,7 +113,8 @@ class TestSameAsFit:
         assert new.alpha == 0.1 and new.keys() == ["x"]
         assert to_json(new) == to_json(old)
 
-    def test_findings_are_kept_on_the_result(self, sample):
+    def test_findings_are_kept_on_the_result(self, data):
+        sample = svy.Sample(data, svy.Design(stratum="stratum", psu="psu", wgt="wgt"))
         with pytest.warns(svy.SvyWarning, match="GLM_NOT_CONVERGED"):
             fit = sample.glm.binary("b", x=["x"], max_iter=1)
         assert [f.code for f in fit.findings] == [Code.GLM_NOT_CONVERGED]
@@ -268,6 +269,75 @@ class TestResponse:
             s.glm.continuous("pos", x=["x"], family=family)
         assert exc.value.code == Code.DOMAIN_VIOLATION
         assert exc.value.detail.endswith(": Non-positive values.")
+
+
+# (method, its y, fit's family)
+CALLED = [("continuous", "y", "gaussian"), ("binary", "b", "binomial"), ("count", "c", "poisson")]
+
+
+def _call(sample, called: str, y: str, family: str, **kw):
+    if called != "fit":
+        return getattr(sample.glm, called)(y, **kw)
+    with pytest.warns(DeprecationWarning):
+        return sample.glm.fit(y, family=family, **kw)
+
+
+class TestErrorsNameTheMethodCalled:
+    @pytest.mark.parametrize("via_fit", [False, True], ids=["method", "fit"])
+    @pytest.mark.parametrize("method, y, family", CALLED)
+    @pytest.mark.parametrize(
+        "kw, code",
+        [
+            ({"x": ["x"], "alpha": 0}, Code.INVALID_RANGE),
+            ({"x": ["x"], "max_iter": 0}, Code.INVALID_RANGE),
+            ({"x": ["x"], "tol": "small"}, Code.INVALID_TYPE),
+            ({"x": ["x"], "link": "logistic"}, Code.INVALID_CHOICE),
+            ({"x": ["x"], "link": "inverse_squared"}, Code.LINK_NOT_ADMITTED),
+            ({"x": ["x"], "offset": "nope"}, Code.MISSING_COLUMNS),
+            ({"x": [3]}, Code.INVALID_TYPE),
+            ({"x": ["x", svy.Cat("g", ref="z")]}, None),
+            ({"x": ["x"], "method": "replication"}, None),
+        ],
+        ids=["alpha", "max_iter", "tol", "link", "pairing", "offset", "x", "ref", "replication"],
+    )
+    def test_errors(self, sample, method, y, family, kw, code, via_fit):
+        called = "fit" if via_fit else method
+        with pytest.raises(svy.SvyError) as exc:
+            _call(sample, called, y, family, **kw)
+        assert exc.value.where == f"GLM.{called}"
+        if code is not None:
+            assert exc.value.code == code
+
+    @pytest.mark.parametrize("via_fit", [False, True], ids=["method", "fit"])
+    @pytest.mark.parametrize(
+        "method, y, family, kw",
+        [
+            ("continuous", "y", "gamma", {"family": "gamma"}),
+            ("binary", "y", "binomial", {}),
+            ("count", "y", "poisson", {}),
+        ],
+    )
+    def test_response_check(self, sample, method, y, family, kw, via_fit):
+        called = "fit" if via_fit else method
+        with pytest.raises(ModelError) as exc:
+            if via_fit:
+                _call(sample, "fit", y, family, x=["x"])
+            else:
+                getattr(sample.glm, method)(y, x=["x"], **kw)
+        assert exc.value.code == Code.DOMAIN_VIOLATION
+        assert exc.value.where == f"GLM.{called}"
+
+    @pytest.mark.parametrize("via_fit", [False, True], ids=["method", "fit"])
+    @pytest.mark.parametrize("method, y, family", CALLED[1:])
+    def test_findings(self, data, method, y, family, via_fit):
+        called = "fit" if via_fit else method
+        # A fresh sample: one sample raises a repeated finding only once.
+        sample = svy.Sample(data, svy.Design(stratum="stratum", psu="psu", wgt="wgt"))
+        with pytest.warns(svy.SvyWarning, match="GLM_NOT_CONVERGED"):
+            fit = _call(sample, called, y, family, x=["x"], max_iter=1)
+        assert [(f.code, f.where) for f in fit.findings] == [
+            (Code.GLM_NOT_CONVERGED, f"GLM.{called}")
+        ]
 
 
 class TestTheta:

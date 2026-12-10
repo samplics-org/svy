@@ -184,7 +184,7 @@ def test_finding_names_terms_rows_and_levels(data):
     _, raised = _fit(s, y="y", x=["x", svy.Cat("g")], family="binomial")
     (w,) = _findings(s)
     assert str(raised[0].message).startswith("[GLM_SEPARATION]")
-    assert w.where == "GLM.fit"
+    assert w.where == "GLM.binary"
     assert w.var == "g"
     n_c = int((data["g"] == "c").sum())
     assert w.got == {"not_identified": ["g_c"], "boundary_rows": n_c}

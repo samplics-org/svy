@@ -221,7 +221,7 @@ FAMILY_LINKS: dict[str, frozenset[str]] = {
 }
 
 
-def resolve_link(family: str, link: str | None) -> str:
+def resolve_link(family: str, link: str | None, *, where: str | None = None) -> str:
     """
     Resolve the link for a family, defaulting to the family's canonical link.
 
@@ -239,7 +239,7 @@ def resolve_link(family: str, link: str | None) -> str:
             title="Link not admitted",
             detail=f"family {fam!r} does not admit link {name!r}.",
             code=Code.LINK_NOT_ADMITTED,
-            where="GLM.fit",
+            where=where,
             param="link",
             got=name,
             expected=sorted(allowed),
