@@ -413,7 +413,7 @@ def test_every_analysis_reports_the_domain(data, design, domains, on):
         c.ranktest("y", group="reg", score_fn=lambda r, n: r / n, where=dom("g1")),
         c.tabulate("cat", where=dom("g1")),
         c.tabulate("cat", "b", where=dom("g2")),
-        sample.glm.fit("y", x=["x"], where=dom("g1")),
+        sample.glm.continuous("y", x=["x"], where=dom("g1")),
     ]
     for r in results:
         assert [f.code for f in r.findings] == ["DOMAIN_SINGLETON_PSU"], type(r).__name__
@@ -511,7 +511,7 @@ def test_verify_apply_against_r(data, design, method):
     assert (f.value, f.df_num, f.df_den) == _approx(r["chisq_g2"])
     tab = c.tabulate("cat", where=dom("g1"))
     assert [x.se for x in tab.estimates] == _approx(r["prop_g1"])
-    glm = sample.glm.fit("y", x=["x"], where=dom("g1"))
+    glm = sample.glm.continuous("y", x=["x"], where=dom("g1"))
     assert [k.se for k in glm.coefs] == _approx(r["glm_g1"])
     rank = c.ranktest("y", group="reg", score="kruskal-wallis", where=dom("g2"))
     assert rank.tests[0].t == _approx(r["rank_g2"])

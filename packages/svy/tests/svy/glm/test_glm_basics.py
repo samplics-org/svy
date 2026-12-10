@@ -63,7 +63,7 @@ def test_glm_linear_gaussian(survey_data):
 
     # Fit model: y ~ x + z (categorical)
     # New API: Use Cat() wrapper inside the x list
-    model = sample.glm.fit(
+    model = sample.glm.continuous(
         y="y",
         x=["x", Cat("z")],  # Unified list mixing string (continuous) and Cat (categorical)
         family="Gaussian",
@@ -103,7 +103,7 @@ def test_glm_interaction(survey_data):
     sample = Sample(df, design)
 
     # Fit model: y ~ x + z + x:z
-    model = sample.glm.fit(
+    model = sample.glm.continuous(
         y="y",
         x=[
             "x",
@@ -136,7 +136,7 @@ def test_glm_logistic_binomial(survey_data):
     sample = Sample(df, design)
 
     # Fit model: y_bin ~ x (simple list of strings for continuous features)
-    model = sample.glm.fit(y="y_bin", x=["x"], family="binomial", link="logit")
+    model = sample.glm.binary(y="y_bin", x=["x"], link="logit")
 
     res = model
 
@@ -169,7 +169,7 @@ def test_glm_design_handling(survey_data):
     sample = _declare(Sample(df_aug, design), "skip")
 
     # Fit simple model
-    model = sample.glm.fit(y="y", x=["x"], family="gaussian")
+    model = sample.glm.continuous(y="y", x=["x"], family="gaussian")
     res = model
 
     # Should run successfully
@@ -194,7 +194,7 @@ def test_glm_missing_data_drop(survey_data):
     sample = Sample(df, design)
 
     # Fit with default drop_nulls=True
-    model = sample.glm.fit(y="y", x=["x_miss"], drop_nulls=True)
+    model = sample.glm.continuous(y="y", x=["x_miss"], drop_nulls=True)
     res = model
 
     assert res.stats.n == 90  # 100 - 10 nulls

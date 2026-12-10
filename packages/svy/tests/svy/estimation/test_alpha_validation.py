@@ -35,7 +35,7 @@ def s() -> svy.Sample:
 
 @pytest.fixture(scope="module")
 def fitted(s):
-    return s.glm.fit("y", x=["x"])
+    return s.glm.continuous("y", x=["x"])
 
 
 CALLS = {
@@ -55,7 +55,7 @@ CALLS = {
     "Estimate.contrast": lambda s, a: s.estimation.mean("y", by="grp").contrast(
         _diff(s.estimation.mean("y", by="grp")), alpha=a
     ),
-    "glm.fit": lambda s, a: s.glm.fit("y", x=["x"], alpha=a),
+    "glm.fit": lambda s, a: s.glm.continuous("y", x=["x"], alpha=a),
 }
 GLM_CALLS = {
     "glm.predict": lambda g, a: g.predict(pl.DataFrame({"x": [4.0, 6.0]}), alpha=a),

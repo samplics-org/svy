@@ -330,7 +330,7 @@ def rep_no_rule() -> svy.Sample:
 class TestReplicateDesigns:
     def test_replication_needs_no_rule(self, rep_no_rule):
         assert rep_no_rule.estimation.mean("y", method="replication").estimates[0].se > 0
-        assert rep_no_rule.glm.fit("y", x=["x"], method="replication").coefs[0].se > 0
+        assert rep_no_rule.glm.continuous("y", x=["x"], method="replication").coefs[0].se > 0
 
     @pytest.mark.parametrize(
         "analysis",
@@ -360,7 +360,7 @@ ANALYSES = {
     "ttest": lambda s: s.categorical.ttest("y", mean_h0=3),
     "ttest2": lambda s: s.categorical.ttest("y", group="g"),
     "ranktest": lambda s: s.categorical.ranktest("y", group="g", score="kruskal-wallis"),
-    "glm": lambda s: s.glm.fit("y", x=["x"]),
+    "glm": lambda s: s.glm.continuous("y", x=["x"]),
 }
 
 

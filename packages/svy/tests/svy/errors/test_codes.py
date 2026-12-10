@@ -244,7 +244,7 @@ def test_glm_nonconvergence_has_its_own_code():
     )
     s = svy.Sample(df, svy.Design(wgt="w"))
     with pytest.warns(ModelWarning, match=r"^\[GLM_NOT_CONVERGED\]"):
-        s.glm.fit("y", x=["x"], family="binomial", max_iter=1)
+        s.glm.binary("y", x=["x"], max_iter=1)
     (w,) = s.warnings.list(code=Code.GLM_NOT_CONVERGED)
     assert type(w) is ModelWarning
 

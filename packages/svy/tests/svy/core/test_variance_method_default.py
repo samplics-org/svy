@@ -16,7 +16,7 @@ ANALYSES = [
         ["mean", "total", "prop", "ratio", "median", "quantile", "corr", "cov"],
     ),
     (svy.categorical.Categorical, ["tabulate", "ttest", "ranktest"]),
-    (svy.glm.GLM, ["fit"]),
+    (svy.glm.GLM, ["continuous", "binary", "count", "fit"]),
 ]
 
 
@@ -48,7 +48,7 @@ def sample():
     [
         lambda s: s.estimation.mean("y", method=None),
         lambda s: s.categorical.tabulate("g", method=None),
-        lambda s: s.glm.fit("y ~ g", method=None),
+        lambda s: s.glm.continuous("y ~ g", method=None),
     ],
     ids=["mean", "tabulate", "glm"],
 )

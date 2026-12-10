@@ -22449,6 +22449,237 @@
     "returns": "None"
    },
    "attributes": {
+    "binary": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str"
+      },
+      {
+       "name": "x",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[Feature] | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "link",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "BinaryLink | None"
+      },
+      {
+       "name": "offset",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "WhereArg"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
+      },
+      {
+       "name": "drop_nulls",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "tol",
+       "kind": "keyword_only",
+       "default": "1e-08",
+       "annotation": "float"
+      },
+      {
+       "name": "max_iter",
+       "kind": "keyword_only",
+       "default": "100",
+       "annotation": "int"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "0.05",
+       "annotation": "float"
+      }
+     ],
+     "returns": "GLMFit"
+    },
+    "continuous": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str"
+      },
+      {
+       "name": "x",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[Feature] | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "family",
+       "kind": "keyword_only",
+       "default": "'gaussian'",
+       "annotation": "ContinuousFamily"
+      },
+      {
+       "name": "link",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "ContinuousLink | None"
+      },
+      {
+       "name": "offset",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "WhereArg"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
+      },
+      {
+       "name": "drop_nulls",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "tol",
+       "kind": "keyword_only",
+       "default": "1e-08",
+       "annotation": "float"
+      },
+      {
+       "name": "max_iter",
+       "kind": "keyword_only",
+       "default": "100",
+       "annotation": "int"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "0.05",
+       "annotation": "float"
+      }
+     ],
+     "returns": "GLMFit"
+    },
+    "count": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str"
+      },
+      {
+       "name": "x",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[Feature] | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "family",
+       "kind": "keyword_only",
+       "default": "'poisson'",
+       "annotation": "CountFamily"
+      },
+      {
+       "name": "link",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "CountLink | None"
+      },
+      {
+       "name": "theta",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      },
+      {
+       "name": "offset",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "WhereArg"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
+      },
+      {
+       "name": "drop_nulls",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "tol",
+       "kind": "keyword_only",
+       "default": "1e-08",
+       "annotation": "float"
+      },
+      {
+       "name": "max_iter",
+       "kind": "keyword_only",
+       "default": "100",
+       "annotation": "int"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "0.05",
+       "annotation": "float"
+      }
+     ],
+     "returns": "GLMFit"
+    },
     "fit": {
      "kind": "method",
      "params": [

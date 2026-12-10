@@ -48,7 +48,7 @@ def test_style_beats_the_global_default(sample):
 
 
 def test_width_applies_until_restored(sample):
-    fit = sample.glm.fit("y", x=["g"])
+    fit = sample.glm.continuous("y", x=["g"])
     default = _widest(fit)
     svy.set_print_options(width=60)
     assert _widest(fit) == 60 < default
@@ -61,7 +61,7 @@ def test_only_the_options_passed_change(sample):
     svy.set_print_options(width=70)
     est = sample.estimation.mean("y")
     assert est.use_labels is False and "2.8 " in _plain(est)
-    assert _widest(sample.glm.fit("y", x=["g"])) == 70
+    assert _widest(sample.glm.continuous("y", x=["g"])) == 70
 
 
 def test_use_labels_switches_codes_and_label_columns(sample):
@@ -98,7 +98,7 @@ def test_bad_values_are_refused_and_nothing_changes(kwargs, kind, code, param):
 
 
 def test_glm_style_returns_a_styled_copy(sample):
-    fit = sample.glm.fit("y", x=["g"])
+    fit = sample.glm.continuous("y", x=["g"])
     styled = fit.style(decimals=2, print_width=60)
     assert styled is not fit and fit._decimals is None and fit._print_width is None
     assert _widest(styled) == 60
@@ -110,7 +110,7 @@ def test_glm_style_exponentiates(sample):
     df = pl.DataFrame(
         {"y": [0, 1, 0, 1, 1, 0], "x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], "w": [1.0] * 6}
     )
-    fit = svy.Sample(df, svy.Design(wgt="w")).glm.fit("y", x=["x"], family="binomial")
+    fit = svy.Sample(df, svy.Design(wgt="w")).glm.binary("y", x=["x"])
     assert "Odds ratio" in fit.style(exponentiate=True).__plain_str__()
     assert "Odds ratio" not in fit.__plain_str__()
 
@@ -124,7 +124,7 @@ def test_glm_style_exponentiates(sample):
         (lambda s: s.estimation.mean("y").set_default_use_labels, "use_labels=..."),
         (lambda s: s.categorical.tabulate("g").show, "print(...)"),
         (lambda s: s.categorical.tabulate("g").set_decimals, "style(decimals=...)"),
-        (lambda s: s.glm.fit("y", x=["g"]).show, "style(exponentiate=True)"),
+        (lambda s: s.glm.continuous("y", x=["g"]).show, "style(exponentiate=True)"),
     ],
     ids=["sample", "design", "estimate", "estimate labels", "table show", "table decimals", "glm"],
 )

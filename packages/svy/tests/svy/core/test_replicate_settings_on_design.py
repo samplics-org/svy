@@ -79,7 +79,7 @@ ANALYSES = {
     "glm": (
         _slope,
         lambda s: (
-            s.glm.fit("y", x=["x"], method="replication")
+            s.glm.continuous("y", x=["x"], method="replication")
             .to_polars()
             .filter(pl.col("term") == "x")["se"][0]
         ),

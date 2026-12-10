@@ -46,7 +46,7 @@ def apiclus1():
 
 def test_weight_as_covariate_matches_r(apistrat):
     sample = svy.Sample(apistrat, svy.Design(stratum="stype", wgt="pw"))
-    coefs = _coefs(sample.glm.fit("api00", x=["ell", "pw"], tol=TOL_TIGHT))
+    coefs = _coefs(sample.glm.continuous("api00", x=["ell", "pw"], tol=TOL_TIGHT))
 
     terms = ["_intercept_", "ell", "pw"]
     np.testing.assert_allclose(
@@ -64,7 +64,7 @@ def test_weight_as_covariate_matches_r(apistrat):
 
 def test_psu_as_covariate_matches_r(apiclus1):
     sample = svy.Sample(apiclus1, svy.Design(psu="dnum", wgt="pw"))
-    coefs = _coefs(sample.glm.fit("api00", x=["ell", "dnum"], tol=TOL_TIGHT))
+    coefs = _coefs(sample.glm.continuous("api00", x=["ell", "dnum"], tol=TOL_TIGHT))
 
     terms = ["_intercept_", "ell", "dnum"]
     np.testing.assert_allclose(
@@ -82,7 +82,7 @@ def test_psu_as_covariate_matches_r(apiclus1):
 
 def test_offset_as_covariate_matches_r(apistrat):
     sample = svy.Sample(apistrat, svy.Design(stratum="stype", wgt="pw"))
-    fit = sample.glm.fit(
+    fit = sample.glm.count(
         "api_stu",
         x=["ell", "logenroll"],
         family="poisson",
@@ -137,8 +137,8 @@ def test_design_column_as_covariate_equals_a_renamed_copy(apistrat, build, colum
     sample = build(apistrat)
     copy = sample.wrangling.mutate({"copy": svy.col(column)})
 
-    on_design = _coefs(sample.glm.fit("api00", x=["ell", column], method=method))
-    on_copy = _coefs(copy.glm.fit("api00", x=["ell", "copy"], method=method))
+    on_design = _coefs(sample.glm.continuous("api00", x=["ell", column], method=method))
+    on_copy = _coefs(copy.glm.continuous("api00", x=["ell", "copy"], method=method))
 
     for term, copy_term in [("_intercept_", "_intercept_"), ("ell", "ell"), (column, "copy")]:
         assert on_design[term].est == on_copy[copy_term].est

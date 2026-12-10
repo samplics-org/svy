@@ -9,7 +9,6 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy.core.enumerations import DistFamily
 from svy.core.sample import Design, Sample
 
 
@@ -151,7 +150,7 @@ class TestGLMMarginAME:
     def test_linear_ame_equals_coefficients(self, api_strat):
         """For linear model, AME equals coefficients."""
         sample = Sample(api_strat, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -170,10 +169,9 @@ class TestGLMMarginAME:
     def test_logistic_ame_vs_r(self, api_binary):
         """Logistic AME matches R."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = model.margins()
@@ -190,10 +188,9 @@ class TestGLMMarginAME:
     def test_logistic_ame_se_vs_r(self, api_binary):
         """Logistic AME delta-method SEs match R marginaleffects."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = model.margins()
@@ -205,7 +202,7 @@ class TestGLMMarginAME:
     def test_ame_returns_list(self, api_strat):
         """AME returns list of GLMMargins."""
         sample = Sample(api_strat, Design(wgt="pw"))
-        model = sample.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample.glm.continuous(y="api00", x=["ell", "meals"])
 
         margins = model.margins()
 
@@ -221,7 +218,7 @@ class TestGLMMarginAME:
     def test_ame_specific_variables(self, api_strat):
         """AME for specific variables only."""
         sample = Sample(api_strat, Design(wgt="pw"))
-        model = sample.glm.fit(y="api00", x=["ell", "meals", "mobility"])
+        model = sample.glm.continuous(y="api00", x=["ell", "meals", "mobility"])
 
         margins = model.margins(variables=["meals"])
 
@@ -264,10 +261,9 @@ class TestGLMMarginNonCanonicalLinks:
     @staticmethod
     def _fit(api_binary, link):
         sample = Sample(api_binary, Design(wgt="pw"))
-        return sample.glm.fit(
+        return sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
             link=link,
             tol=1e-12,
         )
@@ -284,10 +280,9 @@ class TestGLMMarginPredictive:
     def test_predictive_margins_vs_r(self, api_binary):
         """Predictive margins match R."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = model.margins(at={"meals": [20, 50, 80]})
@@ -297,10 +292,9 @@ class TestGLMMarginPredictive:
     def test_predictive_margins_se_vs_r(self, api_binary):
         """Predictive margins SE matches R."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = model.margins(at={"meals": [20, 50, 80]})
@@ -310,7 +304,7 @@ class TestGLMMarginPredictive:
     def test_predictive_margins_returns_single(self, api_binary):
         """Single at variable returns single GLMMargins."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         margins = model.margins(at={"meals": [20, 50]})
 
@@ -323,7 +317,7 @@ class TestGLMMarginPredictive:
     def test_predictive_margins_multiple_variables(self, api_binary):
         """Multiple at variables returns list."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         margins = model.margins(at={"meals": [20, 50], "ell": [10, 30]})
 
@@ -333,7 +327,7 @@ class TestGLMMarginPredictive:
     def test_predictive_margins_has_values(self, api_binary):
         """Predictive margins include the at values."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         margins = model.margins(at={"meals": [20, 50, 80]})
 
@@ -353,10 +347,9 @@ class TestGLMMarginInteractions:
         from svy.core.terms import Cross
 
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", Cross("ell", "meals")],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = {m.term: m for m in model.margins()}
@@ -369,10 +362,9 @@ class TestGLMMarginInteractions:
         from svy.core.terms import Cross
 
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", Cross("ell", "meals")],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = model.margins(at={"meals": [20, 50, 80]})
@@ -384,10 +376,9 @@ class TestGLMMarginInteractions:
         from svy.core.terms import Cat, Cross
 
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=[Cat("awards"), "ell", Cross(Cat("awards"), "ell")],
-            family=DistFamily.BINOMIAL,
         )
 
         margins = model.margins(variables=["ell"])
@@ -403,10 +394,9 @@ class TestGLMMarginDomain:
         import svy
 
         sample = Sample(api_binary, Design(stratum="stype", wgt="pw"))
-        return sample.glm.fit(
+        return sample.glm.binary(
             y="y_bin",
             x=["ell", "meals"],
-            family=DistFamily.BINOMIAL,
             where=svy.col("awards") == "Yes",
         )
 
@@ -434,7 +424,7 @@ class TestGLMMarginInvariants:
     def test_identity_link_ame_se_equals_coef_se(self, api_strat):
         """For the identity link, AME == coef and se(AME) == se(coef)."""
         sample = Sample(api_strat, Design(wgt="pw"))
-        model = sample.glm.fit(y="api00", x=["ell", "meals", "mobility"])
+        model = sample.glm.continuous(y="api00", x=["ell", "meals", "mobility"])
 
         coef = {c.term: c for c in model.coefs}
         for m in model.margins():
@@ -448,9 +438,7 @@ class TestGLMMarginInvariants:
             pl.when(pl.int_range(pl.len()) < 5).then(None).otherwise(pl.col("ell")).alias("ell")
         )
         sample = Sample(data, Design(wgt="pw"))
-        model = sample.glm.fit(
-            y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL, drop_nulls=True
-        )
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"], drop_nulls=True)
 
         ame = model.margins(variables=["ell"])[0]
         assert np.isfinite(ame.est[0])
@@ -472,7 +460,7 @@ class TestGLMMarginOutput:
     def test_to_polars(self, api_binary):
         """to_polars() returns DataFrame."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         margins = model.margins(at={"meals": [20, 50, 80]})
         df = margins.to_polars()
@@ -486,7 +474,7 @@ class TestGLMMarginOutput:
     def test_repr(self, api_binary):
         """__repr__ is informative."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         margins = model.margins(at={"meals": [20, 50]})
         r = repr(margins)
@@ -513,7 +501,7 @@ class TestGLMMarginEdgeCases:
     def test_margins_ci_contains_estimate(self, api_binary):
         """CI contains the margin estimate."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         margins = model.margins(at={"meals": [20, 50, 80]})
 
@@ -527,7 +515,7 @@ class TestGLMMarginValidation:
     def test_at_invalid_variable_raises(self, api_binary):
         """Invalid variable in at raises ValueError."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         with pytest.raises(ValueError, match="not found in model"):
             model.margins(at={"invalid_var": [1, 2, 3]})
@@ -535,7 +523,7 @@ class TestGLMMarginValidation:
     def test_at_invalid_variable_shows_available(self, api_binary):
         """Error message shows available variables."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         with pytest.raises(ValueError, match="Available variables"):
             model.margins(at={"mobility": [1, 2]})  # not in model
@@ -543,7 +531,7 @@ class TestGLMMarginValidation:
     def test_ame_invalid_variable_raises(self, api_binary):
         """Invalid variable in variables raises ValueError."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         with pytest.raises(ValueError, match="not found in model"):
             model.margins(variables=["invalid_var"])
@@ -551,7 +539,7 @@ class TestGLMMarginValidation:
     def test_at_valid_variable_works(self, api_binary):
         """Valid variable in at works."""
         sample = Sample(api_binary, Design(wgt="pw"))
-        model = sample.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model = sample.glm.binary(y="y_bin", x=["ell", "meals"])
 
         # Should not raise
         margins = model.margins(at={"meals": [20, 50]})

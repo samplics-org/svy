@@ -32,7 +32,7 @@ def sample():
 
 
 def _fit(s, *x, **kw):
-    return s.glm.fit("y", x=list(x), family="binomial", **kw)
+    return s.glm.binary("y", x=list(x), **kw)
 
 
 def test_terms_print_value_labels(sample):
@@ -96,16 +96,16 @@ def test_unlabelled_column_unchanged(sample):
 
 
 def test_margins_contrast_uses_labels(sample):
-    glm = sample.glm.fit("y", x=[svy.Cat("area")], family="binomial")
+    glm = sample.glm.binary("y", x=[svy.Cat("area")])
     m = glm.margins(variables=["area"])
     m = m[0] if isinstance(m, list) else m
     assert m.to_polars()["contrast"].to_list() == ["RURAL - URBANA"]
 
 
 def test_predict_unaffected(sample):
-    glm = sample.glm.fit("y", x=[svy.Cat("area")], family="binomial")
+    glm = sample.glm.binary("y", x=[svy.Cat("area")])
     bare = svy.Sample(sample.data, sample.design)
-    unlabelled = bare.glm.fit("y", x=[svy.Cat("area")], family="binomial")
+    unlabelled = bare.glm.binary("y", x=[svy.Cat("area")])
     assert unlabelled.coefs[1].label is None
     new = sample.data.head(5)
     assert glm.predict(new).est.tolist() == unlabelled.predict(new).est.tolist()

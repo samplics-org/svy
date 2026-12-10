@@ -32,7 +32,7 @@ WHERE = svy.col("g") == 2
 
 def test_every_result_with_a_domain_names_it_where(sample):
     assert sample.estimation.mean("y", where=WHERE).where == "g == 2"
-    assert sample.glm.fit("y", x=["x"], where=WHERE).where == "g == 2"
+    assert sample.glm.continuous("y", x=["x"], where=WHERE).where == "g == 2"
     assert sample.categorical.ttest("y", by="g", where=svy.col("x") > -5).where == "x > -5"
     assert sample.estimation.mean("y").where is None
 
@@ -47,7 +47,7 @@ def test_variance_names_the_method(sample):
 
 def test_a_glm_contrast_carries_the_fit_variance(sample):
     boot = sample.weighting.create_bs_wgts(n_reps=10, rng=3)
-    fit = boot.glm.fit("y", x=["x"], method="replication")
+    fit = boot.glm.continuous("y", x=["x"], method="replication")
     assert fit.contrast({"slope": {"x": 1}}).variance == fit.variance == "Bootstrap"
 
 
@@ -56,7 +56,7 @@ def test_a_glm_contrast_carries_the_fit_variance(sample):
     [
         (lambda s: s.estimation.mean("y").method, "variance"),
         (lambda s: s.estimation.mean("y").where_clause, "where"),
-        (lambda s: s.glm.fit("y", x=["x"]).where_clause, "where"),
+        (lambda s: s.glm.continuous("y", x=["x"]).where_clause, "where"),
         (
             lambda s: s.estimation.mean("y", by="g").contrast({"d": {1: 1, 2: -1}}).method,
             "variance",
@@ -77,5 +77,5 @@ def test_saved_fields_use_the_new_names(sample):
     assert "method" not in payload and "where_clause" not in payload
     back = from_json(to_json(est))
     assert (back.variance, back.where) == ("Taylor", "g == 2")
-    fit = json.loads(to_json(sample.glm.fit("y", x=["x"], where=WHERE)))
+    fit = json.loads(to_json(sample.glm.continuous("y", x=["x"], where=WHERE)))
     assert fit["where"] == "g == 2"

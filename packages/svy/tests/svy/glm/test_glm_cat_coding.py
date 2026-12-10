@@ -51,9 +51,7 @@ def _coded(api: pl.DataFrame, mapping: dict, source: pl.Expr) -> pl.DataFrame:
 
 
 def _fit(df: pl.DataFrame, **kw):
-    return Sample(df, Design(wgt="pw")).glm.fit(
-        y="y", x=["ell", Cat("g")], family="binomial", tol=1e-12, **kw
-    )
+    return Sample(df, Design(wgt="pw")).glm.binary(y="y", x=["ell", Cat("g")], tol=1e-12, **kw)
 
 
 @pytest.fixture(params=sorted(CODINGS))
@@ -155,10 +153,9 @@ class TestInteractionCoding:
         alt_df = _coded(api, CODINGS[request.param], src)
 
         def fit(df):
-            return Sample(df, Design(wgt="pw")).glm.fit(
+            return Sample(df, Design(wgt="pw")).glm.binary(
                 y="y",
                 x=[Cat("g"), "ell", Cross(Cat("g"), "ell")],
-                family="binomial",
                 tol=1e-12,
             )
 

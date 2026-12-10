@@ -187,7 +187,7 @@ class TestLinearGaussian:
 
     def test_weights_only(self):
         sample = make_sample(api_strat, weight="pw")
-        res = sample.glm.fit(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
+        res = sample.glm.continuous(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
 
         X = _design_matrix()
         y = api_strat[self.Y].to_numpy()
@@ -207,7 +207,7 @@ class TestLogisticBinomial:
 
     def test_weights_only(self):
         sample = make_sample(api_strat, weight="pw")
-        res = sample.glm.fit(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
+        res = sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK)
 
         X = _design_matrix()
         y = api_strat[self.Y].to_numpy()
@@ -216,7 +216,7 @@ class TestLogisticBinomial:
 
     def test_psu_only(self):
         sample = make_sample(api_strat, weight="pw", psu="dnum")
-        res = sample.glm.fit(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
+        res = sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK)
 
         X = _design_matrix()
         y = api_strat[self.Y].to_numpy()
@@ -226,7 +226,7 @@ class TestLogisticBinomial:
 
     def test_stratified(self):
         sample = make_sample(api_strat, weight="pw", stratum="stype")
-        res = sample.glm.fit(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
+        res = sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK)
 
         X = _design_matrix()
         y = api_strat[self.Y].to_numpy()
@@ -244,7 +244,7 @@ class TestLogisticBinomial:
 
     def test_psu_stratified(self):
         sample = make_sample(api_strat, weight="pw", stratum="stype", psu="dnum")
-        res = sample.glm.fit(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
+        res = sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK)
 
         X = _design_matrix()
         y = api_strat[self.Y].to_numpy()

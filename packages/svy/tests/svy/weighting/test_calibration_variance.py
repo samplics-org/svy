@@ -408,7 +408,7 @@ X_COLS = ["ell", "meals"]
 
 
 def _glm(sample):
-    t = sample.glm.fit(y="api00", x=X_COLS).to_polars()
+    t = sample.glm.continuous(y="api00", x=X_COLS).to_polars()
     return t["est"].to_numpy(), t["se"].to_numpy()
 
 

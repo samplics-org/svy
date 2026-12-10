@@ -136,7 +136,7 @@ class TestGLMPoisson:
 
     def test_poisson_coefficients_vs_r(self, sample_weighted, api_strat):
         """Poisson coefficients match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals", "mobility"],
             family=DistFamily.POISSON,
@@ -155,7 +155,7 @@ class TestGLMPoisson:
 
     def test_poisson_se_vs_r(self, sample_weighted, api_strat):
         """Poisson standard errors match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals", "mobility"],
             family=DistFamily.POISSON,
@@ -170,7 +170,7 @@ class TestGLMPoisson:
 
     def test_poisson_predictions_vs_r(self, sample_weighted, api_strat):
         """Poisson predictions match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals", "mobility"],
             family=DistFamily.POISSON,
@@ -182,7 +182,7 @@ class TestGLMPoisson:
 
     def test_poisson_prediction_se_vs_r(self, sample_weighted, api_strat):
         """Poisson prediction SE matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals", "mobility"],
             family=DistFamily.POISSON,
@@ -194,7 +194,7 @@ class TestGLMPoisson:
 
     def test_poisson_predictions_positive(self, sample_weighted, api_strat):
         """Poisson predictions are always positive."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals", "mobility"],
             family=DistFamily.POISSON,
@@ -206,7 +206,7 @@ class TestGLMPoisson:
 
     def test_poisson_ame_vs_r(self, sample_weighted, api_strat):
         """Poisson AME matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals", "mobility"],
             family=DistFamily.POISSON,
@@ -229,7 +229,7 @@ class TestGLMGammaLog:
 
     def test_gamma_log_coefficients_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) coefficients match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -249,7 +249,7 @@ class TestGLMGammaLog:
 
     def test_gamma_log_se_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) standard errors match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -265,7 +265,7 @@ class TestGLMGammaLog:
 
     def test_gamma_log_predictions_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) predictions match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -278,7 +278,7 @@ class TestGLMGammaLog:
 
     def test_gamma_log_prediction_se_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) prediction SE matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -291,7 +291,7 @@ class TestGLMGammaLog:
 
     def test_gamma_log_predictions_positive(self, sample_weighted, api_strat):
         """Gamma (log link) predictions are always positive."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -304,7 +304,7 @@ class TestGLMGammaLog:
 
     def test_gamma_log_ame_vs_r(self, sample_weighted, api_strat):
         """Gamma (log link) AME matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -330,7 +330,7 @@ class TestGLMGammaInverse:
 
     def test_gamma_inverse_coefficients_vs_r(self, sample_weighted, api_strat):
         """Gamma (inverse link) coefficients match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -350,7 +350,7 @@ class TestGLMGammaInverse:
 
     def test_gamma_inverse_se_vs_r(self, sample_weighted, api_strat):
         """Gamma (inverse link) standard errors match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -366,7 +366,7 @@ class TestGLMGammaInverse:
 
     def test_gamma_inverse_predictions_vs_r(self, sample_weighted, api_strat):
         """Gamma (inverse link) predictions match R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -379,7 +379,7 @@ class TestGLMGammaInverse:
 
     def test_gamma_inverse_prediction_se_vs_r(self, sample_weighted, api_strat):
         """Gamma (inverse link) prediction SE matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -392,7 +392,7 @@ class TestGLMGammaInverse:
 
     def test_gamma_inverse_predictions_positive(self, sample_weighted, api_strat):
         """Gamma (inverse link) predictions are always positive."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
             family=DistFamily.GAMMA,
@@ -414,7 +414,7 @@ class TestGLMDefaultLinks:
 
     def test_poisson_default_link_is_log(self, sample_weighted, api_strat):
         """Poisson default link is log."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.count(
             y="enroll",
             x=["ell", "meals"],
             family=DistFamily.POISSON,
@@ -425,7 +425,7 @@ class TestGLMDefaultLinks:
 
     def test_gamma_default_link_is_inverse(self, sample_weighted, api_strat):
         """Gamma default link is inverse."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals"],
             family=DistFamily.GAMMA,
@@ -436,7 +436,7 @@ class TestGLMDefaultLinks:
 
     def test_gaussian_default_link_is_identity(self, sample_weighted, api_strat):
         """Gaussian default link is identity."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals"],
             family=DistFamily.GAUSSIAN,
@@ -449,10 +449,9 @@ class TestGLMDefaultLinks:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals"],
-            family=DistFamily.BINOMIAL,
         )
 
         assert model.link == "logit"
@@ -475,7 +474,7 @@ class TestGLMDomainValidation:
         sample = Sample(bad_data, Design(wgt="pw"))
 
         with pytest.raises(ModelError):
-            sample.glm.fit(
+            sample.glm.count(
                 y="bad_enroll",
                 x=["ell", "meals"],
                 family=DistFamily.POISSON,
@@ -490,7 +489,7 @@ class TestGLMDomainValidation:
         sample = Sample(bad_data, Design(wgt="pw"))
 
         with pytest.raises(ModelError):
-            sample.glm.fit(
+            sample.glm.continuous(
                 y="bad_api",
                 x=["ell", "meals"],
                 family=DistFamily.GAMMA,
@@ -509,7 +508,7 @@ class TestGLMFamiliesComplexDesign:
         """Poisson works with stratified design."""
         sample = Sample(api_strat, Design(wgt="pw", stratum="stype"))
 
-        model = sample.glm.fit(
+        model = sample.glm.count(
             y="enroll",
             x=["ell", "meals"],
             family=DistFamily.POISSON,
@@ -522,7 +521,7 @@ class TestGLMFamiliesComplexDesign:
         """Poisson works with clustered design."""
         sample = Sample(api_strat, Design(wgt="pw", stratum="stype", psu="dnum"))
 
-        model = sample.glm.fit(
+        model = sample.glm.count(
             y="enroll",
             x=["ell", "meals"],
             family=DistFamily.POISSON,
@@ -536,7 +535,7 @@ class TestGLMFamiliesComplexDesign:
         """Gamma works with stratified design."""
         sample = Sample(api_strat, Design(wgt="pw", stratum="stype"))
 
-        model = sample.glm.fit(
+        model = sample.glm.continuous(
             y="api00",
             x=["ell", "meals"],
             family=DistFamily.GAMMA,
@@ -549,7 +548,7 @@ class TestGLMFamiliesComplexDesign:
         """Gamma works with clustered design."""
         sample = Sample(api_strat, Design(wgt="pw", stratum="stype", psu="dnum"))
 
-        model = sample.glm.fit(
+        model = sample.glm.continuous(
             y="api00",
             x=["ell", "meals"],
             family=DistFamily.GAMMA,

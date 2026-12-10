@@ -104,9 +104,9 @@ class MeanVarMode(StrEnum):
     """Allow σ1 ≠ σ2 (Welch-type); supports optimal allocation."""
 
 
-# Never wired up, and misleading if it had been: glm.fit() takes family and
-# link separately, and these four pairings are a small subset of the eleven it
-# accepts. Use DistFamily and LinkFunction. Unexported 2026-08-30.
+# Never wired up, and misleading if it had been: the glm methods take family
+# and link separately, and these four pairings are a small subset of the
+# eleven they accept. Use DistFamily and LinkFunction. Unexported 2026-08-30.
 # @unique
 # class ModelType(StrEnum):
 #     LINEAR = "Linear"  # Gaussian + Identity

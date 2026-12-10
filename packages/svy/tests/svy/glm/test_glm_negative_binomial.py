@@ -122,7 +122,7 @@ JOINT = {
 class TestJointAgainstSvymle:
     @pytest.mark.parametrize("design", sorted(JOINT))
     def test_matches_r(self, api, design):
-        res = Sample(api, DESIGNS[design]).glm.fit(
+        res = Sample(api, DESIGNS[design]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT, max_iter=100
         )
         theta_se_r, se_r, df_r = JOINT[design]
@@ -135,7 +135,7 @@ class TestJointAgainstSvymle:
 
     def test_theta_matches_mass_glm_nb(self, api):
         """`MASS::glm.nb` on the same rows, prior weights pw/mean(pw)."""
-        res = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        res = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT, max_iter=100
         )
 
@@ -144,7 +144,7 @@ class TestJointAgainstSvymle:
         np.testing.assert_allclose(res.stats.theta, 2.71355451164479, rtol=1e-7)
 
     def test_the_dispersion_is_reported(self, api):
-        res = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        res = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT
         )
 
@@ -197,7 +197,7 @@ FIXED_SE = {
 class TestFixedThetaAgainstSvyglm:
     @pytest.mark.parametrize("design", sorted(FIXED_SE))
     def test_matches_r(self, api, design):
-        res = Sample(api, DESIGNS[design]).glm.fit(
+        res = Sample(api, DESIGNS[design]).glm.count(
             y=Y,
             x=X_COLS,
             family="negative_binomial",
@@ -213,7 +213,7 @@ class TestFixedThetaAgainstSvyglm:
 
     def test_a_known_theta_has_no_standard_error(self, api):
         """It is not estimated, so there is nothing to put an interval on."""
-        res = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        res = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", theta=FIXED_THETA, tol=TOL_TIGHT
         )
 
@@ -226,10 +226,10 @@ class TestFixedThetaAgainstSvyglm:
         theta-hat is not a cheaper way to get the same answer.
         """
         sample = Sample(api, DESIGNS["weights_only"])
-        joint = sample.glm.fit(
+        joint = sample.glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT, max_iter=100
         )
-        conditional = sample.glm.fit(
+        conditional = sample.glm.count(
             y=Y,
             x=X_COLS,
             family="negative_binomial",
@@ -254,8 +254,8 @@ class TestOverdispersion:
     def test_wider_intervals_than_poisson(self, api):
         """Poisson pins the dispersion at 1; these counts are nowhere near it."""
         sample = Sample(api, DESIGNS["weights_only"])
-        nb = sample.glm.fit(y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT)
-        pois = sample.glm.fit(y=Y, x=X_COLS, family="poisson", tol=TOL_TIGHT)
+        nb = sample.glm.count(y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT)
+        pois = sample.glm.count(y=Y, x=X_COLS, family="poisson", tol=TOL_TIGHT)
 
         assert pois.stats.scale > 100
         assert nb.stats.scale < 5
@@ -263,7 +263,7 @@ class TestOverdispersion:
 
     def test_the_dispersion_is_near_one_on_its_own_scale(self, api):
         """Pearson/(n-k) under V(mu) = mu + mu^2/theta, so ~1 when NB fits."""
-        res = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        res = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT
         )
 
@@ -275,12 +275,12 @@ class TestApi:
     def test_other_spellings_name_the_one_to_use(self, api, name):
         sample = Sample(api, DESIGNS["weights_only"])
         with pytest.raises(ValueError, match="INVALID_CHOICE") as exc:
-            sample.glm.fit(y=Y, x=X_COLS, family=name)
+            sample.glm.count(y=Y, x=X_COLS, family=name)
         assert exc.value.hint == "Spell it family='negative_binomial'."
 
     @pytest.mark.parametrize("link", ["log", "identity", "sqrt"])
     def test_admitted_links(self, api, link):
-        res = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        res = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", link=link, tol=1e-10
         )
 
@@ -288,12 +288,12 @@ class TestApi:
 
     def test_refuses_a_link_r_does_not(self, api):
         with pytest.raises(ValueError, match="does not admit"):
-            Sample(api, DESIGNS["weights_only"]).glm.fit(
+            Sample(api, DESIGNS["weights_only"]).glm.count(
                 y=Y, x=X_COLS, family="negative_binomial", link="logit"
             )
 
     def test_exponentiated_coefficients_are_rate_ratios(self, api):
-        res = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        res = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT
         )
 
@@ -305,14 +305,14 @@ class TestRefusals:
         df = api.with_columns((pl.col("enroll") - 500).alias("bad"))
 
         with pytest.raises(ModelError, match="Negative values"):
-            Sample(df, DESIGNS["weights_only"]).glm.fit(
+            Sample(df, DESIGNS["weights_only"]).glm.count(
                 y="bad", x=X_COLS, family="negative_binomial"
             )
 
     @pytest.mark.parametrize("bad", [0.0, -1.0, float("inf"), float("nan")])
     def test_invalid_theta(self, api, bad):
         with pytest.raises(ModelError, match="finite and positive"):
-            Sample(api, DESIGNS["weights_only"]).glm.fit(
+            Sample(api, DESIGNS["weights_only"]).glm.count(
                 y=Y, x=X_COLS, family="negative_binomial", theta=bad
             )
 
@@ -332,7 +332,7 @@ class TestRefusals:
         )
 
         with pytest.raises(ModelError, match="known dispersion"):
-            Sample(df, design).glm.fit(
+            Sample(df, design).glm.count(
                 y=Y, x=X_COLS, family="negative_binomial", method="replication"
             )
 
@@ -347,7 +347,7 @@ class TestRefusals:
             rep_wgts=RepWeights(method="Bootstrap", prefix="rep_", n_reps=20),
         )
 
-        res = Sample(df, design).glm.fit(
+        res = Sample(df, design).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", theta=2.5, tol=1e-10
         )
 
@@ -357,14 +357,14 @@ class TestRefusals:
 class TestDomain:
     def test_where_restricts_the_fit(self, api):
         """A domain fit equals the same model on the filtered frame."""
-        domain = Sample(api, DESIGNS["weights_only"]).glm.fit(
+        domain = Sample(api, DESIGNS["weights_only"]).glm.count(
             y=Y,
             x=X_COLS,
             family="negative_binomial",
             where=svy.col("stype") == "E",
             tol=TOL_TIGHT,
         )
-        filtered = Sample(api.filter(pl.col("stype") == "E"), DESIGNS["weights_only"]).glm.fit(
+        filtered = Sample(api.filter(pl.col("stype") == "E"), DESIGNS["weights_only"]).glm.count(
             y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT
         )
 
@@ -380,7 +380,7 @@ def test_poststratified_estimated_theta_matches_r():
     s = Sample(df, Design(wgt="pw", psu="dnum", pop_size="fpc")).weighting.poststratify(
         {"E": 4421.0, "H": 755.0, "M": 1018.0}, cells="stype"
     )
-    res = s.glm.fit(y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT)
+    res = s.glm.count(y=Y, x=X_COLS, family="negative_binomial", tol=TOL_TIGHT)
 
     # survey::svymle on postStratify(svydesign(id=~dnum, weights=~pw, fpc=~fpc, data=apiclus1), ...)
     r_beta = [
@@ -417,7 +417,7 @@ def test_poststratified_domain_se_includes_other_districts():
     ps = Sample(df, design).weighting.poststratify(
         {"E": 4421.0, "H": 755.0, "M": 1018.0}, cells="stype"
     )
-    fit = ps.glm.fit(
+    fit = ps.glm.count(
         y=Y, x=X_COLS, family="negative_binomial", where=svy.col("dnum") == 716, tol=TOL_TIGHT
     )
     # R: svymle on subset(postStratify(des, ~stype, pop), dnum == 716).

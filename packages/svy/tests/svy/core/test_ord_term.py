@@ -121,7 +121,7 @@ def test_is_experimental(monkeypatch):
 
 
 def test_explicit_order_sets_reference_and_dummies():
-    fit = _sample().glm.fit("y", x=[svy.Ord("sat", levels=["low", "mid", "high"])])
+    fit = _sample().glm.continuous("y", x=[svy.Ord("sat", levels=["low", "mid", "high"])])
     assert _intercept(fit) == pytest.approx(MEAN["low"], abs=1e-10)
     got = _level_coefs(fit, "sat")
     assert [t for t, _ in got] == ["sat_mid", "sat_high"]
@@ -131,7 +131,7 @@ def test_explicit_order_sets_reference_and_dummies():
 
 
 def test_reversed_order_moves_the_reference_to_the_other_end():
-    fit = _sample().glm.fit("y", x=[svy.Ord("sat", levels=["high", "mid", "low"])])
+    fit = _sample().glm.continuous("y", x=[svy.Ord("sat", levels=["high", "mid", "low"])])
     assert _intercept(fit) == pytest.approx(MEAN["high"], abs=1e-10)
     got = _level_coefs(fit, "sat")
     assert [t for t, _ in got] == ["sat_mid", "sat_low"]
@@ -142,7 +142,7 @@ def test_reversed_order_moves_the_reference_to_the_other_end():
 
 def test_string_without_levels_sorts_like_cat():
     # Alphabetical: high < low < mid, so "high" is the reference.
-    fit = _sample().glm.fit("y", x=[svy.Ord("sat")])
+    fit = _sample().glm.continuous("y", x=[svy.Ord("sat")])
     assert _intercept(fit) == pytest.approx(MEAN["high"], abs=1e-10)
     got = _level_coefs(fit, "sat")
     assert [t for t, _ in got] == ["sat_low", "sat_mid"]
@@ -152,7 +152,7 @@ def test_string_without_levels_sorts_like_cat():
 
 
 def test_numeric_codes_ascend():
-    fit = _sample().glm.fit("y", x=[svy.Ord("code")])
+    fit = _sample().glm.continuous("y", x=[svy.Ord("code")])
     assert _intercept(fit) == pytest.approx(MEAN["low"], abs=1e-10)
     got = _level_coefs(fit, "code")
     assert [t for t, _ in got] == ["code_2", "code_3"]
@@ -162,7 +162,7 @@ def test_numeric_codes_ascend():
 
 
 def test_numeric_levels_match_float_codes_and_keep_their_dummy_names():
-    fit = _sample().glm.fit("y", x=[svy.Ord("code_f", levels=[3, 1, 2])])
+    fit = _sample().glm.continuous("y", x=[svy.Ord("code_f", levels=[3, 1, 2])])
     assert _intercept(fit) == pytest.approx(MEAN["high"], abs=1e-10)
     got = _level_coefs(fit, "code_f")
     assert [t for t, _ in got] == ["code_f_1.0", "code_f_2.0"]
@@ -179,7 +179,7 @@ def test_numeric_levels_match_float_codes_and_keep_their_dummy_names():
     ],
 )
 def test_enum_keeps_its_category_order_unless_levels_given(levels, ref, dummies):
-    fit = _sample().glm.fit("y", x=[svy.Ord("sat_e", levels=levels)])
+    fit = _sample().glm.continuous("y", x=[svy.Ord("sat_e", levels=levels)])
     assert _intercept(fit) == pytest.approx(MEAN[ref], abs=1e-10)
     got = _level_coefs(fit, "sat_e")
     assert [t for t, _ in got] == [f"sat_e_{d}" for d in dummies]
@@ -192,7 +192,7 @@ def test_null_is_not_a_level():
     df = pl.concat(
         [_frame(), _frame().head(1).with_columns(sat=None, y=pl.lit(100.0), w=pl.lit(5.0))]
     )
-    fit = _sample(df).glm.fit(
+    fit = _sample(df).glm.continuous(
         "y", x=[svy.Ord("sat", levels=["low", "mid", "high"])], drop_nulls=True
     )
     assert _intercept(fit) == pytest.approx(MEAN["low"], abs=1e-10)
@@ -205,7 +205,7 @@ def test_null_is_not_a_level():
 
 def test_a_listed_level_absent_from_the_domain_is_skipped():
     # Without "low" rows, the first level present, "mid", is the reference.
-    fit = _sample().glm.fit(
+    fit = _sample().glm.continuous(
         "y", x=[svy.Ord("sat", levels=["low", "mid", "high"])], where=svy.col("sat") != "low"
     )
     assert _intercept(fit) == pytest.approx(MEAN["mid"], abs=1e-10)
@@ -218,7 +218,7 @@ def test_a_listed_level_absent_from_the_domain_is_skipped():
 def test_a_single_level_drops_the_term_as_cat_does(levels):
     df = _frame().with_columns(sat=pl.lit("low"))
     with pytest.warns(svy.errors.ModelWarning, match="GLM_TERM_DROPPED"):
-        fit = _sample(df).glm.fit("y", x=["x", svy.Ord("sat", levels=levels)])
+        fit = _sample(df).glm.continuous("y", x=["x", svy.Ord("sat", levels=levels)])
     assert [c.term for c in fit.coefs if c.term.startswith("sat")] == []
 
 
@@ -233,8 +233,9 @@ def _design_sample() -> svy.Sample:
 @pytest.mark.parametrize("family", ["gaussian", "poisson"])
 def test_same_fit_as_cat_with_the_first_level_as_reference(ord_term, cat_term, family):
     s = _design_sample()
-    o = s.glm.fit("y", x=["x", ord_term], family=family, tol=1e-12)
-    c = s.glm.fit("y", x=["x", cat_term], family=family, tol=1e-12)
+    fit = s.glm.count if family == "poisson" else s.glm.continuous
+    o = fit("y", x=["x", ord_term], family=family, tol=1e-12)
+    c = fit("y", x=["x", cat_term], family=family, tol=1e-12)
     co = {t.term: (t.est, t.se) for t in o.coefs}
     cc = {t.term: (t.est, t.se) for t in c.coefs}
     assert co.keys() == cc.keys()
@@ -245,8 +246,8 @@ def test_same_fit_as_cat_with_the_first_level_as_reference(ord_term, cat_term, f
 
 def test_cross_with_ord_matches_cross_with_cat():
     s = _design_sample()
-    o = s.glm.fit("y", x=[svy.Cross(svy.Ord("sat", levels=["mid", "low", "high"]), "x")])
-    c = s.glm.fit("y", x=[svy.Cross(svy.Cat("sat", ref="mid"), "x")])
+    o = s.glm.continuous("y", x=[svy.Cross(svy.Ord("sat", levels=["mid", "low", "high"]), "x")])
+    c = s.glm.continuous("y", x=[svy.Cross(svy.Cat("sat", ref="mid"), "x")])
     assert _coefs(o) == pytest.approx(_coefs(c), abs=1e-12)
     assert [t.term for t in o.coefs if ":" in t.term] == ["sat_low:x", "sat_high:x"]
 
@@ -265,7 +266,7 @@ def test_duplicate_level_raises_naming_it():
 @pytest.mark.parametrize(("term", "value"), MISSING)
 def test_observed_value_missing_from_levels_raises_naming_it(term, value):
     with pytest.raises(ModelError) as err:
-        _sample().glm.fit("y", x=[term])
+        _sample().glm.continuous("y", x=[term])
     assert isinstance(err.value, ValueError)
     assert err.value.code == Code.ORD_LEVEL_MISSING
     assert f"the value {value} is observed" in err.value.detail

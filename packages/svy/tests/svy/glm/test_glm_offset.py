@@ -57,7 +57,7 @@ def api_rate():
 
 
 def _fit(df, design, **kw):
-    return Sample(df, design).glm.fit(
+    return Sample(df, design).glm.count(
         y="api_stu",
         x=X_COLS,
         family="poisson",
@@ -170,8 +170,10 @@ class TestOffsetInvariants:
         df = api_rate.with_columns(pl.lit(0.0).alias("zero"))
         design = Design(wgt="pw")
 
-        plain = Sample(df, design).glm.fit(y="api_stu", x=X_COLS, family="poisson", tol=TOL_TIGHT)
-        zeroed = Sample(df, design).glm.fit(
+        plain = Sample(df, design).glm.count(
+            y="api_stu", x=X_COLS, family="poisson", tol=TOL_TIGHT
+        )
+        zeroed = Sample(df, design).glm.count(
             y="api_stu", x=X_COLS, family="poisson", offset="zero", tol=TOL_TIGHT
         )
 
@@ -191,12 +193,12 @@ class TestOffsetInvariants:
 
     def test_unknown_column_raises(self, api_rate):
         with pytest.raises(ValueError, match="not found"):
-            Sample(api_rate, Design(wgt="pw")).glm.fit(
+            Sample(api_rate, Design(wgt="pw")).glm.count(
                 y="api_stu", x=X_COLS, family="poisson", offset="nope"
             )
 
     def test_non_string_offset_raises(self, api_rate):
         with pytest.raises(TypeError, match="column name"):
-            Sample(api_rate, Design(wgt="pw")).glm.fit(
+            Sample(api_rate, Design(wgt="pw")).glm.count(
                 y="api_stu", x=X_COLS, family="poisson", offset=3.0
             )

@@ -67,10 +67,10 @@ class TestToDict:
     @pytest.mark.parametrize("family", sorted(FAMILIES))
     @pytest.mark.parametrize("design", ["taylor", "jk"])
     @pytest.mark.parametrize("domain", [False, True])
-    def test_plain_values(self, sample, jk_sample, family, design, domain):
+    def test_plain_values(self, sample, jk_sample, fit_family, family, design, domain):
         s = sample if design == "taylor" else jk_sample
         kw = {"where": svy.col("g") == "a"} if domain else {}
-        fit = s.glm.fit(FAMILIES[family], x=["x"], family=family, **kw)
+        fit = fit_family(s, FAMILIES[family], x=["x"], family=family, **kw)
         d = to_dict(fit)
         assert _is_plain(d)
         json.dumps(d)  # no custom encoder needed
@@ -81,13 +81,13 @@ class TestToDict:
         assert d["where"] == fit.where
 
     def test_categorical_and_negative_binomial(self, sample):
-        fit = sample.glm.fit("y_cnt", x=[svy.Cat("g"), "x"], family="negative_binomial")
+        fit = sample.glm.count("y_cnt", x=[svy.Cat("g"), "x"], family="negative_binomial")
         d = to_dict(fit)
         assert _is_plain(d)
         assert d["stats"]["theta"] == float(fit.stats.theta)
 
     def test_does_not_touch_the_fit(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"])
+        fit = sample.glm.continuous("y_num", x=["x"])
         to_dict(fit)
         assert fit.covariance is not None
         assert fit.predict(sample.data.head(2)).est.shape == (2,)
@@ -106,7 +106,7 @@ WHERES = {
 
 class TestWhereClause:
     def test_none_without_where(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"])
+        fit = sample.glm.continuous("y_num", x=["x"])
         assert fit.where is None
         assert "where" not in fit.__plain_str__()
         assert "where:" not in str(fit)
@@ -116,7 +116,7 @@ class TestWhereClause:
     def test_recorded_like_estimate(self, sample, jk_sample, kind, design):
         s = sample if design == "taylor" else jk_sample
         where = WHERES[kind]
-        fit = s.glm.fit("y_num", x=["x"], where=where)
+        fit = s.glm.continuous("y_num", x=["x"], where=where)
         expected = format_where_clause(where)
         assert expected
         assert fit.where == expected
@@ -125,7 +125,7 @@ class TestWhereClause:
 
     @pytest.mark.parametrize("kind", sorted(WHERES))
     def test_printed(self, sample, kind, capsys):
-        fit = sample.glm.fit("y_bin", x=["x"], family="binomial", where=WHERES[kind])
+        fit = sample.glm.binary("y_bin", x=["x"], where=WHERES[kind])
         clause = fit.where
         plain = fit.__plain_str__()
         assert f"where    : {clause}" in plain.splitlines()[2]
@@ -136,14 +136,14 @@ class TestWhereClause:
         assert "where: " in out and "Odds ratio" in out
 
     def test_glm_wrapper_prints_it(self, sample):
-        glm = sample.glm.fit("y_num", x=["x"], where=svy.col("g") == "a")
+        glm = sample.glm.continuous("y_num", x=["x"], where=svy.col("g") == "a")
         assert glm.where in glm.__plain_str__()
         assert glm.where in str(glm)
 
     @pytest.mark.parametrize("design", ["taylor", "jk"])
     def test_json_round_trip(self, sample, jk_sample, design):
         s = sample if design == "taylor" else jk_sample
-        fit = s.glm.fit("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1)
+        fit = s.glm.continuous("y_num", x=["x"], where=svy.col("g") == "b", alpha=0.1)
         payload = json.loads(to_json(fit))
         assert payload["where"] == fit.where
         back = from_json(to_json(fit))
@@ -151,11 +151,11 @@ class TestWhereClause:
         assert back.alpha == 0.1
 
     def test_json_without_where(self, sample):
-        fit = sample.glm.fit("y_num", x=["x"])
+        fit = sample.glm.continuous("y_num", x=["x"])
         assert json.loads(to_json(fit))["where"] is None
         assert from_json(to_json(fit)).where is None
 
     def test_old_payload_without_field_decodes(self, sample):
-        payload = json.loads(to_json(sample.glm.fit("y_num", x=["x"], where={"g": "a"})))
+        payload = json.loads(to_json(sample.glm.continuous("y_num", x=["x"], where={"g": "a"})))
         del payload["where"]
         assert from_json(json.dumps(payload).encode()).where is None

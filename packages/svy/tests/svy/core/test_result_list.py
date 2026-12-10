@@ -33,7 +33,7 @@ def sample():
         (lambda s: s.estimation.mean(["y", "x"]), Estimate, 2),
         (lambda s: s.estimation.prop(["a", "b"]), Estimate, 2),
         (lambda s: s.estimation.quantile("y", p=[0.25, 0.75]), Estimate, 2),
-        (lambda s: s.glm.fit("y", x=["x"]).margins(variables=["x"]), GLMMargins, 1),
+        (lambda s: s.glm.continuous("y", x=["x"]).margins(variables=["x"]), GLMMargins, 1),
     ],
     ids=["mean", "prop", "quantile", "margins"],
 )
@@ -114,7 +114,7 @@ def test_estimates_save_as_a_result_list(sample):
 
 
 def test_other_lists_save_as_a_result_list(sample):
-    res = sample.glm.fit("y", x=["x"]).margins(variables=["x"])
+    res = sample.glm.continuous("y", x=["x"]).margins(variables=["x"])
     data = from_json(to_json(res))
     assert (data.kind, [m.kind for m in data.members]) == ("result_list", ["glm_margins"])
     assert to_polars(data).equals(res.to_polars())

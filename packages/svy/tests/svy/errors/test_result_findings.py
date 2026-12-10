@@ -52,7 +52,7 @@ CALLS = {
     "ttest": lambda s: s.categorical.ttest("y", group="g", **T),
     "ttest by": lambda s: s.categorical.ttest("y", mean_h0=10, by="g", **T),
     "ranktest": lambda s: s.categorical.ranktest("y", group="g", **T),
-    "glm": lambda s: s.glm.fit("y", x=["x"], **T),
+    "glm": lambda s: s.glm.continuous("y", x=["x"], **T),
 }
 
 
@@ -128,9 +128,7 @@ def test_glm_keeps_its_own_warnings(max_iter, code):
     x = rng.normal(size=n)
     y = np.where(g == "c", 0, (x + rng.normal(size=n) > 0).astype(np.int64))
     s = svy.Sample(pl.DataFrame({"x": x, "g": g, "y": y, "w": np.ones(n)}), svy.Design(wgt="w"))
-    fit = _quiet(
-        lambda: s.glm.fit("y", x=["x", svy.Cat("g")], family="binomial", max_iter=max_iter)
-    )
+    fit = _quiet(lambda: s.glm.binary("y", x=["x", svy.Cat("g")], max_iter=max_iter))
     assert _codes(fit) == [code]
     assert type(fit.findings[0]) is ModelWarning
     assert f"[{code}]" in str(fit)

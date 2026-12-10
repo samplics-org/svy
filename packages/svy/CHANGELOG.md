@@ -8,7 +8,12 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Added
 
+- **One GLM method per kind of outcome: `sample.glm.continuous()`, `binary()` and `count()`.** `continuous()` fits the gaussian (default), gamma and inverse Gaussian families, `binary()` the binomial on a 0/1 outcome (logit by default; probit, cauchit, cloglog, log, identity), and `count()` the Poisson (default) and negative binomial, with `theta=`. Each takes only its own families and R's links for them; another family raises `INVALID_CHOICE` naming the method that fits it. They return the same `GLMFit`, with the same numbers, as `fit(family=...)`.
 - **`svy.Ord(name, levels=None)`, an ordered categorical term (experimental).** `levels=None` orders the values as `Cat` does (numeric codes ascend, an Enum keeps its order); `levels=[...]` gives the order and must list every observed value once, so a String column can be ordered. As a GLM predictor, `x=[svy.Ord("sat", levels=["low", "mid", "high"])]` gives `Cat`'s dummies with the first level as reference. Calibration, raking, poststratification cells and `tabulate` refuse it (`ORD_NOT_ACCEPTED`); a duplicate level raises `ORD_LEVEL_DUPLICATE` and an observed value missing from `levels` raises `ORD_LEVEL_MISSING`. `@experimental` now also marks a class, warning on its first construction.
+
+### Deprecated
+
+- **`sample.glm.fit()`**, removed in 2027.0. Its `DeprecationWarning` names the replacement for the call's family: `continuous(family=...)` for gaussian, gamma and inverse Gaussian, `binary()` for binomial, `count(family=...)` for Poisson and negative binomial. It works as before until then.
 
 ### Changed
 

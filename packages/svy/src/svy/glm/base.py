@@ -39,6 +39,7 @@ from svy.glm.glm import FitRows, GLMCoef, GLMFit, GLMStats
 from svy.glm.links import resolve_link
 from svy.ui.printing import format_where_clause
 from svy.utils.checks import validate_alpha
+from svy.utils.deprecation import warn_deprecated
 
 
 if TYPE_CHECKING:
@@ -86,8 +87,23 @@ _LINK_NAMES = (
     "'inverse', or 'inverse_squared'"
 )
 
+ContinuousFamily = Literal["gaussian", "gamma", "inverse_gaussian"]
+CountFamily = Literal["poisson", "negative_binomial"]
+ContinuousLink = Literal["identity", "log", "inverse", "inverse_squared"]
+BinaryLink = Literal["logit", "probit", "cauchit", "cloglog", "log", "identity"]
+CountLink = Literal["log", "identity", "sqrt"]
 
-def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels) -> Any:
+_OUTCOME_METHOD: dict[str, str] = {
+    "gaussian": "continuous",
+    "gamma": "continuous",
+    "inverse_gaussian": "continuous",
+    "binomial": "binary",
+    "poisson": "count",
+    "negative_binomial": "count",
+}
+
+
+def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels, *, caller: str) -> Any:
     """`Cat.ref` as a level: a code as given, else the level whose value label it is."""
     if feat.ref is None or feat.ref in levels or not value_labels.has_value_labels:
         return feat.ref
@@ -97,7 +113,7 @@ def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels) -> An
             title="Reference label is ambiguous",
             detail=(f"Cat({feat.name!r}, ref={feat.ref!r}): the label names levels {matches!r}."),
             code=Code.CAT_REF_AMBIGUOUS,
-            where="GLM.fit",
+            where=caller,
             param=feat.name,
             got=feat.ref,
             expected=levels,
@@ -192,7 +208,7 @@ def _residual_df(design_df: float, k: int) -> float:
     return df if df > 0 else math.nan
 
 
-def _as_model_error(exc: Exception) -> ModelError | None:
+def _as_model_error(exc: Exception, *, caller: str) -> ModelError | None:
     """Recognise an engine failure that the caller can act on."""
     if not isinstance(exc, (rs.KernelValueError, rs.KernelRuntimeError)):
         return None
@@ -203,18 +219,18 @@ def _as_model_error(exc: Exception) -> ModelError | None:
         title="GLM cannot be fitted",
         detail=str(exc),
         code=exc.code,
-        where="GLM.fit",
+        where=caller,
         hint=hint,
     )
 
 
-def _normalize_family(family: FamilyArg) -> str:
+def _normalize_family(family: FamilyArg, *, caller: str) -> str:
     """The family's spelling as ``fit(family=)`` takes it, case-insensitively."""
     if isinstance(family, DistFamily):
         family = family.name.lower()  # type: ignore[assignment]
     if not isinstance(family, str):
         raise ModelError.invalid_type(
-            where="GLM.fit", param="family", got=family, expected=f"one of {_FAMILY_NAMES}"
+            where=caller, param="family", got=family, expected=f"one of {_FAMILY_NAMES}"
         )
     key = family.strip().lower()
     if key in _FAMILIES:
@@ -224,7 +240,7 @@ def _normalize_family(family: FamilyArg) -> str:
         title="Unknown family",
         detail=f"Unknown family {family!r}. Use {_FAMILY_NAMES}.",
         code=Code.INVALID_CHOICE,
-        where="GLM.fit",
+        where=caller,
         param="family",
         got=family,
         expected=_FAMILY_NAMES,
@@ -232,7 +248,7 @@ def _normalize_family(family: FamilyArg) -> str:
     )
 
 
-def _normalize_link(link: LinkArg | None) -> str | None:
+def _normalize_link(link: LinkArg | None, *, caller: str) -> str | None:
     """
     Normalize user-facing link string to canonical lowercase form.
 
@@ -263,7 +279,7 @@ def _normalize_link(link: LinkArg | None) -> str | None:
         return None
     if not isinstance(link, str):
         raise ModelError.invalid_type(
-            where="GLM.fit", param="link", got=link, expected=f"one of {_LINK_NAMES} or None"
+            where=caller, param="link", got=link, expected=f"one of {_LINK_NAMES} or None"
         )
     result = _MAP.get(link.strip().lower())
     if result is None:
@@ -271,7 +287,7 @@ def _normalize_link(link: LinkArg | None) -> str | None:
             title="Unknown link",
             detail=f"Unknown link {link!r}. Use {_LINK_NAMES}.",
             code=Code.INVALID_CHOICE,
-            where="GLM.fit",
+            where=caller,
             param="link",
             got=link,
             expected=_LINK_NAMES,
@@ -279,16 +295,58 @@ def _normalize_link(link: LinkArg | None) -> str | None:
     return result
 
 
+def _method_for(family: str) -> str:
+    """The call that replaces ``fit(family=family)``."""
+    method = _OUTCOME_METHOD[family]
+    if method == "binary":
+        return "sample.glm.binary()"
+    return f"sample.glm.{method}(family={family!r})"
+
+
+def _family_for(method: str, family: Any, allowed: tuple[str, ...]) -> str:
+    """``family`` as ``fit(family=)`` spells it, refused unless ``method`` fits it."""
+    where = f"GLM.{method}"
+    names = ", ".join(repr(f) for f in allowed[:-1]) + f" or {allowed[-1]!r}"
+    if isinstance(family, DistFamily):
+        key = family.name.lower()
+    elif isinstance(family, str):
+        key = family.strip().lower()
+    else:
+        raise ModelError.invalid_type(
+            where=where, param="family", got=family, expected=f"one of {names}"
+        )
+    if key in allowed:
+        return key
+    known = _FAMILY_SPELLINGS.get(key, key)
+    if known in allowed:
+        hint: str | None = f"Spell it family={known!r}."
+    elif known in _OUTCOME_METHOD:
+        hint = f"Use {_method_for(known)}."
+    else:
+        hint = None
+    raise ModelError.ValueError(
+        title="Family not admitted",
+        detail=f"{method}() fits family {names}, not {family!r}.",
+        code=Code.INVALID_CHOICE,
+        where=where,
+        param="family",
+        got=family,
+        expected=list(allowed),
+        hint=hint,
+    )
+
+
 class GLM:
     """
     Generalized Linear Models for Complex Survey Data.
 
-    Access via `sample.glm`.
+    Access via `sample.glm`; one method per kind of outcome.
 
     Examples
     --------
-    >>> fit = sample.glm.fit(y="outcome", x=["age", Cat("region")])
-    >>> fit = sample.glm.fit(y="outcome", x=["age"], where=svy.col("sex") == "F")
+    >>> fit = sample.glm.continuous("income", x=["age", Cat("region")])
+    >>> fit = sample.glm.binary("poor", x=["age"], where=svy.col("sex") == "F")
+    >>> fit = sample.glm.count("visits", x=["age"], family="negative_binomial")
     >>> fit.predict(new_data)
     """
 
@@ -300,9 +358,175 @@ class GLM:
         self._sample = sample
 
     def __repr__(self) -> str:
-        return "<GLM: sample.glm.fit(...) returns the fit>"
+        return "<GLM: sample.glm.continuous(), binary() or count() returns the fit>"
 
-    @reports_findings
+    def continuous(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: ContinuousFamily = "gaussian",
+        link: ContinuousLink | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """
+        Fit a GLM to a continuous outcome.
+
+        Parameters
+        ----------
+        family : {"gaussian", "gamma", "inverse_gaussian"}, default "gaussian"
+            Gamma and inverse Gaussian need a positive outcome.
+        link : str, optional
+            None uses the family's canonical link; a link the family does not
+            admit in R raises (``FAMILY_LINKS``).
+        offset : str, optional
+            Column entered on the link scale with its coefficient fixed at 1;
+            ``predict()``'s ``newdata`` needs it too.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyglm(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight.
+        drop_nulls : bool, default False
+            Exclude rows missing the response or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+        """
+        family_name = _family_for("continuous", family, ("gaussian", "gamma", "inverse_gaussian"))
+        return self._fit(
+            y,
+            caller="GLM.continuous",
+            x=x,
+            intercept=intercept,
+            family=family_name,  # type: ignore[arg-type]
+            link=link,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    def binary(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        link: BinaryLink | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """
+        Fit a binomial GLM to a 0/1 outcome.
+
+        Parameters
+        ----------
+        link : {"logit", "probit", "cauchit", "cloglog", "log", "identity"}, optional
+            None uses the logit.
+        offset : str, optional
+            Column entered on the link scale with its coefficient fixed at 1;
+            ``predict()``'s ``newdata`` needs it too.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyglm(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight.
+        drop_nulls : bool, default False
+            Exclude rows missing the response or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+        """
+        return self._fit(
+            y,
+            caller="GLM.binary",
+            x=x,
+            intercept=intercept,
+            family="binomial",
+            link=link,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    def count(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: CountFamily = "poisson",
+        link: CountLink | None = None,
+        theta: float | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """
+        Fit a GLM to a non-negative count outcome.
+
+        Parameters
+        ----------
+        link : {"log", "identity", "sqrt"}, optional
+            None uses the log.
+        theta : float, optional
+            Negative binomial dispersion, ``Var(mu) = mu + mu^2/theta``; only
+            meaningful for ``family='negative_binomial'``. Left out, it is
+            estimated by maximum likelihood and the standard errors come from
+            the joint ``(coefficients, theta)`` sandwich (R ``svymle``); given,
+            it is treated as known (``svyglm(family = negative.binomial(theta))``).
+            A replicate design needs it given.
+        offset : str, optional
+            Column entered on the link scale with its coefficient fixed at 1,
+            e.g. log-exposure for a rate model; ``predict()``'s ``newdata``
+            needs it too.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyglm(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight.
+        drop_nulls : bool, default False
+            Exclude rows missing the response or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+        """
+        family_name = _family_for("count", family, ("poisson", "negative_binomial"))
+        return self._fit(
+            y,
+            caller="GLM.count",
+            x=x,
+            intercept=intercept,
+            family=family_name,  # type: ignore[arg-type]
+            link=link,
+            theta=theta,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
     def fit(
         self,
         y: str,
@@ -321,6 +545,10 @@ class GLM:
         alpha: float = 0.05,
     ) -> GLMFit:
         """
+        .. deprecated:: 2026.1
+           sample.glm.fit() is deprecated since svy 2026.1 and will be removed in 2027.0.
+           Use sample.glm.continuous(), binary() or count() instead.
+
         Fit a GLM to the survey data.
 
         Parameters
@@ -392,30 +620,74 @@ class GLM:
             The fit. A categorical term's levels print by their value labels
             (``area_RURAL``); ``term`` keeps the code.
         """
+        # deprecated() takes a fixed replacement; this one depends on the family.
+        warn_deprecated(
+            "sample.glm.fit()",
+            since="2026.1",
+            remove_in="2027.0",
+            use=_method_for(_normalize_family(family, caller="GLM.fit")),
+        )
+        return self._fit(
+            y,
+            caller="GLM.fit",
+            x=x,
+            intercept=intercept,
+            family=family,
+            link=link,
+            theta=theta,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    @reports_findings
+    def _fit(
+        self,
+        y: str,
+        *,
+        caller: str,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: FamilyArg = "gaussian",
+        link: LinkArg | None = None,
+        theta: float | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """The fit behind every outcome method, for any family."""
         from scipy import stats
 
-        alpha = validate_alpha(alpha, where="GLM.fit")
+        alpha = validate_alpha(alpha, where=caller)
         if isinstance(max_iter, bool) or not isinstance(max_iter, int):
             raise ModelError.invalid_type(
-                where="GLM.fit", param="max_iter", got=max_iter, expected="an integer >= 1"
+                where=caller, param="max_iter", got=max_iter, expected="an integer >= 1"
             )
         if max_iter < 1:
-            raise ModelError.invalid_range(where="GLM.fit", param="max_iter", got=max_iter, min_=1)
+            raise ModelError.invalid_range(where=caller, param="max_iter", got=max_iter, min_=1)
         if isinstance(tol, bool) or not isinstance(tol, (int, float)):
             raise ModelError.invalid_type(
-                where="GLM.fit", param="tol", got=tol, expected="a positive number"
+                where=caller, param="tol", got=tol, expected="a positive number"
             )
         if not (math.isfinite(tol) and tol > 0):
-            raise ModelError.invalid_range(where="GLM.fit", param="tol", got=tol, min_=0)
+            raise ModelError.invalid_range(where=caller, param="tol", got=tol, min_=0)
 
         # Resolve family/link
-        family_name = _normalize_family(family)
+        family_name = _normalize_family(family, caller=caller)
         fam_str = _FAMILIES[family_name]
-        link_str = resolve_link(fam_str, _normalize_link(link))
+        link_str = resolve_link(fam_str, _normalize_link(link, caller=caller), where=caller)
 
         # Collect x column names for prepare_data extra_cols
         feature_specs = list(x) if x else []
-        x_cols = self._collect_feature_cols(feature_specs)
+        x_cols = self._collect_feature_cols(feature_specs, caller=caller)
 
         # The offset column must survive prepare_data's projection too. It is
         # data, not a feature: no coefficient is fitted for it, so it stays out
@@ -424,14 +696,14 @@ class GLM:
         if offset is not None:
             if not isinstance(offset, str):
                 raise ModelError.invalid_type(
-                    where="GLM.fit", param="offset", got=offset, expected="a column name"
+                    where=caller, param="offset", got=offset, expected="a column name"
                 )
             if offset not in self._sample.data.columns:
                 raise ModelError.ValueError(
                     title="Column(s) not found",
                     detail=f"offset column {offset!r} not found in the data.",
                     code=Code.MISSING_COLUMNS,
-                    where="GLM.fit",
+                    where=caller,
                     param="offset",
                     got=[offset],
                 )
@@ -441,12 +713,12 @@ class GLM:
         # population column, both of which must survive prepare_data's
         # projection.
         design0 = self._sample._design
-        _rep = resolve_variance_method(self._sample, method, where="GLM.fit")
+        _rep = resolve_variance_method(self._sample, method, where=caller)
         rep_cols: list[str] = list(_rep.columns) if _rep is not None else []
         if not rep_cols:
             require_singleton_rule(
                 self._sample,
-                where="GLM.fit",
+                where=caller,
                 use_replicates="Pass method='replication' to use the replicates.",
             )
         pop_size = design0.pop_size
@@ -517,7 +789,7 @@ class GLM:
                         f"{_n_before - df.height} row(s) dropped: weight column {w_col!r} is "
                         "null, non-finite or negative there."
                     ),
-                    where="GLM.fit",
+                    where=caller,
                     param=w_col,
                     got=_n_before - df.height,
                 )
@@ -540,7 +812,7 @@ class GLM:
                     + ". Nothing was fitted."
                 ),
                 code=Code.GLM_NO_OBSERVATIONS,
-                where="GLM.fit",
+                where=caller,
                 hint=(
                     "Check the where clause and the weight column; rows with a missing "
                     "predictor are kept with weight zero and do not count here."
@@ -565,7 +837,7 @@ class GLM:
                         title="Column is not numeric",
                         detail=f"'{feat}' is {dtype}; a predictor without Cat() must be numeric.",
                         code=Code.COLUMN_NOT_NUMERIC,
-                        where="GLM.fit",
+                        where=caller,
                         param="x",
                         got=str(dtype),
                         hint=f"Wrap a categorical predictor in svy.Cat({feat!r}).",
@@ -583,7 +855,7 @@ class GLM:
                     .to_list()
                 )
                 if isinstance(feat, Ord):
-                    levels = feat._order(levels, where="GLM.fit")
+                    levels = feat._order(levels, where=caller)
 
                 if len(levels) < 2:
                     self._sample.warn(
@@ -594,7 +866,7 @@ class GLM:
                                 f"Categorical {feat.name!r} has fewer than 2 levels among the "
                                 "rows being fitted and was dropped from the model."
                             ),
-                            where="GLM.fit",
+                            where=caller,
                             param=feat.name,
                             var=feat.name,
                         )
@@ -603,7 +875,9 @@ class GLM:
 
                 value_labels = self._sample.meta._resolve(feat.name)
                 ref = (
-                    _ref_from_label(feat, levels, value_labels) if isinstance(feat, Cat) else None
+                    _ref_from_label(feat, levels, value_labels, caller=caller)
+                    if isinstance(feat, Cat)
+                    else None
                 )
                 if ref is not None and ref not in levels:
                     raise ModelError.ValueError(
@@ -615,7 +889,7 @@ class GLM:
                             "meaning of every coefficient."
                         ),
                         code=Code.CAT_REF_NOT_FOUND,
-                        where="GLM.fit",
+                        where=caller,
                         param=feat.name,
                         got=feat.ref,
                         expected=levels,
@@ -669,7 +943,7 @@ class GLM:
 
             else:
                 raise ModelError.invalid_type(
-                    where="GLM.fit",
+                    where=caller,
                     param="x",
                     got=feat,
                     expected="column names, svy.Cat or svy.Cross terms",
@@ -692,7 +966,7 @@ class GLM:
                     "another column, makes the design matrix singular."
                 ),
                 code=Code.DUPLICATE_TERM,
-                where="GLM.fit",
+                where=caller,
                 got=_dupes,
                 hint="List each predictor once.",
             )
@@ -769,7 +1043,7 @@ class GLM:
                 strata_col=s_col,
                 psu_col=p_col,
                 mask=pl.col(dom_col) if dom_col else None,
-                where="GLM.fit",
+                where=caller,
             )
         )
 
@@ -782,7 +1056,7 @@ class GLM:
         # Validate response over the rows the fit will actually use (the
         # full frame may hold out-of-domain rows with other y values).
         y_data = level_df.get_column(y).drop_nulls()
-        self._validate_response(y_data, fam_str)
+        self._validate_response(y_data, fam_str, caller=caller)
 
         # ── Call Rust ─────────────────────────────────────────────────────
         # Always returns Vec<(level, ...)> with one entry per by-level, or a
@@ -819,7 +1093,7 @@ class GLM:
         try:
             chosen = _run_engine(w_f, fpc_name)
         except Exception as e:
-            mapped = _as_model_error(e)
+            mapped = _as_model_error(e, caller=caller)
             if mapped is not None:
                 raise mapped from e
             # Coded kernel errors and a ModelError from the negative binomial
@@ -907,7 +1181,7 @@ class GLM:
                     "theta= to fit every replicate at a known dispersion."
                 ),
                 code=Code.NB_REPLICATE_THETA,
-                where="GLM.fit",
+                where=caller,
                 hint="Estimate theta once on the full sample, then pass it.",
             )
         # Coefficient index -> number of replicate refits it separates in.
@@ -946,7 +1220,7 @@ class GLM:
                         title="Replicate GLM fit failed",
                         detail=f"Refit with replicate weight {rc!r} failed: {r_err}",
                         code=Code.REPLICATE_FIT_FAILED,
-                        where="GLM.fit",
+                        where=caller,
                     )
                 rep_betas.append(np.asarray(r_beta, dtype=float))
                 for j in _not_identified(r_sep, k)[0]:
@@ -964,7 +1238,7 @@ class GLM:
             cov_mat = (Bc * coefs_r[:, None]).T @ Bc
             # Replication df is the recorded df, else n_reps - 1 (as in
             # estimation), never the Taylor PSU/strata count.
-            _, rep_df, _ = replicate_params(self._sample, where="GLM.fit")
+            _, rep_df, _ = replicate_params(self._sample, where=caller)
             df_design = _residual_df(rep_df, k)
 
         # A coefficient that is not identified in the fit, or in any replicate
@@ -1014,7 +1288,7 @@ class GLM:
                         "coefficients and standard errors below are the last iterate. "
                         "Raise max_iter, or check for separation in the response."
                     ),
-                    where="GLM.fit",
+                    where=caller,
                     param="max_iter",
                     got={"iterations": iters},
                     expected={"tol": tol},
@@ -1023,6 +1297,7 @@ class GLM:
 
         if unidentified:
             self._warn_separation(
+                caller=caller,
                 y=y,
                 fam_str=fam_str,
                 level_df=level_df,
@@ -1101,6 +1376,7 @@ class GLM:
     def _warn_separation(
         self,
         *,
+        caller: str,
         y: str,
         fam_str: str,
         level_df: pl.DataFrame,
@@ -1223,7 +1499,7 @@ class GLM:
                 code=Code.GLM_SEPARATION,
                 title="Outcome separated: some coefficients are not identified",
                 detail=" ".join(parts),
-                where="GLM.fit",
+                where=caller,
                 param="x",
                 var=terms[0] if terms else None,
                 got=got,
@@ -1231,7 +1507,7 @@ class GLM:
             )
         )
 
-    def _collect_feature_cols(self, feature_specs: list[Feature]) -> list[str]:
+    def _collect_feature_cols(self, feature_specs: list[Feature], *, caller: str) -> list[str]:
         """Recursively collect raw column names from feature specs."""
         cols: list[str] = []
         for feat in feature_specs:
@@ -1240,10 +1516,10 @@ class GLM:
             elif isinstance(feat, (Cat, Ord)):
                 cols.append(feat.name)
             elif isinstance(feat, Cross):
-                cols.extend(self._collect_feature_cols([feat.left, feat.right]))
+                cols.extend(self._collect_feature_cols([feat.left, feat.right], caller=caller))
             else:
                 raise ModelError.invalid_type(
-                    where="GLM.fit",
+                    where=caller,
                     param="x",
                     got=feat,
                     expected="column names, svy.Cat or svy.Cross terms",
@@ -1254,24 +1530,24 @@ class GLM:
     # Helpers
     # =========================================================================
 
-    def _validate_response(self, y_data: pl.Series, family: str) -> None:
+    def _validate_response(self, y_data: pl.Series, family: str, *, caller: str) -> None:
         """Validate response variable for family."""
         if family == "binomial":
             unique = set(y_data.unique().to_list())
             if not unique <= {0, 1, 0.0, 1.0}:
                 raise ModelError.domain_violation(
-                    where="GLM.fit",
+                    where=caller,
                     family=family,
                     violation="Non-binary target",
                     hint="Must be 0/1",
                 )
         elif family in ("gamma", "inversegaussian") and y_data.min() <= 0:  # type: ignore[operator]
             raise ModelError.domain_violation(
-                where="GLM.fit", family=family, violation="Non-positive values"
+                where=caller, family=family, violation="Non-positive values"
             )
         elif family in ("poisson", "negativebinomial") and y_data.min() < 0:  # type: ignore[operator]
             raise ModelError.domain_violation(
-                where="GLM.fit", family=family, violation="Negative values"
+                where=caller, family=family, violation="Negative values"
             )
 
     @staticmethod

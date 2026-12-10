@@ -25,7 +25,7 @@ def sample():
 
 def test_missing_values_raise_by_default(sample):
     with pytest.raises(DataError) as e:
-        sample.glm.fit("y", x=["x"])
+        sample.glm.continuous("y", x=["x"])
     err = e.value
     assert err.code == Code.MISSING_VALUES
     assert "y (NULL)" in err.detail and "x (NULL)" in err.detail
@@ -33,7 +33,7 @@ def test_missing_values_raise_by_default(sample):
 
 
 def test_drop_nulls_fits_the_complete_rows(sample):
-    fit = sample.glm.fit("y", x=["x"], drop_nulls=True)
+    fit = sample.glm.continuous("y", x=["x"], drop_nulls=True)
     assert fit.stats.n == 6
     # Equal weights: the fit is OLS on the six complete rows.
     x = np.array([1.0, 4.0, 5.0, 6.0, 7.0, 9.0])
@@ -45,6 +45,9 @@ def test_drop_nulls_fits_the_complete_rows(sample):
 @pytest.mark.parametrize(
     "owner, name",
     [
+        (svy.glm.GLM, "continuous"),
+        (svy.glm.GLM, "binary"),
+        (svy.glm.GLM, "count"),
         (svy.glm.GLM, "fit"),
         (svy.estimation.Estimation, "mean"),
         (svy.categorical.Categorical, "tabulate"),

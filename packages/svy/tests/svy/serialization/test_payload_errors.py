@@ -111,6 +111,6 @@ def test_a_null_float_from_an_older_payload_still_reads_as_nan():
 def test_a_null_int_or_float_df_from_an_older_payload_still_reads_as_nan():
     """A coefficient's df is ``int | float``: a number either way, so null is NaN."""
     df = pl.DataFrame({"y": [1.0, 2.0, 4.0, 3.0, 5.0], "x": [0.0, 1.0, 2.0, 3.0, 4.0]})
-    raw = to_dict(svy.Sample(df, svy.Design()).glm.fit("y", x=["x"]))
+    raw = to_dict(svy.Sample(df, svy.Design()).glm.continuous("y", x=["x"]))
     raw["coefs"][0]["wald"]["df"] = None
     assert math.isnan(from_dict(raw).coefs[0].wald.df)

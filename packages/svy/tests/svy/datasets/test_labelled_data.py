@@ -151,7 +151,7 @@ def test_tabulate_prints_labels(hld):
 
 
 def test_cat_ref_by_label_resolves_to_its_code(hld):
-    fit = hld.glm.fit(y="pc_exp", x=[svy.Cat("urbrur", ref="Urban")])
+    fit = hld.glm.continuous(y="pc_exp", x=[svy.Cat("urbrur", ref="Urban")])
     assert [c.term for c in fit.coefs] == ["_intercept_", "urbrur_1"]
     assert [c.label for c in fit.coefs] == [None, "urbrur_Rural"]
 

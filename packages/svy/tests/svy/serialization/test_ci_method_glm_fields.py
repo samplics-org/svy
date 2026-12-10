@@ -86,7 +86,7 @@ def test_ci_method_round_trips_through_json(sample):
 
 
 def test_negative_binomial_theta_and_offset_saved(sample):
-    fit = sample.glm.fit("k", x=["x"], family="negative_binomial", offset="expo")
+    fit = sample.glm.count("k", x=["x"], family="negative_binomial", offset="expo")
     data = serialize(fit)
     assert data.stats.theta == pytest.approx(fit.stats.theta)
     assert data.stats.theta_se == pytest.approx(fit.stats.theta_se)
@@ -97,7 +97,7 @@ def test_negative_binomial_theta_and_offset_saved(sample):
 
 
 def test_other_families_leave_theta_and_offset_empty(sample):
-    data = serialize(sample.glm.fit("y", x=["x"]))
+    data = serialize(sample.glm.continuous("y", x=["x"]))
     assert data.stats.theta is None
     assert data.stats.theta_se is None
     assert data.offset is None

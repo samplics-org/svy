@@ -175,7 +175,7 @@ def run_end_to_end(n_rows: int, reps: int, n_reps: int) -> None:
             ),
             "rep/prop chunked": lambda: ch.estimation.prop(y="sex", method="replication"),
             "rep/median chunked": lambda: ch.estimation.median(y="tot_exp", method="replication"),
-            "rep/glm chunked": lambda: ch.glm.fit(
+            "rep/glm chunked": lambda: ch.glm.continuous(
                 y="tot_exp", x=["hhsize", Cat("sex")], method="replication"
             ),
         }
@@ -291,16 +291,14 @@ def run_glm(n_rows: int, reps: int) -> None:
     weights_only = Sample(data=df, design=Design(wgt="hhweight"))
 
     def fit(sample):
-        return lambda: sample.glm.fit(y="y_bin", x=x, family="binomial")
+        return lambda: sample.glm.binary(y="y_bin", x=x)
 
     emit_case("glm/binomial strat+cluster", n_rows, fit(clustered), reps)
     emit_case("glm/binomial weights-only", n_rows, fit(weights_only), reps)
     emit_case(
         "glm/binomial domain",
         n_rows,
-        lambda: clustered.glm.fit(
-            y="y_bin", x=x, family="binomial", where=svy.col("urbrur") == "1"
-        ),
+        lambda: clustered.glm.binary(y="y_bin", x=x, where=svy.col("urbrur") == "1"),
         reps,
     )
 

@@ -3,7 +3,7 @@
 GLM domain-estimation (`where=`) tests against R's svyglm + subset() as the
 oracle. R is the natural reference because:
 
-  svy:  sample.glm.fit(..., where = svy.col("meals") > 50)
+  svy:  sample.glm.continuous(..., where = svy.col("meals") > 50)
   R:    svyglm(..., design = subset(design, meals > 50))
 
 These should produce equivalent estimates and standard errors. We assert at a
@@ -112,7 +112,7 @@ class TestLinearGaussianWhere:
         df = degf(subset) - (k-1) = 79 - 3 = 76.
         """
         sample = make_sample(api_strat, weight=WEIGHT_COL)
-        res = sample.glm.fit(
+        res = sample.glm.continuous(
             y=self.Y,
             x=X_COLS,
             family=self.FAMILY,
@@ -152,10 +152,9 @@ class TestLogisticBinomialWhere:
         df = degf(79) - 3 = 76.
         """
         sample = make_sample(api_strat, weight=WEIGHT_COL)
-        res = sample.glm.fit(
+        res = sample.glm.binary(
             y=self.Y,
             x=X_COLS,
-            family=self.FAMILY,
             link=self.LINK,
             where=WHERE,
         )
@@ -169,10 +168,9 @@ class TestLogisticBinomialWhere:
         df = degf(51) - 3 = 48.
         """
         sample = make_sample(api_strat, weight=WEIGHT_COL, psu=PSU_COL)
-        res = sample.glm.fit(
+        res = sample.glm.binary(
             y=self.Y,
             x=X_COLS,
-            family=self.FAMILY,
             link=self.LINK,
             where=WHERE,
         )
@@ -186,10 +184,9 @@ class TestLogisticBinomialWhere:
         df = degf(77) - 3 = 74.
         """
         sample = make_sample(api_strat, weight=WEIGHT_COL, stratum=STRATUM_COL)
-        res = sample.glm.fit(
+        res = sample.glm.binary(
             y=self.Y,
             x=X_COLS,
-            family=self.FAMILY,
             link=self.LINK,
             where=WHERE,
         )
@@ -210,10 +207,9 @@ class TestLogisticBinomialWhere:
             stratum=STRATUM_COL,
             psu=PSU_COL,
         )
-        res = sample.glm.fit(
+        res = sample.glm.binary(
             y=self.Y,
             x=X_COLS,
-            family=self.FAMILY,
             link=self.LINK,
             where=WHERE,
         )
@@ -247,17 +243,15 @@ def test_where_differs_from_filter_records_se():
         psu=PSU_COL,
     )
 
-    res_where = sample.glm.fit(
+    res_where = sample.glm.binary(
         y="y_bin",
         x=X_COLS,
-        family=DistFamily.BINOMIAL,
         link=LinkFunction.LOGIT,
         where=WHERE,
     )
-    res_filter = sample.wrangling.filter_records(WHERE).glm.fit(
+    res_filter = sample.wrangling.filter_records(WHERE).glm.binary(
         y="y_bin",
         x=X_COLS,
-        family=DistFamily.BINOMIAL,
         link=LinkFunction.LOGIT,
     )
 
@@ -290,11 +284,10 @@ def test_where_references_unused_column():
     """The where predicate may reference columns outside the model.
     Regression test for column-projection bug fixed in <version>."""
     sample = make_sample(api_strat, weight=WEIGHT_COL, stratum=STRATUM_COL, psu=PSU_COL)
-    res = sample.glm.fit(
+    res = sample.glm.binary(
         y="y_bin",
         x=["ell"],  # only ell in x
         where=svy.col("meals") > 50,  # meals not in y, x, wgt, strata, psu
-        family=DistFamily.BINOMIAL,
         link=LinkFunction.LOGIT,
     )
     # Should not raise. The model fits.

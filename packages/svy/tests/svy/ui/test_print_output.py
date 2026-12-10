@@ -55,8 +55,8 @@ RESULTS = {
     "table": lambda s: s.categorical.tabulate("g", "b"),
     "ttest": lambda s: s.categorical.ttest("y", group="b"),
     "ranktest": lambda s: s.categorical.ranktest("y", group="b"),
-    "glm": lambda s: s.glm.fit("y", x=["x"]),
-    "margins": lambda s: s.glm.fit("y", x=["x"]).margins(variables="x"),
+    "glm": lambda s: s.glm.continuous("y", x=["x"]),
+    "margins": lambda s: s.glm.continuous("y", x=["x"]).margins(variables="x"),
 }
 
 

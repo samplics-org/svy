@@ -187,7 +187,7 @@ def test_fractional_rep_df_reaches_tabulate(jkn_data):
 
 def test_fractional_rep_df_reaches_glm(jkn_data):
     """Residual df is 16.9 - (k - 1) = 15.9 with an intercept and one slope."""
-    fit = _rep_sample(jkn_data, df=16.9).glm.fit(y="y", x=["obs"], method="replication")
+    fit = _rep_sample(jkn_data, df=16.9).glm.continuous(y="y", x=["obs"], method="replication")
     for c in fit.coefs:
         assert c.wald.df == pytest.approx(15.9, rel=TOL)
         assert (c.uci - c.lci) / (2 * c.se) == pytest.approx(t_dist.ppf(0.975, 15.9), rel=TOL)

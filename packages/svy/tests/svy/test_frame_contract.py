@@ -111,13 +111,13 @@ CASES = {
         + ["score", "variance", "alpha"],
     ),
     "glm": (
-        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw),
+        lambda s, **kw: s.glm.continuous(y="y", x=["z"], **kw),
         {},
         ["term", "y_var", *NUM, "t", "df", "p_value", "family", "link", "where", "variance"]
         + ["alpha"],
     ),
     "glm_stats": (
-        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw),
+        lambda s, **kw: s.glm.continuous(y="y", x=["z"], **kw),
         {"component": "stats"},
         ["y_var", "n", "deviance", "scale", "aic", "bic", "r_squared", "r_squared_adj"]
         + ["iterations", "theta", "theta_se", "f", "df_num", "df_den", "p_value"]
@@ -125,27 +125,29 @@ CASES = {
         + ["family", "link", "where", "variance", "alpha"],
     ),
     "glm_ratio": (
-        lambda s, **kw: s.glm.fit(y="b", x=["z"], family="binomial", **kw),
+        lambda s, **kw: s.glm.binary(y="b", x=["z"], **kw),
         {"exponentiate": True},
         ["term", "y_var", "odds_ratio", "se", "lci", "uci", "t", "df", "p_value"]
         + ["family", "link", "where", "variance", "alpha"],
     ),
     "margins": (
-        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).margins(
+        lambda s, **kw: s.glm.continuous(y="y", x=["z"], **kw).margins(
             variables=["z"], alpha=kw["alpha"]
         ),
         {},
         ["term", "y_var", *NUM, "df", "margin_type", "variance", "alpha"],
     ),
     "margins_at": (
-        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).margins(
+        lambda s, **kw: s.glm.continuous(y="y", x=["z"], **kw).margins(
             at={"z": [4.0, 6.0]}, alpha=kw["alpha"]
         ),
         {},
         ["term", "y_var", "z", *NUM, "df", "margin_type", "variance", "alpha"],
     ),
     "predict": (
-        lambda s, **kw: s.glm.fit(y="y", x=["z"], **kw).predict(s.data.head(5), alpha=kw["alpha"]),
+        lambda s, **kw: s.glm.continuous(y="y", x=["z"], **kw).predict(
+            s.data.head(5), alpha=kw["alpha"]
+        ),
         {},
         ["row", "y_var", *NUM, "residuals", "df", "variance", "alpha"],
     ),

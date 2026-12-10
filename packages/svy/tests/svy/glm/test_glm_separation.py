@@ -66,7 +66,13 @@ def _fit(sample: svy.Sample, **kw):
     """Fit, returning the GLMFit and the GLM_SEPARATION warnings raised."""
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
-        fit = sample.glm.fit(**kw)
+        family = kw.pop("family")
+        if family == "binomial":
+            fit = sample.glm.binary(**kw)
+        elif family == "gaussian":
+            fit = sample.glm.continuous(**kw)
+        else:
+            fit = sample.glm.count(family=family, **kw)
     raised = [w for w in rec if "[GLM_SEPARATION]" in str(w.message)]
     others = [w for w in rec if w not in raised]
     assert not others, [str(w.message) for w in others]
@@ -154,7 +160,7 @@ def test_cauchit_separation_found_without_convergence(data):
     # separated rows are still found at the boundary.
     s = _sample(data)
     with pytest.warns(svy.SvyWarning, match=r"\[GLM_SEPARATION\]"):
-        fit = s.glm.fit(y="y", x=["x", svy.Cat("g")], family="binomial", link="cauchit")
+        fit = s.glm.binary(y="y", x=["x", svy.Cat("g")], link="cauchit")
     assert [c.term for c in fit.coefs if np.isnan(c.se)] == ["g_c"]
     assert {w.code for w in s.warnings} == {"GLM_NOT_CONVERGED", "GLM_SEPARATION"}
 
@@ -178,7 +184,7 @@ def test_finding_names_terms_rows_and_levels(data):
     _, raised = _fit(s, y="y", x=["x", svy.Cat("g")], family="binomial")
     (w,) = _findings(s)
     assert str(raised[0].message).startswith("[GLM_SEPARATION]")
-    assert w.where == "GLM.fit"
+    assert w.where == "GLM.binary"
     assert w.var == "g"
     n_c = int((data["g"] == "c").sum())
     assert w.got == {"not_identified": ["g_c"], "boundary_rows": n_c}
@@ -192,7 +198,7 @@ def test_finding_names_terms_rows_and_levels(data):
 def test_finding_raised_at_the_callers_line(data):
     s = _sample(data)
     with pytest.warns(svy.SvyWarning, match=r"\[GLM_SEPARATION\]") as rec:
-        s.glm.fit(y="y", x=["x", svy.Cat("g")], family="binomial")
+        s.glm.binary(y="y", x=["x", svy.Cat("g")])
     assert rec[0].filename == __file__
 
 
@@ -455,7 +461,7 @@ def test_rare_outcome_with_events_in_every_level():
 def sep_model(data):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return _sample(data).glm.fit(y="y", x=["x", svy.Cat("g")], family="binomial")
+        return _sample(data).glm.binary(y="y", x=["x", svy.Cat("g")])
 
 
 def test_term_test(sep_model):
