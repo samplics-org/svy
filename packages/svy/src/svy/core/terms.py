@@ -3,7 +3,7 @@
 Declarative term specifications for svy methods.
 
 Terms are lightweight, frozen objects that users pass to svy methods
-to declare intent. Some reference columns (Cat, Cross, RE), others
+to declare intent. Some reference columns (Cat, Ord, Cross, RE), others
 describe computation rules (Threshold). The method receiving the term
 decides what to apply it to.
 
@@ -13,13 +13,14 @@ All terms inherit from Term for isinstance checks and documentation.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Union
+from typing import Any, Sequence, Union
 
 import numpy as np
 
 from numpy.typing import NDArray
 
-from svy.errors import WeightingError
+from svy.errors import Code, ModelError, WeightingError
+from svy.utils.experimental import experimental
 
 
 # A "Feature" can be a simple string (column name) or a Term object
@@ -53,6 +54,86 @@ class Cat(Term):
     def __repr__(self) -> str:
         ref_str = f", ref={self.ref!r}" if self.ref is not None else ""
         return f"Cat('{self.name}'{ref_str})"
+
+
+@experimental
+@dataclass(frozen=True)
+class Ord(Term):
+    """
+    Treat a variable as categorical with ordered levels.
+
+    As a regression predictor its dummies are those of ``Cat``, with the first
+    level as reference. Not a ``Cat``: terms that take ``Cat`` refuse it.
+
+    Args:
+        name: The column name in the dataframe.
+        levels: Every observed value, lowest first. None sorts the values as
+            ``Cat`` does (numeric codes ascend, an Enum keeps its order); a
+            String column needs ``levels`` for a meaningful order.
+    """
+
+    name: str
+    levels: Sequence[str | int | float] | None = None
+
+    def __post_init__(self) -> None:
+        if self.levels is None:
+            return
+        if isinstance(self.levels, (str, bytes)) or not isinstance(self.levels, Sequence):
+            raise ModelError.invalid_type(
+                where="svy.Ord",
+                param="levels",
+                got=self.levels,
+                expected="a list of the column's values, lowest first",
+            )
+        levels = tuple(self.levels)
+        if not levels or None in levels:
+            raise ModelError.invalid_value(
+                where="svy.Ord",
+                param="levels",
+                got=list(levels),
+                detail="levels must list the column's values; a null is not a level.",
+                hint="Pass every observed value once, lowest first, or levels=None.",
+            )
+        seen: set[Any] = set()
+        for level in levels:
+            if level in seen:
+                raise ModelError.ValueError(
+                    title="Ord level listed twice",
+                    detail=f"Ord({self.name!r}): level {level!r} appears more than once in levels.",
+                    code=Code.ORD_LEVEL_DUPLICATE,
+                    where="svy.Ord",
+                    param="levels",
+                    got=level,
+                    hint="List each level once, lowest first.",
+                )
+            seen.add(level)
+        object.__setattr__(self, "levels", levels)
+
+    def _order(self, observed: list[Any], *, where: str) -> list[Any]:
+        """``observed`` (sorted, as ``Cat`` enumerates them) in this term's order."""
+        if self.levels is None:
+            return observed
+        rank = {level: i for i, level in enumerate(self.levels)}
+        missing = [v for v in observed if v not in rank]
+        if missing:
+            raise ModelError.ValueError(
+                title="Observed value missing from Ord levels",
+                detail=(
+                    f"Ord({self.name!r}): the value {missing[0]!r} is observed but not in "
+                    f"levels {list(self.levels)!r}; its place in the order is unknown."
+                ),
+                code=Code.ORD_LEVEL_MISSING,
+                where=where,
+                param=self.name,
+                got=missing,
+                expected=list(self.levels),
+                hint="Add every observed value to levels, and check the dtype (1 vs '1').",
+            )
+        return sorted(observed, key=rank.__getitem__)
+
+    def __repr__(self) -> str:
+        levels_str = f", levels={list(self.levels)!r}" if self.levels is not None else ""
+        return f"Ord('{self.name}'{levels_str})"
 
 
 @dataclass(frozen=True)

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 import numpy as np
 import polars as pl
 
+from svy.core.terms import Ord
 from svy.errors import Code, WeightingError, WeightingWarning
 from svy.errors._findings import Severity
 from svy.utils.where import _compile_where
@@ -81,6 +82,13 @@ class CellSpec:
         return self.cols is not None
 
 
+def _refuse_ord(c: Any, *, where: str, param: str) -> None:
+    if isinstance(c, Ord):
+        raise WeightingError.ord_not_accepted(
+            where=where, param=param, term=c, use=f"the column name {c.name!r}"
+        )
+
+
 def _cells_to_cols(
     cells: str | Sequence[str] | None, *, where: str, param: str = "cells"
 ) -> list[str] | None:
@@ -88,11 +96,13 @@ def _cells_to_cols(
         return None
     if isinstance(cells, str):
         return [cells]
+    _refuse_ord(cells, where=where, param=param)
     if isinstance(cells, Sequence) and not isinstance(cells, (bytes, bytearray)):
         cols = list(cells)
         if not cols:
             raise WeightingError.columns_empty(where=where, param=param)
         for c in cols:
+            _refuse_ord(c, where=where, param=param)
             if not isinstance(c, str):
                 raise WeightingError.invalid_type(
                     where=where, param=param, got=c, expected="str | Sequence[str] | None"

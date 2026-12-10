@@ -39,6 +39,7 @@ KEEP = [
     "min_horizontal",
     "max_horizontal",
     "Cat",
+    "Ord",
     "Cross",
     "RE",
     "estd",

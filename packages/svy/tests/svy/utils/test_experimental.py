@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import warnings
+
+from dataclasses import dataclass
 
 import polars as pl
 import pytest
@@ -196,3 +199,26 @@ def test_the_warning_is_an_svy_warning_in_svy_errors():
     )
     assert ExperimentalWarning.__module__ == "svy.errors"
     assert svy.errors.ExperimentalWarning is ExperimentalWarning
+
+
+def test_a_class_warns_on_first_construction_and_stays_a_class():
+    @experimental
+    @dataclass(frozen=True)
+    class Term:
+        """A term.
+
+        Details.
+        """
+
+        name: str
+
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        made = [Term("a"), Term("b")]
+    (only,) = [r for r in rec if isinstance(r.message, ExperimentalWarning)]
+    assert only.message.title == "Experimental class"
+    assert only.filename == __file__
+    assert isinstance(made[0], Term) and made[1].name == "b"
+    assert Term.__svy_experimental__ is True
+    assert Term.__doc__.startswith("A term.\n\n**Experimental.**")
+    assert list(inspect.signature(Term).parameters) == ["name"]

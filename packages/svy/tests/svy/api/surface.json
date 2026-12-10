@@ -7,6 +7,7 @@
    "Cross": "svy.Cross",
    "Design": "svy.Design",
    "JackknifeWgts": "svy.JackknifeWgts",
+   "Ord": "svy.Ord",
    "PopSize": "svy.PopSize",
    "Power": "svy.Power",
    "RE": "svy.RE",
@@ -1128,6 +1129,36 @@
      "annotation": "str | None"
     }
    }
+  },
+  "svy.Ord": {
+   "kind": "class",
+   "bases": [
+    "svy.core.terms.Term"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "name",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "levels",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Sequence[str | int | float] | None"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "levels": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    }
+   },
+   "experimental": true
   },
   "svy.PopSize": {
    "kind": "class",
@@ -3453,6 +3484,32 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -7484,6 +7541,7 @@
     "INVALID_VALUE": "'INVALID_VALUE'",
     "METHOD_NOT_APPLICABLE": "'METHOD_NOT_APPLICABLE'",
     "MISSING_COLUMNS": "'MISSING_COLUMNS'",
+    "ORD_NOT_ACCEPTED": "'ORD_NOT_ACCEPTED'",
     "PARAM_RENAMED": "'PARAM_RENAMED'",
     "REP_WGTS_MISSING": "'REP_WGTS_MISSING'",
     "REP_WGTS_PREFIX_INVALID": "'REP_WGTS_PREFIX_INVALID'",
@@ -7606,6 +7664,8 @@
     "NB_THETA_INVALID": "'NB_THETA_INVALID'",
     "NB_THETA_UNDEFINED": "'NB_THETA_UNDEFINED'",
     "NON_FINITE_INPUT": "'NON_FINITE_INPUT'",
+    "ORD_LEVEL_DUPLICATE": "'ORD_LEVEL_DUPLICATE'",
+    "ORD_LEVEL_MISSING": "'ORD_LEVEL_MISSING'",
     "PRED_COLUMN_MISSING": "'PRED_COLUMN_MISSING'",
     "PRED_UNKNOWN_LEVEL": "'PRED_UNKNOWN_LEVEL'",
     "RANK_DEFICIENT": "'RANK_DEFICIENT'",
@@ -8291,6 +8351,32 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -9432,6 +9518,32 @@
      ],
      "returns": "'DatasetError'"
     },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -10371,6 +10483,32 @@
      ],
      "returns": "Self"
     },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -11245,6 +11383,32 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -12389,6 +12553,32 @@
      ],
      "returns": "'IoError'"
     },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -13413,6 +13603,32 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -14446,6 +14662,32 @@
      ],
      "returns": "'ModelError'"
     },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -15320,6 +15562,32 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -16292,6 +16560,32 @@
      ],
      "returns": "Self"
     },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -17135,6 +17429,32 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
       }
      ],
      "returns": "Self"
@@ -18071,6 +18391,32 @@
      ],
      "returns": "'UsageError'"
     },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -18839,6 +19185,32 @@
       }
      ],
      "returns": "'UsageError'"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
     },
     "param": {
      "kind": "value",
@@ -20253,6 +20625,32 @@
       }
      ],
      "returns": "'WeightingError'"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
     },
     "param": {
      "kind": "value",
@@ -29243,7 +29641,7 @@
    "kind": "function",
    "params": [
     {
-     "name": "fn",
+     "name": "obj",
      "kind": "positional_or_keyword",
      "annotation": "F"
     }

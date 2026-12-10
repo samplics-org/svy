@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover
 
 from svy.core._check import margin_totals_check
 from svy.core.design import WgtAdjustment
+from svy.core.terms import Ord
 from svy.core.types import Category, ControlsType
 from svy.errors import WeightingError
 from svy.errors._findings import check_on_finding, finding_level
@@ -382,6 +383,12 @@ def rake(
     supplied = cast(ControlsType, controls_norm if controls_norm is not None else shares_norm)
     param = "controls" if controls_norm is not None else "shares"
     rake_cols = list(supplied.keys())
+
+    for c in rake_cols:
+        if isinstance(c, Ord):
+            raise WeightingError.ord_not_accepted(
+                where=ctx, param=f"{param} keys", term=c, use=f"the column name {c.name!r}"
+            )
 
     unknown = [c for c in rake_cols if not isinstance(c, str) or c not in df.columns]
     if unknown:
