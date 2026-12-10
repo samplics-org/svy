@@ -84,8 +84,9 @@ def _raises(area, kind, code, call, *, param=None, says=None):
     ],
 )
 def test_fit_option(sample, kw, param, kind, code):
-    args = {"x": ["x"], "family": "binomial", **kw}
-    _raises(ModelError, kind, code, lambda: sample.glm.fit("y", **args), param=param)
+    args = {"x": ["x"], **kw}
+    method = sample.glm.continuous if "family" in kw else sample.glm.binary
+    _raises(ModelError, kind, code, lambda: method("y", **args), param=param)
 
 
 def test_family_names_keep_their_message(sample):
@@ -103,7 +104,7 @@ def test_link_the_family_does_not_admit(sample):
         ModelError,
         ValueError,
         Code.LINK_NOT_ADMITTED,
-        lambda: sample.glm.fit("y", x=["x"], family="binomial", link="inverse"),
+        lambda: sample.glm.binary("y", x=["x"], link="inverse"),
         param="link",
         says="does not admit link 'inverse'",
     )
@@ -115,7 +116,7 @@ def test_text_predictor_needs_cat(sample):
         DataError,
         TypeError,
         Code.COLUMN_NOT_NUMERIC,
-        lambda: sample.glm.fit("y", x=["x", "g"], family="binomial"),
+        lambda: sample.glm.binary("y", x=["x", "g"]),
         param="x",
     )
     assert "svy.Cat('g')" in e.hint
@@ -123,7 +124,7 @@ def test_text_predictor_needs_cat(sample):
 
 def test_one_iteration_is_allowed(sample):
     with pytest.warns(svy.errors.ModelWarning, match="GLM_NOT_CONVERGED"):
-        sample.glm.fit("y", x=["x"], family="binomial", max_iter=1)
+        sample.glm.binary("y", x=["x"], max_iter=1)
 
 
 @pytest.mark.parametrize(
@@ -136,7 +137,7 @@ def test_offset(sample, offset, kind, code):
         ModelError,
         kind,
         code,
-        lambda: sample.glm.fit("cnt", x=["x"], family="poisson", offset=offset),
+        lambda: sample.glm.count("cnt", x=["x"], family="poisson", offset=offset),
         param="offset",
     )
 
@@ -146,7 +147,7 @@ def test_offset(sample, offset, kind, code):
 
 @pytest.fixture(scope="module")
 def fitted(sample) -> GLM:
-    return sample.glm.fit("y", x=["x", svy.Cat("g")], family="binomial")
+    return sample.glm.binary("y", x=["x", svy.Cat("g")])
 
 
 @pytest.mark.parametrize("data", [{"x": [1.0]}, None], ids=["dict", "None"])
@@ -157,7 +158,7 @@ def test_predict_needs_a_frame(fitted, data):
 
 
 def test_predict_without_the_offset_column(sample):
-    model = sample.glm.fit("cnt", x=["x"], family="poisson", offset="off")
+    model = sample.glm.count("cnt", x=["x"], family="poisson", offset="off")
     _raises(
         ModelError,
         ValueError,
@@ -192,7 +193,7 @@ def test_margins_variable_not_in_the_model(fitted, kw, param):
 
 
 def test_exponentiate_needs_a_ratio_link(sample):
-    linear = sample.glm.fit("yc", x=["x"])
+    linear = sample.glm.continuous("yc", x=["x"])
     e = _raises(
         ModelError,
         ValueError,

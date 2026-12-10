@@ -37,10 +37,10 @@ def test_default_is_taylor():
     df = _frame()
     rep = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w", rep_wgts=REP))
     plain = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w"))
-    default = _ses(rep.glm.fit("y", x=["x"]))
-    assert default == _ses(rep.glm.fit("y", x=["x"], method="taylor"))
-    assert default == _ses(plain.glm.fit("y", x=["x"]))
-    replicated = rep.glm.fit("y", x=["x"], method="replication")
+    default = _ses(rep.glm.continuous("y", x=["x"]))
+    assert default == _ses(rep.glm.continuous("y", x=["x"], method="taylor"))
+    assert default == _ses(plain.glm.continuous("y", x=["x"]))
+    replicated = rep.glm.continuous("y", x=["x"], method="replication")
     assert not np.allclose(default, _ses(replicated))
     # Replicate df (n_reps - 1) less the slope.
     assert replicated.stats.wald.df_den == 18
@@ -97,7 +97,7 @@ def _check_r(fit, golden) -> None:
 def test_replication_df_without_recorded_df_is_n_reps_minus_one():
     # Not the Taylor df of 12 PSUs in 3 strata (9 - 1 = 8).
     s = _rep_sample(BootstrapWgts(prefix="bs", n_reps=20))
-    fit = s.glm.fit("y", x=["x"], method="replication")
+    fit = s.glm.continuous("y", x=["x"], method="replication")
     assert fit.stats.wald.df_den == 18
     assert all(c.wald.df == 18 for c in fit.coefs)
     assert s.estimation.mean("y", method="replication").estimates[0].df == 19
@@ -107,20 +107,20 @@ def test_replication_df_without_recorded_df_is_n_reps_minus_one():
 def test_replication_df_does_not_shrink_on_a_domain():
     # Stratum 1 has 4 PSUs: the Taylor df would be 3 - 1 = 2.
     s = _rep_sample(BootstrapWgts(prefix="bs", n_reps=20))
-    fit = s.glm.fit("y", x=["x"], method="replication", where=svy.col("st") == 1)
+    fit = s.glm.continuous("y", x=["x"], method="replication", where=svy.col("st") == 1)
     assert fit.stats.wald.df_den == 18
     _check_r(fit, R_REP_ST1)
 
 
 def test_replication_df_uses_the_recorded_df():
     s = _rep_sample(BootstrapWgts(prefix="bs", n_reps=20, df=12))
-    assert s.glm.fit("y", x=["x"], method="replication").stats.wald.df_den == 11
+    assert s.glm.continuous("y", x=["x"], method="replication").stats.wald.df_den == 11
 
 
 def test_replication_without_replicate_weights_raises():
     s = svy.Sample(_frame(), svy.Design(stratum="st", psu="psu", wgt="w"))
     with pytest.raises(ValueError, match="Replication requires rep_wgts"):
-        s.glm.fit("y", x=["x"], method="replication")
+        s.glm.continuous("y", x=["x"], method="replication")
 
 
 def test_taylor_on_a_replicate_design_needs_the_singleton_rule():
@@ -128,9 +128,9 @@ def test_taylor_on_a_replicate_design_needs_the_singleton_rule():
     df = _frame().filter(~pl.col("psu").is_in([10, 11, 12]))
     s = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w", rep_wgts=REP))
     with pytest.raises(SingletonError) as err:
-        s.glm.fit("y", x=["x"])
+        s.glm.continuous("y", x=["x"])
     assert "Pass method='replication'" in err.value.hint
-    assert _ses(s.glm.fit("y", x=["x"], method="replication"))[0] > 0
+    assert _ses(s.glm.continuous("y", x=["x"], method="replication"))[0] > 0
 
 
 def _coef_bits(fit) -> list[tuple[float, float]]:
@@ -138,13 +138,13 @@ def _coef_bits(fit) -> list[tuple[float, float]]:
 
 
 @pytest.mark.parametrize("family", ["gaussian", "binomial"])
-def test_batched_replicate_refits_match_one_at_a_time(monkeypatch, family):
+def test_batched_replicate_refits_match_one_at_a_time(monkeypatch, fit_family, family):
     from svy.glm import base as glm_base
 
     df = _frame().with_columns(b=(pl.col("y") > 1).cast(pl.Int64))
     yname = "y" if family == "gaussian" else "b"
     sample = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w", rep_wgts=REP))
-    batched = sample.glm.fit(yname, x=["x"], family=family, method="replication")
+    batched = fit_family(sample, yname, x=["x"], family=family, method="replication")
 
     real = glm_base.rs
 
@@ -155,7 +155,7 @@ def test_batched_replicate_refits_match_one_at_a_time(monkeypatch, family):
             return getattr(real, name)
 
     monkeypatch.setattr(glm_base, "rs", _NoBatch())
-    looped = sample.glm.fit(yname, x=["x"], family=family, method="replication")
+    looped = fit_family(sample, yname, x=["x"], family=family, method="replication")
     assert _coef_bits(batched) == _coef_bits(looped)
 
 
@@ -163,6 +163,6 @@ def test_failed_replicate_refit_names_the_replicate():
     df = _frame().with_columns(pl.lit(0.0).alias("bs7"))
     sample = svy.Sample(df, svy.Design(stratum="st", psu="psu", wgt="w", rep_wgts=REP))
     with pytest.raises(svy.errors.ModelError) as exc:
-        sample.glm.fit("y", x=["x"], method="replication")
+        sample.glm.continuous("y", x=["x"], method="replication")
     assert exc.value.code == "REPLICATE_FIT_FAILED"
     assert "'bs7'" in str(exc.value)

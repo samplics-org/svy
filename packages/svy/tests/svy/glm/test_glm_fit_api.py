@@ -41,7 +41,7 @@ def sample() -> svy.Sample:
 
 @pytest.fixture(scope="module")
 def fit(sample) -> GLMFit:
-    return sample.glm.fit("b", x=["x", "z", svy.Cat("g")], family="binomial", alpha=0.1)
+    return sample.glm.binary("b", x=["x", "z", svy.Cat("g")], alpha=0.1)
 
 
 class TestReturnsTheFit:
@@ -50,13 +50,13 @@ class TestReturnsTheFit:
 
     @pytest.mark.parametrize("name", ["predict", "margins", "contrast", "coefs", "fitted"])
     def test_accessor_points_to_the_fit(self, sample, name):
-        with pytest.raises(AttributeError, match=r"sample\.glm\.fit\(\.\.\.\)"):
+        with pytest.raises(AttributeError, match=r"sample\.glm\.continuous\(\.\.\.\)"):
             getattr(sample.glm, name)
 
     def test_refit_leaves_the_first_fit_alone(self, sample):
         glm = sample.glm
-        first = glm.fit("y", x=["x"])
-        glm.fit("y", x=["z"])
+        first = glm.continuous("y", x=["x"])
+        glm.continuous("y", x=["z"])
         assert first.keys() == ["_intercept_", "x"]
 
     def test_fit_built_by_hand_has_no_rows_for_margins(self, fit):
@@ -73,8 +73,8 @@ class TestAdjustedWald:
     """Adjusted F = F (d - p + 1) / d on (p, d - p + 1); its p-value is read on those df."""
 
     @pytest.mark.parametrize("y, family", [("y", "gaussian"), ("b", "binomial"), ("c", "poisson")])
-    def test_df_and_p_value_agree(self, sample, y, family):
-        st = sample.glm.fit(y, x=["x", "z", svy.Cat("g")], family=family).stats
+    def test_df_and_p_value_agree(self, sample, fit_family, y, family):
+        st = fit_family(sample, y, x=["x", "z", svy.Cat("g")], family=family).stats
         d, p = st.wald.df_den, st.wald.df_num
         assert p == 4
         assert st.wald_adj.df_num == p
@@ -91,7 +91,7 @@ class TestAdjustedWald:
         cols = {f"x{j}": rng.normal(size=n) for j in range(1, 5)}
         df = pl.DataFrame({"y": rng.normal(size=n), **cols, "psu": np.arange(n) // 10})
         s = svy.Sample(df.with_columns(w=pl.lit(1.0)), svy.Design(psu="psu", wgt="w"))
-        st = s.glm.fit("y", x=list(cols)).stats
+        st = s.glm.continuous("y", x=list(cols)).stats
         assert st.wald.df_den - 4 + 1 <= 0
         assert st.wald_adj == st.wald
 
@@ -183,7 +183,7 @@ class TestStatsComponent:
         assert (row["family"], row["link"], row["alpha"]) == ("binomial", "logit", 0.1)
 
     def test_where_is_a_setting(self, sample):
-        f = sample.glm.fit("y", x=["x"], where=svy.col("g") == "a")
+        f = sample.glm.continuous("y", x=["x"], where=svy.col("g") == "a")
         assert f.to_polars()["where"].unique().to_list() == [f.where]
         assert f.to_polars(component="stats")["where"].to_list() == [f.where]
 
@@ -208,13 +208,13 @@ class TestFamily:
         ],
     )
     def test_stored_as_the_argument_spells_it(self, sample, given, stored):
-        f = sample.glm.fit("c", x=["x"], family=given)
+        f = sample.glm.count("c", x=["x"], family=given)
         assert f.family == stored
         assert f.to_polars()["family"].unique().to_list() == [stored]
 
     def test_round_trips_into_fit(self, sample):
-        f = sample.glm.fit("c", x=["x"], family="negative_binomial")
-        again = sample.glm.fit("c", x=["x"], family=f.family)
+        f = sample.glm.count("c", x=["x"], family="negative_binomial")
+        again = sample.glm.count("c", x=["x"], family=f.family)
         assert again.coefs == f.coefs
 
     @pytest.mark.parametrize(
@@ -227,5 +227,5 @@ class TestFamily:
         assert exc.value.hint == f"Spell it family={spelling!r}."
 
     def test_printed_name(self, sample):
-        f = sample.glm.fit("c", x=["x"], family="negative_binomial")
+        f = sample.glm.count("c", x=["x"], family="negative_binomial")
         assert f.__plain_str__().startswith("GLM: NegativeBinomial (log)")

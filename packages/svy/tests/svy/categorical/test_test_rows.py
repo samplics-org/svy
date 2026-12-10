@@ -215,7 +215,7 @@ def test_saved_fields_take_their_1_0_names(sample):
     assert "p" in est["estimates"][0] and "prob" not in est["estimates"][0]
     table = json.loads(to_json(sample.categorical.tabulate("a", "g")))
     assert {"row", "col", "row_levels", "col_levels"} <= table.keys() and "type" not in table
-    pred = json.loads(to_json(sample.glm.fit("y", x=["k"]).predict(sample.data.head(2))))
+    pred = json.loads(to_json(sample.glm.continuous("y", x=["k"]).predict(sample.data.head(2))))
     assert "est" in pred and "yhat" not in pred
 
 

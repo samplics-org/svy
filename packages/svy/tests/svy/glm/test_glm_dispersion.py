@@ -56,9 +56,15 @@ def api():
 
 
 @pytest.mark.parametrize(("family", "link", "y", "phi"), R_PEARSON)
-def test_matches_r_pearson_over_n_minus_k(api, family, link, y, phi):
-    res = Sample(api, Design(wgt="pw")).glm.fit(
-        y=y, x=X_COLS, family=family, link=link, tol=1e-12, max_iter=100
+def test_matches_r_pearson_over_n_minus_k(api, fit_family, family, link, y, phi):
+    res = fit_family(
+        Sample(api, Design(wgt="pw")),
+        y=y,
+        x=X_COLS,
+        family=family,
+        link=link,
+        tol=1e-12,
+        max_iter=100,
     )
 
     np.testing.assert_allclose(res.stats.scale, phi, rtol=1e-9)
@@ -68,7 +74,9 @@ class TestDivisor:
     """n_obs - k, not the design residual df."""
 
     def test_the_divisor_is_n_minus_k(self, api):
-        res = Sample(api, Design(wgt="pw")).glm.fit(y="api00", x=X_COLS, tol=1e-12, max_iter=100)
+        res = Sample(api, Design(wgt="pw")).glm.continuous(
+            y="api00", x=X_COLS, tol=1e-12, max_iter=100
+        )
 
         assert res.stats.n == 200
         # 5251.1287... x (200 - 4) recovers the raw Pearson sum.
@@ -81,10 +89,10 @@ class TestDivisor:
         df, so the same model on the same rows reported a different scale for
         every design.
         """
-        weights_only = Sample(api, Design(wgt="pw")).glm.fit(
+        weights_only = Sample(api, Design(wgt="pw")).glm.continuous(
             y="api00", x=X_COLS, tol=1e-12, max_iter=100
         )
-        clustered = Sample(api, Design(wgt="pw", stratum="stype", psu="dnum")).glm.fit(
+        clustered = Sample(api, Design(wgt="pw", stratum="stype", psu="dnum")).glm.continuous(
             y="api00", x=X_COLS, tol=1e-12, max_iter=100
         )
 
@@ -95,15 +103,15 @@ class TestEveryFamilyReportsIt:
     def test_binomial_and_poisson_are_no_longer_pinned_at_one(self, api):
         sample = Sample(api, Design(wgt="pw"))
 
-        binom = sample.glm.fit(y="y_bin", x=X_COLS, family="binomial", tol=1e-12)
-        pois = sample.glm.fit(y="enroll", x=X_COLS, family="poisson", tol=1e-12)
+        binom = sample.glm.binary(y="y_bin", x=X_COLS, tol=1e-12)
+        pois = sample.glm.count(y="enroll", x=X_COLS, family="poisson", tol=1e-12)
 
         assert binom.stats.scale != 1.0
         assert pois.stats.scale != 1.0
 
     def test_poisson_overdispersion_shows_up(self, api):
         """The point of reporting it: enroll is far from equidispersed."""
-        res = Sample(api, Design(wgt="pw")).glm.fit(
+        res = Sample(api, Design(wgt="pw")).glm.count(
             y="enroll", x=X_COLS, family="poisson", tol=1e-12
         )
 
@@ -111,10 +119,10 @@ class TestEveryFamilyReportsIt:
 
     def test_a_domain_fit_uses_its_own_rows(self, api):
         """phi is over the in-domain rows, on the in-domain weight scale."""
-        domain = Sample(api, Design(wgt="pw")).glm.fit(
+        domain = Sample(api, Design(wgt="pw")).glm.continuous(
             y="api00", x=X_COLS, where=svy.col("stype") == "E", tol=1e-12
         )
-        filtered = Sample(api.filter(pl.col("stype") == "E"), Design(wgt="pw")).glm.fit(
+        filtered = Sample(api.filter(pl.col("stype") == "E"), Design(wgt="pw")).glm.continuous(
             y="api00", x=X_COLS, tol=1e-12
         )
 

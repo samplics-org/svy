@@ -317,5 +317,5 @@ def test_table_saved_without_n_still_loads():
 
 @pytest.mark.parametrize("where", [None, IN_M])
 def test_glm_n_follows_the_same_rule(where):
-    fit = _sample("taylor").glm.fit(y="y", x=["x"], where=where, drop_nulls=True)
+    fit = _sample("taylor").glm.continuous(y="y", x=["x"], where=where, drop_nulls=True)
     assert fit.stats.n == _expected(["y", "x"], where=where)[None]

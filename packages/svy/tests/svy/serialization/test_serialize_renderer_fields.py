@@ -160,10 +160,9 @@ class TestPairedTTest:
 class TestGLMTerms:
     @pytest.fixture
     def fit(self, sample):
-        return sample.glm.fit(
+        return sample.glm.binary(
             "d",
             x=[svy.Cat("sex"), svy.Cat("region", ref="North"), svy.Cross(svy.Cat("sex"), "age")],
-            family="binomial",
         )
 
     def test_categorical_term(self, fit):
@@ -199,7 +198,7 @@ class TestGLMTerms:
         s = sample.clone() if hasattr(sample, "clone") else sample
         data = s.data.with_columns(pl.col("region").alias("home_region"))
         s2 = svy.Sample(data, svy.Design(stratum="stratum", psu="psu", wgt="w"))
-        fit = s2.glm.fit("d", x=[svy.Cat("home_region")], family="binomial")
+        fit = s2.glm.binary("d", x=[svy.Cat("home_region")])
         coefs = {c.term: c for c in serialize(fit).coefs}
         (part,) = coefs["home_region_West"].parts
         assert (part.variable, part.level) == ("home_region", "West")

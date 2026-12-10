@@ -143,7 +143,7 @@ class TestLinearGaussian:
         df.residual = degf(199) - (k-1=3) = 196.
         """
         sample = make_sample(api_strat, weight=WEIGHT_COL)
-        res = sample.glm.fit(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
+        res = sample.glm.continuous(y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK)
 
         beta_r = np.array([820.887315905620, -0.480586612172, -3.141535309985, 0.225713210230])
         se_r = np.array([10.970909087305, 0.397175526628, 0.291733250884, 0.401249796712])
@@ -186,9 +186,7 @@ class TestLogisticBinomial:
     )
 
     def _fit(self, sample):
-        return sample.glm.fit(
-            y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK, tol=TOL_TIGHT
-        )
+        return sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK, tol=TOL_TIGHT)
 
     def test_weights_only(self):
         """
@@ -380,9 +378,7 @@ class TestProbitBinomial:
     )
 
     def _fit(self, sample):
-        return sample.glm.fit(
-            y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK, tol=TOL_TIGHT
-        )
+        return sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK, tol=TOL_TIGHT)
 
     def test_weights_only(self):
         """R: svydesign(ids = ~1, weights = ~pw, data = apistrat)."""
@@ -485,9 +481,7 @@ class TestCloglogBinomial:
     )
 
     def _fit(self, sample):
-        return sample.glm.fit(
-            y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK, tol=TOL_TIGHT
-        )
+        return sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK, tol=TOL_TIGHT)
 
     def test_weights_only(self):
         """R: svydesign(ids = ~1, weights = ~pw, data = apistrat)."""
@@ -595,9 +589,7 @@ class TestCauchitBinomial:
     )
 
     def _fit(self, sample):
-        return sample.glm.fit(
-            y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK, tol=TOL_TIGHT
-        )
+        return sample.glm.binary(y=self.Y, x=X_COLS, link=self.LINK, tol=TOL_TIGHT)
 
     def test_weights_only(self):
         """R: svydesign(ids = ~1, weights = ~pw, data = apistrat)."""
@@ -735,7 +727,7 @@ class TestSqrtPoisson:
     )
 
     def _fit(self, sample):
-        return sample.glm.fit(
+        return sample.glm.count(
             y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK, tol=TOL_TIGHT
         )
 
@@ -858,7 +850,7 @@ class TestInverseGaussian:
     )
 
     def _fit(self, sample):
-        return sample.glm.fit(
+        return sample.glm.continuous(
             y=self.Y, x=X_COLS, family=self.FAMILY, link=self.LINK, tol=TOL_TIGHT
         )
 
@@ -984,7 +976,7 @@ class TestInverseGaussian:
 
     def test_canonical_link_is_default(self):
         """family alone resolves to 1/mu^2, and prints as "InverseGaussian"."""
-        res = make_sample(api_strat, weight=WEIGHT_COL).glm.fit(
+        res = make_sample(api_strat, weight=WEIGHT_COL).glm.continuous(
             y=self.Y, x=X_COLS, family=self.FAMILY, tol=TOL_TIGHT
         )
 
@@ -1047,11 +1039,11 @@ class TestFamilyLinkCompatibility:
         ("family", "link"),
         [("gaussian", "probit"), ("poisson", "cloglog"), ("binomial", "inverse_squared")],
     )
-    def test_fit_rejects_unusable_pairing(self, family, link):
+    def test_fit_rejects_unusable_pairing(self, fit_family, family, link):
         """binomial + inverse_squared used to converge on a meaningless fit."""
         sample = make_sample(api_strat, weight=WEIGHT_COL)
         with pytest.raises(ValueError, match="does not admit"):
-            sample.glm.fit(y="y_bin", x=X_COLS, family=family, link=link)
+            fit_family(sample, y="y_bin", x=X_COLS, family=family, link=link)
 
 
 # ===========================================================================

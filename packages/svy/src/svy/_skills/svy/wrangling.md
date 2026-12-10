@@ -50,7 +50,7 @@ sample = sample.wrangling.mutate(
 ```
 
 A 0/1 indicator makes `estimation.mean` a proportion and is what
-`glm.fit(family="binomial")` needs. Keep missing values missing:
+`glm.binary()` needs. Keep missing values missing:
 `svy.when(svy.col("income").is_null()).then(None).otherwise(...)`.
 
 ## Recoding and binning

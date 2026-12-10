@@ -72,7 +72,7 @@ Every result has `.to_polars()` with full-precision columns:
 | `estimation.quantile`                | adds the quantile probability                                                        |
 | `categorical.tabulate`               | row and column variables, `est`, `se`, `lci`, `uci`, `n`                             |
 | `categorical.ttest`                  | `diff`, `se`, `lci`, `uci`, `t`, `df`, `p_value`                                     |
-| `glm.fit`                            | `term`, `estimate`, `std_err`, `conf_low`, `conf_high`, `statistic`, `p_value`, `df` |
+| `glm.continuous/binary/count`        | `term`, `estimate`, `std_err`, `conf_low`, `conf_high`, `statistic`, `p_value`, `df` |
 
 A list of columns as `y` returns a list of results, one per column. Results
 are not DataFrames: no `.est`, `.head()`, `[...]` or `.to_pandas()`; call

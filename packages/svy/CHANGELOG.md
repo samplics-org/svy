@@ -6,6 +6,14 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **One GLM method per kind of outcome: `sample.glm.continuous()`, `binary()` and `count()`.** `continuous()` fits the gaussian (default), gamma and inverse Gaussian families, `binary()` the binomial on a 0/1 outcome (logit by default; probit, cauchit, cloglog, log, identity), and `count()` the Poisson (default) and negative binomial, with `theta=`. Each takes only its own families and R's links for them; another family raises `INVALID_CHOICE` naming the method that fits it. They return the same `GLMFit`, with the same numbers, as `fit(family=...)`.
+
+### Deprecated
+
+- **`sample.glm.fit()`**, removed in 2027.0. Its `DeprecationWarning` names the replacement for the call's family: `continuous(family=...)` for gaussian, gamma and inverse Gaussian, `binary()` for binomial, `count(family=...)` for Poisson and negative binomial. It works as before until then.
+
 ### Changed
 
 - The two-sample `ttest` and `ranktest` header names the groups in the order `diff` subtracts them: `Groups: sex = [Male - Female]` instead of `[Female vs Male]`. The numbers are unchanged.

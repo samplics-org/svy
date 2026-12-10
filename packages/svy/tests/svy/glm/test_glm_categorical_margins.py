@@ -41,8 +41,8 @@ def api_binary():
 
 @pytest.fixture
 def model(api_binary):
-    return Sample(api_binary, Design(wgt="pw")).glm.fit(
-        y="y", x=["ell", Cat("stype")], family="binomial", tol=1e-12
+    return Sample(api_binary, Design(wgt="pw")).glm.binary(
+        y="y", x=["ell", Cat("stype")], tol=1e-12
     )
 
 
@@ -138,13 +138,13 @@ class TestExponentiatedCoefficients:
     def test_column_is_named_for_the_link(self, api_binary):
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        logit = sample.glm.fit(y="y", x=["ell"], family="binomial")
+        logit = sample.glm.binary(y="y", x=["ell"])
         assert "odds_ratio" in logit.to_polars(exponentiate=True).columns
 
-        pois = sample.glm.fit(y="enroll", x=["ell"], family="poisson")
+        pois = sample.glm.count(y="enroll", x=["ell"], family="poisson")
         assert "rate_ratio" in pois.to_polars(exponentiate=True).columns
 
-        cll = sample.glm.fit(y="y", x=["ell"], family="binomial", link="cloglog")
+        cll = sample.glm.binary(y="y", x=["ell"], link="cloglog")
         assert "hazard_ratio" in cll.to_polars(exponentiate=True).columns
 
     @pytest.mark.parametrize(
@@ -157,9 +157,9 @@ class TestExponentiatedCoefficients:
             ("gamma", "inverse", "api00"),
         ],
     )
-    def test_refuses_links_where_exp_is_not_a_ratio(self, api_binary, family, link, y):
-        fit = Sample(api_binary, Design(wgt="pw")).glm.fit(
-            y=y, x=["ell"], family=family, link=link
+    def test_refuses_links_where_exp_is_not_a_ratio(self, api_binary, fit_family, family, link, y):
+        fit = fit_family(
+            Sample(api_binary, Design(wgt="pw")), y=y, x=["ell"], family=family, link=link
         )
 
         with pytest.raises(ValueError, match="not meaningful"):

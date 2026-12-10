@@ -250,7 +250,7 @@ def test_glm_finding_recorded():
     )
     s = Sample(df, Design(wgt="w"))
     with pytest.warns(SvyWarning, match=r"\[GLM_TERM_DROPPED\]") as rec:
-        s.glm.fit(y="y", x=["x", svy.Cat("c")])
+        s.glm.continuous(y="y", x=["x", svy.Cat("c")])
     assert rec[0].filename == __file__
     assert s.warnings.list(code="GLM_TERM_DROPPED")
 

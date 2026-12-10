@@ -186,7 +186,7 @@ def test_unknown_method(sample, call):
     [
         lambda s: s.estimation.mean("y", method="replication"),
         lambda s: s.categorical.tabulate("g", method="replication"),
-        lambda s: s.glm.fit("y", x=["x"], method="replication"),
+        lambda s: s.glm.continuous("y", x=["x"], method="replication"),
     ],
     ids=["mean", "tabulate", "glm"],
 )

@@ -595,12 +595,12 @@ def test_verify_singleton_rule_in_every_analysis(center_domain, method):
     assert (f.value, f.df_num, f.df_den) == pytest.approx(r["chisq_f"])
     assert cat.tabulate("cat", "b", where=g3).stats.f.value == pytest.approx(r["chisq_f_g3"])
 
-    glm = sample.glm.fit("y", x=["x", svy.Cat("cat")])
+    glm = sample.glm.continuous("y", x=["x", svy.Cat("cat")])
     assert [c.se for c in glm.coefs] == pytest.approx(r["glm"])
-    glm = sample.glm.fit("y", x=["x"], where=g2)
+    glm = sample.glm.continuous("y", x=["x"], where=g2)
     assert [c.se for c in glm.coefs] == pytest.approx(r["glm_g2"])
     # The skip baseline already sits ~5e-7 from R on this logit.
-    logit = sample.glm.fit("b", x=["x"], family="binomial")
+    logit = sample.glm.binary("b", x=["x"])
     assert [c.se for c in logit.coefs] == pytest.approx(r["logit"], rel=2e-6)
 
     rank = cat.ranktest("y", group="reg", score="kruskal-wallis")
@@ -628,7 +628,7 @@ def test_tabulate_uses_the_singleton_rule_like_estimation(center_domain, method)
         lambda s: s.categorical.ranktest("y", group="reg", score="kruskal-wallis"),
         lambda s: s.categorical.ranktest("y", group="reg", score_fn=lambda r, n: r / n),
         lambda s: s.categorical.tabulate("cat"),
-        lambda s: s.glm.fit("y", x=["x"]),
+        lambda s: s.glm.continuous("y", x=["x"]),
     ],
     ids=["ttest", "ttest2", "ranktest", "ranktest_custom", "tabulate", "glm"],
 )

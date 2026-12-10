@@ -3,7 +3,6 @@ from pathlib import Path
 import polars as pl
 
 from svy.core.design import Design
-from svy.core.enumerations import DistFamily
 from svy.core.sample import Sample
 from svy.glm.glm import GLMFit
 
@@ -21,17 +20,16 @@ print(f"Rows: {data.height}")
 print("\n" + "=" * 70)
 print("G0: linear GLM, api00 ~ ell + meals + mobility")
 print("=" * 70)
-model_linear = sample.glm.fit(y="api00", x=["ell", "meals", "mobility"])
+model_linear = sample.glm.continuous(y="api00", x=["ell", "meals", "mobility"])
 print(model_linear)
 
 # ── G1: Logistic GLM ──────────────────────────────────────────────────────────
 print("\n" + "=" * 70)
 print("G1: logistic GLM, y_bin ~ ell + meals + mobility")
 print("=" * 70)
-model_logistic = sample.glm.fit(
+model_logistic = sample.glm.binary(
     y="y_bin",
     x=["ell", "meals", "mobility"],
-    family=DistFamily.BINOMIAL,
 )
 print(model_logistic)
 

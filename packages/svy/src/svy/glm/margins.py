@@ -302,7 +302,7 @@ def _fitted_frame(fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray]:
     """
     Return the (data, weights) the fit actually used.
 
-    The frame is persisted by ``GLM.fit`` (post null-drop, post weight
+    The frame is persisted by the ``GLM`` fit (post null-drop, post weight
     filter) and restricted here to in-domain rows when the fit had a
     ``where=`` clause, so margins average over exactly the fitted
     observations — matching Stata ``margins`` after a domain fit and R
@@ -313,7 +313,7 @@ def _fitted_frame(fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray]:
         raise ModelError.ValueError(
             title="No fitted rows on this fit",
             detail="margins() averages over the rows the model was fitted on, which "
-            "only a fit from sample.glm.fit() carries.",
+            "only a fit from sample.glm.continuous(), binary() or count() carries.",
             code=Code.MODEL_NOT_FITTED,
             where="GLM.margins",
         )

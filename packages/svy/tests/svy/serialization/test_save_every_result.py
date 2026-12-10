@@ -44,14 +44,14 @@ def _back(result):
     ids=["string at", "contrast", "joint"],
 )
 def test_margins_read_back_as_their_frame(sample, build):
-    m = build(sample.glm.fit("y", x=["x", svy.Cat("c")]))
+    m = build(sample.glm.continuous("y", x=["x", svy.Cat("c")]))
     data = _back(m)
     assert data.kind == "glm_margins"
     assert to_polars(data).equals(m.to_polars())
 
 
 def test_a_nan_margin_reads_back_as_nan(sample):
-    m = sample.glm.fit("y", x=["x"]).margins(variables="x")
+    m = sample.glm.continuous("y", x=["x"]).margins(variables="x")
     m = type(m)(**{**{f: getattr(m, f) for f in m.__struct_fields__}, "se": np.array([np.nan])})
     data = _back(m)
     assert math.isnan(data.se[0])

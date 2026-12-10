@@ -113,10 +113,12 @@ CASES = [
         lambda s: s.categorical.ranktest("y", group="region", by="sex"),
         {"tidy": False},
     ),
-    ("margins", lambda s: s.glm.fit("y", x=["z"]).margins(variables="z"), {}),
+    ("margins", lambda s: s.glm.continuous("y", x=["z"]).margins(variables="z"), {}),
     (
         "margins_list",
-        lambda s: s.glm.fit("y", x=["z", svy.Cat("region")]).margins(variables=["z", "region"]),
+        lambda s: s.glm.continuous("y", x=["z", svy.Cat("region")]).margins(
+            variables=["z", "region"]
+        ),
         {},
     ),
     (
@@ -154,15 +156,15 @@ CASES = [
         ),
         {},
     ),
-    ("glm", lambda s: s.glm.fit("y", x=["z", svy.Cat("region")]), {}),
+    ("glm", lambda s: s.glm.continuous("y", x=["z", svy.Cat("region")]), {}),
     (
         "glm_logit_exp",
-        lambda s: s.glm.fit("d", x=["z"], family="binomial"),
+        lambda s: s.glm.binary("d", x=["z"]),
         {"exponentiate": True},
     ),
     (
         "glm_pred",
-        lambda s: s.glm.fit("y", x=["z"]).predict(pl.DataFrame({"z": [-1.0, 0.0, 1.0]})),
+        lambda s: s.glm.continuous("y", x=["z"]).predict(pl.DataFrame({"z": [-1.0, 0.0, 1.0]})),
         {},
     ),
 ]

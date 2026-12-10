@@ -85,8 +85,8 @@ def _fit(api, where=None, x=None):
         Cross(Cat("awards", ref="No"), Cat("yr_rnd", ref="No")),
         "meals",
     ]
-    return Sample(api, Design(stratum="stype", wgt="pw")).glm.fit(
-        y="y_bin", x=x, family="binomial", tol=1e-12, where=where
+    return Sample(api, Design(stratum="stype", wgt="pw")).glm.binary(
+        y="y_bin", x=x, tol=1e-12, where=where
     )
 
 

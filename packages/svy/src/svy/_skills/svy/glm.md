@@ -18,7 +18,9 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 
 | Method | Purpose |
 | ------ | ------- |
-| `fit(y, x=, family=, link=)` | fit the model; returns the fitted `GLM` |
+| `continuous(y, x=, family=, link=)` | continuous outcome: gaussian (default), gamma, inverse_gaussian |
+| `binary(y, x=, link=)` | 0/1 outcome: binomial, logit link by default |
+| `count(y, x=, family=, link=, theta=)` | count outcome: poisson (default), negative_binomial |
 | `to_polars()` | coefficient table |
 | `term_test(term)` | design-based F test of one (multi-level) term |
 | `contrast(...)` | linear combinations of coefficients, with `svy.estd` |
@@ -29,24 +31,23 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 ## Fitting
 
 ```python
-model = sample.glm.fit(
+model = sample.glm.binary(
     y="employed",
     x=["age", svy.Cat("sex", ref="Male"), svy.Cat("educ", ref="None")],
-    family="binomial",
 )
 print(model)
 print(model.style(exponentiate=True))  # odds ratios
 model.to_polars()  # term, estimate, std_err, conf_low, conf_high, statistic, p_value, df
 
-linear = sample.glm.fit(y="income", x=["age", svy.Cat("region")], family="gaussian")
+linear = sample.glm.continuous(y="income", x=["age", svy.Cat("region")])
 ```
 
 - Plain names are numeric predictors. Wrap categorical ones in
   `svy.Cat(column, ref=level)`; without `ref`, the first level is the
   reference.
-- `family`: `"gaussian"`, `"binomial"`, `"poisson"`, `"gamma"`,
-  `"inverse_gaussian"`, `"negative_binomial"`. `link=` overrides the
-  canonical link (`"logit"`, `"probit"`, `"log"`, ...).
+- Pick the method by the outcome: `continuous()`, `binary()` or `count()`.
+  `family=` picks within it; `link=` overrides the canonical link
+  (`"logit"`, `"probit"`, `"log"`, ...). `glm.fit()` is deprecated.
 - A binomial `y` is a 0/1 column; build it with `wrangling.mutate` first.
 - `offset=` names an offset column (log exposure for Poisson rates).
 - `where=` fits on a subpopulation with the full design. Rows with nulls in

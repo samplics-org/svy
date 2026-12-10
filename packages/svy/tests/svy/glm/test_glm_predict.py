@@ -9,7 +9,6 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy.core.enumerations import DistFamily
 from svy.core.sample import Design, Sample
 from svy.core.terms import Cat
 from svy.errors._model import ModelError
@@ -151,7 +150,7 @@ class TestGLMPredictBasic:
 
     def test_predict_returns_glmpred(self, sample_weighted, api_strat):
         """Predict returns GLMPred object."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -164,7 +163,7 @@ class TestGLMPredictBasic:
 
     def test_predict_length_matches_data(self, sample_weighted, api_strat):
         """Prediction length matches input data."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -180,7 +179,7 @@ class TestGLMPredictBasic:
 
     def test_predict_has_expected_attributes(self, sample_weighted, api_strat):
         """GLMPred has all expected attributes."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -198,13 +197,13 @@ class TestGLMPredictBasic:
 
     def test_predict_default_alpha(self, sample_weighted, api_strat):
         """Default alpha is 0.05."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"])
         pred = model.predict(api_strat.head(5))
 
         assert pred.alpha == 0.05
 
     def test_predict_inherits_the_fit_alpha(self, sample_weighted, api_strat):
-        model = sample_weighted.glm.fit(y="api00", x=["ell"], alpha=0.1)
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"], alpha=0.1)
         pred = model.predict(api_strat.head(5))
         wider = model.predict(api_strat.head(5), alpha=0.05)
 
@@ -213,7 +212,7 @@ class TestGLMPredictBasic:
 
     def test_predict_custom_alpha(self, sample_weighted, api_strat):
         """Custom alpha is respected."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"])
         pred = model.predict(api_strat.head(5), alpha=0.10)
 
         assert pred.alpha == 0.10
@@ -229,7 +228,7 @@ class TestGLMPredictVsR:
 
     def test_linear_yhat_vs_r(self, sample_weighted, api_strat):
         """Linear model yhat matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -240,7 +239,7 @@ class TestGLMPredictVsR:
 
     def test_linear_se_vs_r(self, sample_weighted, api_strat):
         """Linear model SE matches R."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -254,10 +253,9 @@ class TestGLMPredictVsR:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(5))
@@ -269,10 +267,9 @@ class TestGLMPredictVsR:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(5))
@@ -290,7 +287,7 @@ class TestGLMPredictVsRStratified:
 
     def test_stratified_linear_yhat_vs_r(self, sample_stratified, api_strat):
         """Stratified linear model yhat matches R."""
-        model = sample_stratified.glm.fit(
+        model = sample_stratified.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -301,7 +298,7 @@ class TestGLMPredictVsRStratified:
 
     def test_stratified_linear_se_vs_r(self, sample_stratified, api_strat):
         """Stratified linear model SE matches R."""
-        model = sample_stratified.glm.fit(
+        model = sample_stratified.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -315,10 +312,9 @@ class TestGLMPredictVsRStratified:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw", stratum="stype"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(5))
@@ -330,10 +326,9 @@ class TestGLMPredictVsRStratified:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw", stratum="stype"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(5))
@@ -351,7 +346,7 @@ class TestGLMPredictVsRClustered:
 
     def test_clustered_linear_yhat_vs_r(self, sample_clustered, api_strat):
         """Clustered linear model yhat matches R."""
-        model = sample_clustered.glm.fit(
+        model = sample_clustered.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -362,7 +357,7 @@ class TestGLMPredictVsRClustered:
 
     def test_clustered_linear_se_vs_r(self, sample_clustered, api_strat):
         """Clustered linear model SE matches R."""
-        model = sample_clustered.glm.fit(
+        model = sample_clustered.glm.continuous(
             y="api00",
             x=["ell", "meals", "mobility"],
         )
@@ -376,10 +371,9 @@ class TestGLMPredictVsRClustered:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw", stratum="stype", psu="dnum"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(5))
@@ -391,10 +385,9 @@ class TestGLMPredictVsRClustered:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw", stratum="stype", psu="dnum"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(5))
@@ -413,10 +406,9 @@ class TestGLMPredictNonCanonicalLinks:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals", "mobility"],
-            family=DistFamily.BINOMIAL,
             link=link,
             tol=1e-12,
         )
@@ -441,21 +433,17 @@ class TestGLMPredictDesignComparison:
 
         # Weights only
         sample_wgt = Sample(api_binary, Design(wgt="pw"))
-        model_wgt = sample_wgt.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model_wgt = sample_wgt.glm.binary(y="y_bin", x=["ell", "meals"])
         pred_wgt = model_wgt.predict(api_binary.head(5))
 
         # Stratified
         sample_strat = Sample(api_binary, Design(wgt="pw", stratum="stype"))
-        model_strat = sample_strat.glm.fit(
-            y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL
-        )
+        model_strat = sample_strat.glm.binary(y="y_bin", x=["ell", "meals"])
         pred_strat = model_strat.predict(api_binary.head(5))
 
         # Clustered
         sample_clust = Sample(api_binary, Design(wgt="pw", stratum="stype", psu="dnum"))
-        model_clust = sample_clust.glm.fit(
-            y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL
-        )
+        model_clust = sample_clust.glm.binary(y="y_bin", x=["ell", "meals"])
         pred_clust = model_clust.predict(api_binary.head(5))
 
         # yhat should be very close (coefficients may differ slightly due to variance)
@@ -468,14 +456,12 @@ class TestGLMPredictDesignComparison:
 
         # Weights only
         sample_wgt = Sample(api_binary, Design(wgt="pw"))
-        model_wgt = sample_wgt.glm.fit(y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL)
+        model_wgt = sample_wgt.glm.binary(y="y_bin", x=["ell", "meals"])
         pred_wgt = model_wgt.predict(api_binary.head(5))
 
         # Clustered
         sample_clust = Sample(api_binary, Design(wgt="pw", stratum="stype", psu="dnum"))
-        model_clust = sample_clust.glm.fit(
-            y="y_bin", x=["ell", "meals"], family=DistFamily.BINOMIAL
-        )
+        model_clust = sample_clust.glm.binary(y="y_bin", x=["ell", "meals"])
         pred_clust = model_clust.predict(api_binary.head(5))
 
         # SE should differ
@@ -485,17 +471,17 @@ class TestGLMPredictDesignComparison:
         """Degrees of freedom differ by design complexity."""
         # Weights only: df = n - 1 = 199
         sample_wgt = Sample(api_strat, Design(wgt="pw"))
-        model_wgt = sample_wgt.glm.fit(y="api00", x=["ell"])
+        model_wgt = sample_wgt.glm.continuous(y="api00", x=["ell"])
         pred_wgt = model_wgt.predict(api_strat.head(5))
 
         # Stratified: df = n - n_strata = 200 - 3 = 197
         sample_strat = Sample(api_strat, Design(wgt="pw", stratum="stype"))
-        model_strat = sample_strat.glm.fit(y="api00", x=["ell"])
+        model_strat = sample_strat.glm.continuous(y="api00", x=["ell"])
         pred_strat = model_strat.predict(api_strat.head(5))
 
         # Clustered: df = n_psu - n_strata
         sample_clust = Sample(api_strat, Design(wgt="pw", stratum="stype", psu="dnum"))
-        model_clust = sample_clust.glm.fit(y="api00", x=["ell"])
+        model_clust = sample_clust.glm.continuous(y="api00", x=["ell"])
         pred_clust = model_clust.predict(api_strat.head(5))
 
         # All should have different df
@@ -513,13 +499,13 @@ class TestGLMPredictResiduals:
     """Tests for residual computation."""
 
     def test_residuals_none_without_the_response(self, sample_weighted, api_strat):
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
         pred = model.predict(api_strat.head(5).drop("api00"))
 
         assert pred.residuals is None
 
     def test_residuals_when_new_data_holds_the_response(self, sample_weighted, api_strat):
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
         pred = model.predict(api_strat.head(5))
 
         assert pred.residuals is not None
@@ -527,7 +513,7 @@ class TestGLMPredictResiduals:
 
     def test_residuals_equal_y_minus_yhat(self, sample_weighted, api_strat):
         """Residuals = y - yhat."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
 
         new_data = api_strat.head(5)
         pred = model.predict(new_data)
@@ -548,7 +534,7 @@ class TestGLMPredictCI:
 
     def test_ci_contains_yhat(self, sample_weighted, api_strat):
         """Confidence intervals contain predicted values."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
         pred = model.predict(api_strat.head(10))
 
         assert np.all(pred.lci <= pred.est)
@@ -556,7 +542,7 @@ class TestGLMPredictCI:
 
     def test_ci_wider_with_smaller_alpha(self, sample_weighted, api_strat):
         """99% CI is wider than 95% CI."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
         new_data = api_strat.head(5)
 
         pred_95 = model.predict(new_data, alpha=0.05)
@@ -569,7 +555,7 @@ class TestGLMPredictCI:
 
     def test_ci_narrower_with_larger_alpha(self, sample_weighted, api_strat):
         """90% CI is narrower than 95% CI."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
         new_data = api_strat.head(5)
 
         pred_95 = model.predict(new_data, alpha=0.05)
@@ -591,7 +577,7 @@ class TestGLMPredictCategorical:
 
     def test_predict_with_categorical(self, sample_weighted, api_strat):
         """Prediction works with categorical variables."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=["ell", Cat("stype")],
         )
@@ -603,7 +589,7 @@ class TestGLMPredictCategorical:
 
     def test_predict_categorical_different_levels(self, sample_weighted, api_strat):
         """Predictions differ by categorical level."""
-        model = sample_weighted.glm.fit(
+        model = sample_weighted.glm.continuous(
             y="api00",
             x=[Cat("stype")],
         )
@@ -634,10 +620,9 @@ class TestGLMPredictLogistic:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(10))
@@ -650,10 +635,9 @@ class TestGLMPredictLogistic:
         api_binary = api_strat.with_columns((pl.col("api00") > 600).cast(pl.Int32).alias("y_bin"))
         sample = Sample(api_binary, Design(wgt="pw"))
 
-        model = sample.glm.fit(
+        model = sample.glm.binary(
             y="y_bin",
             x=["ell", "meals"],
-            family=DistFamily.BINOMIAL,
         )
 
         pred = model.predict(api_binary.head(10))
@@ -672,7 +656,7 @@ class TestGLMPredictOutput:
 
     def test_to_polars(self, sample_weighted, api_strat):
         """to_polars() returns DataFrame with correct columns."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"])
         pred = model.predict(api_strat.head(5))
 
         df = pred.to_polars()
@@ -686,7 +670,7 @@ class TestGLMPredictOutput:
 
     def test_to_polars_with_residuals(self, sample_weighted, api_strat):
         """to_polars() includes residuals when available."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"])
         pred = model.predict(api_strat.head(5))
 
         df = pred.to_polars()
@@ -695,7 +679,7 @@ class TestGLMPredictOutput:
 
     def test_repr(self, sample_weighted, api_strat):
         """__repr__ is informative."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"])
         pred = model.predict(api_strat.head(5))
 
         r = repr(pred)
@@ -715,7 +699,7 @@ class TestGLMPredictEdgeCases:
 
     def test_predict_single_row(self, sample_weighted, api_strat):
         """Prediction works with single row."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell"])
         pred = model.predict(api_strat.head(1))
 
         assert len(pred) == 1
@@ -726,7 +710,7 @@ class TestGLMPredictEdgeCases:
 
     def test_predict_missing_column_raises(self, sample_weighted, api_strat):
         """Predict with missing predictor column raises error."""
-        model = sample_weighted.glm.fit(y="api00", x=["ell", "meals"])
+        model = sample_weighted.glm.continuous(y="api00", x=["ell", "meals"])
 
         bad_data = api_strat.head(5).drop("meals")
 

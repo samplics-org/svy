@@ -382,7 +382,7 @@ CALLS = {
         "CONTROLS_KEYS_MISMATCH",
     ),
     "glm, reference level": (
-        lambda s: s.glm.fit("y", x=[svy.Cat("g", ref="zz")]),
+        lambda s: s.glm.continuous("y", x=[svy.Cat("g", ref="zz")]),
         ModelError,
         ValueError,
         "CAT_REF_NOT_FOUND",
@@ -440,7 +440,7 @@ def _persons() -> svy.Sample:
 def _separated(s: svy.Sample) -> svy.Sample:
     yb = pl.when(pl.col("g") == "c").then(0).otherwise((pl.col("y") > 0).cast(pl.Int64))
     out = _sample(yb=yb)
-    out.glm.fit("yb", x=[svy.Cat("g")], family="binomial")
+    out.glm.binary("yb", x=[svy.Cat("g")])
     return out
 
 

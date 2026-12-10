@@ -44,7 +44,7 @@ CALLS = {
     "corr": lambda s, **kw: s.estimation.corr(["y", "x"], **kw),
     "mean_by": lambda s, **kw: s.estimation.mean("y", by="g", **kw),
     "ttest": lambda s, **kw: s.categorical.ttest("y", mean_h0=3.0, **kw),
-    "glm": lambda s, **kw: s.glm.fit("y", x=["x"], **kw),
+    "glm": lambda s, **kw: s.glm.continuous("y", x=["x"], **kw),
 }
 
 MISSING = [

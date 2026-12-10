@@ -39,14 +39,14 @@ class TestRefusals:
         df = api.with_columns((pl.col("ell") * 2).alias("ell2"))
 
         with pytest.raises(ModelError, match="ell2"):
-            _sample(df).glm.fit(y="api00", x=["ell", "ell2"])
+            _sample(df).glm.continuous(y="api00", x=["ell", "ell2"])
 
     def test_collinear_error_points_at_the_later_column(self, api):
         """R's rule: the columns that came first are the ones that are kept."""
         df = api.with_columns((pl.col("ell") * 2).alias("ell2"))
 
         with pytest.raises(ModelError) as exc:
-            _sample(df).glm.fit(y="api00", x=["ell", "ell2"])
+            _sample(df).glm.continuous(y="api00", x=["ell", "ell2"])
 
         assert "'ell2'" in str(exc.value)
         assert "'ell'," not in str(exc.value)
@@ -56,25 +56,25 @@ class TestRefusals:
         df = api.with_columns(pl.col("stype").alias("stype2"))
 
         with pytest.raises(ModelError, match="rank deficient"):
-            _sample(df).glm.fit(y="api00", x=[Cat("stype"), Cat("stype2")])
+            _sample(df).glm.continuous(y="api00", x=[Cat("stype"), Cat("stype2")])
 
     def test_more_parameters_than_observations(self, api):
         with pytest.raises(ModelError, match="more observations than parameters"):
-            _sample(api.head(3)).glm.fit(y="api00", x=["ell", "meals", "mobility"])
+            _sample(api.head(3)).glm.continuous(y="api00", x=["ell", "meals", "mobility"])
 
     def test_empty_where_domain(self, api):
         with pytest.raises(ModelError, match="No row has a positive weight"):
-            _sample(api).glm.fit(y="api00", x=["ell"], where=svy.col("stype") == "ZZ")
+            _sample(api).glm.continuous(y="api00", x=["ell"], where=svy.col("stype") == "ZZ")
 
     def test_all_weights_zero(self, api):
         df = api.with_columns(pl.lit(0.0).alias("pw"))
 
         with pytest.raises(ModelError, match="No row has a positive weight"):
-            _sample(df).glm.fit(y="api00", x=["ell"])
+            _sample(df).glm.continuous(y="api00", x=["ell"])
 
     def test_repeated_predictor(self, api):
         with pytest.raises(ModelError, match="engineered twice"):
-            _sample(api).glm.fit(y="api00", x=["ell", "ell"])
+            _sample(api).glm.continuous(y="api00", x=["ell", "ell"])
 
     def test_non_finite_predictor_reaching_the_kernel(self):
         """
@@ -108,12 +108,14 @@ class TestRefusals:
 class TestWarnings:
     def test_non_convergence_is_reported(self, api):
         with pytest.warns(UserWarning, match="did not converge"):
-            _sample(api).glm.fit(y="api00", x=["ell"], family="gamma", link="log", max_iter=1)
+            _sample(api).glm.continuous(
+                y="api00", x=["ell"], family="gamma", link="log", max_iter=1
+            )
 
     def test_a_converged_fit_is_silent(self, api):
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
-            _sample(api).glm.fit(y="api00", x=["ell", "meals"])
+            _sample(api).glm.continuous(y="api00", x=["ell", "meals"])
 
     def test_invalid_weights_are_reported_when_dropped(self, api):
         df = api.with_columns(
@@ -121,12 +123,12 @@ class TestWarnings:
         )
 
         with pytest.warns(UserWarning, match="null, non-finite or negative"):
-            _sample(df).glm.fit(y="api00", x=["ell"])
+            _sample(df).glm.continuous(y="api00", x=["ell"])
 
     def test_single_level_categorical_is_reported_when_dropped(self, api):
         df = api.with_columns(pl.lit("A").alias("g"))
 
         with pytest.warns(UserWarning, match="fewer than 2 levels"):
-            model = _sample(df).glm.fit(y="api00", x=["ell", Cat("g")])
+            model = _sample(df).glm.continuous(y="api00", x=["ell", Cat("g")])
 
         assert [c.term for c in model.coefs] == ["_intercept_", "ell"]

@@ -285,7 +285,7 @@ class TestGlmContrast:
             apiclus1.with_row_index("row_id"),
             Design(psu="dnum", wgt="pw", case_id="row_id"),
         )
-        return s.glm.fit(y="api00", x=["api99", Cat("stype")])
+        return s.glm.continuous(y="api00", x=["api99", Cat("stype")])
 
     def test_coefficient_contrast(self, fit):
         c = fit.contrast(estd("stype_H") - estd("stype_M"))

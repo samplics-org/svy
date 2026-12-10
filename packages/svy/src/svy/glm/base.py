@@ -39,6 +39,7 @@ from svy.glm.glm import FitRows, GLMCoef, GLMFit, GLMStats
 from svy.glm.links import resolve_link
 from svy.ui.printing import format_where_clause
 from svy.utils.checks import validate_alpha
+from svy.utils.deprecation import warn_deprecated
 
 
 if TYPE_CHECKING:
@@ -85,6 +86,21 @@ _LINK_NAMES = (
     "'identity', 'logit', 'probit', 'cauchit', 'cloglog', 'log', 'sqrt', "
     "'inverse', or 'inverse_squared'"
 )
+
+ContinuousFamily = Literal["gaussian", "gamma", "inverse_gaussian"]
+CountFamily = Literal["poisson", "negative_binomial"]
+ContinuousLink = Literal["identity", "log", "inverse", "inverse_squared"]
+BinaryLink = Literal["logit", "probit", "cauchit", "cloglog", "log", "identity"]
+CountLink = Literal["log", "identity", "sqrt"]
+
+_OUTCOME_METHOD: dict[str, str] = {
+    "gaussian": "continuous",
+    "gamma": "continuous",
+    "inverse_gaussian": "continuous",
+    "binomial": "binary",
+    "poisson": "count",
+    "negative_binomial": "count",
+}
 
 
 def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels) -> Any:
@@ -279,16 +295,58 @@ def _normalize_link(link: LinkArg | None) -> str | None:
     return result
 
 
+def _method_for(family: str) -> str:
+    """The call that replaces ``fit(family=family)``."""
+    method = _OUTCOME_METHOD[family]
+    if method == "binary":
+        return "sample.glm.binary()"
+    return f"sample.glm.{method}(family={family!r})"
+
+
+def _family_for(method: str, family: Any, allowed: tuple[str, ...]) -> str:
+    """``family`` as ``fit(family=)`` spells it, refused unless ``method`` fits it."""
+    where = f"GLM.{method}"
+    names = ", ".join(repr(f) for f in allowed[:-1]) + f" or {allowed[-1]!r}"
+    if isinstance(family, DistFamily):
+        key = family.name.lower()
+    elif isinstance(family, str):
+        key = family.strip().lower()
+    else:
+        raise ModelError.invalid_type(
+            where=where, param="family", got=family, expected=f"one of {names}"
+        )
+    if key in allowed:
+        return key
+    known = _FAMILY_SPELLINGS.get(key, key)
+    if known in allowed:
+        hint: str | None = f"Spell it family={known!r}."
+    elif known in _OUTCOME_METHOD:
+        hint = f"Use {_method_for(known)}."
+    else:
+        hint = None
+    raise ModelError.ValueError(
+        title="Family not admitted",
+        detail=f"{method}() fits family {names}, not {family!r}.",
+        code=Code.INVALID_CHOICE,
+        where=where,
+        param="family",
+        got=family,
+        expected=list(allowed),
+        hint=hint,
+    )
+
+
 class GLM:
     """
     Generalized Linear Models for Complex Survey Data.
 
-    Access via `sample.glm`.
+    Access via `sample.glm`; one method per kind of outcome.
 
     Examples
     --------
-    >>> fit = sample.glm.fit(y="outcome", x=["age", Cat("region")])
-    >>> fit = sample.glm.fit(y="outcome", x=["age"], where=svy.col("sex") == "F")
+    >>> fit = sample.glm.continuous("income", x=["age", Cat("region")])
+    >>> fit = sample.glm.binary("poor", x=["age"], where=svy.col("sex") == "F")
+    >>> fit = sample.glm.count("visits", x=["age"], family="negative_binomial")
     >>> fit.predict(new_data)
     """
 
@@ -300,9 +358,172 @@ class GLM:
         self._sample = sample
 
     def __repr__(self) -> str:
-        return "<GLM: sample.glm.fit(...) returns the fit>"
+        return "<GLM: sample.glm.continuous(), binary() or count() returns the fit>"
 
-    @reports_findings
+    def continuous(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: ContinuousFamily = "gaussian",
+        link: ContinuousLink | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """
+        Fit a GLM to a continuous outcome.
+
+        Parameters
+        ----------
+        family : {"gaussian", "gamma", "inverse_gaussian"}, default "gaussian"
+            Gamma and inverse Gaussian need a positive outcome.
+        link : str, optional
+            None uses the family's canonical link; a link the family does not
+            admit in R raises (``FAMILY_LINKS``).
+        offset : str, optional
+            Column entered on the link scale with its coefficient fixed at 1;
+            ``predict()``'s ``newdata`` needs it too.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyglm(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight.
+        drop_nulls : bool, default False
+            Exclude rows missing the response or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+        """
+        family_name = _family_for("continuous", family, ("gaussian", "gamma", "inverse_gaussian"))
+        return self._fit(
+            y,
+            x=x,
+            intercept=intercept,
+            family=family_name,  # type: ignore[arg-type]
+            link=link,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    def binary(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        link: BinaryLink | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """
+        Fit a binomial GLM to a 0/1 outcome.
+
+        Parameters
+        ----------
+        link : {"logit", "probit", "cauchit", "cloglog", "log", "identity"}, optional
+            None uses the logit.
+        offset : str, optional
+            Column entered on the link scale with its coefficient fixed at 1;
+            ``predict()``'s ``newdata`` needs it too.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyglm(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight.
+        drop_nulls : bool, default False
+            Exclude rows missing the response or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+        """
+        return self._fit(
+            y,
+            x=x,
+            intercept=intercept,
+            family="binomial",
+            link=link,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    def count(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: CountFamily = "poisson",
+        link: CountLink | None = None,
+        theta: float | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """
+        Fit a GLM to a non-negative count outcome.
+
+        Parameters
+        ----------
+        link : {"log", "identity", "sqrt"}, optional
+            None uses the log.
+        theta : float, optional
+            Negative binomial dispersion, ``Var(mu) = mu + mu^2/theta``; only
+            meaningful for ``family='negative_binomial'``. Left out, it is
+            estimated by maximum likelihood and the standard errors come from
+            the joint ``(coefficients, theta)`` sandwich (R ``svymle``); given,
+            it is treated as known (``svyglm(family = negative.binomial(theta))``).
+            A replicate design needs it given.
+        offset : str, optional
+            Column entered on the link scale with its coefficient fixed at 1,
+            e.g. log-exposure for a rate model; ``predict()``'s ``newdata``
+            needs it too.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyglm(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight.
+        drop_nulls : bool, default False
+            Exclude rows missing the response or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+        """
+        family_name = _family_for("count", family, ("poisson", "negative_binomial"))
+        return self._fit(
+            y,
+            x=x,
+            intercept=intercept,
+            family=family_name,  # type: ignore[arg-type]
+            link=link,
+            theta=theta,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
     def fit(
         self,
         y: str,
@@ -321,6 +542,10 @@ class GLM:
         alpha: float = 0.05,
     ) -> GLMFit:
         """
+        .. deprecated:: 2026.1
+           sample.glm.fit() is deprecated since svy 2026.1 and will be removed in 2027.0.
+           Use sample.glm.continuous(), binary() or count() instead.
+
         Fit a GLM to the survey data.
 
         Parameters
@@ -392,6 +617,48 @@ class GLM:
             The fit. A categorical term's levels print by their value labels
             (``area_RURAL``); ``term`` keeps the code.
         """
+        # deprecated() takes a fixed replacement; this one depends on the family.
+        warn_deprecated(
+            "sample.glm.fit()",
+            since="2026.1",
+            remove_in="2027.0",
+            use=_method_for(_normalize_family(family)),
+        )
+        return self._fit(
+            y,
+            x=x,
+            intercept=intercept,
+            family=family,
+            link=link,
+            theta=theta,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    @reports_findings
+    def _fit(
+        self,
+        y: str,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: FamilyArg = "gaussian",
+        link: LinkArg | None = None,
+        theta: float | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> GLMFit:
+        """The fit behind every outcome method, for any family."""
         from scipy import stats
 
         alpha = validate_alpha(alpha, where="GLM.fit")

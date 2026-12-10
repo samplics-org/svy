@@ -127,8 +127,8 @@ print(sample.categorical.tabulate("educ_attain", units="percent"))
 **Regression** with design-adjusted standard errors (Gaussian, binomial, Poisson, and Gamma families):
 
 ```python
-model = sample.glm.fit(
-    y="yrs_school", x=["age", svy.Cat("sex")], family="gaussian", drop_nulls=True
+model = sample.glm.continuous(
+    y="yrs_school", x=["age", svy.Cat("sex")], drop_nulls=True
 )
 print(model)
 ```

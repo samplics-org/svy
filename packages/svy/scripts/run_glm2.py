@@ -41,7 +41,7 @@ hh_sample = svy.Sample(data=data, design=design)
 # hh_sample = hh_sample.wrangling.mutate({"log_total_exp": svy.col("total_exp").log()})
 # breakpoint()
 
-lin_model = hh_sample.glm.fit(
+lin_model = hh_sample.glm.continuous(
     y="food_exp",
     x=["hh_size", "rooms", "total_exp", svy.Cat("area_type")],
     family="Gaussian",
@@ -50,10 +50,9 @@ lin_model = hh_sample.glm.fit(
 print(lin_model)
 
 
-# lin_model2 = hh_sample.glm.fit(
+# lin_model2 = hh_sample.glm.binary(
 #     y="is_poor",
 #     x=["hh_size", svy.Cat("area_type")],
-#     family=svy.core.enumerations.DistFamily.BINOMIAL,
 # )
 
 # print(lin_model2.fitted)

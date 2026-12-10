@@ -75,10 +75,10 @@ def samples(data) -> dict[str, Sample]:
     [("y", "gaussian", GAUSSIAN), ("ybin", "binomial", LOGIT)],
     ids=["gauss", "logit"],
 )
-def test_matches_r(samples, design, k, y, family, ref):
+def test_matches_r(samples, fit_family, design, k, y, family, ref):
     method = "replication" if design == "jkn" else "taylor"
-    fit = samples[design].glm.fit(
-        y=y, x=["z"], family=family, where=W, drop_nulls=False, method=method
+    fit = fit_family(
+        samples[design], y=y, x=["z"], family=family, where=W, drop_nulls=False, method=method
     )
     for c, r in zip(fit.coefs, ref):
         assert c.est == pytest.approx(r[0], rel=REL)
@@ -88,10 +88,10 @@ def test_matches_r(samples, design, k, y, family, ref):
 @pytest.mark.parametrize("design", ["taylor", "jkn"])
 def test_equals_drop_nulls_path(samples, design):
     method = "replication" if design == "jkn" else "taylor"
-    a = samples[design].glm.fit(
+    a = samples[design].glm.continuous(
         y="y", x=["z", Cat("cat")], where=W, drop_nulls=False, method=method
     )
-    b = samples[design].glm.fit(
+    b = samples[design].glm.continuous(
         y="y", x=["z", Cat("cat")], where=W, drop_nulls=True, method=method
     )
     assert [c.est for c in a.coefs] == pytest.approx([c.est for c in b.coefs], rel=1e-12)
@@ -103,7 +103,7 @@ def test_null_y_inside_domain_raises(data):
         pl.when(W & (pl.col("unit") == 2)).then(None).otherwise(pl.col("y")).alias("y")
     )
     with pytest.raises(ValueError, match="inside the `where` domain.*y \\(NULL\\)"):
-        _taylor(df).glm.fit(y="y", x=["z"], where=W, drop_nulls=False)
+        _taylor(df).glm.continuous(y="y", x=["z"], where=W, drop_nulls=False)
 
 
 def test_null_covariate_inside_domain_raises(data):
@@ -111,13 +111,13 @@ def test_null_covariate_inside_domain_raises(data):
         pl.when(W & (pl.col("unit") == 2)).then(None).otherwise(pl.col("z")).alias("z")
     )
     with pytest.raises(ValueError, match="inside the `where` domain.*z \\(NULL\\)"):
-        _taylor(df).glm.fit(y="y", x=["z"], where=W, drop_nulls=False)
+        _taylor(df).glm.continuous(y="y", x=["z"], where=W, drop_nulls=False)
 
 
 def test_where_column_also_a_covariate(samples):
     """A covariate named in `where` is still analysed: out-of-domain nulls are
     ignored, the fit matches the plain domain fit."""
-    fit = samples["taylor"].glm.fit(
+    fit = samples["taylor"].glm.continuous(
         y="y", x=["z"], where=W & (pl.col("z") > -1e9), drop_nulls=False
     )
     for c, r in zip(fit.coefs, GAUSSIAN):
@@ -127,9 +127,7 @@ def test_where_column_also_a_covariate(samples):
 
 def test_where_on_integer_y_sees_uncast_dtype(samples):
     assert samples["taylor"].data["ybin"].dtype == pl.Int64
-    fit = samples["taylor"].glm.fit(
-        y="ybin", x=["z"], family="binomial", where=W & ~pl.col("ybin").is_in([-1, 9])
-    )
+    fit = samples["taylor"].glm.binary(y="ybin", x=["z"], where=W & ~pl.col("ybin").is_in([-1, 9]))
     for c, r in zip(fit.coefs, LOGIT):
         assert c.est == pytest.approx(r[0], rel=REL)
         assert c.se == pytest.approx(r[1], rel=REL)
