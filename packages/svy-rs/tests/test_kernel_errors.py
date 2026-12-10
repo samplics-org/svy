@@ -222,3 +222,46 @@ def test_ordinal_invalid_input_is_a_coded_value_error(ordinal_df, change, code, 
         getattr(_internal, kernel)(**kwargs)
     assert info.value.code == code
     assert message in str(info.value)
+
+
+MULTINOMIAL_INVALID_INPUT = [
+    (
+        {"o": [0, 1, 3, 0, 1, 2, 1, 0]},
+        "INVALID_VALUE",
+        "multinomial response at row 2 is 3, not a level code in 0..3",
+    ),
+    ({"n_levels": 4}, "INSUFFICIENT_OBSERVATIONS", "multinomial response level 3 has no weight"),
+    ({"n_levels": 2}, "INVALID_VALUE", "multinomial response needs at least 3 levels, got 2"),
+    ({"base": 3}, "INVALID_VALUE", "multinomial base level 3 is not a level code in 0..3"),
+    ({"x_names": ["x", "flat"]}, "RANK_DEFICIENT", "'flat' is collinear"),
+]
+
+
+@pytest.mark.parametrize(("change", "code", "message"), MULTINOMIAL_INVALID_INPUT)
+def test_multinomial_invalid_input_is_a_coded_value_error(ordinal_df, change, code, message):
+    from svy_rs import _internal
+
+    change = dict(change)
+    data = ordinal_df
+    if "o" in change:
+        data = data.with_columns(o=pl.Series(change.pop("o")))
+    kwargs = {"y_name": "o", "x_names": ["x"], "n_levels": 3, "base": 0, "weight_name": "w"}
+    kwargs.update(change)
+    with pytest.raises(ps.KernelValueError) as info:
+        _internal.fit_multinomial_rs(data=data, **kwargs)
+    assert info.value.code == code
+    assert message in str(info.value)
+
+
+def test_multinomial_replicate_errors_come_back_per_replicate(ordinal_df):
+    from svy_rs import _internal
+
+    data = ordinal_df.with_columns(
+        r1=pl.col("w"), r2=pl.Series([1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0])
+    )
+    params, *_ = _internal.fit_multinomial_rs("o", ["x"], 3, 0, "w", data)
+    fits = _internal.fit_multinomial_reps_rs("o", ["x"], 3, 0, ["r1", "r2"], data, params)
+    assert fits[0][0] == pytest.approx(params, rel=1e-6)
+    assert fits[0][3] is None
+    assert fits[1][0] is None
+    assert "multinomial response level 2 has no weight" in fits[1][3]

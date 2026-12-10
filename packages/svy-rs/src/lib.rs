@@ -115,6 +115,14 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
         regression::ordinal::fit_ordinal_parallel_reps_rs,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(
+        regression::multinomial::fit_multinomial_rs,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        regression::multinomial::fit_multinomial_reps_rs,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(categorical::api::ttest_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::ranktest_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::tabulate_rs, m)?)?;

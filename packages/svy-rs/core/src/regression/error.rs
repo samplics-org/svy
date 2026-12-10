@@ -75,6 +75,27 @@ pub enum RegressionError {
     )]
     OrdinalEmptyLevel(usize),
 
+    #[error(
+        "multinomial response needs at least 3 levels, got {0}; fit 2 levels as a binary model"
+    )]
+    MultinomialLevels(usize),
+
+    #[error("multinomial response at row {row} is {value}, not a level code in 0..{n_levels}")]
+    MultinomialCode {
+        row: usize,
+        value: f64,
+        n_levels: usize,
+    },
+
+    #[error("multinomial base level {base} is not a level code in 0..{n_levels}")]
+    MultinomialBase { base: usize, n_levels: usize },
+
+    #[error(
+        "multinomial response level {0} has no weight in the fit, so its equation \
+         is not identified"
+    )]
+    MultinomialEmptyLevel(usize),
+
     #[error("GLM failed on {n_failed} of {total} levels of '{by}' ({levels}): {source}")]
     LevelsFailed {
         n_failed: usize,
@@ -118,8 +139,13 @@ impl Coded for RegressionError {
             | Self::MissingData
             | Self::InputColumn(_)
             | Self::OrdinalLevels(_)
-            | Self::OrdinalCode { .. } => "INVALID_VALUE",
-            Self::OrdinalEmptyLevel(_) => "INSUFFICIENT_OBSERVATIONS",
+            | Self::OrdinalCode { .. }
+            | Self::MultinomialLevels(_)
+            | Self::MultinomialCode { .. }
+            | Self::MultinomialBase { .. } => "INVALID_VALUE",
+            Self::OrdinalEmptyLevel(_) | Self::MultinomialEmptyLevel(_) => {
+                "INSUFFICIENT_OBSERVATIONS"
+            }
             Self::ThetaInvalid(_) => "NB_THETA_INVALID",
             Self::PearsonZero => "NB_THETA_UNDEFINED",
             Self::ThetaDiverged(_) => "NB_THETA_DIVERGED",
@@ -153,7 +179,11 @@ impl Coded for RegressionError {
             | Self::InputColumn(_)
             | Self::OrdinalLevels(_)
             | Self::OrdinalCode { .. }
-            | Self::OrdinalEmptyLevel(_) => true,
+            | Self::OrdinalEmptyLevel(_)
+            | Self::MultinomialLevels(_)
+            | Self::MultinomialCode { .. }
+            | Self::MultinomialBase { .. }
+            | Self::MultinomialEmptyLevel(_) => true,
             Self::PearsonZero
             | Self::ThetaDiverged(_)
             | Self::InfoNotInvertible

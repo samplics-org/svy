@@ -28,9 +28,9 @@ const EXP_MAX: f64 = 700.0;
 const MAX_HALVINGS: usize = 60;
 
 /// Rows per parallel chunk; partials are added in chunk order, so results do not depend on the thread count.
-const ROW_CHUNK: usize = 2048;
+pub(super) const ROW_CHUNK: usize = 2048;
 
-fn over_row_chunks<T: Send>(n: usize, f: impl Fn(Range<usize>) -> T + Sync) -> Vec<T> {
+pub(super) fn over_row_chunks<T: Send>(n: usize, f: impl Fn(Range<usize>) -> T + Sync) -> Vec<T> {
     (0..n.div_ceil(ROW_CHUNK))
         .into_par_iter()
         .map(|c| f(c * ROW_CHUNK..((c + 1) * ROW_CHUNK).min(n)))
@@ -210,10 +210,10 @@ struct Weighted {
     n_obs: usize,
 }
 
-struct Newton {
-    theta: Vec<f64>,
-    iterations: u32,
-    converged: bool,
+pub(super) struct Newton {
+    pub(super) theta: Vec<f64>,
+    pub(super) iterations: u32,
+    pub(super) converged: bool,
 }
 
 pub struct OrdinalResult {
@@ -257,7 +257,7 @@ pub struct ParallelRepFit {
     pub separation: Vec<Option<Separation>>,
 }
 
-fn values(s: &Series, what: &'static str) -> RResult<Vec<f64>> {
+pub(super) fn values(s: &Series, what: &'static str) -> RResult<Vec<f64>> {
     let cast = s.cast(&DataType::Float64)?;
     let ca = cast.f64()?;
     if ca.null_count() > 0 {
@@ -512,7 +512,7 @@ fn derivatives(prep: &Prepared, wt: &Weighted, theta: &[f64]) -> RResult<(Vec<f6
 }
 
 /// Solve `-H d = g`; a ridge only where -H is not positive definite (cauchit is not log-concave).
-fn newton_direction(hess: &Mat<f64>, grad: &[f64]) -> RResult<Vec<f64>> {
+pub(super) fn newton_direction(hess: &Mat<f64>, grad: &[f64]) -> RResult<Vec<f64>> {
     let p = grad.len();
     let scale = (0..p).map(|j| hess[(j, j)].abs()).fold(1.0, f64::max);
     let mut ridge = 0.0;
@@ -564,17 +564,35 @@ fn newton(
     tol: f64,
     max_iter: usize,
 ) -> RResult<Newton> {
-    let k = prep.k;
+    maximize(
+        start,
+        tol,
+        max_iter,
+        |t| loglik(prep, wt, t),
+        |t| derivatives(prep, wt, t),
+        |t| cuts_ordered(t, prep.k),
+    )
+}
+
+/// Newton steps, halved while a candidate is not `admissible` or lowers the log-likelihood.
+pub(super) fn maximize(
+    start: Vec<f64>,
+    tol: f64,
+    max_iter: usize,
+    loglik: impl Fn(&[f64]) -> f64,
+    derivatives: impl Fn(&[f64]) -> RResult<(Vec<f64>, Mat<f64>)>,
+    admissible: impl Fn(&[f64]) -> bool,
+) -> RResult<Newton> {
     let mut theta = start;
-    let mut ll = loglik(prep, wt, &theta);
-    if !ll.is_finite() || !cuts_ordered(&theta, k) {
+    let mut ll = loglik(&theta);
+    if !ll.is_finite() || !admissible(&theta) {
         return Err(RegressionError::NonFiniteCoefficients);
     }
     let mut iterations = 0u32;
     let mut converged = false;
 
     for _ in 0..max_iter {
-        let (grad, hess) = derivatives(prep, wt, &theta)?;
+        let (grad, hess) = derivatives(&theta)?;
         let dir = newton_direction(&hess, &grad)?;
 
         // Near the optimum the gain is below rounding, so a rounding-sized loss is not a failed step.
@@ -583,8 +601,8 @@ fn newton(
         let mut accepted = None;
         for _ in 0..MAX_HALVINGS {
             let cand: Vec<f64> = theta.iter().zip(&dir).map(|(t, d)| t + step * d).collect();
-            if cuts_ordered(&cand, k) {
-                let cand_ll = loglik(prep, wt, &cand);
+            if admissible(&cand) {
+                let cand_ll = loglik(&cand);
                 if cand_ll.is_finite() && cand_ll >= ll - slack {
                     accepted = Some((cand, cand_ll));
                     break;
@@ -976,7 +994,7 @@ fn influence(
 
 /// `svyrecvar` of column-major n x p influence functions: their row-major p x p design covariance.
 #[allow(clippy::too_many_arguments)]
-fn design_vcov(
+pub(super) fn design_vcov(
     influence: &[f64],
     n: usize,
     p: usize,

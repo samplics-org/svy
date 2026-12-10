@@ -16,7 +16,7 @@ use crate::errors::to_py_err;
 use crate::estimation::into_contiguous;
 
 /// The fit's (boundary rows, row-major Gram of the other rows), as the GLM's.
-type SeparationTuple = Option<(usize, Vec<f64>)>;
+pub(super) type SeparationTuple = Option<(usize, Vec<f64>)>;
 
 /// (params: beta then cut points, row-major covariance, deviance, iterations, n_obs, converged, separation).
 type OrdinalTuple = (Vec<f64>, Vec<f64>, f64, u32, usize, bool, SeparationTuple);
@@ -48,7 +48,10 @@ fn separation_tuples(seps: Vec<Option<Separation>>) -> Vec<SeparationTuple> {
         .collect()
 }
 
-fn domain_mask(df: &DataFrame, where_col: &Option<String>) -> PyResult<Option<Vec<bool>>> {
+pub(super) fn domain_mask(
+    df: &DataFrame,
+    where_col: &Option<String>,
+) -> PyResult<Option<Vec<bool>>> {
     let Some(name) = where_col else {
         return Ok(None);
     };
@@ -61,7 +64,7 @@ fn domain_mask(df: &DataFrame, where_col: &Option<String>) -> PyResult<Option<Ve
     Ok(Some(ca.iter().map(|v| v.unwrap_or(false)).collect()))
 }
 
-fn columns(df: &DataFrame, names: &[String]) -> PyResult<Vec<Series>> {
+pub(super) fn columns(df: &DataFrame, names: &[String]) -> PyResult<Vec<Series>> {
     names.iter().map(|n| column_to_series(df, n)).collect()
 }
 
