@@ -119,6 +119,7 @@ def test_narrowing_the_width_never_drops_a_digit(sample, make, width):
 def test_borders_do_not_depend_on_a_windows_console(sample, make, monkeypatch):
     """rich takes a Windows stdout that is no console (a pipe, CI) as legacy and swaps borders."""
     monkeypatch.setattr(sys, "stdout", io.StringIO())
-    expected = str(make(sample))
+    result = make(sample)
+    expected = str(result)
     monkeypatch.setattr(rich.console, "detect_legacy_windows", lambda: True)
-    assert str(make(sample)) == expected
+    assert str(result) == expected
