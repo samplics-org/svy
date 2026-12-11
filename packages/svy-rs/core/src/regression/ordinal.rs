@@ -614,10 +614,12 @@ pub(super) fn maximize(
             break;
         };
         iterations += 1;
-        let small = theta
-            .iter()
-            .zip(&cand)
-            .all(|(old, new)| (new - old).abs() <= tol * (1.0 + new.abs()));
+        // Only a full Newton step shows convergence: a halved one is short because it was halved.
+        let small = step == 1.0
+            && theta
+                .iter()
+                .zip(&cand)
+                .all(|(old, new)| (new - old).abs() <= tol * (1.0 + new.abs()));
         theta = cand;
         ll = cand_ll;
         if small {
@@ -1894,6 +1896,44 @@ mod tests {
         assert!(!r.converged);
         assert_eq!(r.iterations, 1);
         assert!(r.params.iter().chain(&r.cov_params).all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn a_step_halved_below_the_tolerance_is_not_convergence() {
+        // -(t - 1)^2 / 2 from 0, where only t < 1e-9 is admissible: the Newton step is 1 and the slope stays 1.
+        let fit = maximize(
+            vec![0.0],
+            1e-8,
+            100,
+            |t| -0.5 * (t[0] - 1.0).powi(2),
+            |t| Ok((vec![1.0 - t[0]], Mat::from_fn(1, 1, |_, _| -1.0))),
+            |t| t[0] < 1e-9,
+        )
+        .unwrap();
+        assert!(!fit.converged);
+        assert!(fit.theta[0] > 0.0 && fit.theta[0] < 1e-9);
+    }
+
+    #[test]
+    fn steps_halved_on_the_way_do_not_stop_a_full_step_from_converging() {
+        // -sqrt(1 + t^2) peaks at 0; from 2 the Newton step -t (1 + t^2) = -10 overshoots to -8.
+        let fit = maximize(
+            vec![2.0],
+            1e-8,
+            100,
+            |t| -(1.0 + t[0] * t[0]).sqrt(),
+            |t| {
+                let r = 1.0 + t[0] * t[0];
+                Ok((
+                    vec![-t[0] / r.sqrt()],
+                    Mat::from_fn(1, 1, |_, _| -r.powf(-1.5)),
+                ))
+            },
+            |_| true,
+        )
+        .unwrap();
+        assert!(fit.converged);
+        assert!(fit.theta[0].abs() <= 1e-8);
     }
 
     fn reps(rep_weights: &[Series], start: &[f64]) -> RResult<Vec<RResult<OrdinalRepFit>>> {
