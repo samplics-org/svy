@@ -28,6 +28,8 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   `mse="bootstrap"` refits each replicate from five starts, one replicate at a
   time. Batches of replicates now run side by side on threads: about 3x to 6x
   faster on eight cores, with the same MSE to the last bit.
+- **svy-sae needs svy 2026.1 or later,** for the GLM method `smooth_variance` now
+  calls.
 
 ### Fixed
 
@@ -35,6 +37,9 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   matrix of each area's sample size squared, so an `eblup` or `ebp` fit with
   thousands of sampled units in one area spent seconds and gigabytes on them. They
   now take time and memory linear in the sample; the values are unchanged.
+- **`smooth_variance` no longer raises svy's `DeprecationWarning`.** It fitted its
+  models through `sample.glm.fit()`, deprecated in svy 2026.1; it now calls
+  `sample.glm.continuous()`. The smoothed variances are unchanged.
 
 ## [0.8.0] — 2026-12-05
 
