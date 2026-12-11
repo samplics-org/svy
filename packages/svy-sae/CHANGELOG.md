@@ -27,6 +27,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   time. Batches of replicates now run side by side on threads: about 3x to 6x
   faster on eight cores, with the same MSE to the last bit.
 
+### Fixed
+
+- **Unit-level diagnostics scale with the sample.** Area Cook's distances built a
+  matrix of each area's sample size squared, so an `eblup` or `ebp` fit with
+  thousands of sampled units in one area spent seconds and gigabytes on them. They
+  now take time and memory linear in the sample; the values are unchanged.
+
 ## [0.8.0] — 2026-12-05
 
 ### Added
