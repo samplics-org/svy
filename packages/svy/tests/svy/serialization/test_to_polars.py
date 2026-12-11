@@ -61,6 +61,12 @@ def _ordinal(s: svy.Sample):
         return s.glm.ordinal("zone", x=["z", svy.Cat("sex")])
 
 
+def _multinomial(s: svy.Sample):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ExperimentalWarning)
+        return s.glm.multinomial("zone", x=["z", svy.Cat("sex")])
+
+
 # Each case: (id, result builder, to_polars options)
 CASES = [
     ("mean", lambda s: s.estimation.mean("y"), {}),
@@ -184,6 +190,8 @@ CASES = [
     ),
     ("ordinal_margins", lambda s: _ordinal(s).margins(at={"sex": None}, outcome=[1, 3]), {}),
     ("ordinal_ame", lambda s: _ordinal(s).margins(variables=["z", "sex"]), {}),
+    ("multinomial", _multinomial, {"exponentiate": True}),
+    ("multinomial_stats", _multinomial, {"component": "stats"}),
 ]
 
 
@@ -218,6 +226,10 @@ def _payload_rows(data, opts) -> list:
     if kind == "ordinal_fit":
         component = opts.get("component", "coefs")
         return [data.stats] if component == "stats" else getattr(data, component)
+    if kind == "multinomial_fit":
+        if opts.get("component") == "stats":
+            return [data.stats]
+        return [c for eq in data.coefs for c in eq.coefs]
     if kind == "chi_square":
         return [data]
     if kind == "describe":

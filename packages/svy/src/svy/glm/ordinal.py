@@ -15,7 +15,6 @@ from svy.core.containers import FDist
 from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.errors._findings import SvyWarning, merge_findings
-from svy.estimation.estimate import with_settings
 from svy.glm.glm import (
     RATIO_LINKS,
     FitRows,
@@ -25,6 +24,7 @@ from svy.glm.glm import (
     coef_frame,
     coef_plain_table,
     coef_rich_table,
+    model_stats_frame,
     term_wald,
 )
 from svy.ui.options import print_option
@@ -430,26 +430,7 @@ def ordinal_frame(r: Any, *, component: str = "coefs", exponentiate: bool = Fals
 
 
 def _stats_frame(r: Any) -> pl.DataFrame:
-    st = r.stats
-    row: dict[str, Any] = {
-        "y_var": r.y,
-        "n": int(st.n),
-        "deviance": st.deviance,
-        "iterations": st.iterations,
-        "converged": bool(st.converged),
-    }
-    for prefix, f in (("", st.wald), ("adj_", st.wald_adj)):
-        row |= {
-            f"{prefix}f": f.value,
-            f"{prefix}df_num": float(f.df_num),
-            f"{prefix}df_den": float(f.df_den),
-            f"{prefix}p_value": f.p_value,
-        }
-    floats = [k for k in row if k not in ("y_var", "n", "iterations", "converged")]
-    df = pl.DataFrame([row]).with_columns(
-        pl.col(floats).cast(pl.Float64), pl.col("iterations").cast(pl.Int64)
-    )
-    return with_settings(df, _settings(r), where="OrdinalFit.to_polars")
+    return model_stats_frame(r.y, r.stats, _settings(r), where="OrdinalFit.to_polars")
 
 
 def _settings(r: Any) -> dict[str, Any]:

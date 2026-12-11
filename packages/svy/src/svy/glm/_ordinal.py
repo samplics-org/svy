@@ -307,7 +307,7 @@ def fit_ordinal(
             boundary_rows=separation[0] if separation is not None else 0,
             n=n_obs,
             also_nan="as is the model Wald test" if unidentified[0] < k else "",
-            ordinal=True,
+            model="ordinal",
             intercepts=cut_names,
         )
 

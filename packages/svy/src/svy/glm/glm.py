@@ -153,7 +153,10 @@ def term_wald(
     df_den: Callable[[], float],
     where: str,
 ) -> FDist:
-    """Joint Wald F that every coefficient of the term ``name`` is zero, on (q, design df)."""
+    """
+    Joint Wald F that every coefficient of the term ``name`` is zero, on (q, design df);
+    where ``names`` repeats a term (one block per equation), every block's.
+    """
     from scipy import stats as sp_stats
 
     info = (term_info or {}).get(name)
@@ -167,7 +170,7 @@ def term_wald(
             title="Unknown model term",
             detail=(
                 f"term {name!r} resolves to coefficients {cols!r}, but "
-                f"{missing!r} are not in the fit (coefficients: {names!r})."
+                f"{missing!r} are not in the fit (coefficients: {list(dict.fromkeys(names))!r})."
                 if missing
                 else "The fit carries no coefficient covariance matrix."
             ),
@@ -177,7 +180,7 @@ def term_wald(
             got=name,
         )
 
-    idx = [names.index(c) for c in cols]
+    idx = [i for i, n in enumerate(names) if n in cols]
     beta = np.array([est[i] for i in idx], dtype=float)
     v_sub = covariance[np.ix_(idx, idx)]
     q = len(idx)
@@ -733,6 +736,29 @@ def coef_frame(
         schema = {"term": pl.String, "y_var": pl.String} | dict.fromkeys(numbers, pl.Float64)
         return with_settings(pl.DataFrame(schema=schema), settings, where=where)
     df = pl.DataFrame(rows).with_columns(pl.col(numbers).cast(pl.Float64))
+    return with_settings(df, settings, where=where)
+
+
+def model_stats_frame(y: str, st: Any, settings: Mapping[str, Any], *, where: str) -> pl.DataFrame:
+    """One row of an ordinal or multinomial fit's statistics: n, deviance, the slopes' Wald F."""
+    row: dict[str, Any] = {
+        "y_var": y,
+        "n": int(st.n),
+        "deviance": st.deviance,
+        "iterations": st.iterations,
+        "converged": bool(st.converged),
+    }
+    for prefix, f in (("", st.wald), ("adj_", st.wald_adj)):
+        row |= {
+            f"{prefix}f": f.value,
+            f"{prefix}df_num": float(f.df_num),
+            f"{prefix}df_den": float(f.df_den),
+            f"{prefix}p_value": f.p_value,
+        }
+    floats = [k for k in row if k not in ("y_var", "n", "iterations", "converged")]
+    df = pl.DataFrame([row]).with_columns(
+        pl.col(floats).cast(pl.Float64), pl.col("iterations").cast(pl.Int64)
+    )
     return with_settings(df, settings, where=where)
 
 

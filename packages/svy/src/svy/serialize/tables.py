@@ -24,6 +24,7 @@ from svy.estimation.estimate import (
 )
 from svy.glm.glm import glm_frame
 from svy.glm.margins import margins_frame, stack_margin_frames
+from svy.glm.multinomial import multinomial_frame
 from svy.glm.ordinal import ordinal_frame
 from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
@@ -34,6 +35,7 @@ from svy.serialize.structs import (
     GLMFitData,
     GLMMarginsData,
     GLMPredData,
+    MultinomialFitData,
     OrdinalFitData,
     PowerData,
     RankTestData,
@@ -174,6 +176,18 @@ def _ordinal_fit(
     return _indexed(ordinal_frame(d, component=component, exponentiate=exponentiate), row_index)
 
 
+def _multinomial_fit(
+    d: MultinomialFitData,
+    *,
+    row_index: str | None = None,
+    component: Literal["coefs", "stats"] = "coefs",
+    exponentiate: bool = False,
+) -> pl.DataFrame:
+    return _indexed(
+        multinomial_frame(d, component=component, exponentiate=exponentiate), row_index
+    )
+
+
 def _glm_pred(d: GLMPredData, *, row_index: str | None = None) -> pl.DataFrame:
     return _indexed(glm_pred_frame(d), row_index)
 
@@ -198,6 +212,7 @@ _TABLES: dict[type, Callable[..., pl.DataFrame]] = {
     TableData: _table,
     GLMFitData: _glm_fit,
     OrdinalFitData: _ordinal_fit,
+    MultinomialFitData: _multinomial_fit,
     GLMPredData: _glm_pred,
     ChiSquareData: _chi_square,
     DescribeResultData: _describe,
