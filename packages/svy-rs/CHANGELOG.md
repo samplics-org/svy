@@ -13,6 +13,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ### Fixed
 
+- The ordinal and multinomial fits stop without converging when a step is within tolerance only because the solve took a ridge. Coefficients running off left the information singular, the ridge shrank the step, and the stalled fit was reported as converged.
 - The ordinal and multinomial fits report convergence only on a full Newton step within tolerance. A step halved until it fell below the tolerance counted as converged, whatever the gradient there; such a fit now keeps iterating.
 
 ## [0.22.1] — 2026-12-09
