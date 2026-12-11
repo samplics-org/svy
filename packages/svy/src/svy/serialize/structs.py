@@ -521,6 +521,28 @@ class OrdinalFitData(msgspec.Struct, kw_only=True, frozen=True):
     findings: list[FindingData] | None = None
 
 
+class ParallelTestRowData(msgspec.Struct, kw_only=True, frozen=True):
+    """One row of a parallel-lines test (mirrors ``svy.glm.ParallelTestRow``)."""
+
+    term: str
+    wald: FDistData
+    wald_adj: FDistData
+
+
+@_kinded("parallel_test")
+class ParallelTestData(msgspec.Struct, kw_only=True, frozen=True):
+    """Serialization struct for ``svy.glm.ParallelTest``."""
+
+    kind: Literal["parallel_test"] = "parallel_test"
+    schema_version: str = SCHEMA_VERSION
+    y: str
+    link: str
+    tests: list[ParallelTestRowData] = []
+    variance: str = "Taylor"
+    where: str | None = None
+    findings: list[FindingData] | None = None
+
+
 @_kinded("multinomial_fit")
 class MultinomialFitData(msgspec.Struct, kw_only=True, frozen=True):
     """
@@ -820,6 +842,7 @@ ResultData = (
     | GLMFitData
     | OrdinalFitData
     | MultinomialFitData
+    | ParallelTestData
     | GLMPredData
     | DescribeResultData
     | ContrastData
