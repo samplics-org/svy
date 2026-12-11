@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# Cells of the rows x levels x parameters gradients held at once; whole, they outgrow memory.
+_GRADIENT_CELLS = 1 << 18
+
 
 class GLMPred(msgspec.Struct, frozen=True):
     """
@@ -226,9 +229,17 @@ def predict_levels(fit: Any, new_data: pl.DataFrame, *, alpha: float) -> GLMPred
     resp = response_of(fit)
     X = prediction_matrix(new_data, fit)
     offset = offset_values(fit, new_data)
-    est = resp.values(X, offset).ravel()  # type: ignore[attr-defined]
-    grads = resp.row_grads(X, offset)  # type: ignore[attr-defined]
-    se = np.sqrt(np.maximum(delta_var(grads.reshape(-1, grads.shape[-1]), resp.cov), 0.0))
+    probs = resp.values(X, offset)
+    n, n_levels = probs.shape
+    n_params = len(resp.theta)
+    se = np.empty((n, n_levels))
+    step = max(1, _GRADIENT_CELLS // (n_levels * n_params))
+    for start in range(0, n, step):
+        rows = slice(start, start + step)
+        grads = resp.row_grads(X[rows], offset[rows] if np.ndim(offset) else offset)  # type: ignore[attr-defined]
+        var = delta_var(grads.reshape(-1, n_params), resp.cov)
+        se[rows] = np.sqrt(np.maximum(var, 0.0)).reshape(-1, n_levels)
+    est, se = probs.ravel(), se.ravel()
     t_crit = stats.t.ppf(1 - alpha / 2, resp.df)
     return GLMPred(
         y=fit.y,
