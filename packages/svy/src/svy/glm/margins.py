@@ -19,7 +19,7 @@ from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
 from svy.glm._response import Response, response_of
-from svy.glm._terms import prediction_matrix, term_matrix
+from svy.glm._terms import design_terms, prediction_matrix, term_matrix
 from svy.glm.glm import delta_var, offset_values
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_conf_pct
@@ -233,8 +233,7 @@ def _get_model_variables(fit: GLMFit) -> set[str]:
         variables.add(name)
 
     # From coefficient names (for safety)
-    for coef in fit.coefs:
-        term = coef.term
+    for term in design_terms(fit):
         if term == "_intercept_":
             continue
 
@@ -365,7 +364,7 @@ def _term_derivative_matrix(
     at their observed values). Terms not involving `var` have zero
     derivative.
     """
-    terms = [c.term for c in fit.coefs]
+    terms = design_terms(fit)
     n = data.height
     D = np.zeros((n, len(terms)))
 
@@ -699,7 +698,7 @@ def compute_predictive_margins(
     # The single-column fast path is only valid when `variable` is a plain
     # feature column that appears in no interaction term; otherwise the
     # interaction columns must be rebuilt from the counterfactual data.
-    terms = [c.term for c in fit.coefs]
+    terms = design_terms(fit)
     col_idx = terms.index(variable) if variable in terms else None
     in_interaction = any(":" in t and variable in t.split(":") for t in terms)
     if col_idx is not None and not in_interaction:

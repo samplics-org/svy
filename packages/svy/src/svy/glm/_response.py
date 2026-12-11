@@ -3,7 +3,7 @@
 Each outcome's prediction and its gradient in the parameters: what predict()
 and margins() need from a model.
 
-- A GLM has one outcome, the mean; an ordinal model one per level.
+- A GLM has one outcome, the mean; ordinal and multinomial models one per level.
 - Gradients are sums over rows weighted by ``v``, never an n x J x p array.
 """
 
@@ -15,11 +15,13 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
+from svy.errors import Code, ModelError
 from svy.glm.links import link_inverse, link_mu_eta, link_mu_eta2
 
 
 if TYPE_CHECKING:
     from svy.glm.glm import GLMFit
+    from svy.glm.multinomial import MultinomialFit
     from svy.glm.ordinal import OrdinalFit
 
 
@@ -45,12 +47,54 @@ class Response(Protocol):
         ...
 
 
-def response_of(fit: GLMFit | OrdinalFit) -> Response:
+def response_of(fit: GLMFit | OrdinalFit | MultinomialFit) -> Response:
+    from svy.glm.multinomial import MultinomialFit
     from svy.glm.ordinal import OrdinalFit
 
     if isinstance(fit, OrdinalFit):
         return OrdinalResponse(fit)
+    if isinstance(fit, MultinomialFit):
+        return MultinomialResponse(fit)
     return MeanResponse(fit)
+
+
+def outcome_positions(fit: Any, outcome: Any, *, where: str) -> list[int]:
+    """Positions in ``fit.levels`` of the outcomes ``outcome`` names, by code or label, in level order."""
+    if outcome is None:
+        return list(range(len(fit.levels)))
+    wanted = list(outcome) if isinstance(outcome, (list, tuple)) else [outcome]
+    labels = fit._level_labels or {}
+    keep: set[int] = set()
+    unknown = []
+    for item in wanted:
+        pos = [i for i, lv in enumerate(fit.levels) if _same(lv, item)]
+        pos = pos or [i for i, lv in enumerate(fit.levels) if labels.get(lv) == item]
+        if pos:
+            keep.update(pos)
+        else:
+            unknown.append(item)
+    if unknown or not wanted:
+        raise ModelError.ValueError(
+            title="Unknown outcome level",
+            detail=(
+                f"outcome={outcome!r} names no level of {fit.y!r}: {unknown!r} "
+                f"is neither a level nor a level's label."
+                if unknown
+                else "outcome= selects no level."
+            ),
+            code=Code.MARGINS_UNKNOWN_OUTCOME,
+            where=where,
+            param="outcome",
+            got=unknown or outcome,
+            expected=list(fit.levels),
+            hint="Pass levels by code or value label, or None for every level.",
+        )
+    return sorted(keep)
+
+
+def _same(level: Any, item: Any) -> bool:
+    # True == 1 in Python; a bool never names a numeric level.
+    return isinstance(item, bool) == isinstance(level, bool) and level == item
 
 
 class MeanResponse:
@@ -149,6 +193,72 @@ class OrdinalResponse:
         est = vs @ dp_deta
         g_beta = (vs[:, None] * d2p).T @ X + (v[:, None] * dp_deta).T @ D
         return est, np.hstack([g_beta, self._cut_block(-(vs @ df))])
+
+
+class MultinomialResponse:
+    """
+    P(Y = j) = exp(eta_j) / sum_l exp(eta_l), eta_j = x'beta_j with beta_base = 0; theta is
+    the non-base equations stacked in ``coefs`` order.
+
+    With A_jm = P_j (1[j = m] - P_m) over levels j and non-base levels m: dP_j/dbeta_m = A_jm x.
+    """
+
+    def __init__(self, fit: MultinomialFit) -> None:
+        self.outcomes = tuple(fit.levels)
+        equations = list(fit.coefs)
+        self.k = len(fit.coefs[equations[0]])
+        self.free = np.array([self.outcomes.index(o) for o in equations], dtype=int)
+        self.theta = np.array(fit._estimates(), dtype=float)
+        self.cov = fit.covariance
+        self.df = fit._design_df()
+
+    def _coef_matrix(self) -> np.ndarray:
+        """k x J, the base level's column zero."""
+        B = np.zeros((self.k, len(self.outcomes)))
+        B[:, self.free] = self.theta.reshape(-1, self.k).T
+        return B
+
+    def _probs(self, X: np.ndarray) -> np.ndarray:
+        eta = X @ self._coef_matrix()
+        # Softmax is shift-invariant; shifting by the row max keeps exp() finite.
+        eta = eta - eta.max(axis=1, keepdims=True, initial=-np.inf)
+        e = np.exp(eta)
+        return e / e.sum(axis=1, keepdims=True)
+
+    def _jac(self, P: np.ndarray) -> np.ndarray:
+        """n x J x (J - 1): A_ijm."""
+        own = np.eye(len(self.outcomes))[:, self.free]
+        return P[:, :, None] * (own[None, :, :] - P[:, None, self.free])
+
+    def values(self, X: np.ndarray, offset: Any) -> np.ndarray:
+        return self._probs(X)
+
+    def grad(self, X: np.ndarray, offset: Any, v: np.ndarray) -> np.ndarray:
+        A = self._jac(self._probs(X))
+        g = np.einsum("ijm,ik->jmk", v[:, None, None] * A, X)
+        return g.reshape(len(self.outcomes), len(self.theta))
+
+    def row_grads(self, X: np.ndarray, offset: Any) -> np.ndarray:
+        """n x J x p: each row's d P(Y = j) / d theta, for predict()."""
+        A = self._jac(self._probs(X))
+        n, J = A.shape[:2]
+        return (A[:, :, :, None] * X[:, None, None, :]).reshape(n, J, len(self.theta))
+
+    def slope(
+        self, X: np.ndarray, D: np.ndarray, offset: Any, v: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        # dP_j/dx = P_j e_j, e_j = s_j - sum_l P_l s_l, s_j = deta_j/dx = D beta_j; then
+        # d(P_j e_j)/dbeta_m = (A_jm e_j - P_j P_m e_m) x + A_jm D.
+        P = self._probs(X)
+        A = self._jac(P)
+        s = D @ self._coef_matrix()
+        e = s - np.sum(P * s, axis=1, keepdims=True)
+        est = v @ (P * e)
+        Pm_em = (P * e)[:, self.free]
+        C = A * e[:, :, None] - P[:, :, None] * Pm_em[:, None, :]
+        vv = v[:, None, None]
+        g = np.einsum("ijm,ik->jmk", vv * C, X) + np.einsum("ijm,ik->jmk", vv * A, D)
+        return est, g.reshape(len(self.outcomes), len(self.theta))
 
 
 def _level_diff(m: np.ndarray) -> np.ndarray:

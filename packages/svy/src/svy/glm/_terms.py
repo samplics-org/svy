@@ -156,9 +156,17 @@ def _validate_prediction_levels(
             )
 
 
+def design_terms(fit: Any) -> list[str]:
+    """The design matrix's column terms; a multinomial fit's equations share one design."""
+    coefs = fit.coefs
+    if isinstance(coefs, dict):  # outcome -> its equation's coefficients
+        coefs = next(iter(coefs.values()))
+    return [c.term for c in coefs]
+
+
 def prediction_matrix(
     new_data: pl.DataFrame,
     fit: GLMFit,
 ) -> np.ndarray:
     """Build design matrix for prediction."""
-    return term_matrix(new_data, fit, [c.term for c in fit.coefs])
+    return term_matrix(new_data, fit, design_terms(fit))
