@@ -342,6 +342,31 @@ def _separated(df: pl.DataFrame, **kw) -> tuple[svy.glm.OrdinalFit, list]:
     return f, codes
 
 
+@pytest.mark.parametrize("link", ["logit", "probit", "cloglog", "loglog", "cauchit"])
+def test_a_level_spread_over_the_top_levels_separates_with_no_row_predicted_perfectly(link):
+    """c == 'yes' holds levels 3 and 4 and no other row does: 2|3 splits them, c_yes moves with 3|4."""
+    i = np.arange(90)
+    x = np.sin(1.7 * i)
+    c = i % 3 == 2
+    y = 1 + 2 * c + (x + np.cos(2.3 * i) > 0.1)
+    df = pl.DataFrame({"y": y, "x": x, "c": np.where(c, "yes", "no"), "w": np.ones(90)})
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("always")
+        f = svy.Sample(df, svy.Design(wgt="w")).glm.ordinal("y", x=["x", svy.Cat("c")], link=link)
+
+    assert not f.stats.converged
+    (w,) = [w for w in f.findings if w.code == Code.ORDINAL_SEPARATION]
+    # Levels 2 and 3 each lose the edge at 2|3; no row is at probability 1.
+    inner = int(((y == 2) | (y == 3)).sum())
+    assert w.got == {"not_identified": ["c_yes", "2|3", "3|4"], "boundary_rows": inner}
+    assert f"above or below the observed one on {inner} of 90 rows" in w.detail
+    assert "predicted perfectly" not in w.detail
+    assert "The combination c_yes - 3|4 is identified" in w.detail
+    by_term = dict(zip(f.keys(), [*f.coefs, *f.cuts]))
+    assert all(math.isnan(by_term[t].se) for t in ("c_yes", "2|3", "3|4"))
+    assert all(math.isfinite(by_term[t].se) for t in ("x", "1|2"))
+
+
 @pytest.mark.filterwarnings(r"ignore:\[ORDINAL_NOT_CONVERGED\]:svy.SvyWarning")
 def test_level_always_at_the_top_is_not_identified():
     df = _frame().with_columns(y=pl.when(pl.col("g") == "c").then(4).otherwise(pl.col("y")))
