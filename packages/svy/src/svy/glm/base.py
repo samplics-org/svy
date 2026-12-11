@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import math
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Sequence
 
 import msgspec
@@ -25,7 +26,7 @@ except ImportError:
     import svy_rs as rs
 
 from svy.core.containers import FDist, TDist
-from svy.core.data_prep import calib_kwargs, prepare_data
+from svy.core.data_prep import PreparedData, calib_kwargs, prepare_data
 from svy.core.enumerations import DistFamily
 from svy.core.singleton import domain_singleton_findings, require_singleton_rule
 from svy.core.terms import Cat, Cross, Feature, Ord
@@ -40,10 +41,12 @@ from svy.glm.links import resolve_link
 from svy.ui.printing import format_where_clause
 from svy.utils.checks import validate_alpha
 from svy.utils.deprecation import warn_deprecated
+from svy.utils.experimental import experimental
 
 
 if TYPE_CHECKING:
     from svy.core.sample import Sample
+    from svy.glm.ordinal import OrdinalFit
     from svy.metadata.variable_meta import ResolvedLabels
 
 log = logging.getLogger(__name__)
@@ -92,6 +95,7 @@ CountFamily = Literal["poisson", "negative_binomial"]
 ContinuousLink = Literal["identity", "log", "inverse", "inverse_squared"]
 BinaryLink = Literal["logit", "probit", "cauchit", "cloglog", "log", "identity"]
 CountLink = Literal["log", "identity", "sqrt"]
+OrdinalLink = Literal["logit", "probit", "cloglog", "loglog", "cauchit"]
 
 _OUTCOME_METHOD: dict[str, str] = {
     "gaussian": "continuous",
@@ -101,6 +105,31 @@ _OUTCOME_METHOD: dict[str, str] = {
     "poisson": "count",
     "negative_binomial": "count",
 }
+
+
+@dataclass(frozen=True)
+class _ModelFrame:
+    """What ``_model_frame`` prepared: the kernel's frame and the names of its design columns."""
+
+    prep: PreparedData
+    df: pl.DataFrame  # the prepared rows, with the domain column
+    eng_df: pl.DataFrame  # the kernel's frame: y, the features, the design columns
+    level_df: pl.DataFrame  # the rows the fit uses: in the domain, positive weight
+    dom_col: str | None
+    w_col: str
+    w_f: str
+    s_f: str | None
+    p_f: str | None
+    off_f: str | None
+    rep_cols: list[str]
+    rep_f: list[str]
+    rep: Any
+    fpc_name: str | None
+    calib_kw: dict[str, Any]
+    findings: list[Any]
+    feature_names: list[str]
+    term_info: dict[str, Any]
+    term_labels: dict[str, str]
 
 
 def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels, *, caller: str) -> Any:
@@ -202,10 +231,71 @@ def _not_identified(
     return flagged, [(coef, value)]
 
 
+def _check_controls(*, alpha: float, tol: float, max_iter: int, caller: str) -> float:
+    """Validate the fit's controls; returns ``alpha``."""
+    alpha = validate_alpha(alpha, where=caller)
+    if isinstance(max_iter, bool) or not isinstance(max_iter, int):
+        raise ModelError.invalid_type(
+            where=caller, param="max_iter", got=max_iter, expected="an integer >= 1"
+        )
+    if max_iter < 1:
+        raise ModelError.invalid_range(where=caller, param="max_iter", got=max_iter, min_=1)
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)):
+        raise ModelError.invalid_type(
+            where=caller, param="tol", got=tol, expected="a positive number"
+        )
+    if not (math.isfinite(tol) and tol > 0):
+        raise ModelError.invalid_range(where=caller, param="tol", got=tol, min_=0)
+    return alpha
+
+
 def _residual_df(design_df: float, k: int) -> float:
     """R svyglm's ``degf(design) - (k - 1)``; NaN when nothing is left, so tests are NaN."""
     df = design_df - (k - 1)
     return df if df > 0 else math.nan
+
+
+def _wald_tests(beta: np.ndarray, cov: np.ndarray, df_design: float) -> tuple[FDist, FDist]:
+    """
+    The joint Wald test that ``beta`` is zero, ``F = beta' V^-1 beta / p`` on
+    (p, df), and its design-adjusted form ``F (df - p + 1) / df`` on
+    (p, df - p + 1); NaN when a tested coefficient is not identified.
+    """
+    from scipy import stats
+
+    f_val = 0.0
+    f_adj_val = 0.0
+    df_num = 0.0
+    df_den_adj = df_design
+    p_wald = 1.0
+    p_adj = 1.0
+
+    p_terms = len(beta)
+    if p_terms > 0 and not np.isfinite(cov).all():
+        # A tested coefficient is not identified.
+        df_num = float(p_terms)
+        f_val = f_adj_val = p_wald = p_adj = float("nan")
+    elif p_terms > 0:
+        df_num = float(p_terms)
+        try:
+            cov_inv = np.linalg.solve(cov, beta)
+            f_val = float(beta @ cov_inv) / p_terms
+            # Adjusted F: accounts for design df
+            if df_design - p_terms + 1 > 0:
+                df_den_adj = df_design - p_terms + 1
+                f_adj_val = f_val * df_den_adj / df_design
+                p_adj = float(stats.f.sf(f_adj_val, p_terms, df_den_adj))
+            else:
+                f_adj_val = f_val
+                p_adj = float(stats.f.sf(f_val, p_terms, df_design))
+            p_wald = float(stats.f.sf(f_val, p_terms, df_design))
+        except np.linalg.LinAlgError:
+            log.warning("Singular covariance matrix; Wald F-test not computed.")
+
+    return (
+        FDist(value=f_val, df_num=df_num, df_den=df_design, p_value=p_wald),
+        FDist(value=f_adj_val, df_num=df_num, df_den=df_den_adj, p_value=p_adj),
+    )
 
 
 def _as_model_error(exc: Exception, *, caller: str) -> ModelError | None:
@@ -358,7 +448,7 @@ class GLM:
         self._sample = sample
 
     def __repr__(self) -> str:
-        return "<GLM: sample.glm.continuous(), binary() or count() returns the fit>"
+        return "<GLM: sample.glm.continuous(), binary(), count() or ordinal() returns the fit>"
 
     def continuous(
         self,
@@ -527,6 +617,75 @@ class GLM:
             alpha=alpha,
         )
 
+    @experimental
+    def ordinal(
+        self,
+        y: str | Ord,
+        *,
+        x: Sequence[Feature] | None = None,
+        link: OrdinalLink = "logit",
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> OrdinalFit:
+        """
+        Fit a cumulative link (proportional odds) model to an ordered outcome.
+
+        The model is ``F^-1 P(Y <= j) = kappa_j - x'beta``, as R ``svyolr`` and
+        Stata ``ologit`` write it: J - 1 cut points ``kappa_j`` take the place
+        of an intercept, and a positive slope moves mass to higher levels.
+
+        Parameters
+        ----------
+        y : str or svy.Ord
+            The outcome. Its levels are ordered as ``Cat`` orders them (numeric
+            codes ascend, an Enum keeps its order) or by ``Ord(y, levels=[...])``,
+            which a String column needs. At least 3 levels, each with weight in
+            the domain.
+        link : {"logit", "probit", "cloglog", "loglog", "cauchit"}, default "logit"
+            ``F``, with MASS ``polr``'s meanings: ``cloglog`` is
+            ``1 - exp(-exp(q))`` (proportional hazards) and ``loglog`` is
+            ``exp(-exp(-q))``. R's ``svyolr(method="cloglog")`` fits the
+            latter, svy's ``loglog``.
+        offset : str, optional
+            Column added to ``x'beta`` with its coefficient fixed at 1.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as R's
+            ``svyolr(design = subset(d, ...))``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight, starting from
+            the full-sample fit.
+        drop_nulls : bool, default False
+            Exclude rows missing the outcome or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+
+        Returns
+        -------
+        OrdinalFit
+            Slopes in ``coefs``, cut points in ``cuts`` (named ``"1|2"`` as R
+            names them). The t tests and the slopes' Wald F use the design df
+            less the number of slopes, as R's ``svyolr``.
+        """
+        from svy.glm._ordinal import fit_ordinal
+
+        return fit_ordinal(
+            self,
+            y,
+            x=x,
+            link=link,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
     def fit(
         self,
         y: str,
@@ -666,25 +825,341 @@ class GLM:
         """The fit behind every outcome method, for any family."""
         from scipy import stats
 
-        alpha = validate_alpha(alpha, where=caller)
-        if isinstance(max_iter, bool) or not isinstance(max_iter, int):
-            raise ModelError.invalid_type(
-                where=caller, param="max_iter", got=max_iter, expected="an integer >= 1"
-            )
-        if max_iter < 1:
-            raise ModelError.invalid_range(where=caller, param="max_iter", got=max_iter, min_=1)
-        if isinstance(tol, bool) or not isinstance(tol, (int, float)):
-            raise ModelError.invalid_type(
-                where=caller, param="tol", got=tol, expected="a positive number"
-            )
-        if not (math.isfinite(tol) and tol > 0):
-            raise ModelError.invalid_range(where=caller, param="tol", got=tol, min_=0)
+        alpha = _check_controls(alpha=alpha, tol=tol, max_iter=max_iter, caller=caller)
 
         # Resolve family/link
         family_name = _normalize_family(family, caller=caller)
         fam_str = _FAMILIES[family_name]
         link_str = resolve_link(fam_str, _normalize_link(link, caller=caller), where=caller)
 
+        mf = self._model_frame(
+            y,
+            caller=caller,
+            x=x,
+            intercept=intercept,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+        )
+        prep, df, eng_df, level_df, dom_col = mf.prep, mf.df, mf.eng_df, mf.level_df, mf.dom_col
+        w_col, w_f, s_f, p_f, off_f = mf.w_col, mf.w_f, mf.s_f, mf.p_f, mf.off_f
+        rep_cols, rep_f, _rep, design0 = mf.rep_cols, mf.rep_f, mf.rep, self._sample._design
+        fpc_name, calib_kw, findings = mf.fpc_name, mf.calib_kw, mf.findings
+        feature_names, term_info, term_labels = mf.feature_names, mf.term_info, mf.term_labels
+
+        # Validate response over the rows the fit will actually use (the
+        # full frame may hold out-of-domain rows with other y values).
+        y_data = level_df.get_column(y).drop_nulls()
+        self._validate_response(y_data, fam_str, caller=caller)
+
+        # ── Call Rust ─────────────────────────────────────────────────────
+        # Always returns Vec<(level, ...)> with one entry per by-level, or a
+        # single entry with level="" when by_col is None.
+        def _run_engine(
+            weight_name: str,
+            fpc: str | None,
+            *,
+            family_name: str | None = None,
+            theta_val: float | None = None,
+        ):
+            res = rs.fit_glm_rs(
+                y_name=y,
+                x_names=feature_names,
+                weight_name=weight_name,
+                stratum_name=s_f,
+                psu_name=p_f,
+                fpc_name=fpc,
+                offset_name=off_f,
+                where_col=dom_col,
+                family=family_name or fam_str,
+                link=link_str,
+                theta=theta_val if theta_val is not None else theta,
+                tol=tol,
+                max_iter=max_iter,
+                data=eng_df,
+                singleton_method=prep.singleton_method if weight_name == w_f else None,
+                **(calib_kw if weight_name == w_f else {}),
+            )
+            if not res:
+                raise RuntimeError("GLM engine returned no results.")
+            return res[0]
+
+        try:
+            chosen = _run_engine(w_f, fpc_name)
+        except Exception as e:
+            mapped = _as_model_error(e, caller=caller)
+            if mapped is not None:
+                raise mapped from e
+            # Coded kernel errors and a ModelError from the negative binomial
+            # path already say what went wrong; only an unrecognised failure
+            # gets wrapped.
+            if isinstance(e, (RuntimeError, ModelError, rs.KernelValueError)):
+                raise
+            raise RuntimeError(f"Rust GLM engine failed: {e}") from e
+
+        (
+            _level,
+            beta,
+            cov_flat,
+            naive_flat,
+            scale,
+            df_resid,
+            dev,
+            null_dev,
+            iters,
+            n_obs,
+            converged,
+            (dispersion, separation),
+        ) = chosen
+
+        # ── Post-process ──────────────────────────────────────────────────
+        k = len(feature_names)
+        not_identified, combos = _not_identified(separation, k, params=beta)
+        # n counts the rows that actually contributed: in-domain, positive
+        # weight (zero-weight missing-value rows are structural only).
+        n = n_obs
+        cov_mat = np.array(cov_flat).reshape(k, k)
+        naive_cov = np.array(naive_flat).reshape(k, k)
+        params_arr = np.array(beta)
+
+        # ── R svyglm weight scale ────────────────────────────────────────
+        # The Rust engine normalizes weights over ALL rows passed; R svyglm
+        # normalizes over the fitted rows only. Deviance and the model-based
+        # information are linear in that scale; rho converts to R's scale
+        # (rho == 1 for full-sample fits with no zero-weight rows).
+        w_all = eng_df.get_column(w_f).to_numpy().astype(float)
+        if dom_col is not None:
+            in_dom_mask = eng_df.get_column(dom_col).to_numpy() & (w_all > 0)
+        else:
+            in_dom_mask = w_all > 0
+        _n_in = int(in_dom_mask.sum())
+        _sum_in = float(w_all[in_dom_mask].sum())
+        _n_all = int(len(w_all))
+        _sum_all = float(w_all.sum())
+        rho = (
+            (_n_in / _sum_in) * (_sum_all / _n_all)
+            if _sum_in > 0 and _n_all > 0 and _sum_all > 0
+            else 1.0
+        )
+        dev = dev * rho
+        null_dev = null_dev * rho
+        naive_cov = naive_cov / rho
+        # The Pearson dispersion is linear in the weight scale too, so it
+        # follows the deviance onto R's (fitted-rows-only) normalisation.
+        scale = scale * rho
+
+        # Design DF — for GLM we follow the regression convention used by
+        # R's svyglm: df_resid = degf(design) - (k - 1), where k - 1 is the
+        # number of non-intercept fitted parameters. This differs from the
+        # estimation namespace (mean, prop, ratio) which uses the raw design
+        # df since no parameters are fitted. A design with no df left (too few
+        # PSUs for k) has no t reference, so the df is NaN, as R's p-values are.
+        # Restricted to in-domain, positive-weight rows (Rust returns its
+        # own df_resid; we recompute here for the t-quantile convention).
+        in_dom_df = eng_df.filter(pl.Series(in_dom_mask))
+        df_design = _residual_df(self._compute_design_df(in_dom_df, s_f, p_f, n), k)
+
+        # ── Replicate variance (R svrepglm) ──────────────────────────────
+        # When the design carries replicate weights, V(beta) comes from the
+        # spread of per-replicate refits: V = sum_r c_r (b_r - mean)(...)^T
+        # with the method's coefficients (previously the replicate design
+        # silently fell back to Taylor SEs).
+        rep_wgts = design0.rep_wgts if rep_cols else None
+        if rep_wgts is not None and rep_cols and dispersion is not None and theta is None:
+            raise ModelError.ValueError(
+                title="Replicate variance needs a known dispersion",
+                detail=(
+                    "On a replicate-weight design the negative binomial's theta "
+                    "would have to be re-estimated inside every replicate for the "
+                    "spread of the refits to mean anything, and it is not. Pass "
+                    "theta= to fit every replicate at a known dispersion."
+                ),
+                code=Code.NB_REPLICATE_THETA,
+                where=caller,
+                hint="Estimate theta once on the full sample, then pass it.",
+            )
+        # Coefficient index -> number of replicate refits it separates in.
+        rep_separated: dict[int, int] = {}
+        if rep_wgts is not None and rep_cols:
+            # (beta, separation, error) per replicate; older svy-rs fits one at a time.
+            if hasattr(rs, "fit_glm_reps_rs"):
+                rep_fits = rs.fit_glm_reps_rs(
+                    y_name=y,
+                    x_names=feature_names,
+                    rep_weight_names=rep_f,
+                    data=eng_df,
+                    stratum_name=s_f,
+                    psu_name=p_f,
+                    offset_name=off_f,
+                    where_col=dom_col,
+                    family=fam_str,
+                    link=link_str,
+                    theta=theta,
+                    tol=tol,
+                    max_iter=max_iter,
+                )
+            else:
+                rep_fits = []
+                for rf in rep_f:
+                    try:
+                        r_chosen = _run_engine(rf, None)
+                    except Exception as e:
+                        rep_fits.append((None, None, str(e)))
+                        break
+                    rep_fits.append((r_chosen[1], r_chosen[11][1], None))
+            cov_mat, rep_df, rep_separated = self._replicate_cov(
+                rep_cols, rep_fits, params_arr, caller=caller, model="GLM"
+            )
+            df_design = _residual_df(rep_df, k)
+
+        # A coefficient that is not identified in the fit, or in any replicate
+        # refit, has no variance to report: its row and column are the
+        # rounding of a near-singular bread, or the spread of refits that
+        # stopped at arbitrary points.
+        unidentified = sorted(set(not_identified) | set(rep_separated))
+        if unidentified:
+            cov_mat = cov_mat.copy()
+            cov_mat[unidentified, :] = np.nan
+            cov_mat[:, unidentified] = np.nan
+
+        _var = np.diag(cov_mat)
+        se_arr = np.sqrt(np.where(_var >= 0, _var, np.nan))
+
+        # ── Design-adjusted AIC (R survey's dAIC, Lumley & Scott 2015) ───
+        # Generic families: deviance + 2*eff.p with eff.p the trace of the
+        # generalized design-effect matrix. Gaussian/identity models follow
+        # R's extractAIC_svylm: profile-likelihood -2l plus a sigma^2
+        # design-effect term. Both validated against AIC(svyglm).
+        eff_p = self._effective_parameters(naive_cov, cov_mat, intercept)
+        if fam_str == "gaussian" and link_str == "identity":
+            aic_val = self._gaussian_daic(
+                eng_df=eng_df,
+                y=y,
+                feature_names=feature_names,
+                params=params_arr,
+                w_all=w_all,
+                in_dom_mask=in_dom_mask,
+                naive_cov=naive_cov,
+                cov=cov_mat,
+                intercept=intercept,
+                offset_col=off_f,
+            )
+        else:
+            aic_val = dev + 2.0 * eff_p if eff_p is not None else None
+        if unidentified:
+            aic_val = float("nan")
+
+        if not converged:
+            self._sample.warn(
+                ModelWarning(
+                    code=Code.GLM_NOT_CONVERGED,
+                    title="GLM did not converge",
+                    detail=(
+                        f"GLM did not converge in {iters} iterations (tol={tol:g}); the "
+                        "coefficients and standard errors below are the last iterate. "
+                        "Raise max_iter, or check for separation in the response."
+                    ),
+                    where=caller,
+                    param="max_iter",
+                    got={"iterations": iters},
+                    expected={"tol": tol},
+                )
+            )
+
+        if unidentified:
+            self._warn_separation(
+                caller=caller,
+                y=y,
+                extremes=[("0", 0), ("1", 1)] if fam_str == "binomial" else [("0", 0)],
+                level_df=level_df,
+                term_info=term_info,
+                feature_names=feature_names,
+                term_labels=term_labels,
+                not_identified=not_identified,
+                combos=combos,
+                rep_separated=rep_separated,
+                n_reps=len(rep_cols),
+                boundary_rows=separation[0] if separation is not None else 0,
+                n=n,
+                also_nan="as are the AIC and the model Wald test",
+            )
+
+        # Statistics
+        stats_struct = self._build_stats(
+            n,
+            k,
+            scale,
+            dev,
+            null_dev,
+            iters,
+            df_design,
+            intercept,
+            params_arr,
+            cov_mat,
+            aic_val,
+        )
+        if dispersion is not None:
+            theta_hat, theta_se = dispersion
+            stats_struct = msgspec.structs.replace(
+                stats_struct, theta=theta_hat, theta_se=theta_se
+            )
+
+        # Coefficients
+        t_crit = stats.t.ppf(1 - alpha / 2, df_design)
+        coef_list = []
+        for i, name in enumerate(feature_names):
+            est, se = params_arr[i], se_arr[i]
+            if not np.isfinite(se):
+                t_val = p_val = float("nan")
+            else:
+                t_val = est / se if se > 0 else 0.0
+                p_val = 2 * stats.t.sf(abs(t_val), df_design)
+
+            coef_list.append(
+                GLMCoef(
+                    term=name,
+                    est=est,
+                    se=se,
+                    lci=est - t_crit * se,
+                    uci=est + t_crit * se,
+                    wald=TDist(value=t_val, df=df_design, p_value=p_val),
+                    label=term_labels.get(name),
+                )
+            )
+
+        return GLMFit(
+            y=y,
+            family=family_name,
+            link=link_str,
+            offset=offset,
+            stats=stats_struct,
+            coefs=coef_list,
+            covariance=cov_mat,
+            alpha=alpha,
+            variance="Taylor" if _rep is None else str(_rep.method),
+            where=format_where_clause(where),
+            findings=tuple(findings),
+            _term_info=term_info,
+            # The exact rows the fit used (post null-drop, post weight filter,
+            # with the domain column), so margins() averages over them.
+            _rows=FitRows(frame=df, weight_col=w_col, domain_col=dom_col),
+        )
+
+    def _model_frame(
+        self,
+        y: str,
+        *,
+        caller: str,
+        x: Sequence[Feature] | None,
+        intercept: bool,
+        offset: str | None,
+        where: WhereArg,
+        method: Literal["taylor", "replication"],
+        drop_nulls: bool,
+        y_numeric: bool = True,
+    ) -> _ModelFrame:
+        """The design matrix and design columns a fit hands the kernel, for every outcome method."""
         # Collect x column names for prepare_data extra_cols
         feature_specs = list(x) if x else []
         x_cols = self._collect_feature_cols(feature_specs, caller=caller)
@@ -746,7 +1221,8 @@ class GLM:
             where=where,
             apply_where=False,
             drop_nulls=drop_nulls,
-            cast_y_float=True,
+            cast_y_float=y_numeric,
+            factor_y=not y_numeric,
             select_columns=True,
         )
 
@@ -1006,7 +1482,7 @@ class GLM:
         rep_f = [f"__svy_glm_rep{i}__" for i in range(len(rep_cols))]
 
         final_selects = (
-            [pl.col(y).cast(pl.Float64)]
+            [pl.col(y).cast(pl.Float64) if y_numeric else pl.col(y)]
             + feature_exprs
             + [pl.col(w_col).cast(pl.Float64).alias(w_f)]
         )
@@ -1050,335 +1526,81 @@ class GLM:
         # Zero-weight rows (kept for design structure) may carry nulls in
         # engineered features (e.g. Cat dummies of a null value); the Rust
         # engine requires dense y/X and these rows contribute nothing.
-        _dense_cols = [y] + [c for c in feature_names if c != "_intercept_"]
+        _dense_cols = ([y] if y_numeric else []) + [c for c in feature_names if c != "_intercept_"]
         eng_df = eng_df.with_columns([pl.col(c).fill_null(0.0) for c in _dense_cols])
 
-        # Validate response over the rows the fit will actually use (the
-        # full frame may hold out-of-domain rows with other y values).
-        y_data = level_df.get_column(y).drop_nulls()
-        self._validate_response(y_data, fam_str, caller=caller)
-
-        # ── Call Rust ─────────────────────────────────────────────────────
-        # Always returns Vec<(level, ...)> with one entry per by-level, or a
-        # single entry with level="" when by_col is None.
-        def _run_engine(
-            weight_name: str,
-            fpc: str | None,
-            *,
-            family_name: str | None = None,
-            theta_val: float | None = None,
-        ):
-            res = rs.fit_glm_rs(
-                y_name=y,
-                x_names=feature_names,
-                weight_name=weight_name,
-                stratum_name=s_f,
-                psu_name=p_f,
-                fpc_name=fpc,
-                offset_name=off_f,
-                where_col=dom_col,
-                family=family_name or fam_str,
-                link=link_str,
-                theta=theta_val if theta_val is not None else theta,
-                tol=tol,
-                max_iter=max_iter,
-                data=eng_df,
-                singleton_method=prep.singleton_method if weight_name == w_f else None,
-                **(calib_kw if weight_name == w_f else {}),
-            )
-            if not res:
-                raise RuntimeError("GLM engine returned no results.")
-            return res[0]
-
-        try:
-            chosen = _run_engine(w_f, fpc_name)
-        except Exception as e:
-            mapped = _as_model_error(e, caller=caller)
-            if mapped is not None:
-                raise mapped from e
-            # Coded kernel errors and a ModelError from the negative binomial
-            # path already say what went wrong; only an unrecognised failure
-            # gets wrapped.
-            if isinstance(e, (RuntimeError, ModelError, rs.KernelValueError)):
-                raise
-            raise RuntimeError(f"Rust GLM engine failed: {e}") from e
-
-        (
-            _level,
-            beta,
-            cov_flat,
-            naive_flat,
-            scale,
-            df_resid,
-            dev,
-            null_dev,
-            iters,
-            n_obs,
-            converged,
-            (dispersion, separation),
-        ) = chosen
-
-        # ── Post-process ──────────────────────────────────────────────────
-        k = len(feature_names)
-        not_identified, combos = _not_identified(separation, k, params=beta)
-        # n counts the rows that actually contributed: in-domain, positive
-        # weight (zero-weight missing-value rows are structural only).
-        n = n_obs
-        cov_mat = np.array(cov_flat).reshape(k, k)
-        naive_cov = np.array(naive_flat).reshape(k, k)
-        params_arr = np.array(beta)
-
-        # ── R svyglm weight scale ────────────────────────────────────────
-        # The Rust engine normalizes weights over ALL rows passed; R svyglm
-        # normalizes over the fitted rows only. Deviance and the model-based
-        # information are linear in that scale; rho converts to R's scale
-        # (rho == 1 for full-sample fits with no zero-weight rows).
-        w_all = eng_df.get_column(w_f).to_numpy().astype(float)
-        if dom_col is not None:
-            in_dom_mask = eng_df.get_column(dom_col).to_numpy() & (w_all > 0)
-        else:
-            in_dom_mask = w_all > 0
-        _n_in = int(in_dom_mask.sum())
-        _sum_in = float(w_all[in_dom_mask].sum())
-        _n_all = int(len(w_all))
-        _sum_all = float(w_all.sum())
-        rho = (
-            (_n_in / _sum_in) * (_sum_all / _n_all)
-            if _sum_in > 0 and _n_all > 0 and _sum_all > 0
-            else 1.0
+        return _ModelFrame(
+            prep=prep,
+            df=df,
+            eng_df=eng_df,
+            level_df=level_df,
+            dom_col=dom_col,
+            w_col=w_col,
+            w_f=w_f,
+            s_f=s_f,
+            p_f=p_f,
+            off_f=off_f,
+            rep_cols=rep_cols,
+            rep_f=rep_f,
+            rep=_rep,
+            fpc_name=fpc_name,
+            calib_kw=calib_kw,
+            findings=findings,
+            feature_names=feature_names,
+            term_info=term_info,
+            term_labels=term_labels,
         )
-        dev = dev * rho
-        null_dev = null_dev * rho
-        naive_cov = naive_cov / rho
-        # The Pearson dispersion is linear in the weight scale too, so it
-        # follows the deviance onto R's (fitted-rows-only) normalisation.
-        scale = scale * rho
 
-        # Design DF — for GLM we follow the regression convention used by
-        # R's svyglm: df_resid = degf(design) - (k - 1), where k - 1 is the
-        # number of non-intercept fitted parameters. This differs from the
-        # estimation namespace (mean, prop, ratio) which uses the raw design
-        # df since no parameters are fitted. A design with no df left (too few
-        # PSUs for k) has no t reference, so the df is NaN, as R's p-values are.
-        # Restricted to in-domain, positive-weight rows (Rust returns its
-        # own df_resid; we recompute here for the t-quantile convention).
-        in_dom_df = eng_df.filter(pl.Series(in_dom_mask))
-        df_design = _residual_df(self._compute_design_df(in_dom_df, s_f, p_f, n), k)
-
-        # ── Replicate variance (R svrepglm) ──────────────────────────────
-        # When the design carries replicate weights, V(beta) comes from the
-        # spread of per-replicate refits: V = sum_r c_r (b_r - mean)(...)^T
-        # with the method's coefficients (previously the replicate design
-        # silently fell back to Taylor SEs).
-        rep_wgts = design0.rep_wgts if rep_cols else None
-        if rep_wgts is not None and rep_cols and dispersion is not None and theta is None:
-            raise ModelError.ValueError(
-                title="Replicate variance needs a known dispersion",
-                detail=(
-                    "On a replicate-weight design the negative binomial's theta "
-                    "would have to be re-estimated inside every replicate for the "
-                    "spread of the refits to mean anything, and it is not. Pass "
-                    "theta= to fit every replicate at a known dispersion."
-                ),
-                code=Code.NB_REPLICATE_THETA,
-                where=caller,
-                hint="Estimate theta once on the full sample, then pass it.",
-            )
-        # Coefficient index -> number of replicate refits it separates in.
+    def _replicate_cov(
+        self,
+        rep_cols: list[str],
+        rep_fits: Sequence[tuple[Any, Any, str | None]],
+        params: np.ndarray,
+        *,
+        caller: str,
+        model: str,
+    ) -> tuple[np.ndarray, float, dict[int, int]]:
+        """
+        The replicate covariance of ``params`` from the refits' (params,
+        separation, error), the replicate df, and per parameter the number of
+        refits that do not identify it.
+        """
+        k = len(params)
+        rep_params = []
         rep_separated: dict[int, int] = {}
-        if rep_wgts is not None and rep_cols:
-            rep_betas = []
-            # (beta, separation, error) per replicate; older svy-rs fits one at a time.
-            if hasattr(rs, "fit_glm_reps_rs"):
-                rep_fits = rs.fit_glm_reps_rs(
-                    y_name=y,
-                    x_names=feature_names,
-                    rep_weight_names=rep_f,
-                    data=eng_df,
-                    stratum_name=s_f,
-                    psu_name=p_f,
-                    offset_name=off_f,
-                    where_col=dom_col,
-                    family=fam_str,
-                    link=link_str,
-                    theta=theta,
-                    tol=tol,
-                    max_iter=max_iter,
-                )
-            else:
-                rep_fits = []
-                for rf in rep_f:
-                    try:
-                        r_chosen = _run_engine(rf, None)
-                    except Exception as e:
-                        rep_fits.append((None, None, str(e)))
-                        break
-                    rep_fits.append((r_chosen[1], r_chosen[11][1], None))
-            for rc, (r_beta, r_sep, r_err) in zip(rep_cols, rep_fits):
-                if r_err is not None:
-                    raise ModelError.RuntimeError(
-                        title="Replicate GLM fit failed",
-                        detail=f"Refit with replicate weight {rc!r} failed: {r_err}",
-                        code=Code.REPLICATE_FIT_FAILED,
-                        where=caller,
-                    )
-                rep_betas.append(np.asarray(r_beta, dtype=float))
-                for j in _not_identified(r_sep, k)[0]:
-                    rep_separated[j] = rep_separated.get(j, 0) + 1
-            B = np.vstack(rep_betas)
-            # The variant computes its own coefficients, the same call the
-            # estimation path makes. Re-deriving them here from a method label
-            # is what let regression and estimation disagree about a design.
-            # The count of replicates actually fitted wins over the recorded one.
-            _rw = rep_wgts
-            if getattr(_rw, "n_reps", B.shape[0]) != B.shape[0]:
-                _rw = msgspec.structs.replace(_rw, n_reps=B.shape[0])
-            coefs_r = np.asarray(_rw.coefficients(), dtype=float)
-            Bc = B - (params_arr if _rw.variance_center == "estimate" else B.mean(axis=0))
-            cov_mat = (Bc * coefs_r[:, None]).T @ Bc
-            # Replication df is the recorded df, else n_reps - 1 (as in
-            # estimation), never the Taylor PSU/strata count.
-            _, rep_df, _ = replicate_params(self._sample, where=caller)
-            df_design = _residual_df(rep_df, k)
-
-        # A coefficient that is not identified in the fit, or in any replicate
-        # refit, has no variance to report: its row and column are the
-        # rounding of a near-singular bread, or the spread of refits that
-        # stopped at arbitrary points.
-        unidentified = sorted(set(not_identified) | set(rep_separated))
-        if unidentified:
-            cov_mat = cov_mat.copy()
-            cov_mat[unidentified, :] = np.nan
-            cov_mat[:, unidentified] = np.nan
-
-        _var = np.diag(cov_mat)
-        se_arr = np.sqrt(np.where(_var >= 0, _var, np.nan))
-
-        # ── Design-adjusted AIC (R survey's dAIC, Lumley & Scott 2015) ───
-        # Generic families: deviance + 2*eff.p with eff.p the trace of the
-        # generalized design-effect matrix. Gaussian/identity models follow
-        # R's extractAIC_svylm: profile-likelihood -2l plus a sigma^2
-        # design-effect term. Both validated against AIC(svyglm).
-        eff_p = self._effective_parameters(naive_cov, cov_mat, intercept)
-        if fam_str == "gaussian" and link_str == "identity":
-            aic_val = self._gaussian_daic(
-                eng_df=eng_df,
-                y=y,
-                feature_names=feature_names,
-                params=params_arr,
-                w_all=w_all,
-                in_dom_mask=in_dom_mask,
-                naive_cov=naive_cov,
-                cov=cov_mat,
-                intercept=intercept,
-                offset_col=off_f,
-            )
-        else:
-            aic_val = dev + 2.0 * eff_p if eff_p is not None else None
-        if unidentified:
-            aic_val = float("nan")
-
-        if not converged:
-            self._sample.warn(
-                ModelWarning(
-                    code=Code.GLM_NOT_CONVERGED,
-                    title="GLM did not converge",
-                    detail=(
-                        f"GLM did not converge in {iters} iterations (tol={tol:g}); the "
-                        "coefficients and standard errors below are the last iterate. "
-                        "Raise max_iter, or check for separation in the response."
-                    ),
+        for rc, (r_params, r_sep, r_err) in zip(rep_cols, rep_fits):
+            if r_err is not None:
+                raise ModelError.RuntimeError(
+                    title=f"Replicate {model} fit failed",
+                    detail=f"Refit with replicate weight {rc!r} failed: {r_err}",
+                    code=Code.REPLICATE_FIT_FAILED,
                     where=caller,
-                    param="max_iter",
-                    got={"iterations": iters},
-                    expected={"tol": tol},
                 )
-            )
-
-        if unidentified:
-            self._warn_separation(
-                caller=caller,
-                y=y,
-                fam_str=fam_str,
-                level_df=level_df,
-                term_info=term_info,
-                feature_names=feature_names,
-                term_labels=term_labels,
-                not_identified=not_identified,
-                combos=combos,
-                rep_separated=rep_separated,
-                n_reps=len(rep_cols),
-                boundary_rows=separation[0] if separation is not None else 0,
-                n=n,
-            )
-
-        # Statistics
-        stats_struct = self._build_stats(
-            n,
-            k,
-            scale,
-            dev,
-            null_dev,
-            iters,
-            df_design,
-            intercept,
-            params_arr,
-            cov_mat,
-            aic_val,
-        )
-        if dispersion is not None:
-            theta_hat, theta_se = dispersion
-            stats_struct = msgspec.structs.replace(
-                stats_struct, theta=theta_hat, theta_se=theta_se
-            )
-
-        # Coefficients
-        t_crit = stats.t.ppf(1 - alpha / 2, df_design)
-        coef_list = []
-        for i, name in enumerate(feature_names):
-            est, se = params_arr[i], se_arr[i]
-            if not np.isfinite(se):
-                t_val = p_val = float("nan")
-            else:
-                t_val = est / se if se > 0 else 0.0
-                p_val = 2 * stats.t.sf(abs(t_val), df_design)
-
-            coef_list.append(
-                GLMCoef(
-                    term=name,
-                    est=est,
-                    se=se,
-                    lci=est - t_crit * se,
-                    uci=est + t_crit * se,
-                    wald=TDist(value=t_val, df=df_design, p_value=p_val),
-                    label=term_labels.get(name),
-                )
-            )
-
-        return GLMFit(
-            y=y,
-            family=family_name,
-            link=link_str,
-            offset=offset,
-            stats=stats_struct,
-            coefs=coef_list,
-            covariance=cov_mat,
-            alpha=alpha,
-            variance="Taylor" if _rep is None else str(_rep.method),
-            where=format_where_clause(where),
-            findings=tuple(findings),
-            _term_info=term_info,
-            # The exact rows the fit used (post null-drop, post weight filter,
-            # with the domain column), so margins() averages over them.
-            _rows=FitRows(frame=df, weight_col=w_col, domain_col=dom_col),
-        )
+            rep_params.append(np.asarray(r_params, dtype=float))
+            for j in _not_identified(r_sep, k)[0]:
+                rep_separated[j] = rep_separated.get(j, 0) + 1
+        B = np.vstack(rep_params)
+        # The variant computes its own coefficients, the same call the
+        # estimation path makes. Re-deriving them here from a method label
+        # is what let regression and estimation disagree about a design.
+        # The count of replicates actually fitted wins over the recorded one.
+        _rw = self._sample._design.rep_wgts
+        if getattr(_rw, "n_reps", B.shape[0]) != B.shape[0]:
+            _rw = msgspec.structs.replace(_rw, n_reps=B.shape[0])
+        coefs_r = np.asarray(_rw.coefficients(), dtype=float)
+        Bc = B - (params if _rw.variance_center == "estimate" else B.mean(axis=0))
+        cov = (Bc * coefs_r[:, None]).T @ Bc
+        # Replication df is the recorded df, else n_reps - 1 (as in
+        # estimation), never the Taylor PSU/strata count.
+        _, rep_df, _ = replicate_params(self._sample, where=caller)
+        return cov, rep_df, rep_separated
 
     def _warn_separation(
         self,
         *,
         caller: str,
         y: str,
-        fam_str: str,
+        extremes: Sequence[tuple[str, Any]],
         level_df: pl.DataFrame,
         term_info: dict[str, Any],
         feature_names: list[str],
@@ -1389,13 +1611,15 @@ class GLM:
         n_reps: int,
         boundary_rows: int,
         n: int,
+        also_nan: str,
+        ordinal: bool = False,
+        intercepts: Sequence[str] = ("_intercept_",),
     ) -> None:
         """
-        Record the GLM_SEPARATION finding, naming the terms and levels.
+        Record the separation finding, naming the terms and levels.
 
-        The model Wald test is always among the NaN results: with an intercept
-        in the model it can never be the only unidentified coefficient, since
-        every retained row carries it.
+        ``extremes`` are the (text, value) of ``y`` a categorical level can be
+        stuck at; ``also_nan`` says which model statistics are NaN too.
         """
 
         # The text names terms as the coefficient table prints them; `got` keeps codes.
@@ -1425,8 +1649,9 @@ class GLM:
                 "coefficients."
             )
         parts.append(
-            "Their standard errors, tests and intervals are NaN, as are the AIC and the "
-            "model Wald test; the other coefficients are identified."
+            "Their standard errors, tests and intervals are NaN"
+            + (f", {also_nan}" if also_nan else "")
+            + "; the other coefficients are identified."
         )
         for coef, value in combos:
             expr = " ".join(
@@ -1445,7 +1670,7 @@ class GLM:
         terms: list[str] = []
         for j in unidentified:
             name = feature_names[j]
-            if name == "_intercept_":
+            if name in intercepts:
                 continue
             term = dummy_owner.get(name, name)
             if term not in terms:
@@ -1465,17 +1690,11 @@ class GLM:
                 .drop_nulls(term)
                 .sort(term)
             )
-            zero = by_level.filter((pl.col("lo") == 0) & (pl.col("hi") == 0))[term].to_list()
-            one = (
-                by_level.filter((pl.col("lo") == 1) & (pl.col("hi") == 1))[term].to_list()
-                if fam_str == "binomial"
-                else []
-            )
-            said = [
-                f"{v} in every row with {_in(term, lv)}"
-                for v, lv in (("0", zero), ("1", one))
-                if lv
+            stuck = [
+                (text, by_level.filter((pl.col("lo") == v) & (pl.col("hi") == v))[term].to_list())
+                for text, v in extremes
             ]
+            said = [f"{v} in every row with {_in(term, lv)}" for v, lv in stuck if lv]
             if said:
                 hints.append(
                     f"{y!r} is {' and '.join(said)}. Collapse those levels of {term!r} "
@@ -1496,7 +1715,7 @@ class GLM:
             got["replicate_refits"] = {feature_names[j]: c for j, c in rep_separated.items()}
         self._sample.warn(
             ModelWarning(
-                code=Code.GLM_SEPARATION,
+                code=Code.ORDINAL_SEPARATION if ordinal else Code.GLM_SEPARATION,
                 title="Outcome separated: some coefficients are not identified",
                 detail=" ".join(parts),
                 where=caller,
@@ -1668,7 +1887,6 @@ class GLM:
         provides no plain BIC for svyglm (its dBIC requires an explicit
         maximal model).
         """
-        from scipy import stats
 
         bic = None
 
@@ -1679,52 +1897,18 @@ class GLM:
             if n > p + 1:
                 r2_adj = 1.0 - (1.0 - r2) * (n - 1) / (n - p - 1)
 
-        # ── Joint Wald F-test for all predictors (excluding intercept) ────
-        # F = (1/p) * beta' * V_inv * beta, where beta and V exclude the
-        # intercept term. The adjusted F rescales by (df_design - p + 1) /
-        # (df_design * p) to account for the design degrees of freedom.
-        f_val = 0.0
-        f_adj_val = 0.0
-        df_num = 0.0
-        df_den_adj = df_design
-        p_wald = 1.0
-        p_adj = 1.0
-
+        wald, wald_adj = _wald_tests(np.empty(0), np.empty((0, 0)), df_design)
         if params is not None and cov_mat is not None:
             # Exclude intercept (first element) if present
             if intercept and k > 1:
-                beta_test = params[1:]
-                cov_test = cov_mat[1:, 1:]
+                wald, wald_adj = _wald_tests(params[1:], cov_mat[1:, 1:], df_design)
             else:
-                beta_test = params
-                cov_test = cov_mat
-
-            p_terms = len(beta_test)
-            if p_terms > 0 and not np.isfinite(cov_test).all():
-                # A tested coefficient is not identified.
-                df_num = float(p_terms)
-                f_val = f_adj_val = p_wald = p_adj = float("nan")
-            elif p_terms > 0:
-                df_num = float(p_terms)
-                try:
-                    cov_inv = np.linalg.solve(cov_test, beta_test)
-                    f_val = float(beta_test @ cov_inv) / p_terms
-                    # Adjusted F: accounts for design df
-                    if df_design - p_terms + 1 > 0:
-                        df_den_adj = df_design - p_terms + 1
-                        f_adj_val = f_val * df_den_adj / df_design
-                        p_adj = float(stats.f.sf(f_adj_val, p_terms, df_den_adj))
-                    else:
-                        f_adj_val = f_val
-                        p_adj = float(stats.f.sf(f_val, p_terms, df_design))
-                    p_wald = float(stats.f.sf(f_val, p_terms, df_design))
-                except np.linalg.LinAlgError:
-                    log.warning("Singular covariance matrix; Wald F-test not computed.")
+                wald, wald_adj = _wald_tests(params, cov_mat, df_design)
 
         return GLMStats(
             n=n,
-            wald=FDist(value=f_val, df_num=df_num, df_den=df_design, p_value=p_wald),
-            wald_adj=FDist(value=f_adj_val, df_num=df_num, df_den=df_den_adj, p_value=p_adj),
+            wald=wald,
+            wald_adj=wald_adj,
             scale=scale,
             deviance=dev,
             aic=aic,

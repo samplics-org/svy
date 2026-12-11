@@ -277,6 +277,17 @@ class GLMStatsData(msgspec.Struct, kw_only=True, frozen=True):
     theta_se: float | None = None
 
 
+class OrdinalStatsData(msgspec.Struct, kw_only=True, frozen=True):
+    """Model-level statistics of an ordinal fit (mirrors ``svy.glm.OrdinalStats``)."""
+
+    n: int
+    wald: FDistData
+    wald_adj: FDistData
+    deviance: float
+    iterations: int
+    converged: bool
+
+
 # ---------------------------------------------------------------------------
 # Top-level structs (kind-tagged, versioned)
 # ---------------------------------------------------------------------------
@@ -462,6 +473,33 @@ class GLMFitData(msgspec.Struct, kw_only=True, frozen=True):
     terms: list[TermData] | None = None
     #: The warnings the call raised, at WARNING level; None when there were none,
     #: or decoded from an older payload.
+    findings: list[FindingData] | None = None
+
+
+@_kinded("ordinal_fit")
+class OrdinalFitData(msgspec.Struct, kw_only=True, frozen=True):
+    """
+    Serialization struct for ``svy.glm.OrdinalFit``.
+
+    Excludes: covariance. ``term_info`` travels as ``terms``.
+    """
+
+    kind: Literal["ordinal_fit"] = "ordinal_fit"
+    schema_version: str = SCHEMA_VERSION
+    y: str
+    link: str
+    #: The outcome's levels, lowest first.
+    levels: list[CatValue]
+    #: Value labels of the outcome's levels, when the fit printed them.
+    level_labels: list[LevelLabelData] | None = None
+    stats: OrdinalStatsData
+    coefs: list[GLMCoefData] = []
+    cuts: list[GLMCoefData] = []
+    alpha: float = 0.05
+    variance: str = "Taylor"
+    where: str | None = None
+    offset: str | None = None
+    terms: list[TermData] | None = None
     findings: list[FindingData] | None = None
 
 
@@ -732,6 +770,7 @@ ResultData = (
     | ChiSquareData
     | TableData
     | GLMFitData
+    | OrdinalFitData
     | GLMPredData
     | DescribeResultData
     | ContrastData
