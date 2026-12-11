@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+## [2026.1] — 2026-12-11
+
+One GLM method per kind of outcome, with ordinal and multinomial models (experimental). Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.23.0, which carries their kernels, and [`svy-io`](../svy-io/CHANGELOG.md) 0.10.0, which fixes reading SAS, SPSS and Stata files on Windows.
+
 ### Added
 
 - **One GLM method per kind of outcome: `sample.glm.continuous()`, `binary()` and `count()`.** `continuous()` fits the gaussian (default), gamma and inverse Gaussian families, `binary()` the binomial on a 0/1 outcome (logit by default; probit, cauchit, cloglog, log, identity), and `count()` the Poisson (default) and negative binomial, with `theta=`. Each takes only its own families and R's links for them; another family raises `INVALID_CHOICE` naming the method that fits it. They return the same `GLMFit`, with the same numbers, as `fit(family=...)`.
@@ -26,10 +30,6 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
-- **The `ORDINAL_SEPARATION` hint says where the outcome is confined.** When a level of a categorical predictor holds one end of the outcome that no other row reaches, the hint names it: "'y' is at 3 or above in every row with c == 'yes' and below 3 in every other row". It said to look for rows on which the outcome "is constant", which it is not there; the fallback now says "stays on one side of a cut point".
-- **An ordinal fit names what it cannot identify when no row is predicted perfectly.** A level of a predictor whose rows hold only the top (or bottom) levels of the outcome, more than one of them, sends its slope and the cut points between off together while every row keeps an ordinary probability. Such a fit came back as converged, or as not converged with nothing named, and under `link="cauchit"` so did plainer separations. It now reports `ORDINAL_SEPARATION` with the slopes and cut points involved, their statistics NaN. The finding reads "rules out every level above or below the observed one on N rows" in place of "predicted perfectly". Needs svy-rs 0.23.0.
-- **An `OrdinalFit` no longer keeps its sample alive.** For `parallel_test()` the fit held the whole `Sample`, a copy of the in-domain rows and a second frame of dummies and level codes; pickling a fit pickled the sample. It now keeps the column names and settings the test needs and rebuilds the kernel's frame from the rows it already keeps for `margins()`. `parallel_test()` gives the same numbers, also after the sample is gone or the fit is unpickled; its findings are still recorded on `sample.warnings` while the sample exists. `Sample` accepts weak references.
-- **`predict()` on an ordinal or multinomial fit no longer builds every row's gradients at once.** The delta-method standard errors needed a rows x levels x parameters array, about 1 GB for 600,000 rows on a 4-level, 5-predictor multinomial fit and several times that with more levels or predictors; they are now computed a block of rows at a time, with the same numbers.
 - **A GLM fit refuses the outcome among its predictors.** `y` listed in `x`, by name or inside a `Cat`, `Ord` or `Cross`, raised a polars duplicate-column error or fitted a model that predicts the outcome from itself; every outcome method now raises `DUPLICATE_TERM` naming the column.
 - **A model with no intercept and no predictor raises instead of fitting nothing.** `intercept=False` without `x` returned a fit with no coefficients whose `predict()` failed with an `IndexError`; `continuous()`, `binary()`, `count()` and `multinomial()` now raise `INVALID_VALUE` on `intercept`. `ordinal()` without `x` still fits its cut points.
 - **`GLMFit.predict()` orders its interval under a decreasing link.** With `link="inverse"` or `"inverse_squared"` the mean falls as the linear predictor rises, so `lci` came back above `uci`; the two bounds are now the lower and upper of the back-transformed ends. Estimates and standard errors are unchanged.
@@ -1631,7 +1631,8 @@ Builds on [`svy-rs`](../svy-rs/CHANGELOG.md) 0.11.0 and [`svy-io`](../svy-io/CHA
 
 First release tracked in this changelog. For the history prior to 0.18.2, see the [Git tags](https://github.com/samplics-org/svy/tags) and [GitHub Releases](https://github.com/samplics-org/svy/releases).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.0...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.1...HEAD
+[2026.1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.1
 [2026.0]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0
 [0.37.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.37.0
 [0.36.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.36.0

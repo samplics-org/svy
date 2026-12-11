@@ -3082,7 +3082,7 @@ wheels = [
 
 [[package]]
 name = "svy"
-version = "2026.0"
+version = "2026.1"
 source = { editable = "packages/svy" }
 dependencies = [
     { name = "msgspec" },
