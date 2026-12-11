@@ -14,6 +14,8 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-11
+
 ### Added
 
 - **`progress_bar=` on `fh`, `eblup` and `ebp`.** `progress_bar=False` turns off
