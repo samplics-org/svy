@@ -20,6 +20,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the bootstrap progress bar for one call; `TQDM_DISABLE=1` still turns it off
   everywhere.
 
+### Fixed
+
+- **Unit-level diagnostics scale with the sample.** Area Cook's distances built a
+  matrix of each area's sample size squared, so an `eblup` or `ebp` fit with
+  thousands of sampled units in one area spent seconds and gigabytes on them. They
+  now take time and memory linear in the sample; the values are unchanged.
+
 ## [0.8.0] — 2026-12-05
 
 ### Added
