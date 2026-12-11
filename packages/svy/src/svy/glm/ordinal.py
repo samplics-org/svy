@@ -18,6 +18,7 @@ from svy.errors._findings import SvyWarning, merge_findings
 from svy.estimation.estimate import with_settings
 from svy.glm.glm import (
     RATIO_LINKS,
+    FitRows,
     GLMCoef,
     _print_width,
     _ratio_labels,
@@ -38,8 +39,11 @@ from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 
 
 if TYPE_CHECKING:
+    from svy.core.result_list import ResultList
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
+    from svy.glm.margins import GLMMargins
+    from svy.glm.prediction import GLMPred
 
 
 # exp(beta) is a cumulative odds ratio only on the logit scale; cut points never.
@@ -89,6 +93,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
     findings: tuple[SvyWarning, ...] = ()
     _term_info: dict | None = None
     _level_labels: dict | None = None  # outcome level -> printed label
+    _rows: FitRows | None = None
     _exponentiate: bool = False
     _decimals: int | None = None
     _print_width: int | None = None
@@ -191,6 +196,83 @@ class OrdinalFit(msgspec.Struct, frozen=True):
             df_den=self._design_df,
             where="OrdinalFit.term_test",
         )
+
+    def _alpha(self, alpha: float | None, *, where: str) -> float:
+        from svy.utils.checks import validate_alpha
+
+        return self.alpha if alpha is None else validate_alpha(alpha, where=where)
+
+    # --- Predictions & margins ---
+
+    def predict(self, new_data: pl.DataFrame, *, alpha: float | None = None) -> GLMPred:
+        """
+        The probability of every outcome level over ``new_data``, with delta-method
+        SEs and t intervals on the fit's design df.
+
+        Long format: one row per (row of ``new_data``, level), the level varying
+        fastest, in ``level``. ``alpha=None`` uses the fit's.
+        """
+        from svy.glm.prediction import predict_levels
+
+        return predict_levels(self, new_data, alpha=self._alpha(alpha, where="OrdinalFit.predict"))
+
+    def margins(
+        self,
+        at: dict[str | tuple[str, ...], list | None] | None = None,
+        variables: str | Sequence[str] | None = None,
+        *,
+        outcome: Any = None,
+        alpha: float | None = None,
+    ) -> GLMMargins | ResultList[GLMMargins]:
+        """
+        Predictive margins or average marginal effects on each outcome level's
+        probability, as ``GLMFit.margins`` takes ``at`` and ``variables``.
+
+        ``outcome`` selects levels, by code or value label, one or a list;
+        None means all. Rows carry their level in ``outcome``, varying fastest.
+        """
+        from svy.glm.margins import margins
+
+        return margins(
+            self,
+            at=at,
+            variables=variables,
+            alpha=self._alpha(alpha, where="OrdinalFit.margins"),
+            keep=self._outcome_positions(outcome),
+        )
+
+    def _outcome_positions(self, outcome: Any) -> list[int]:
+        """Positions in ``levels`` of the selected outcomes, in level order."""
+        if outcome is None:
+            return list(range(len(self.levels)))
+        wanted = list(outcome) if isinstance(outcome, (list, tuple)) else [outcome]
+        labels = self._level_labels or {}
+        keep: set[int] = set()
+        unknown = []
+        for item in wanted:
+            pos = [i for i, lv in enumerate(self.levels) if _same(lv, item)]
+            pos = pos or [i for i, lv in enumerate(self.levels) if labels.get(lv) == item]
+            if pos:
+                keep.update(pos)
+            else:
+                unknown.append(item)
+        if unknown or not wanted:
+            raise ModelError.ValueError(
+                title="Unknown outcome level",
+                detail=(
+                    f"outcome={outcome!r} names no level of {self.y!r}: {unknown!r} "
+                    f"is neither a level nor a level's label."
+                    if unknown
+                    else "outcome= selects no level."
+                ),
+                code=Code.MARGINS_UNKNOWN_OUTCOME,
+                where="OrdinalFit.margins",
+                param="outcome",
+                got=unknown or outcome,
+                expected=list(self.levels),
+                hint="Pass levels by code or value label, or None for every level.",
+            )
+        return sorted(keep)
 
     def to_polars(
         self,
@@ -312,6 +394,11 @@ class OrdinalFit(msgspec.Struct, frozen=True):
             f"OrdinalFit(y={self.y!r}, link={self.link!r}, n={self.stats.n}, "
             f"coefs={len(self.coefs)}, cuts={len(self.cuts)})"
         )
+
+
+def _same(level: Any, item: Any) -> bool:
+    # True == 1 in Python; a bool never names a numeric level.
+    return isinstance(item, bool) == isinstance(level, bool) and level == item
 
 
 def ordinal_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -> pl.DataFrame:

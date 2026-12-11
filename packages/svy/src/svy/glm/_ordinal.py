@@ -24,7 +24,7 @@ from svy.glm.base import (
     _wald_tests,
     rs,
 )
-from svy.glm.glm import GLMCoef
+from svy.glm.glm import FitRows, GLMCoef
 from svy.glm.ordinal import OrdinalFit, OrdinalStats
 from svy.ui.printing import format_where_clause
 
@@ -357,4 +357,5 @@ def fit_ordinal(
         findings=tuple(mf.findings),
         _term_info=mf.term_info,
         _level_labels=level_text if value_labels.has_value_labels else None,
+        _rows=FitRows(frame=mf.df, weight_col=mf.w_col, domain_col=mf.dom_col),
     )
