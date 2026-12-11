@@ -61,6 +61,12 @@ def _ordinal(s: svy.Sample):
         return s.glm.ordinal("zone", x=["z", svy.Cat("sex")])
 
 
+def _parallel_test(s: svy.Sample):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ExperimentalWarning)
+        return _ordinal(s).parallel_test()
+
+
 def _multinomial(s: svy.Sample):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ExperimentalWarning)
@@ -190,6 +196,7 @@ CASES = [
     ),
     ("ordinal_margins", lambda s: _ordinal(s).margins(at={"sex": None}, outcome=[1, 3]), {}),
     ("ordinal_ame", lambda s: _ordinal(s).margins(variables=["z", "sex"]), {}),
+    ("parallel_test", _parallel_test, {}),
     ("multinomial", _multinomial, {"exponentiate": True}),
     ("multinomial_stats", _multinomial, {"component": "stats"}),
     (
@@ -228,7 +235,7 @@ def _payload_rows(data, opts) -> list:
         return data.rows
     if kind == "ttest":
         return data.estimates if opts.get("component") == "estimates" else data.tests
-    if kind == "ranktest":
+    if kind in ("ranktest", "parallel_test"):
         return data.tests
     if kind == "glm_fit":
         return data.coefs

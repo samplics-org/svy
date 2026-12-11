@@ -289,6 +289,11 @@ _ALIASES["Table"].update(
     type="col, which is None for a one-way table",
 )
 _ALIASES["GLMFit"]["show"] = "print(fit), or print(fit.style(exponentiate=True)) for ratios"
+# The parallel-lines assumption is an ordinal model's alone.
+for _owner in ("GLMFit", "MultinomialFit"):
+    _ALIASES.setdefault(_owner, {})["parallel_test"] = (
+        "sample.glm.ordinal(...).parallel_test(): only an ordinal fit has parallel lines to test"
+    )
 
 # Owners that are results: their columns come from to_polars().
 _RESULTS = frozenset(

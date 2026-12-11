@@ -26,6 +26,7 @@ from svy.glm.glm import glm_frame
 from svy.glm.margins import margins_frame, stack_margin_frames
 from svy.glm.multinomial import multinomial_frame
 from svy.glm.ordinal import ordinal_frame
+from svy.glm.parallel import parallel_frame
 from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
     ChiSquareData,
@@ -37,6 +38,7 @@ from svy.serialize.structs import (
     GLMPredData,
     MultinomialFitData,
     OrdinalFitData,
+    ParallelTestData,
     PowerData,
     RankTestData,
     ResultData,
@@ -188,6 +190,10 @@ def _multinomial_fit(
     )
 
 
+def _parallel_test(d: ParallelTestData, *, row_index: str | None = None) -> pl.DataFrame:
+    return _indexed(parallel_frame(d), row_index)
+
+
 def _glm_pred(d: GLMPredData, *, row_index: str | None = None) -> pl.DataFrame:
     return _indexed(glm_pred_frame(d), row_index)
 
@@ -213,6 +219,7 @@ _TABLES: dict[type, Callable[..., pl.DataFrame]] = {
     GLMFitData: _glm_fit,
     OrdinalFitData: _ordinal_fit,
     MultinomialFitData: _multinomial_fit,
+    ParallelTestData: _parallel_test,
     GLMPredData: _glm_pred,
     ChiSquareData: _chi_square,
     DescribeResultData: _describe,
@@ -241,7 +248,7 @@ def to_polars(data: ResultData, *, row_index: str | None = None, **options: Any)
         Name of a first column (``UInt32``) holding each table row's position
         in the payload's rows: ``estimates`` for an estimate, a table and a
         t-test's ``component="estimates"``, ``tests`` for a t-test's
-        ``component="tests"`` and a rank test, ``coefs`` for a GLM fit, the prediction arrays
+        ``component="tests"``, a rank test and a parallel-lines test, ``coefs`` for a GLM fit, the prediction arrays
         for a GLM prediction, ``items`` for a describe result, and the frame's rows for
         margins, sizes and power. For a result list it counts through the members' rows in order. Estimate tables are sorted for
         display, so this column is the way back to a payload row.

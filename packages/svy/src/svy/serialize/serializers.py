@@ -36,6 +36,7 @@ from svy.glm.glm import GLMFit
 from svy.glm.margins import GLMMargins
 from svy.glm.multinomial import MultinomialFit
 from svy.glm.ordinal import OrdinalFit
+from svy.glm.parallel import ParallelTest
 from svy.glm.prediction import GLMPred
 from svy.metadata import CategoryScheme, LabellingCatalog, MetadataStore
 from svy.serialize.structs import (
@@ -66,6 +67,8 @@ from svy.serialize.structs import (
     MultinomialStatsData,
     OrdinalFitData,
     OrdinalStatsData,
+    ParallelTestData,
+    ParallelTestRowData,
     ParamEstData,
     PopSizeData,
     PowerData,
@@ -569,6 +572,24 @@ def _serialize_ordinal_fit(result: OrdinalFit) -> OrdinalFitData:
     )
 
 
+@_register(ParallelTest)
+def _serialize_parallel_test(result: ParallelTest) -> ParallelTestData:
+    """Serialize ``svy.glm.ParallelTest``."""
+    return ParallelTestData(
+        y=result.y,
+        link=result.link,
+        tests=[
+            ParallelTestRowData(
+                term=t.term, wald=_fdist_to_data(t.wald), wald_adj=_fdist_to_data(t.wald_adj)
+            )
+            for t in result.tests
+        ],
+        variance=result.variance,
+        where=result.where,
+        findings=_findings_to_data(result.findings),
+    )
+
+
 @_register(MultinomialFit)
 def _serialize_multinomial_fit(result: MultinomialFit) -> MultinomialFitData:
     """Serialize ``svy.glm.MultinomialFit``."""
@@ -682,7 +703,8 @@ def serialize(result: Any) -> ResultData | DesignData | MetaData:
         A ``Design`` (gives a ``DesignData``; see ``to_design``), a sample's
         ``MetadataStore`` (gives a ``MetaData``; see ``to_meta``), or a svy
         result object: ``Estimate``, ``ResultList``, ``TTest``, ``RankTest``,
-        ``ChiSquare``, ``Table``, ``GLMFit``, ``GLMPred``, ``GLMMargins``,
+        ``ChiSquare``, ``Table``, ``GLMFit``, ``OrdinalFit``, ``ParallelTest``,
+        ``MultinomialFit``, ``GLMPred``, ``GLMMargins``,
         ``Contrast``, ``DescribeResult``, ``SampleSize`` or ``Power``.
 
     Returns

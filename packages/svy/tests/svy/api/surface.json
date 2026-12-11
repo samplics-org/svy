@@ -72,6 +72,8 @@
    "MultinomialStats": "svy.glm.MultinomialStats",
    "OrdinalFit": "svy.glm.OrdinalFit",
    "OrdinalStats": "svy.glm.OrdinalStats",
+   "ParallelTest": "svy.glm.ParallelTest",
+   "ParallelTestRow": "svy.glm.ParallelTestRow",
    "ResultList": "svy.estimation.ResultList"
   },
   "svy.weighting": {
@@ -153,6 +155,8 @@
    "MultinomialStatsData": "svy.serialize.MultinomialStatsData",
    "OrdinalFitData": "svy.serialize.OrdinalFitData",
    "OrdinalStatsData": "svy.serialize.OrdinalStatsData",
+   "ParallelTestData": "svy.serialize.ParallelTestData",
+   "ParallelTestRowData": "svy.serialize.ParallelTestRowData",
    "ParamEstData": "svy.serialize.ParamEstData",
    "PopSizeData": "svy.serialize.PopSizeData",
    "PowerData": "svy.serialize.PowerData",
@@ -7681,6 +7685,8 @@
     "NON_FINITE_INPUT": "'NON_FINITE_INPUT'",
     "ORDINAL_EMPTY_LEVEL": "'ORDINAL_EMPTY_LEVEL'",
     "ORDINAL_NOT_CONVERGED": "'ORDINAL_NOT_CONVERGED'",
+    "ORDINAL_PARALLEL_SEPARATION": "'ORDINAL_PARALLEL_SEPARATION'",
+    "ORDINAL_PARALLEL_UNSTABLE": "'ORDINAL_PARALLEL_UNSTABLE'",
     "ORDINAL_SEPARATION": "'ORDINAL_SEPARATION'",
     "ORDINAL_TOO_FEW_LEVELS": "'ORDINAL_TOO_FEW_LEVELS'",
     "ORDINAL_Y_UNORDERED": "'ORDINAL_Y_UNORDERED'",
@@ -24052,6 +24058,12 @@
       "annotation": "svy.glm.glm.FitRows | None"
      },
      {
+      "name": "_parallel",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "svy.glm._parallel.ParallelInputs | None"
+     },
+     {
       "name": "_exponentiate",
       "kind": "positional_or_keyword",
       "default": "False",
@@ -24155,6 +24167,12 @@
     "offset": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "parallel_test": {
+     "kind": "method",
+     "params": [],
+     "returns": "ParallelTest",
+     "experimental": true
     },
     "predict": {
      "kind": "method",
@@ -24300,6 +24318,121 @@
     "n": {
      "kind": "field",
      "annotation": "int"
+    },
+    "wald": {
+     "kind": "field",
+     "annotation": "FDist"
+    },
+    "wald_adj": {
+     "kind": "field",
+     "annotation": "FDist"
+    }
+   }
+  },
+  "svy.glm.ParallelTest": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "link",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "tests",
+      "kind": "positional_or_keyword",
+      "default": "<factory>",
+      "annotation": "list[svy.glm.ParallelTestRow]"
+     },
+     {
+      "name": "variance",
+      "kind": "positional_or_keyword",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "findings",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[svy.SvyWarning, ...]"
+     }
+    ]
+   },
+   "attributes": {
+    "findings": {
+     "kind": "field",
+     "annotation": "tuple[SvyWarning, ...]"
+    },
+    "link": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "tests": {
+     "kind": "field",
+     "annotation": "list[ParallelTestRow]"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [],
+     "returns": "pl.DataFrame"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   },
+   "experimental": true
+  },
+  "svy.glm.ParallelTestRow": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "term",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "wald",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.core.FDist"
+     },
+     {
+      "name": "wald_adj",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.core.FDist"
+     }
+    ]
+   },
+   "attributes": {
+    "term": {
+     "kind": "field",
+     "annotation": "str"
     },
     "wald": {
      "kind": "field",
@@ -28403,6 +28536,135 @@
     }
    }
   },
+  "svy.serialize.ParallelTestData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'parallel_test'",
+      "annotation": "Literal['parallel_test']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "y",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "link",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "tests",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.serialize.ParallelTestRowData]"
+     },
+     {
+      "name": "variance",
+      "kind": "keyword_only",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "findings",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.FindingData] | None"
+     }
+    ]
+   },
+   "attributes": {
+    "findings": {
+     "kind": "field",
+     "annotation": "list[FindingData] | None"
+    },
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['parallel_test']"
+    },
+    "link": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "tests": {
+     "kind": "field",
+     "annotation": "list[ParallelTestRowData]"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.serialize.ParallelTestRowData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "term",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "wald",
+      "kind": "keyword_only",
+      "annotation": "svy.serialize.FDistData"
+     },
+     {
+      "name": "wald_adj",
+      "kind": "keyword_only",
+      "annotation": "svy.serialize.FDistData"
+     }
+    ]
+   },
+   "attributes": {
+    "term": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "wald": {
+     "kind": "field",
+     "annotation": "FDistData"
+    },
+    "wald_adj": {
+     "kind": "field",
+     "annotation": "FDistData"
+    }
+   }
+  },
   "svy.serialize.ParamEstData": {
    "kind": "class",
    "bases": [
@@ -28925,7 +29187,7 @@
   },
   "svy.serialize.ResultData": {
    "kind": "alias",
-   "type": "svy.serialize.EstimateData | svy.serialize.ResultListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.OrdinalFitData | svy.serialize.MultinomialFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData | svy.serialize.GLMMarginsData | svy.serialize.SampleSizeData | svy.serialize.PowerData"
+   "type": "svy.serialize.EstimateData | svy.serialize.ResultListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.OrdinalFitData | svy.serialize.MultinomialFitData | svy.serialize.ParallelTestData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData | svy.serialize.GLMMarginsData | svy.serialize.SampleSizeData | svy.serialize.PowerData"
   },
   "svy.serialize.ResultListData": {
    "kind": "class",

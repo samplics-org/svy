@@ -15,6 +15,7 @@ from svy.core.containers import FDist
 from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.errors._findings import SvyWarning, merge_findings
+from svy.glm._parallel import ParallelInputs
 from svy.glm.glm import (
     RATIO_LINKS,
     FitRows,
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
     from svy.glm.margins import GLMMargins
+    from svy.glm.parallel import ParallelTest
     from svy.glm.prediction import GLMPred
 
 
@@ -94,6 +96,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
     _term_info: dict | None = None
     _level_labels: dict | None = None  # outcome level -> printed label
     _rows: FitRows | None = None
+    _parallel: ParallelInputs | None = None
     _exponentiate: bool = False
     _decimals: int | None = None
     _print_width: int | None = None
@@ -273,6 +276,22 @@ class OrdinalFit(msgspec.Struct, frozen=True):
                 hint="Pass levels by code or value label, or None for every level.",
             )
         return sorted(keep)
+
+    @experimental
+    def parallel_test(self) -> ParallelTest:
+        """
+        The design-based parallel-lines (Brant) test: are the slopes the same at
+        every cut?
+
+        Refits the model as J - 1 binary splits ``Y <= j`` vs ``Y > j`` with the
+        fit's link, design, domain and variance method, and tests each term's slope
+        differences between adjacent cuts by a Wald F, jointly for all slopes in
+        the row ``_all_``. Replication refits every split under each replicate
+        weight.
+        """
+        from svy.glm._parallel import parallel_test
+
+        return parallel_test(self)
 
     def to_polars(
         self,

@@ -6,6 +6,7 @@ from svy.glm.glm import GLMCoef, GLMFit, GLMStats
 from svy.glm.margins import GLMMargins
 from svy.glm.multinomial import MultinomialFit, MultinomialStats
 from svy.glm.ordinal import OrdinalFit, OrdinalStats
+from svy.glm.parallel import ParallelTest, ParallelTestRow
 from svy.glm.prediction import GLMPred
 
 
@@ -20,6 +21,8 @@ __all__ = [
     "MultinomialStats",
     "OrdinalFit",
     "OrdinalStats",
+    "ParallelTest",
+    "ParallelTestRow",
     "ResultList",
 ]
 

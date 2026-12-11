@@ -66,6 +66,8 @@ linear = sample.glm.continuous(y="income", x=["age", svy.Cat("region")])
 `Ord`; a text one needs `levels=` for its order. svy's `loglog` is R
 `svyolr(method="cloglog")`. `predict(new_data)` gives each level's probability (a
 `level` column); `margins(..., outcome=)` works per level (an `outcome` column).
+`parallel_test()` tests whether each slope is the same at every cut: one row per
+term plus `_all_`, with the F and the design-adjusted `f_adj` (read that one).
 
 ## Unordered outcomes
 
