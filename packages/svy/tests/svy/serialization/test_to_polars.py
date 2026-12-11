@@ -177,6 +177,13 @@ CASES = [
     ("ordinal", _ordinal, {"exponentiate": True}),
     ("ordinal_cuts", _ordinal, {"component": "cuts"}),
     ("ordinal_stats", _ordinal, {"component": "stats"}),
+    (
+        "ordinal_pred",
+        lambda s: _ordinal(s).predict(pl.DataFrame({"z": [-1.0, 1.0], "sex": ["f", "m"]})),
+        {},
+    ),
+    ("ordinal_margins", lambda s: _ordinal(s).margins(at={"sex": None}, outcome=[1, 3]), {}),
+    ("ordinal_ame", lambda s: _ordinal(s).margins(variables=["z", "sex"]), {}),
 ]
 
 

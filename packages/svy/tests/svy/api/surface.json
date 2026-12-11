@@ -7662,6 +7662,7 @@
     "MARGINS_AT_LEVELS": "'MARGINS_AT_LEVELS'",
     "MARGINS_AT_TYPE": "'MARGINS_AT_TYPE'",
     "MARGINS_NO_EFFECT": "'MARGINS_NO_EFFECT'",
+    "MARGINS_UNKNOWN_OUTCOME": "'MARGINS_UNKNOWN_OUTCOME'",
     "MARGINS_UNKNOWN_VARIABLE": "'MARGINS_UNKNOWN_VARIABLE'",
     "MODEL_NOT_FITTED": "'MODEL_NOT_FITTED'",
     "NB_REPLICATE_THETA": "'NB_REPLICATE_THETA'",
@@ -23248,6 +23249,12 @@
       "kind": "positional_or_keyword",
       "default": "'Taylor'",
       "annotation": "str"
+     },
+     {
+      "name": "outcome",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
      }
     ]
    },
@@ -23279,6 +23286,10 @@
     "margin_type": {
      "kind": "field",
      "annotation": "str"
+    },
+    "outcome": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
     },
     "se": {
      "kind": "field",
@@ -23360,6 +23371,12 @@
       "kind": "positional_or_keyword",
       "default": "'Taylor'",
       "annotation": "str"
+     },
+     {
+      "name": "level",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
      }
     ]
    },
@@ -23379,6 +23396,10 @@
     "lci": {
      "kind": "field",
      "annotation": "np.ndarray"
+    },
+    "level": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
     },
     "residuals": {
      "kind": "field",
@@ -23622,6 +23643,12 @@
       "annotation": "dict | None"
      },
      {
+      "name": "_rows",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "svy.glm.glm.FitRows | None"
+     },
+     {
       "name": "_exponentiate",
       "kind": "positional_or_keyword",
       "default": "False",
@@ -23692,9 +23719,56 @@
      "kind": "field",
      "annotation": "str"
     },
+    "margins": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "at",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "dict[str | tuple[str, ...], list | None] | None"
+      },
+      {
+       "name": "variables",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "outcome",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Any"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "GLMMargins | ResultList[GLMMargins]"
+    },
     "offset": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "predict": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "new_data",
+       "kind": "positional_or_keyword",
+       "annotation": "pl.DataFrame"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "GLMPred"
     },
     "stats": {
      "kind": "field",
@@ -26884,6 +26958,12 @@
       "kind": "keyword_only",
       "default": "'Taylor'",
       "annotation": "str"
+     },
+     {
+      "name": "outcome",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str | int | float | bool] | None"
      }
     ]
    },
@@ -26919,6 +26999,10 @@
     "margin_type": {
      "kind": "field",
      "annotation": "str"
+    },
+    "outcome": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
     },
     "schema_version": {
      "kind": "field",
@@ -27012,6 +27096,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "list[float] | None"
+     },
+     {
+      "name": "level",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[str | int | float | bool] | None"
      }
     ]
    },
@@ -27035,6 +27125,10 @@
     "lci": {
      "kind": "field",
      "annotation": "list[float]"
+    },
+    "level": {
+     "kind": "field",
+     "annotation": "list[CatValue] | None"
     },
     "residuals": {
      "kind": "field",
