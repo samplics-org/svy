@@ -275,8 +275,11 @@ def test_predict_and_margins_agree_at_a_row(fits):
     cell = (row["avg.ed"], row["mobility"], row["stype"])
     marg = fit.margins(at={("avg.ed", "mobility", "stype"): [cell]}).to_polars()
     assert pred["level"].to_list() == marg["outcome"].to_list() == [1, 2, 3, 4]
-    for col in ("est", "se", "lci", "uci"):
+    for col in ("est", "se"):
         np.testing.assert_allclose(marg[col], pred[col], rtol=1e-13, err_msg=col)
+    # A bound is est -/+ t * se: the difference loses relative accuracy near zero.
+    for col in ("lci", "uci"):
+        np.testing.assert_allclose(marg[col], pred[col], rtol=0, atol=1e-13, err_msg=col)
 
 
 def test_level_varies_fastest_in_predict(fits):
