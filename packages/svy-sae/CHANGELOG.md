@@ -20,6 +20,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the bootstrap progress bar for one call; `TQDM_DISABLE=1` still turns it off
   everywhere.
 
+### Changed
+
+- **The SAR bootstrap runs its replicates on every core.** A spatial `fh` fit with
+  `mse="bootstrap"` refits each replicate from five starts, one replicate at a
+  time. Batches of replicates now run side by side on threads: about 3x to 6x
+  faster on eight cores, with the same MSE to the last bit.
+
 ## [0.8.0] — 2026-12-05
 
 ### Added

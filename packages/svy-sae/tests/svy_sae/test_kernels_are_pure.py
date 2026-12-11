@@ -11,6 +11,7 @@ KERNELS = Path(__file__).parents[2] / "src" / "svy_sae" / "kernels"
 ALLOWED = {
     "__future__",
     "collections",
+    "concurrent",
     "dataclasses",
     "functools",
     "importlib",
