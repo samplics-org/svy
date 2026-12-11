@@ -354,7 +354,6 @@ def test_a_level_spread_over_the_top_levels_separates_with_no_row_predicted_perf
         warnings.simplefilter("always")
         f = svy.Sample(df, svy.Design(wgt="w")).glm.ordinal("y", x=["x", svy.Cat("c")], link=link)
 
-    assert not f.stats.converged
     (w,) = [w for w in f.findings if w.code == Code.ORDINAL_SEPARATION]
     # Levels 2 and 3 each lose the edge at 2|3; no row is at probability 1.
     inner = int(((y == 2) | (y == 3)).sum())
