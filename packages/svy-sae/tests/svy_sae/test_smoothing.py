@@ -1,5 +1,7 @@
 """Variance smoothing. Reference: tests/svy_sae/data/smoothing_reference.R (R glm and lm)."""
 
+import warnings
+
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +49,13 @@ def test_gamma_matches_r_glm(direct, reference):
 def test_loglinear_matches_r(direct, reference, method):
     got = smooth_variance(direct, x=X, variance="Var_MTMED", method=method)
     np.testing.assert_allclose(_smoothed(got), reference[method], rtol=1e-10)
+
+
+@pytest.mark.parametrize("method", ["gamma", "loglinear", "loglinear_ratio"])
+def test_raises_no_deprecation_warning(direct, method):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        smooth_variance(direct, x=X, variance="Var_MTMED", method=method)
 
 
 def test_ratio_preserves_the_total_of_fitted_variances(direct):
