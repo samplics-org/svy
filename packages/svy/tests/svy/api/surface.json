@@ -23701,6 +23701,12 @@
       "annotation": "dict | None"
      },
      {
+      "name": "_rows",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "svy.glm.glm.FitRows | None"
+     },
+     {
       "name": "_exponentiate",
       "kind": "positional_or_keyword",
       "default": "False",
@@ -23766,6 +23772,53 @@
     "levels": {
      "kind": "field",
      "annotation": "tuple[Any, ...]"
+    },
+    "margins": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "at",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "dict[str | tuple[str, ...], list | None] | None"
+      },
+      {
+       "name": "variables",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "outcome",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Any"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "GLMMargins | ResultList[GLMMargins]"
+    },
+    "predict": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "new_data",
+       "kind": "positional_or_keyword",
+       "annotation": "pl.DataFrame"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "GLMPred"
     },
     "stats": {
      "kind": "field",

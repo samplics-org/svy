@@ -74,7 +74,8 @@ linear = sample.glm.continuous(y="income", x=["age", svy.Cat("region")])
 maps each non-base level to its equation, `keys()` are `(level, term)`,
 `term_test("age")` tests every equation, `style(exponentiate=True)` shows
 relative-risk ratios. Inference uses the design df, as Stata `svy: mlogit`.
-It has no `predict()` or `margins()` yet.
+`predict(new_data)` and `margins(..., outcome=)` work per level, the base included,
+as on an ordinal fit.
 
 ## After fitting
 
