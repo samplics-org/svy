@@ -4,6 +4,9 @@
 - log|I - rho W| from the eigenvalues of W (Ord 1975), which are complex when W is not.
 """
 
+import os
+
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
 import jax
@@ -316,12 +319,10 @@ def mse_bootstrap_sar(
     n_batches = -(-n_reps // batch_size)
     keys = jnp.concatenate([keys, jnp.zeros((n_batches * batch_size - n_reps, 2), keys.dtype)])
     valid = np.arange(n_batches * batch_size) < n_reps
-    total, n_failed = np.zeros(mb), 0
-    for b in range(n_batches):
-        batch = slice(b * batch_size, (b + 1) * batch_size)
+
+    def run(batch):
         batch_sum, batch_failed = _bootstrap_batch(
-            keys[batch],
-            valid[batch],
+            *batch,
             B_inv=B_inv,
             beta=beta,
             sigma_u2=fit["sigma_u2"],
@@ -339,6 +340,17 @@ def mse_bootstrap_sar(
             direct_weights=direct_weights,
             **arrs,
         )
-        total += np.asarray(batch_sum)
-        n_failed += int(batch_failed)
+        return np.asarray(batch_sum), int(batch_failed)
+
+    slices = [slice(b * batch_size, (b + 1) * batch_size) for b in range(n_batches)]
+    # process_cpu_count honours CPU affinity, but only exists from Python 3.13.
+    n_cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    # A refit is a serial optimizer run, so replicates scale across threads, not within one.
+    with ThreadPoolExecutor(max(1, min(n_cpus, n_batches))) as pool:
+        results = list(pool.map(run, [(keys[s], valid[s]) for s in slices]))
+    # Summed in batch order, so the result does not depend on which thread finishes first.
+    total, n_failed = np.zeros(mb), 0
+    for batch_sum, batch_failed in results:
+        total += batch_sum
+        n_failed += batch_failed
     return total[:m] / n_reps, n_failed
