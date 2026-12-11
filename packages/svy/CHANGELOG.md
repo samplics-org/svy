@@ -26,6 +26,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **`predict()` on an ordinal or multinomial fit no longer builds every row's gradients at once.** The delta-method standard errors needed a rows x levels x parameters array, about 1 GB for 600,000 rows on a 4-level, 5-predictor multinomial fit and several times that with more levels or predictors; they are now computed a block of rows at a time, with the same numbers.
 - **A GLM fit refuses the outcome among its predictors.** `y` listed in `x`, by name or inside a `Cat`, `Ord` or `Cross`, raised a polars duplicate-column error or fitted a model that predicts the outcome from itself; every outcome method now raises `DUPLICATE_TERM` naming the column.
 - **A model with no intercept and no predictor raises instead of fitting nothing.** `intercept=False` without `x` returned a fit with no coefficients whose `predict()` failed with an `IndexError`; `continuous()`, `binary()`, `count()` and `multinomial()` now raise `INVALID_VALUE` on `intercept`. `ordinal()` without `x` still fits its cut points.
 - **`GLMFit.predict()` orders its interval under a decreasing link.** With `link="inverse"` or `"inverse_squared"` the mean falls as the linear predictor rises, so `lci` came back above `uci`; the two bounds are now the lower and upper of the back-transformed ends. Estimates and standard errors are unchanged.
