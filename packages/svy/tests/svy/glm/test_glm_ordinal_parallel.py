@@ -3,13 +3,17 @@
 
 from __future__ import annotations
 
+import gc
 import math
+import pickle
 import warnings
+import weakref
 
 import numpy as np
 import polars as pl
 import pytest
 
+from polars.testing import assert_frame_equal
 from scipy import stats
 
 import svy
@@ -242,3 +246,48 @@ def test_method_and_result_are_experimental(pt):
     assert svy.glm.ParallelTest.__svy_experimental__
     assert "**Experimental.**" in svy.glm.OrdinalFit.parallel_test.__doc__
     assert Code.EXPERIMENTAL in _codes(pt)
+
+
+# --- What the fit keeps ---
+
+
+@pytest.mark.parametrize("design", ["taylor", "domain", "jackknife"])
+def test_the_fit_does_not_keep_the_sample_alive(design):
+    sample, kw = _sample(), {}
+    if design == "domain":
+        kw = {"where": svy.col("x") > -1}
+    if design == "jackknife":
+        sample, kw = sample.weighting.create_jk_wgts(), {"method": "replication"}
+    fit = sample.glm.ordinal("y", x=["x", svy.Cat("g")], **kw)
+    with_sample = fit.parallel_test().to_polars()
+
+    alive = weakref.ref(sample)
+    del sample
+    gc.collect()
+
+    assert alive() is None
+    assert_frame_equal(fit.parallel_test().to_polars(), with_sample)
+
+
+def test_findings_are_raised_and_kept_without_the_sample():
+    sample = _sample(_frame(c_below_3=True))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ModelWarning)
+        fit = sample.glm.ordinal("y", x=["x", svy.Cat("g")])
+    del sample
+    gc.collect()
+
+    with pytest.warns(ModelWarning, match="ORDINAL_PARALLEL_SEPARATION"):
+        pt = fit.parallel_test()
+    assert Code.ORDINAL_PARALLEL_SEPARATION in _codes(pt)
+
+
+def test_a_pickled_fit_tests_the_same_and_leaves_other_columns_behind():
+    df = _frame().with_columns(pl.lit("not_in_the_model").alias("note"))
+    fit = _sample(df).glm.ordinal("y", x=["x", svy.Cat("g")])
+    payload = pickle.dumps(fit)
+
+    assert b"not_in_the_model" not in payload
+    assert_frame_equal(
+        pickle.loads(payload).parallel_test().to_polars(), fit.parallel_test().to_polars()
+    )
