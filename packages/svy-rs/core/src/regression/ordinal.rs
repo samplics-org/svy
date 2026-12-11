@@ -511,8 +511,8 @@ fn derivatives(prep: &Prepared, wt: &Weighted, theta: &[f64]) -> RResult<(Vec<f6
     Ok((grad, hess))
 }
 
-/// Solve `-H d = g`; a ridge only where -H is not positive definite (cauchit is not log-concave).
-pub(super) fn newton_direction(hess: &Mat<f64>, grad: &[f64]) -> RResult<Vec<f64>> {
+/// Solve `-H d = g`, and whether it took a ridge: only where -H is not positive definite (cauchit is not log-concave).
+fn newton_direction(hess: &Mat<f64>, grad: &[f64]) -> RResult<(Vec<f64>, bool)> {
     let p = grad.len();
     let scale = (0..p).map(|j| hess[(j, j)].abs()).fold(1.0, f64::max);
     let mut ridge = 0.0;
@@ -525,7 +525,7 @@ pub(super) fn newton_direction(hess: &Mat<f64>, grad: &[f64]) -> RResult<Vec<f64
             llt.solve_in_place(rhs.as_mut());
             let d: Vec<f64> = (0..p).map(|r| rhs[(r, 0)]).collect();
             if d.iter().all(|v| v.is_finite()) {
-                return Ok(d);
+                return Ok((d, ridge > 0.0));
             }
         }
         ridge = if ridge == 0.0 {
@@ -593,7 +593,7 @@ pub(super) fn maximize(
 
     for _ in 0..max_iter {
         let (grad, hess) = derivatives(&theta)?;
-        let dir = newton_direction(&hess, &grad)?;
+        let (dir, ridged) = newton_direction(&hess, &grad)?;
 
         // Near the optimum the gain is below rounding, so a rounding-sized loss is not a failed step.
         let slack = 1e-12 * (1.0 + ll.abs());
@@ -623,7 +623,8 @@ pub(super) fn maximize(
         theta = cand;
         ll = cand_ll;
         if small {
-            converged = true;
+            // A ridge shortens the step where the information is singular: the fit has stalled, not converged.
+            converged = !ridged;
             break;
         }
     }
@@ -1936,6 +1937,21 @@ mod tests {
         assert!(fit.theta[0].abs() <= 1e-8);
     }
 
+    #[test]
+    fn a_step_shortened_by_the_ridge_is_not_convergence() {
+        // 1e-20 t has no maximum; its zero curvature takes the ridge, which makes the step 1e-12.
+        let fit = maximize(
+            vec![0.0],
+            1e-8,
+            100,
+            |t| 1e-20 * t[0],
+            |_| Ok((vec![1e-20], Mat::zeros(1, 1))),
+            |_| true,
+        )
+        .unwrap();
+        assert!(!fit.converged);
+    }
+
     fn reps(rep_weights: &[Series], start: &[f64]) -> RResult<Vec<RResult<OrdinalRepFit>>> {
         fit_ordinal_reps(
             &series("o4", &o4()),
@@ -2780,6 +2796,41 @@ mod tests {
                     assert_eq!(sep.gram[a * 3 + 1], 0.0);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_dummy_spread_over_the_top_levels_does_not_converge() {
+        // Dummy rows hold levels 2 and 3 and no other row does: its slope and the top cuts run off together.
+        let x: Vec<f64> = (0..SEP_N).map(|i| (i as f64 * 1.7).sin()).collect();
+        let c: Vec<f64> = (0..SEP_N)
+            .map(|i| f64::from(u8::from(i % 3 == 2)))
+            .collect();
+        let y: Vec<f64> = (0..SEP_N)
+            .map(|i| {
+                let high = x[i] + (i as f64 * 2.3).cos() > 0.1;
+                2.0 * c[i] + f64::from(u8::from(high))
+            })
+            .collect();
+        for link in LINKS {
+            let r = fit_ordinal(
+                &series("y", &y),
+                &[series("x", &x), series("c", &c)],
+                4,
+                &series("w", &[1.0; SEP_N]),
+                None,
+                None,
+                None,
+                None,
+                None,
+                link,
+                1e-10,
+                100,
+                None,
+                SingletonRule::NONE,
+            )
+            .unwrap();
+            assert!(!r.converged, "{link}");
         }
     }
 
