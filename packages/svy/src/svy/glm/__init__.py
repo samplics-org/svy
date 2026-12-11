@@ -4,6 +4,7 @@ from svy.core.result_list import ResultList
 from svy.glm.base import GLM
 from svy.glm.glm import GLMCoef, GLMFit, GLMStats
 from svy.glm.margins import GLMMargins
+from svy.glm.multinomial import MultinomialFit, MultinomialStats
 from svy.glm.ordinal import OrdinalFit, OrdinalStats
 from svy.glm.prediction import GLMPred
 
@@ -15,6 +16,8 @@ __all__ = [
     "GLMCoef",
     "GLMStats",
     "GLMMargins",
+    "MultinomialFit",
+    "MultinomialStats",
     "OrdinalFit",
     "OrdinalStats",
     "ResultList",
