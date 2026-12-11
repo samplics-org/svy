@@ -13,6 +13,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ### Fixed
 
+- The ordinal separation record is per cut edge, as the multinomial one is per level: an edge is at its limit when sending `F` there costs less deviance than the fit resolves, a row counts in `boundary_rows` when it loses one, and the Gram is over the edges left. Per row, a dummy spread over the top levels separated with no row at probability 1 and no record. Under cauchit an edge with tail mass below `10 eps^(1/3) / pi` is at its limit too: its curvature is rounding there and the fit cannot push it further.
 - The ordinal and multinomial fits stop without converging when a step is within tolerance only because the solve took a ridge. Coefficients running off left the information singular, the ridge shrank the step, and the stalled fit was reported as converged.
 - The ordinal and multinomial fits report convergence only on a full Newton step within tolerance. A step halved until it fell below the tolerance counted as converged, whatever the gradient there; such a fit now keeps iterating.
 

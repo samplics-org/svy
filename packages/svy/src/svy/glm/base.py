@@ -1745,15 +1745,17 @@ class GLM:
         unidentified = sorted(set(not_identified) | set(rep_separated))
         rep_only = [j for j in sorted(rep_separated) if j not in set(not_identified)]
 
-        # A multinomial boundary row is one where the fit rules out a level the row does not
-        # have, not one it predicts perfectly.
-        separated = (
-            f"The fit rules out a level of {y!r} on {boundary_rows} of {n} rows that do not "
-            "have it (its probability there goes to 0: quasi-complete separation)"
-            if model == "multinomial"
-            else f"{y!r} is predicted perfectly on {boundary_rows} of {n} rows (quasi-complete "
-            "separation)"
-        )
+        # A multinomial or ordinal boundary row is one where the fit rules out levels the row
+        # does not have, not one it predicts perfectly.
+        separated = {
+            "multinomial": f"The fit rules out a level of {y!r} on {boundary_rows} of {n} rows "
+            "that do not have it (its probability there goes to 0: quasi-complete separation)",
+            "ordinal": f"The fit rules out every level of {y!r} above or below the observed one "
+            f"on {boundary_rows} of {n} rows (their probability there goes to 0: quasi-complete "
+            "separation)",
+            "glm": f"{y!r} is predicted perfectly on {boundary_rows} of {n} rows (quasi-complete "
+            "separation)",
+        }[model]
         parts = []
         if not_identified:
             parts.append(
@@ -1763,11 +1765,12 @@ class GLM:
             )
         if rep_only:
             counts = ", ".join(f"{_shown(j)!r} in {rep_separated[j]}" for j in rep_only)
-            what = (
-                f"a level of {y!r} is ruled out on rows that do not have it"
-                if model == "multinomial"
-                else f"{y!r} is predicted perfectly"
-            )
+            what = {
+                "multinomial": f"a level of {y!r} is ruled out on rows that do not have it",
+                "ordinal": f"every level of {y!r} above or below the observed one is ruled out "
+                "on some rows",
+                "glm": f"{y!r} is predicted perfectly",
+            }[model]
             parts.append(
                 f"In some replicate refits {what} (quasi-complete separation): {counts} of "
                 f"{n_reps}. Those refits stopped at arbitrary values, so the spread of the "

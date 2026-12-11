@@ -107,6 +107,14 @@ impl OrdinalLink {
         }
     }
 
+    /// The tail mass no fit pushes an edge below: cauchit's curvature, ~t^-3, is rounding past t ~ eps^(-1/3).
+    fn tail_floor(self) -> f64 {
+        match self {
+            Self::Cauchit => 10.0 * f64::EPSILON.cbrt() / PI,
+            _ => 0.0,
+        }
+    }
+
     /// `F^-1(p)`, for starting values only.
     fn quantile(self, p: f64) -> f64 {
         match self {
@@ -855,10 +863,35 @@ fn cut_separations(
         .collect()
 }
 
-/// GLM's rule: rows whose deviance share is below what the fit resolves sit at probability 1.
+/// Row i's cut edges still finite: one is at its limit when sending `F` there costs less deviance than the fit resolves.
+fn finite_edges(
+    prep: &Prepared,
+    theta: &[f64],
+    code: usize,
+    i: usize,
+    wi: f64,
+    resolution: f64,
+) -> [Option<usize>; 2] {
+    let (k, q) = (prep.k, prep.q);
+    let e = eta(prep, &theta[..k], i);
+    let lo = (code > 0).then(|| theta[k + code - 1] - e);
+    let up = (code < q).then(|| theta[k + code] - e);
+    let Some(p) = row_terms(prep.link, lo, up).map(|t| t.log_p.exp()) else {
+        return [code.checked_sub(1), up.map(|_| code)];
+    };
+    // Dropping the mass beyond an edge multiplies the row's likelihood by 1 + mass / p.
+    let finite =
+        |mass: f64| mass > prep.link.tail_floor() && 2.0 * wi * (mass / p).ln_1p() >= resolution;
+    [
+        lo.filter(|&b| finite(prep.link.cdf(b))).map(|_| code - 1),
+        up.filter(|&a| finite(prep.link.sf(a))).map(|_| code),
+    ]
+}
+
+/// GLM's rule per cut edge, `kappa_j - x'beta`: a row loses one at its limit, and both when it sits at probability 1.
 ///
-/// A recession direction moves only those rows, so it keeps every other row's finite cut edges,
-/// `kappa_j - x'beta`, fixed: it is in the null space of the Gram of their `(-x, e_j)`, returned.
+/// Per edge, not per row: a dummy spread over the top levels separates with no row at probability 1.
+/// A recession direction keeps every finite edge fixed: it is in the null space of the Gram of their `(-x, e_j)`, returned.
 fn separation_check(
     prep: &Prepared,
     wt: &Weighted,
@@ -878,11 +911,10 @@ fn separation_check(
                 continue;
             }
             let code = wt.codes[i];
-            if terms_at(prep, theta, code, i).is_some_and(|t| -2.0 * wi * t.log_p < resolution) {
+            let edges = finite_edges(prep, theta, code, i, wi, resolution);
+            if edges.iter().flatten().count() < usize::from(code > 0) + usize::from(code < q) {
                 boundary += 1;
-                continue;
             }
-            let edges = [code.checked_sub(1), (code < q).then_some(code)];
             for cut in edges.into_iter().flatten() {
                 let z = |a: usize| {
                     if a < k {
@@ -2800,8 +2832,8 @@ mod tests {
     }
 
     #[test]
-    fn a_dummy_spread_over_the_top_levels_does_not_converge() {
-        // Dummy rows hold levels 2 and 3 and no other row does: its slope and the top cuts run off together.
+    fn a_dummy_spread_over_the_top_levels_separates_with_no_row_at_probability_one() {
+        // Dummy rows hold levels 2 and 3 and no other row does: its slope and the top two cuts run off.
         let x: Vec<f64> = (0..SEP_N).map(|i| (i as f64 * 1.7).sin()).collect();
         let c: Vec<f64> = (0..SEP_N)
             .map(|i| f64::from(u8::from(i % 3 == 2)))
@@ -2831,6 +2863,18 @@ mod tests {
             )
             .unwrap();
             assert!(!r.converged, "{link}");
+            // kappa_1 splits the dummy rows from the rest: level 1 loses its upper edge and level 2 its lower one.
+            let sep = r.separation.as_ref().expect("separated");
+            let inner = (0..SEP_N).filter(|&i| y[i] == 1.0 || y[i] == 2.0).count();
+            assert_eq!(sep.boundary_rows, inner, "{link}");
+            // Gram over (x, c, kappa_0, kappa_1, kappa_2): kappa_1 is on no edge left, and c moves with kappa_2.
+            for a in 0..5 {
+                assert_eq!(sep.gram[a * 5 + 3], 0.0, "{link}");
+                assert_eq!(sep.gram[a * 5 + 1] + sep.gram[a * 5 + 4], 0.0, "{link}");
+            }
+            let kept = [0, 2, 4];
+            let rest = Mat::<f64>::from_fn(3, 3, |a, b| sep.gram[kept[a] * 5 + kept[b]]);
+            assert!(rest.llt(Side::Lower).is_ok(), "{link}");
         }
     }
 
