@@ -115,6 +115,7 @@ class _ModelFrame:
     prep: PreparedData
     df: pl.DataFrame  # the prepared rows, with the domain column
     eng_df: pl.DataFrame  # the kernel's frame: y, the features, the design columns
+    eng_steps: tuple[list[pl.Expr], ...]  # eng_df from df: a select, then with_columns
     level_df: pl.DataFrame  # the rows the fit uses: in the domain, positive weight
     dom_col: str | None
     w_col: str
@@ -310,6 +311,46 @@ def _wald_tests(beta: np.ndarray, cov: np.ndarray, df_design: float) -> tuple[FD
         FDist(value=f_val, df_num=df_num, df_den=df_design, p_value=p_wald),
         FDist(value=f_adj_val, df_num=df_num, df_den=df_den_adj, p_value=p_adj),
     )
+
+
+def _replicate_spread(
+    rep_wgts: Any,
+    rep_cols: Sequence[str],
+    rep_fits: Sequence[tuple[Any, Any, str | None]],
+    params: np.ndarray,
+    *,
+    caller: str,
+    model: str,
+) -> tuple[np.ndarray, dict[int, int]]:
+    """
+    The replicate covariance of ``params`` from the refits' (params,
+    separation, error), and per parameter the number of refits that do not
+    identify it.
+    """
+    k = len(params)
+    rep_params = []
+    rep_separated: dict[int, int] = {}
+    for rc, (r_params, r_sep, r_err) in zip(rep_cols, rep_fits):
+        if r_err is not None:
+            raise ModelError.RuntimeError(
+                title=f"Replicate {model} fit failed",
+                detail=f"Refit with replicate weight {rc!r} failed: {r_err}",
+                code=Code.REPLICATE_FIT_FAILED,
+                where=caller,
+            )
+        rep_params.append(np.asarray(r_params, dtype=float))
+        for j in _not_identified(r_sep, k)[0]:
+            rep_separated[j] = rep_separated.get(j, 0) + 1
+    B = np.vstack(rep_params)
+    # The variant computes its own coefficients, the same call the
+    # estimation path makes. Re-deriving them here from a method label
+    # is what let regression and estimation disagree about a design.
+    # The count of replicates actually fitted wins over the recorded one.
+    if getattr(rep_wgts, "n_reps", B.shape[0]) != B.shape[0]:
+        rep_wgts = msgspec.structs.replace(rep_wgts, n_reps=B.shape[0])
+    coefs_r = np.asarray(rep_wgts.coefficients(), dtype=float)
+    Bc = B - (params if rep_wgts.variance_center == "estimate" else B.mean(axis=0))
+    return (Bc * coefs_r[:, None]).T @ Bc, rep_separated
 
 
 def _as_model_error(exc: Exception, *, caller: str) -> ModelError | None:
@@ -1615,12 +1656,14 @@ class GLM:
         # engineered features (e.g. Cat dummies of a null value); the Rust
         # engine requires dense y/X and these rows contribute nothing.
         _dense_cols = ([y] if y_numeric else []) + [c for c in feature_names if c != "_intercept_"]
-        eng_df = eng_df.with_columns([pl.col(c).fill_null(0.0) for c in _dense_cols])
+        fills = [pl.col(c).fill_null(0.0) for c in _dense_cols]
+        eng_df = eng_df.with_columns(fills)
 
         return _ModelFrame(
             prep=prep,
             df=df,
             eng_df=eng_df,
+            eng_steps=(final_selects, fills),
             level_df=level_df,
             dom_col=dom_col,
             w_col=w_col,
@@ -1653,31 +1696,9 @@ class GLM:
         separation, error), the replicate df, and per parameter the number of
         refits that do not identify it.
         """
-        k = len(params)
-        rep_params = []
-        rep_separated: dict[int, int] = {}
-        for rc, (r_params, r_sep, r_err) in zip(rep_cols, rep_fits):
-            if r_err is not None:
-                raise ModelError.RuntimeError(
-                    title=f"Replicate {model} fit failed",
-                    detail=f"Refit with replicate weight {rc!r} failed: {r_err}",
-                    code=Code.REPLICATE_FIT_FAILED,
-                    where=caller,
-                )
-            rep_params.append(np.asarray(r_params, dtype=float))
-            for j in _not_identified(r_sep, k)[0]:
-                rep_separated[j] = rep_separated.get(j, 0) + 1
-        B = np.vstack(rep_params)
-        # The variant computes its own coefficients, the same call the
-        # estimation path makes. Re-deriving them here from a method label
-        # is what let regression and estimation disagree about a design.
-        # The count of replicates actually fitted wins over the recorded one.
-        _rw = self._sample._design.rep_wgts
-        if getattr(_rw, "n_reps", B.shape[0]) != B.shape[0]:
-            _rw = msgspec.structs.replace(_rw, n_reps=B.shape[0])
-        coefs_r = np.asarray(_rw.coefficients(), dtype=float)
-        Bc = B - (params if _rw.variance_center == "estimate" else B.mean(axis=0))
-        cov = (Bc * coefs_r[:, None]).T @ Bc
+        cov, rep_separated = _replicate_spread(
+            self._sample._design.rep_wgts, rep_cols, rep_fits, params, caller=caller, model=model
+        )
         # Replication df is the recorded df, else n_reps - 1 (as in
         # estimation), never the Taylor PSU/strata count.
         _, rep_df, _ = replicate_params(self._sample, where=caller)

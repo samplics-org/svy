@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import weakref
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -11,26 +13,65 @@ import polars as pl
 
 from svy.core.containers import FDist
 from svy.errors import Code, ModelError, ModelWarning
-from svy.errors._findings import reports_findings
-from svy.glm.base import _as_model_error, _not_identified, _wald_tests, rs
+from svy.errors._findings import emit_finding, findings_to, reports_findings
+from svy.glm.base import _as_model_error, _not_identified, _replicate_spread, _wald_tests, rs
 from svy.glm.parallel import ALL_TERMS, ParallelTest, ParallelTestRow
 
 
 if TYPE_CHECKING:
-    from svy.glm.base import GLM, _ModelFrame
+    from svy.core.sample import Sample
     from svy.glm.ordinal import OrdinalFit
+
+
+class SampleRef:
+    """The fit's sample without keeping it alive; a pickled copy has none."""
+
+    __slots__ = ("_ref",)
+
+    def __init__(self, sample: Sample | None = None) -> None:
+        self._ref = None if sample is None else weakref.ref(sample)
+
+    def __call__(self) -> Sample | None:
+        return None if self._ref is None else self._ref()
+
+    def __reduce__(self) -> tuple[type[SampleRef], tuple[()]]:
+        return SampleRef, ()
+
+    def __deepcopy__(self, memo: dict) -> SampleRef:
+        return self
 
 
 @dataclass(frozen=True, eq=False)
 class ParallelInputs:
-    """What ``glm.ordinal()`` fitted with, kept for the test's binary fits; never serialized."""
+    """What ``glm.ordinal()`` passed the kernel, kept for the test's binary fits; never serialized."""
 
-    glm: GLM
-    mf: _ModelFrame
-    data: pl.DataFrame  # the kernel's frame, the outcome as level codes
+    sample: SampleRef  # findings are recorded on it while it lives
+    steps: tuple[
+        list[pl.Expr], ...
+    ]  # the kernel's frame from the fit's rows: select, then with_columns
+    names: list[str]
+    w_f: str
+    s_f: str | None
+    p_f: str | None
+    fpc_name: str | None
+    off_f: str | None
+    dom_col: str | None
+    singleton_method: Any
+    calib_kw: dict[str, Any]
+    rep_cols: list[str]
+    rep_f: list[str]
+    rep_wgts: Any
     tol: float
     max_iter: int
     design_df: float  # Taylor or replicate, no slope subtracted
+
+    def frame(self, rows: pl.DataFrame) -> pl.DataFrame:
+        """The kernel's frame, the outcome as level codes."""
+        select, *rest = self.steps
+        data = rows.select(select)
+        for exprs in rest:
+            data = data.with_columns(exprs)
+        return data
 
 
 def _term_columns(names: list[str], term_info: dict[str, Any]) -> dict[str, list[int]]:
@@ -96,8 +137,15 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
             where=caller,
             hint="Fit the model with x=[...].",
         )
-    glm, mf = inputs.glm, inputs.mf
-    names = mf.feature_names
+    # Outside a fit, findings go to the sample only while something else keeps it.
+    with findings_to(inputs.sample()):
+        return _test(fit, inputs, caller)
+
+
+def _test(fit: OrdinalFit, inputs: ParallelInputs, caller: str) -> ParallelTest:
+    data = inputs.frame(fit._rows.frame)  # type: ignore[union-attr]
+    term_info = fit._term_info or {}
+    names = inputs.names
     k, n_levels = len(names), len(fit.levels)
     n_cuts, m = n_levels - 1, k + 1
     cut_names = [c.term for c in fit.cuts]
@@ -106,18 +154,18 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
             y_name=fit.y,
             x_names=names,
             n_levels=n_levels,
-            weight_name=mf.w_f,
-            data=inputs.data,
-            stratum_name=mf.s_f,
-            psu_name=mf.p_f,
-            fpc_name=mf.fpc_name,
-            offset_name=mf.off_f,
-            where_col=mf.dom_col,
+            weight_name=inputs.w_f,
+            data=data,
+            stratum_name=inputs.s_f,
+            psu_name=inputs.p_f,
+            fpc_name=inputs.fpc_name,
+            offset_name=inputs.off_f,
+            where_col=inputs.dom_col,
             link=fit.link,
             tol=inputs.tol,
             max_iter=inputs.max_iter,
-            singleton_method=mf.prep.singleton_method,
-            **mf.calib_kw,
+            singleton_method=inputs.singleton_method,
+            **inputs.calib_kw,
         )
     except (rs.KernelValueError, rs.KernelRuntimeError) as e:
         mapped = _as_model_error(e, caller=caller)
@@ -134,22 +182,23 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
     for j, sep in enumerate(separation):
         unidentified[j] = {c for c in _not_identified(sep, m)[0] if c < k}
     rep_unidentified: dict[int, set[int]] = {}
-    if mf.rep_cols:
+    if inputs.rep_cols:
         rep_fits = rs.fit_ordinal_parallel_reps_rs(
             y_name=fit.y,
             x_names=names,
             n_levels=n_levels,
-            rep_weight_names=mf.rep_f,
-            data=inputs.data,
+            rep_weight_names=inputs.rep_f,
+            data=data,
             start=list(params_arr),
-            offset_name=mf.off_f,
-            where_col=mf.dom_col,
+            offset_name=inputs.off_f,
+            where_col=inputs.dom_col,
             link=fit.link,
             tol=inputs.tol,
             max_iter=inputs.max_iter,
         )
-        cov, _, _ = glm._replicate_cov(
-            mf.rep_cols,
+        cov, _ = _replicate_spread(
+            inputs.rep_wgts,
+            inputs.rep_cols,
             [(r_params, None, r_err) for r_params, _, _, r_err in rep_fits],
             params_arr,
             caller=caller,
@@ -170,7 +219,7 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
         cov[:, bad] = np.nan
 
     d = inputs.design_df
-    terms = {ALL_TERMS: list(range(k))} | _term_columns(names, mf.term_info)
+    terms = {ALL_TERMS: list(range(k))} | _term_columns(names, term_info)
     tests = []
     for term, cols in terms.items():
         diff, v = _slope_differences(cols, params_arr, cov, n_cuts, m)
@@ -179,7 +228,7 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
 
     stuck = [j for j, ok in enumerate(converged) if not ok and not unidentified[j]]
     if stuck:
-        glm._sample.warn(
+        emit_finding(
             ModelWarning(
                 code=Code.ORDINAL_NOT_CONVERGED,
                 title="Parallel-lines binary fit did not converge",
@@ -203,13 +252,13 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
     ]
     if nan_terms:
         _warn_not_identified(
-            fit, glm, nan_terms, terms, unidentified, rep_unidentified, cut_names, caller
+            fit, nan_terms, terms, unidentified, rep_unidentified, cut_names, caller
         )
 
     unstable = [t for t in tests if t.wald.df_num > d / 2]
     if unstable:
         rows = ", ".join(f"{t.term!r} (q={t.wald.df_num:g})" for t in unstable)
-        glm._sample.warn(
+        emit_finding(
             ModelWarning(
                 code=Code.ORDINAL_PARALLEL_UNSTABLE,
                 title="Parallel-lines test unstable: many contrasts for the design df",
@@ -238,7 +287,6 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
 
 def _warn_not_identified(
     fit: OrdinalFit,
-    glm: GLM,
     nan_terms: list[str],
     terms: dict[str, list[int]],
     unidentified: dict[int, set[int]],
@@ -257,7 +305,7 @@ def _warn_not_identified(
         where_cuts = full + [f"{c} (in some replicate refits)" for c in reps]
         said.append(f"{term!r} at {', '.join(repr(c) for c in where_cuts)}")
         got[term] = full + reps
-    glm._sample.warn(
+    emit_finding(
         ModelWarning(
             code=Code.ORDINAL_PARALLEL_SEPARATION,
             title="Parallel-lines test: some slopes are not identified at a cut",

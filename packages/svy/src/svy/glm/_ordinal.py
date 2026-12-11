@@ -15,7 +15,7 @@ from svy.core.terms import Cat, Feature, Ord
 from svy.core.types import WhereArg
 from svy.errors import Code, ModelError, ModelWarning
 from svy.errors._findings import reports_findings
-from svy.glm._parallel import ParallelInputs
+from svy.glm._parallel import ParallelInputs, SampleRef
 from svy.glm.base import (
     OrdinalLink,
     _as_model_error,
@@ -360,6 +360,22 @@ def fit_ordinal(
         _level_labels=level_text if value_labels.has_value_labels else None,
         _rows=FitRows(frame=mf.df, weight_col=mf.w_col, domain_col=mf.dom_col),
         _parallel=ParallelInputs(
-            glm=glm, mf=mf, data=eng_df, tol=tol, max_iter=max_iter, design_df=design_df
+            sample=SampleRef(glm._sample),
+            steps=(*mf.eng_steps, [to_codes]),
+            names=feature_names,
+            w_f=mf.w_f,
+            s_f=mf.s_f,
+            p_f=mf.p_f,
+            fpc_name=mf.fpc_name,
+            off_f=mf.off_f,
+            dom_col=mf.dom_col,
+            singleton_method=mf.prep.singleton_method,
+            calib_kw=mf.calib_kw,
+            rep_cols=mf.rep_cols,
+            rep_f=mf.rep_f,
+            rep_wgts=glm._sample._design.rep_wgts if mf.rep_cols else None,
+            tol=tol,
+            max_iter=max_iter,
+            design_df=design_df,
         ),
     )
