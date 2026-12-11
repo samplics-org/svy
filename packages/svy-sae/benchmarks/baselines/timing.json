@@ -1,6 +1,6 @@
 {
   "machine": "Darwin arm64 / py3.14.6",
-  "note": "0.4.0: EBP simulation in float32 (fit stays f64) \u2014 ebp rows drop accordingly, most at higher n_mc; other rows unchanged. Recorded idle; a loaded machine reads 10-15% high across the board. fh-sar and fh-rao-yu rows added at 0.6 on synthetic data (py3.14.8, same machine); existing rows untouched. fh-rao-yu re-recorded after the Rao-Yu MSE contraction fix; T10 joins the default plan. fh-sar re-recorded after the Woodbury likelihood and sequential bootstrap.",
+  "note": "0.4.0: EBP simulation in float32 (fit stays f64) \u2014 ebp rows drop accordingly, most at higher n_mc; other rows unchanged. Recorded idle; a loaded machine reads 10-15% high across the board. fh-sar and fh-rao-yu rows added at 0.6 on synthetic data (py3.14.8, same machine); existing rows untouched. fh-rao-yu re-recorded after the Rao-Yu MSE contraction fix; T10 joins the default plan. fh-sar re-recorded after the Woodbury likelihood and sequential bootstrap. fh-sar bootstrap re-recorded at 0.8 with five starts per refit and batches on threads (py3.15.0, 10 cores).",
   "results": {
     "eblup/ea cold": {
       "250000": 7395.77
@@ -43,10 +43,10 @@
       "3000": 576.56
     },
     "fh-sar/grid bootstrap-200 cold": {
-      "225": 5638.54
+      "225": 17052.58
     },
     "fh-sar/grid bootstrap-200 warm": {
-      "225": 3292.52
+      "225": 15264.24
     },
     "fh-sar/grid cold": {
       "400": 1896.95,
