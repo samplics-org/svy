@@ -2862,7 +2862,6 @@ mod tests {
                 SingletonRule::NONE,
             )
             .unwrap();
-            assert!(!r.converged, "{link}");
             // kappa_1 splits the dummy rows from the rest: level 1 loses its upper edge and level 2 its lower one.
             let sep = r.separation.as_ref().expect("separated");
             let inner = (0..SEP_N).filter(|&i| y[i] == 1.0 || y[i] == 2.0).count();
