@@ -8,7 +8,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [2026.1] — 2026-12-11
 
-One GLM method per kind of outcome, with ordinal and multinomial models (experimental). Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.23.0, which carries their kernels.
+One GLM method per kind of outcome, with ordinal and multinomial models (experimental). Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.23.0, which carries their kernels, and [`svy-io`](../svy-io/CHANGELOG.md) 0.10.0, which fixes reading SAS, SPSS and Stata files on Windows.
 
 ### Added
 
