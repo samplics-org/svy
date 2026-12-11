@@ -310,6 +310,7 @@ def fit_ordinal(
             also_nan="as is the model Wald test" if unidentified[0] < k else "",
             model="ordinal",
             intercepts=cut_names,
+            level_names=[level_text[lv] for lv in levels],
         )
 
     var = np.diag(cov)

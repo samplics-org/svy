@@ -353,6 +353,30 @@ def _replicate_spread(
     return (Bc * coefs_r[:, None]).T @ Bc, rep_separated
 
 
+def _confined(
+    level_df: pl.DataFrame, y: str, term: str, by_level: pl.DataFrame, level_names: Sequence[str]
+) -> list[str]:
+    """Each level of ``term`` holding one end of the outcome's codes that no other row reaches."""
+    said = []
+    for lv, lo, hi in by_level.iter_rows():
+        rest = level_df.filter(pl.col(term) != lv)[y]
+        if rest.is_empty():
+            continue
+        if rest.max() < lo:
+            at = level_names[int(lo)]
+            said.append(
+                f"at {at} or above in every row with {term} == {lv!r} and below {at} in every "
+                "other row"
+            )
+        elif rest.min() > hi:
+            at = level_names[int(hi)]
+            said.append(
+                f"at {at} or below in every row with {term} == {lv!r} and above {at} in every "
+                "other row"
+            )
+    return said
+
+
 def _as_model_error(exc: Exception, *, caller: str) -> ModelError | None:
     """Recognise an engine failure that the caller can act on."""
     if not isinstance(exc, (rs.KernelValueError, rs.KernelRuntimeError)):
@@ -1724,6 +1748,7 @@ class GLM:
         model: Literal["glm", "ordinal", "multinomial"] = "glm",
         intercepts: Sequence[str] = ("_intercept_",),
         terms_of: Sequence[str] | None = None,
+        level_names: Sequence[str] = (),
     ) -> None:
         """
         Record the separation finding, naming the terms and levels.
@@ -1731,7 +1756,8 @@ class GLM:
         ``extremes`` are the (text, value) of ``y`` a categorical level can be
         stuck at, or for a multinomial fit every level of ``y``; ``also_nan``
         says which model statistics are NaN too. ``terms_of`` names the column
-        behind each coefficient when ``feature_names`` does not.
+        behind each coefficient when ``feature_names`` does not. ``level_names``
+        are an ordinal outcome's levels, by code.
         """
         terms_of = feature_names if terms_of is None else terms_of
 
@@ -1836,6 +1862,13 @@ class GLM:
                 for text, v in extremes
             ]
             said = [f"{v} in every row with {_in(term, lv)}" for v, lv in stuck if lv]
+            if not said and model == "ordinal":
+                # The reference level mirrors the others, so only levels with a coefficient.
+                drifting = {terms_of[j] for j in unidentified}
+                of_dummy = [lv for name, lv in info["dummies"] if name in drifting]
+                said = _confined(
+                    level_df, y, term, by_level.filter(pl.col(term).is_in(of_dummy)), level_names
+                )
             if said:
                 hints.append(
                     f"{y!r} is {' and '.join(said)}. Collapse those levels of {term!r} "
@@ -1843,8 +1876,9 @@ class GLM:
                 )
         if not hints:
             named = ", ".join(repr(t) for t in terms) or "the model's terms"
+            where = "stays on one side of a cut point" if model == "ordinal" else "is constant"
             hints.append(
-                f"Find the rows on which {y!r} is constant given {named}, then drop or "
+                f"Find the rows on which {y!r} {where} given {named}, then drop or "
                 "recode the term that singles them out."
             )
 

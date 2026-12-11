@@ -367,6 +367,44 @@ def test_a_level_spread_over_the_top_levels_separates_with_no_row_predicted_perf
     assert all(math.isfinite(by_term[t].se) for t in ("x", "1|2"))
 
 
+def _hint(y: np.ndarray, x: np.ndarray, c: np.ndarray) -> str:
+    df = pl.DataFrame({"y": y, "x": x, "c": np.where(c, "yes", "no"), "w": np.ones(len(y))})
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("always")
+        f = svy.Sample(df, svy.Design(wgt="w")).glm.ordinal("y", x=["x", svy.Cat("c")])
+    (w,) = [w for w in f.findings if w.code == Code.ORDINAL_SEPARATION]
+    return w.hint
+
+
+@pytest.mark.parametrize(
+    ("top", "said"),
+    [
+        (True, "'y' is at 3 or above in every row with c == 'yes' and below 3 in every other row"),
+        (
+            False,
+            "'y' is at 2 or below in every row with c == 'yes' and above 2 in every other row",
+        ),
+    ],
+)
+def test_the_hint_names_a_level_confined_to_one_end_of_the_outcome(top, said):
+    i = np.arange(90)
+    x = np.sin(1.7 * i)
+    c = i % 3 == 2
+    y = 1 + 2 * (c if top else ~c) + (x + np.cos(2.3 * i) > 0.1)
+    assert _hint(y, x, c) == f"{said}. Collapse those levels of 'c' or drop it from x."
+
+
+def test_the_hint_without_a_confined_level_does_not_say_constant():
+    # x alone orders the outcome: every row is at the boundary, so no slope is identified.
+    i = np.arange(90)
+    x = np.sin(1.7 * i)
+    y = 1 + (x > -0.5) + (x > 0.0) + (x > 0.5)
+    assert _hint(y, x, i % 3 == 2) == (
+        "Find the rows on which 'y' stays on one side of a cut point given 'x', 'c', then "
+        "drop or recode the term that singles them out."
+    )
+
+
 @pytest.mark.filterwarnings(r"ignore:\[ORDINAL_NOT_CONVERGED\]:svy.SvyWarning")
 def test_level_always_at_the_top_is_not_identified():
     df = _frame().with_columns(y=pl.when(pl.col("g") == "c").then(4).otherwise(pl.col("y")))
