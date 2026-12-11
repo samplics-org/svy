@@ -132,4 +132,4 @@ def _glm(fit: pl.DataFrame, x: list[str], y: str, **kw):
 
     sample = svy.Sample(data=fit, design=svy.Design(wgt=_WEIGHT))
     # The default tol stops 1e-5 short on variances of order 1e-4.
-    return sample.glm.fit(y=y, x=x, tol=1e-12, max_iter=200, **kw)
+    return sample.glm.continuous(y, x=x, tol=1e-12, max_iter=200, **kw)
