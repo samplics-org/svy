@@ -422,6 +422,7 @@ def _serialize_glm_margins(result: GLMMargins) -> GLMMarginsData:
         alpha=_f(result.alpha),
         margin_type=result.margin_type,
         variance=result.variance,
+        outcome=_list_or_none(result.outcome),
     )
 
 
@@ -621,6 +622,7 @@ def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
         lci=_arr(result.lci),
         uci=_arr(result.uci),
         residuals=_arr(result.residuals) if result.residuals is not None else None,
+        level=_list_or_none(result.level),
     )
 
 

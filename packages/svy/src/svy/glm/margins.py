@@ -18,9 +18,9 @@ from svy.core.result_list import ResultList
 from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
+from svy.glm._response import Response, response_of
 from svy.glm._terms import prediction_matrix, term_matrix
 from svy.glm.glm import delta_var, offset_values
-from svy.glm.links import link_inverse, link_mu_eta, link_mu_eta2
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_conf_pct
 
@@ -65,6 +65,9 @@ class GLMMargins(msgspec.Struct, frozen=True):
         Significance level.
     margin_type : str
         Type of margin: "ame" (average marginal effect) or "predictive" (predictive margin).
+    outcome : np.ndarray | None
+        The outcome level of each row, on a model with one prediction per
+        level (ordinal); None on a GLM fit.
     """
 
     __getattr__ = guided_getattr("GLMMargins", "GLMMargins")
@@ -81,9 +84,13 @@ class GLMMargins(msgspec.Struct, frozen=True):
     alpha: float
     margin_type: str
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
+    outcome: np.ndarray | None = None
 
     def to_polars(self) -> pl.DataFrame:
-        """One row per margin: ``term``, ``y_var``, the ``at`` values, ``contrast``, the estimates."""
+        """
+        One row per margin: ``term``, ``y_var``, the ``at`` values, ``contrast``,
+        ``outcome`` (multi-level fits only), the estimates.
+        """
         return margins_frame(self)
 
     @staticmethod
@@ -99,6 +106,8 @@ class GLMMargins(msgspec.Struct, frozen=True):
         label_cols = [(var, list(col)) for var, col in (self.at or {}).items()]
         if self.contrast is not None:
             label_cols.append(("Contrast", list(self.contrast)))
+        if self.outcome is not None:
+            label_cols.append(("Outcome", list(self.outcome)))
         headers = [name for name, _ in label_cols] + ["Margin", "SE", f"{conf_pct}% CI"]
         rows = [
             [_fmt_value(col[i]) for _, col in label_cols]
@@ -123,7 +132,7 @@ class GLMMargins(msgspec.Struct, frozen=True):
 
     def __repr__(self) -> str:
         conf_pct = _fmt_conf_pct(self.alpha)
-        if self.at is not None or self.contrast is not None:
+        if self.at is not None or self.contrast is not None or self.outcome is not None:
             return f"GLMMargins(term='{self.term}', n={len(self)}, {conf_pct}% CI, type={self.margin_type})"
         return f"GLMMargins(term='{self.term}', {conf_pct}% CI, type={self.margin_type})"
 
@@ -160,6 +169,8 @@ def margins_frame(r: Any) -> pl.DataFrame:
         data[var] = col
     if r.contrast is not None:
         data["contrast"] = r.contrast
+    if getattr(r, "outcome", None) is not None:
+        data["outcome"] = r.outcome
     data.update(est=r.est, se=r.se, lci=r.lci, uci=r.uci)
     settings = {
         "df": float(r.df),
@@ -171,9 +182,23 @@ def margins_frame(r: Any) -> pl.DataFrame:
 
 
 def stack_margin_frames(frames: Sequence[pl.DataFrame]) -> pl.DataFrame:
-    """``term``, ``y_var``, each ``at`` variable (null where unset), ``contrast``, the estimates."""
+    """
+    ``term``, ``y_var``, each ``at`` variable (null where unset), ``contrast``,
+    ``outcome``, the estimates.
+    """
     df = pl.concat(frames, how="diagonal_relaxed")
-    tail = ("contrast", "est", "se", "lci", "uci", "df", "margin_type", "variance", "alpha")
+    tail = (
+        "contrast",
+        "outcome",
+        "est",
+        "se",
+        "lci",
+        "uci",
+        "df",
+        "margin_type",
+        "variance",
+        "alpha",
+    )
     tail = tuple(c for c in tail if c in df.columns)
     head = ("term", "y_var")
     return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
@@ -325,11 +350,6 @@ def _fitted_frame(fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray]:
     return frame, weights
 
 
-def _model_df(fit: GLMFit) -> float:
-    """Design degrees of freedom used for t-based intervals."""
-    return fit.coefs[0].wald.df if fit.coefs[0].wald else 1e6
-
-
 def _term_derivative_matrix(
     fit: GLMFit,
     data: pl.DataFrame,
@@ -345,7 +365,7 @@ def _term_derivative_matrix(
     at their observed values). Terms not involving `var` have zero
     derivative.
     """
-    terms = fit.keys()
+    terms = [c.term for c in fit.coefs]
     n = data.height
     D = np.zeros((n, len(terms)))
 
@@ -396,34 +416,23 @@ def _assign(data: pl.DataFrame, fit: GLMFit, values: dict[str, object]) -> pl.Da
     return data.with_columns(exprs)
 
 
-def _link_pieces(
-    fit: GLMFit, data: pl.DataFrame, beta_vec: np.ndarray
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Design matrix and dmu/deta, d2mu/deta2 over the rows of `data`."""
-    X = prediction_matrix(data, fit)
-    eta = X @ beta_vec + offset_values(fit, data)
-    return X, link_mu_eta(fit.link, eta), link_mu_eta2(fit.link, eta)
-
-
 def _continuous_ame(
     fit: GLMFit,
+    resp: Response,
     data: pl.DataFrame,
+    X: np.ndarray,
     var: str,
-    pieces: tuple[np.ndarray, np.ndarray, np.ndarray],
     *,
-    beta_vec: np.ndarray,
-    cov: np.ndarray,
     weights: np.ndarray,
     w_sum: float,
-) -> tuple[float, float]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
-    Average derivative of the mean with respect to a continuous `var`.
+    Average derivative of each outcome's prediction with respect to a
+    continuous `var`, one per outcome.
 
     The derivative covers the full linear predictor, so interaction terms
-    contribute beta_x + beta_{x:z} * z at the observed z. By the delta
-    method, g_j = mean_w(mu''(eta) X_j deta_dx + mu'(eta) D_j).
+    contribute beta_x + beta_{x:z} * z at the observed z.
     """
-    X, dmu_deta, d2mu_deta2 = pieces
     D = _term_derivative_matrix(fit, data, var)
     if not D.any():
         raise ModelError.ValueError(
@@ -435,24 +444,22 @@ def _continuous_ame(
             param="variables",
             got=var,
         )
+    est, grad = resp.slope(X, D, offset_values(fit, data), weights)
+    return est / w_sum, _se(grad / w_sum, resp.cov)
 
-    deta_dx = D @ beta_vec
-    ame = float(np.sum(weights * dmu_deta * deta_dx) / w_sum)
 
-    grad_rows = (weights * d2mu_deta2 * deta_dx)[:, None] * X
-    grad_rows += (weights * dmu_deta)[:, None] * D
-    grad = grad_rows.sum(axis=0) / w_sum
-    return ame, float(np.sqrt(max(float(delta_var(grad, cov)), 0.0)))
+def _se(grad: np.ndarray, cov: np.ndarray) -> np.ndarray:
+    """Delta-method SEs, one per row of ``grad``; NaN where it touches an unidentified coefficient."""
+    return np.sqrt(np.maximum(delta_var(np.atleast_2d(grad), cov), 0.0))
 
 
 def _categorical_contrasts(
     fit: GLMFit,
+    resp: Response,
     data: pl.DataFrame,
     var: str,
     info: dict,
     *,
-    beta_vec: np.ndarray,
-    cov: np.ndarray,
     weights: np.ndarray,
     w_sum: float,
 ) -> tuple[list[str], np.ndarray, np.ndarray]:
@@ -469,8 +476,8 @@ def _categorical_contrasts(
 
         d(AME_k)/dbeta = mean_w[ mu'(eta_k) x_k - mu'(eta_ref) x_ref ]
 
-    Matches `avg_slopes()` in R marginaleffects, which reports the same
-    quantity for a factor under the label "k - ref".
+    per outcome. Matches `avg_slopes()` in R marginaleffects, which reports
+    the same quantity for a factor under the label "k - ref".
     """
     levels = list(info.get("levels") or [])
     labels = info.get("labels") or {}
@@ -492,63 +499,67 @@ def _categorical_contrasts(
 
     offset = offset_values(fit, data)
 
-    def _counterfactual(level: object) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _counterfactual(level: object) -> tuple[np.ndarray, np.ndarray]:
         X = prediction_matrix(_assign(data, fit, {var: level}), fit)
-        eta = X @ beta_vec + offset
-        return link_inverse(fit.link, eta), link_mu_eta(fit.link, eta), X
+        return resp.values(X, offset), resp.grad(X, offset, weights)
 
-    mu_ref, dmu_ref, X_ref = _counterfactual(ref)
-    base_grad = (weights * dmu_ref)[:, None] * X_ref
+    mu_ref, grad_ref = _counterfactual(ref)
+    margins, se = [], []
+    for level in others:
+        mu_k, grad_k = _counterfactual(level)
+        margins.append(weights @ (mu_k - mu_ref) / w_sum)
+        se.append(_se((grad_k - grad_ref) / w_sum, resp.cov))
 
-    margins = np.zeros(len(others))
-    se = np.zeros(len(others))
-
-    for i, level in enumerate(others):
-        mu_k, dmu_k, X_k = _counterfactual(level)
-        margins[i] = float(np.sum(weights * (mu_k - mu_ref)) / w_sum)
-        grad = ((weights * dmu_k)[:, None] * X_k - base_grad).sum(axis=0) / w_sum
-        se[i] = float(np.sqrt(max(float(delta_var(grad, cov)), 0.0)))
-
-    return [f"{text(lv)} - {text(ref)}" for lv in others], margins, se
+    return [f"{text(lv)} - {text(ref)}" for lv in others], np.array(margins), np.array(se)
 
 
 def _with_ci(
     fit: GLMFit,
+    resp: Response,
     term: str,
     margins: np.ndarray,
     se: np.ndarray,
     *,
-    df: float,
     alpha: float,
     margin_type: str,
+    keep: list[int],
     at: dict[str, np.ndarray] | None = None,
     contrast: np.ndarray | None = None,
 ) -> GLMMargins:
+    """
+    One margin per row of ``margins`` (cells x outcomes) and kept outcome,
+    the outcome varying fastest; ``at`` and ``contrast`` are per cell.
+    """
     from scipy import stats
 
-    t_crit = stats.t.ppf(1 - alpha / 2, df)
+    m, s = margins[:, keep].ravel(), se[:, keep].ravel()
+    per_cell = len(keep)
+    t_crit = stats.t.ppf(1 - alpha / 2, resp.df)
+    outcome = None
+    if resp.outcomes is not None:
+        outcome = np.tile(np.asarray(resp.outcomes)[keep], margins.shape[0])
     return GLMMargins(
         y=fit.y,
         term=term,
-        at=at,
-        contrast=contrast,
-        est=margins,
-        se=se,
-        lci=margins - t_crit * se,
-        uci=margins + t_crit * se,
-        df=df,
+        at=None if at is None else {k: np.repeat(v, per_cell) for k, v in at.items()},
+        contrast=None if contrast is None else np.repeat(contrast, per_cell),
+        est=m,
+        se=s,
+        lci=m - t_crit * s,
+        uci=m + t_crit * s,
+        df=resp.df,
         alpha=alpha,
         margin_type=margin_type,
+        outcome=outcome,
     )
 
 
-def _fitted_parts(fit: GLMFit) -> tuple[GLMFit, pl.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
-    """The fit, its frame and weights, beta and V(beta)."""
+def _fitted_parts(fit: GLMFit) -> tuple[pl.DataFrame, np.ndarray, Response]:
+    """The fit's frame and weights, and its outcomes' predictions."""
     if fit.covariance is None:
         raise ValueError("Covariance matrix not available")
     data, weights = _fitted_frame(fit)
-    beta_vec = np.array([c.est for c in fit.coefs])
-    return fit, data, weights, beta_vec, fit.covariance
+    return data, weights, response_of(fit)
 
 
 # =============================================================================
@@ -670,6 +681,7 @@ def compute_predictive_margins(
     variable: str,
     at_values: list | np.ndarray,
     alpha: float = 0.05,
+    keep: list[int] | None = None,
 ) -> GLMMargins:
     """
     Compute predictive margins at specific values of a variable.
@@ -681,13 +693,13 @@ def compute_predictive_margins(
     g = sum_i w_i mu'(eta_i) x_i / sum_i w_i  (Stata ``margins``
     convention; covariates treated as fixed).
     """
-    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
+    data, weights, resp = _fitted_parts(fit)
     at_values = np.asarray(at_values)
 
     # The single-column fast path is only valid when `variable` is a plain
     # feature column that appears in no interaction term; otherwise the
     # interaction columns must be rebuilt from the counterfactual data.
-    terms = fit.keys()
+    terms = [c.term for c in fit.coefs]
     col_idx = terms.index(variable) if variable in terms else None
     in_interaction = any(":" in t and variable in t.split(":") for t in terms)
     if col_idx is not None and not in_interaction:
@@ -702,76 +714,84 @@ def compute_predictive_margins(
         def design(value: object) -> np.ndarray:
             return prediction_matrix(_assign(data, fit, {variable: value}), fit)
 
-    margins, se = _average_predictions(fit, data, weights, beta_vec, cov, map(design, at_values))
+    margins, se = _average_predictions(fit, resp, data, weights, map(design, at_values))
     return _with_ci(
         fit,
+        resp,
         variable,
         margins,
         se,
-        df=_model_df(fit),
         alpha=alpha,
         margin_type="predictive",
+        keep=_all(resp) if keep is None else keep,
         at={variable: at_values},
     )
 
 
 def compute_joint_predictive_margins(
-    fit: GLMFit, spec: _AtSpec, alpha: float = 0.05
+    fit: GLMFit, spec: _AtSpec, alpha: float = 0.05, keep: list[int] | None = None
 ) -> GLMMargins:
     """Predictive margins with several variables set together, one row per cell."""
-    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
+    data, weights, resp = _fitted_parts(fit)
     designs = (
         prediction_matrix(_assign(data, fit, dict(zip(spec.names, cell))), fit)
         for cell in spec.cells
     )
-    margins, se = _average_predictions(fit, data, weights, beta_vec, cov, designs)
+    margins, se = _average_predictions(fit, resp, data, weights, designs)
     return _with_ci(
         fit,
+        resp,
         spec.term,
         margins,
         se,
-        df=_model_df(fit),
         alpha=alpha,
         margin_type="predictive",
+        keep=_all(resp) if keep is None else keep,
         at={name: spec.column(j) for j, name in enumerate(spec.names)},
     )
 
 
+def _all(resp: Response) -> list[int]:
+    return list(range(1 if resp.outcomes is None else len(resp.outcomes)))
+
+
 def _average_predictions(
     fit: GLMFit,
+    resp: Response,
     data: pl.DataFrame,
     weights: np.ndarray,
-    beta_vec: np.ndarray,
-    cov: np.ndarray,
     designs,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Weighted mean prediction and its delta-method SE for each design matrix."""
+    """Weighted mean prediction of each outcome and its delta-method SE, per design matrix."""
     # Counterfactual rows are the fitted rows with columns overwritten, so the
     # offset is the same for every design.
     offset = offset_values(fit, data)
     w_sum = weights.sum()
     margins, se = [], []
     for X_cf in designs:
-        eta = X_cf @ beta_vec + offset
-        margins.append(np.sum(weights * link_inverse(fit.link, eta)) / w_sum)
-        grad = (weights * link_mu_eta(fit.link, eta)) @ X_cf / w_sum
-        se.append(np.sqrt(max(float(delta_var(grad, cov)), 0.0)))
-    return np.asarray(margins, dtype=float), np.asarray(se, dtype=float)
+        margins.append(weights @ resp.values(X_cf, offset) / w_sum)
+        se.append(_se(resp.grad(X_cf, offset, weights) / w_sum, resp.cov))
+    n_out = len(_all(resp))
+    return (
+        np.asarray(margins, dtype=float).reshape(-1, n_out),
+        np.asarray(se, dtype=float).reshape(-1, n_out),
+    )
 
 
 def compute_average_marginal_effects(
     fit: GLMFit,
     variables: list[str] | None = None,
     alpha: float = 0.05,
+    keep: list[int] | None = None,
 ) -> ResultList[GLMMargins]:
     """
     Compute average marginal effects: a derivative for a continuous
     predictor, a contrast per non-reference level for a categorical one.
     SEs use the delta method over the design-based V(beta).
     """
-    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
+    data, weights, resp = _fitted_parts(fit)
+    keep = _all(resp) if keep is None else keep
     w_sum = weights.sum()
-    df = _model_df(fit)
     term_info = fit._term_info or {}
 
     if variables is None:
@@ -783,20 +803,22 @@ def compute_average_marginal_effects(
     else:
         variables = _validate_ame_variables(fit, variables)
 
-    pieces = _link_pieces(fit, data, beta_vec)
-    kw = dict(beta_vec=beta_vec, cov=cov, weights=weights, w_sum=w_sum)
+    X = prediction_matrix(data, fit)
+    kw = dict(weights=weights, w_sum=w_sum)
 
     results = []
     for var in variables:
         info = term_info.get(var) or {}
         if info.get("type") == "categorical":
-            labels, m, s = _categorical_contrasts(fit, data, var, info, **kw)
+            labels, m, s = _categorical_contrasts(fit, resp, data, var, info, **kw)
             contrast = np.array(labels, dtype=object)
         else:
-            ame, se_val = _continuous_ame(fit, data, var, pieces, **kw)
-            m, s, contrast = np.array([ame]), np.array([se_val]), None
+            ame, se_val = _continuous_ame(fit, resp, data, X, var, **kw)
+            m, s, contrast = ame[None, :], se_val[None, :], None
         results.append(
-            _with_ci(fit, var, m, s, df=df, alpha=alpha, margin_type="ame", contrast=contrast)
+            _with_ci(
+                fit, resp, var, m, s, alpha=alpha, margin_type="ame", keep=keep, contrast=contrast
+            )
         )
     return ResultList(results)
 
@@ -806,6 +828,7 @@ def compute_conditional_effects(
     variables: list[str],
     specs: list[_AtSpec],
     alpha: float = 0.05,
+    keep: list[int] | None = None,
 ) -> ResultList[GLMMargins]:
     """
     Average marginal effects with the `at` variables set to each cell on
@@ -814,12 +837,12 @@ def compute_conditional_effects(
     """
     from svy.errors._model import ModelError
 
-    fit, data, weights, beta_vec, cov = _fitted_parts(fit)
+    data, weights, resp = _fitted_parts(fit)
+    keep = _all(resp) if keep is None else keep
     w_sum = weights.sum()
-    df = _model_df(fit)
     term_info = fit._term_info or {}
     variables = _validate_ame_variables(fit, variables)
-    kw = dict(beta_vec=beta_vec, cov=cov, weights=weights, w_sum=w_sum)
+    kw = dict(weights=weights, w_sum=w_sum)
 
     results = []
     for var in variables:
@@ -843,29 +866,30 @@ def compute_conditional_effects(
                 )
             labels: list[str] = []
             rows: list[tuple] = []
-            margins: list[float] = []
-            ses: list[float] = []
+            margins: list[np.ndarray] = []
+            ses: list[np.ndarray] = []
             for cell in spec.cells:
                 cf = _assign(data, fit, dict(zip(spec.names, cell)))
                 if is_cat:
-                    lab, m, s = _categorical_contrasts(fit, cf, var, info, **kw)
+                    lab, m, s = _categorical_contrasts(fit, resp, cf, var, info, **kw)
                     labels.extend(lab)
                 else:
-                    pieces = _link_pieces(fit, cf, beta_vec)
-                    ame, se_val = _continuous_ame(fit, cf, var, pieces, **kw)
-                    m, s = np.array([ame]), np.array([se_val])
+                    X = prediction_matrix(cf, fit)
+                    ame, se_val = _continuous_ame(fit, resp, cf, X, var, **kw)
+                    m, s = ame[None, :], se_val[None, :]
                 rows.extend([cell] * len(m))
                 margins.extend(m)
                 ses.extend(s)
             results.append(
                 _with_ci(
                     fit,
+                    resp,
                     var,
                     np.asarray(margins, dtype=float),
                     np.asarray(ses, dtype=float),
-                    df=df,
                     alpha=alpha,
                     margin_type="ame",
+                    keep=keep,
                     contrast=np.array(labels, dtype=object) if is_cat else None,
                     at={
                         name: np.asarray([r[j] for r in rows]) for j, name in enumerate(spec.names)
@@ -886,14 +910,15 @@ def margins(
     variables: str | Sequence[str] | None = None,
     *,
     alpha: float,
+    keep: list[int] | None = None,
 ) -> GLMMargins | ResultList[GLMMargins]:
     """
     Compute marginal effects or predictive margins.
 
     Parameters
     ----------
-    fit : GLMFit
-        Fitted GLM model.
+    fit : GLMFit or OrdinalFit
+        Fitted model.
     at : dict, optional
         Values to set on every fitted row, one margin per key. A string key
         sets one variable to each value: ``{"meals": [20, 50, 80]}``. A tuple
@@ -906,6 +931,8 @@ def margins(
         are taken at each `at` cell instead of over the observed values.
     alpha : float
         Significance level for confidence intervals.
+    keep : list of int, optional
+        Positions of the outcomes to report on a multi-level fit; None for all.
 
     Returns
     -------
@@ -926,14 +953,14 @@ def margins(
     names = [variables] if isinstance(variables, str) else variables
 
     if at is None:
-        results = compute_average_marginal_effects(fit, names, alpha)
+        results = compute_average_marginal_effects(fit, names, alpha, keep)
     elif names is not None:
-        results = compute_conditional_effects(fit, names, _parse_at(fit, at), alpha)
+        results = compute_conditional_effects(fit, names, _parse_at(fit, at), alpha, keep)
     else:
         results = [
-            compute_predictive_margins(fit, spec.key, [c[0] for c in spec.cells], alpha)
+            compute_predictive_margins(fit, spec.key, [c[0] for c in spec.cells], alpha, keep)
             if isinstance(spec.key, str)
-            else compute_joint_predictive_margins(fit, spec, alpha)
+            else compute_joint_predictive_margins(fit, spec, alpha, keep)
             for spec in _parse_at(fit, at)
         ]
     if one_term:

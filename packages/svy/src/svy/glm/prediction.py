@@ -31,7 +31,10 @@ log = logging.getLogger(__name__)
 
 
 class GLMPred(msgspec.Struct, frozen=True):
-    """Prediction results from a fitted GLM."""
+    """
+    Prediction results from a fitted model: one row per row of ``new_data``,
+    or per (row, outcome level) on a multi-level fit, the level varying fastest.
+    """
 
     __getattr__ = guided_getattr("GLMPred", "GLMPred")
 
@@ -44,10 +47,30 @@ class GLMPred(msgspec.Struct, frozen=True):
     alpha: float
     residuals: np.ndarray | None = None
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
+    #: The outcome level each row predicts; None on a GLM fit.
+    level: np.ndarray | None = None
 
     def to_polars(self) -> pl.DataFrame:
-        """One row per row of ``new_data``, in its order; ``row`` is the position."""
+        """
+        One row per row of ``new_data``, in its order (per row and ``level`` on
+        a multi-level fit); ``row`` is the position in ``new_data``.
+        """
         return glm_pred_frame(self)
+
+    def _title(self) -> str:
+        what = "GLM Predictions" if self.level is None else "Predicted probabilities"
+        return f"{what} ({_fmt_conf_pct(self.alpha)}% CI)"
+
+    def _level_rows(self) -> list[tuple[str, str, str, str]]:
+        """Header rows of a multi-level prediction: the mean probability and SE per level."""
+        levels = list(dict.fromkeys(self.level.tolist()))  # type: ignore[union-attr]
+        rows = [("n", str(len(self) // max(1, len(levels))), "DF", f"{self.df:.1f}")]
+        for lv in levels:
+            at = self.level == lv  # type: ignore[union-attr]
+            rows.append(
+                (f"P({lv})", f"{self.est[at].mean():.4f}", "Mean SE", f"{self.se[at].mean():.4f}")
+            )
+        return rows
 
     def __len__(self) -> int:
         return len(self.est)
@@ -57,8 +80,6 @@ class GLMPred(msgspec.Struct, frozen=True):
 
     def __plain_str__(self) -> str:
         """Plain-text fallback when rich is not installed. Never calls str(self)."""
-        conf_pct = _fmt_conf_pct(self.alpha)
-
         _L, _V, _R = 10, 10, 10
 
         def _row(lbl, val, rbl="", rval=""):
@@ -66,8 +87,11 @@ class GLMPred(msgspec.Struct, frozen=True):
             right = f"  {rbl:<{_R}}: {rval}" if rbl else ""
             return f"  {left}{right}".rstrip()
 
+        if self.level is not None:
+            lines = [self._title()] + [_row(*r) for r in self._level_rows()]
+            return "\n".join([*lines, "", "  Use .to_polars() for full results"])
         lines = [
-            f"GLM Predictions ({conf_pct}% CI)",
+            self._title(),
             _row("n", len(self), "DF", f"{self.df:.1f}"),
             _row("Mean ŷ", f"{self.est.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}"),
             _row("Min ŷ", f"{self.est.min():.4f}", "Max ŷ", f"{self.est.max():.4f}"),
@@ -87,19 +111,26 @@ class GLMPred(msgspec.Struct, frozen=True):
     def __repr__(self) -> str:
         conf_pct = _fmt_conf_pct(self.alpha)
         res_str = ", with residuals" if self.residuals is not None else ""
+        if self.level is not None:
+            res_str += f", {len(set(self.level.tolist()))} levels"
         return f"GLMPred(n={len(self)}, {conf_pct}% CI, df={self.df:.1f}{res_str})"
 
     def __rich_console__(self, console, options):
         from rich.table import Table as RTable
         from rich.text import Text
 
-        conf_pct = _fmt_conf_pct(self.alpha)
-
         grid = RTable.grid(padding=(0, 2))
         grid.add_column(style="bold")
         grid.add_column(justify="right")
         grid.add_column(style="bold")
         grid.add_column(justify="right")
+
+        if self.level is not None:
+            for r in self._level_rows():
+                grid.add_row(*r)
+            children = [grid, Text(""), Text("Use .to_polars() for full results", style="dim")]
+            yield make_panel(children, title=self._title(), obj=self, kind="estimate")
+            return
 
         grid.add_row("n", str(len(self)), "DF", f"{self.df:.1f}")
         grid.add_row("Mean ŷ", f"{self.est.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}")
@@ -114,17 +145,20 @@ class GLMPred(msgspec.Struct, frozen=True):
             )
 
         children = [grid, Text(""), Text("Use .to_polars() for full results", style="dim")]
-        title = f"GLM Predictions ({conf_pct}% CI)"
-        yield make_panel(children, title=title, obj=self, kind="estimate")
+        yield make_panel(children, title=self._title(), obj=self, kind="estimate")
 
 
 def glm_pred_frame(r: Any) -> pl.DataFrame:
     """The table of a ``GLMPred``, shared with its serialized form (same field names)."""
     n = len(r.est)
+    level = getattr(r, "level", None)
+    per_row = 1 if level is None else max(1, len(dict.fromkeys(list(level))))
     data: dict[str, Any] = {
-        "row": pl.Series(np.arange(n), dtype=pl.UInt32),
+        "row": pl.Series(np.arange(n // per_row).repeat(per_row), dtype=pl.UInt32),
         "y_var": pl.Series([r.y] * n, dtype=pl.String),
     }
+    if level is not None:
+        data["level"] = pl.Series(level)
     numbers = {"est": r.est, "se": r.se, "lci": r.lci, "uci": r.uci}
     if r.residuals is not None:
         numbers["residuals"] = r.residuals
@@ -176,4 +210,34 @@ def predict(fit: GLMFit, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
         alpha=alpha,
         residuals=residuals,
         variance=fit.variance,
+    )
+
+
+def predict_levels(fit: Any, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
+    """The probability of each outcome level of a multi-level fit, with symmetric t intervals."""
+    from scipy import stats
+
+    from svy.glm._response import response_of
+
+    if not isinstance(new_data, pl.DataFrame):
+        raise ModelError.invalid_type(
+            where="GLM.predict", param="new_data", got=new_data, expected="a polars DataFrame"
+        )
+    resp = response_of(fit)
+    X = prediction_matrix(new_data, fit)
+    offset = offset_values(fit, new_data)
+    est = resp.values(X, offset).ravel()  # type: ignore[attr-defined]
+    grads = resp.row_grads(X, offset)  # type: ignore[attr-defined]
+    se = np.sqrt(np.maximum(delta_var(grads.reshape(-1, grads.shape[-1]), resp.cov), 0.0))
+    t_crit = stats.t.ppf(1 - alpha / 2, resp.df)
+    return GLMPred(
+        y=fit.y,
+        est=est,
+        se=se,
+        lci=est - t_crit * se,
+        uci=est + t_crit * se,
+        df=resp.df,
+        alpha=alpha,
+        variance=fit.variance,
+        level=np.tile(np.asarray(resp.outcomes), new_data.height),
     )

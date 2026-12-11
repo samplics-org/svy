@@ -563,6 +563,8 @@ class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
     lci: list[float]
     uci: list[float]
     residuals: list[float] | None = None
+    #: The outcome level of each row on a multi-level fit; None on a GLM.
+    level: list[CatValue] | None = None
 
 
 @_kinded("describe")
@@ -607,6 +609,8 @@ class GLMMarginsData(msgspec.Struct, kw_only=True, frozen=True):
     alpha: float
     margin_type: str
     variance: str = "Taylor"
+    #: The outcome level of each row on a multi-level fit; None on a GLM.
+    outcome: list[CatValue] | None = None
 
 
 @_kinded("sample_size")

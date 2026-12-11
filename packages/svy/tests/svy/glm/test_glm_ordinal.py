@@ -15,7 +15,7 @@ from scipy import stats
 import svy
 
 from svy.core.repwgts import JackknifeWgts
-from svy.errors import Code, ExperimentalWarning, ModelError, UnknownNameError
+from svy.errors import Code, ExperimentalWarning, ModelError
 from svy.serialize import from_json, to_json, to_polars
 
 
@@ -505,10 +505,13 @@ def test_serialized_labels_and_findings():
     assert [w.code for w in data.findings] == [Code.ORDINAL_NOT_CONVERGED, Code.EXPERIMENTAL]
 
 
-def test_predict_and_margins_are_not_there_yet(fit):
-    for name in ("predict", "margins"):
-        with pytest.raises(UnknownNameError):
-            getattr(fit, name)
+def test_predict_and_margins_return_glm_results(fit):
+    pred = fit.predict(pl.DataFrame({"x": [0.0], "g": ["b"]}))
+    assert isinstance(pred, svy.glm.GLMPred)
+    assert pred.level.tolist() == [1, 2, 3, 4]
+    marg = fit.margins(variables="x")
+    assert isinstance(marg, svy.glm.GLMMargins)
+    assert marg.outcome.tolist() == [1, 2, 3, 4]
 
 
 def test_method_and_result_are_experimental():

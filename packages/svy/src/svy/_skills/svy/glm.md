@@ -64,7 +64,8 @@ linear = sample.glm.continuous(y="income", x=["age", svy.Cat("region")])
 `OrdinalFit`: slopes in `coefs`, cut points (`"None|Primary"`, ...) in `cuts`,
 `to_polars(component="coefs" | "cuts" | "stats")`. A numeric outcome needs no
 `Ord`; a text one needs `levels=` for its order. svy's `loglog` is R
-`svyolr(method="cloglog")`. It has no `predict()` or `margins()` yet.
+`svyolr(method="cloglog")`. `predict(new_data)` gives each level's probability (a
+`level` column); `margins(..., outcome=)` works per level (an `outcome` column).
 
 ## Unordered outcomes
 
