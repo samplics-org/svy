@@ -22,6 +22,7 @@ from svy.glm.base import (
     _level_labels,
     _not_identified,
     _ref_from_label,
+    _require_terms,
     _wald_tests,
     rs,
 )
@@ -155,6 +156,8 @@ def fit_multinomial(
         drop_nulls=drop_nulls,
         y_numeric=False,
     )
+    if not intercept:
+        _require_terms(mf.feature_names, caller=caller)
     levels = _outcome_levels(name, mf.df, mf.level_df, caller=caller)
     value_labels = glm._sample.meta._resolve(name)
     base = _base_level(term, levels, value_labels, caller=caller)

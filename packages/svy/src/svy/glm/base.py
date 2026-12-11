@@ -251,6 +251,19 @@ def _check_controls(*, alpha: float, tol: float, max_iter: int, caller: str) -> 
     return alpha
 
 
+def _require_terms(terms: Sequence[str], *, caller: str) -> None:
+    """Refuse a model with no column to fit: no intercept and no predictor."""
+    if terms:
+        return
+    raise ModelError.invalid_value(
+        where=caller,
+        param="intercept",
+        got=False,
+        detail="The model has no intercept and no predictor, so there is nothing to estimate.",
+        hint="Pass x=[...], or leave intercept=True.",
+    )
+
+
 def _residual_df(design_df: float, k: int) -> float:
     """R svyglm's ``degf(design) - (k - 1)``; NaN when nothing is left, so tests are NaN."""
     df = design_df - (k - 1)
@@ -947,6 +960,7 @@ class GLM:
             method=method,
             drop_nulls=drop_nulls,
         )
+        _require_terms(mf.feature_names, caller=caller)
         prep, df, eng_df, level_df, dom_col = mf.prep, mf.df, mf.eng_df, mf.level_df, mf.dom_col
         w_col, w_f, s_f, p_f, off_f = mf.w_col, mf.w_f, mf.s_f, mf.p_f, mf.off_f
         rep_cols, rep_f, _rep, design0 = mf.rep_cols, mf.rep_f, mf.rep, self._sample._design
@@ -1268,6 +1282,16 @@ class GLM:
         # Collect x column names for prepare_data extra_cols
         feature_specs = list(x) if x else []
         x_cols = self._collect_feature_cols(feature_specs, caller=caller)
+        if y in x_cols:
+            raise ModelError.ValueError(
+                title="Outcome among the predictors",
+                detail=f"{y!r} is the outcome and also a term of x; a column cannot predict itself.",
+                code=Code.DUPLICATE_TERM,
+                where=caller,
+                param="x",
+                got=y,
+                hint=f"Remove {y!r} from x.",
+            )
 
         # The offset column must survive prepare_data's projection too. It is
         # data, not a feature: no coefficient is fitted for it, so it stays out

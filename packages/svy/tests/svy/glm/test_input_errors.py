@@ -122,6 +122,65 @@ def test_text_predictor_needs_cat(sample):
     assert "svy.Cat('g')" in e.hint
 
 
+@pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
+@pytest.mark.parametrize(
+    "method, y",
+    [
+        ("continuous", "yc"),
+        ("binary", "y"),
+        ("count", "cnt"),
+        ("ordinal", "cnt"),
+        ("multinomial", "cnt"),
+    ],
+)
+@pytest.mark.parametrize(
+    "term",
+    [
+        lambda y: y,
+        lambda y: svy.Cat(y),
+        lambda y: svy.Cross("x", y),
+        lambda y: svy.Cross(svy.Cat("g"), svy.Cat(y)),
+    ],
+    ids=["name", "Cat", "Cross", "Cross of Cat"],
+)
+def test_outcome_among_the_predictors(sample, method, y, term):
+    e = _raises(
+        ModelError,
+        ValueError,
+        Code.DUPLICATE_TERM,
+        lambda: getattr(sample.glm, method)(y, x=["x", term(y)]),
+        param="x",
+        says=f"{y!r} is the outcome",
+    )
+    assert e.where == f"GLM.{method}"
+    assert e.got == y
+
+
+@pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
+@pytest.mark.parametrize(
+    "fit, where",
+    [
+        (lambda s: s.glm.continuous("yc", intercept=False), "GLM.continuous"),
+        (lambda s: s.glm.binary("y", x=[], intercept=False), "GLM.binary"),
+        (lambda s: s.glm.count("cnt", intercept=False), "GLM.count"),
+        (lambda s: s.glm.multinomial("cnt", intercept=False), "GLM.multinomial"),
+        (lambda s: s.glm.multinomial("cnt", x=[], intercept=False), "GLM.multinomial"),
+    ],
+    ids=["continuous", "binary", "count", "multinomial", "multinomial x=[]"],
+)
+def test_model_without_intercept_or_predictor(sample, fit, where):
+    e = _raises(
+        ModelError,
+        ValueError,
+        Code.INVALID_VALUE,
+        lambda: fit(sample),
+        param="intercept",
+        says="nothing to estimate",
+    )
+    assert e.where == where
+    assert "x=[...]" in e.hint
+
+
 def test_one_iteration_is_allowed(sample):
     with pytest.warns(svy.errors.ModelWarning, match="GLM_NOT_CONVERGED"):
         sample.glm.binary("y", x=["x"], max_iter=1)
