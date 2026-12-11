@@ -131,7 +131,7 @@ _MOVED: dict[str, str] = {
         ],
         "svy.estimation",
     ),
-    **dict.fromkeys(["GLM", "GLMFit", "GLMPred", "OrdinalFit"], "svy.glm"),
+    **dict.fromkeys(["GLM", "GLMFit", "GLMPred", "MultinomialFit", "OrdinalFit"], "svy.glm"),
     **dict.fromkeys(enums.__all__, "svy.enums"),
     **dict.fromkeys(
         ["Category", "DF", "DT", "Number", "Target", "RepWgts", "Feature"], "svy.typing"

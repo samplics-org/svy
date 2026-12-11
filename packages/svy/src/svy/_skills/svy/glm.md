@@ -22,6 +22,7 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 | `binary(y, x=, link=)` | 0/1 outcome: binomial, logit link by default |
 | `count(y, x=, family=, link=, theta=)` | count outcome: poisson (default), negative_binomial |
 | `ordinal(y, x=, link=)` | ordered outcome, 3+ levels: cumulative logit (default), probit, cloglog, loglog, cauchit; experimental |
+| `multinomial(y, x=, intercept=)` | unordered outcome, 3+ levels: baseline-category logit, base via `svy.Cat(y, ref=)`; experimental |
 | `to_polars()` | coefficient table |
 | `term_test(term)` | design-based F test of one (multi-level) term |
 | `contrast(...)` | linear combinations of coefficients, with `svy.estd` |
@@ -64,6 +65,15 @@ linear = sample.glm.continuous(y="income", x=["age", svy.Cat("region")])
 `to_polars(component="coefs" | "cuts" | "stats")`. A numeric outcome needs no
 `Ord`; a text one needs `levels=` for its order. svy's `loglog` is R
 `svyolr(method="cloglog")`. It has no `predict()` or `margins()` yet.
+
+## Unordered outcomes
+
+`sample.glm.multinomial(svy.Cat("mode", ref="car"), x=["age"])` fits
+`log P(Y = j) / P(Y = car) = x'b_j` and returns a `MultinomialFit`: `coefs`
+maps each non-base level to its equation, `keys()` are `(level, term)`,
+`term_test("age")` tests every equation, `style(exponentiate=True)` shows
+relative-risk ratios. Inference uses the design df, as Stata `svy: mlogit`.
+It has no `predict()` or `margins()` yet.
 
 ## After fitting
 

@@ -68,6 +68,8 @@
    "GLMMargins": "svy.glm.GLMMargins",
    "GLMPred": "svy.glm.GLMPred",
    "GLMStats": "svy.glm.GLMStats",
+   "MultinomialFit": "svy.glm.MultinomialFit",
+   "MultinomialStats": "svy.glm.MultinomialStats",
    "OrdinalFit": "svy.glm.OrdinalFit",
    "OrdinalStats": "svy.glm.OrdinalStats",
    "ResultList": "svy.estimation.ResultList"
@@ -146,6 +148,9 @@
    "LevelLabelData": "svy.serialize.LevelLabelData",
    "META_SCHEMA_VERSION": "svy.serialize.META_SCHEMA_VERSION",
    "MetaData": "svy.serialize.MetaData",
+   "MultinomialEquationData": "svy.serialize.MultinomialEquationData",
+   "MultinomialFitData": "svy.serialize.MultinomialFitData",
+   "MultinomialStatsData": "svy.serialize.MultinomialStatsData",
    "OrdinalFitData": "svy.serialize.OrdinalFitData",
    "OrdinalStatsData": "svy.serialize.OrdinalStatsData",
    "ParamEstData": "svy.serialize.ParamEstData",
@@ -7664,6 +7669,11 @@
     "MARGINS_NO_EFFECT": "'MARGINS_NO_EFFECT'",
     "MARGINS_UNKNOWN_VARIABLE": "'MARGINS_UNKNOWN_VARIABLE'",
     "MODEL_NOT_FITTED": "'MODEL_NOT_FITTED'",
+    "MULTINOMIAL_EMPTY_LEVEL": "'MULTINOMIAL_EMPTY_LEVEL'",
+    "MULTINOMIAL_NOT_CONVERGED": "'MULTINOMIAL_NOT_CONVERGED'",
+    "MULTINOMIAL_SEPARATION": "'MULTINOMIAL_SEPARATION'",
+    "MULTINOMIAL_TOO_FEW_LEVELS": "'MULTINOMIAL_TOO_FEW_LEVELS'",
+    "MULTINOMIAL_Y_ORDERED": "'MULTINOMIAL_Y_ORDERED'",
     "NB_REPLICATE_THETA": "'NB_REPLICATE_THETA'",
     "NB_THETA_INVALID": "'NB_THETA_INVALID'",
     "NB_THETA_UNDEFINED": "'NB_THETA_UNDEFINED'",
@@ -22772,6 +22782,66 @@
      ],
      "returns": "GLMFit"
     },
+    "multinomial": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str | Cat"
+      },
+      {
+       "name": "x",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Sequence[Feature] | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      },
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "WhereArg"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "default": "'taylor'",
+       "annotation": "Literal['taylor', 'replication']"
+      },
+      {
+       "name": "drop_nulls",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "tol",
+       "kind": "keyword_only",
+       "default": "1e-08",
+       "annotation": "float"
+      },
+      {
+       "name": "max_iter",
+       "kind": "keyword_only",
+       "default": "100",
+       "annotation": "int"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "0.05",
+       "annotation": "float"
+      }
+     ],
+     "returns": "MultinomialFit",
+     "experimental": true
+    },
     "ordinal": {
      "kind": "method",
      "params": [
@@ -23523,6 +23593,286 @@
     "theta_se": {
      "kind": "field",
      "annotation": "float | None"
+    },
+    "wald": {
+     "kind": "field",
+     "annotation": "FDist"
+    },
+    "wald_adj": {
+     "kind": "field",
+     "annotation": "FDist"
+    }
+   }
+  },
+  "svy.glm.MultinomialFit": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "base",
+      "kind": "positional_or_keyword",
+      "annotation": "Any"
+     },
+     {
+      "name": "levels",
+      "kind": "positional_or_keyword",
+      "annotation": "tuple[Any, ...]"
+     },
+     {
+      "name": "stats",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.glm.MultinomialStats"
+     },
+     {
+      "name": "coefs",
+      "kind": "positional_or_keyword",
+      "default": "<factory>",
+      "annotation": "dict[Any, list[svy.glm.GLMCoef]]"
+     },
+     {
+      "name": "covariance",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "alpha",
+      "kind": "positional_or_keyword",
+      "default": "0.05",
+      "annotation": "float"
+     },
+     {
+      "name": "variance",
+      "kind": "positional_or_keyword",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "findings",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[svy.SvyWarning, ...]"
+     },
+     {
+      "name": "_term_info",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "dict | None"
+     },
+     {
+      "name": "_level_labels",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "dict | None"
+     },
+     {
+      "name": "_exponentiate",
+      "kind": "positional_or_keyword",
+      "default": "False",
+      "annotation": "bool"
+     },
+     {
+      "name": "_decimals",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | None"
+     },
+     {
+      "name": "_print_width",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | None"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "base": {
+     "kind": "field",
+     "annotation": "Any"
+    },
+    "coefs": {
+     "kind": "field",
+     "annotation": "dict[Any, list[GLMCoef]]"
+    },
+    "contrast": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "contrasts",
+       "kind": "positional_or_keyword",
+       "annotation": "Mapping[Any, Any] | ContrastExpr"
+      },
+      {
+       "name": "alpha",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      }
+     ],
+     "returns": "Contrast"
+    },
+    "covariance": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
+    },
+    "findings": {
+     "kind": "field",
+     "annotation": "tuple[SvyWarning, ...]"
+    },
+    "keys": {
+     "kind": "method",
+     "params": [],
+     "returns": "list[tuple[Any, str]]"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "tuple[Any, ...]"
+    },
+    "stats": {
+     "kind": "field",
+     "annotation": "MultinomialStats"
+    },
+    "style": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      },
+      {
+       "name": "decimals",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "int | None"
+      },
+      {
+       "name": "print_width",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "int | None"
+      }
+     ],
+     "returns": "MultinomialFit"
+    },
+    "term_test": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "term",
+       "kind": "positional_or_keyword",
+       "annotation": "str | Cat"
+      }
+     ],
+     "returns": "FDist"
+    },
+    "to_polars": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "component",
+       "kind": "keyword_only",
+       "default": "'coefs'",
+       "annotation": "Literal['coefs', 'stats']"
+      },
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "pl.DataFrame"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   },
+   "experimental": true
+  },
+  "svy.glm.MultinomialStats": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "n",
+      "kind": "positional_or_keyword",
+      "annotation": "int"
+     },
+     {
+      "name": "wald",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.core.FDist"
+     },
+     {
+      "name": "wald_adj",
+      "kind": "positional_or_keyword",
+      "annotation": "svy.core.FDist"
+     },
+     {
+      "name": "deviance",
+      "kind": "positional_or_keyword",
+      "annotation": "float"
+     },
+     {
+      "name": "iterations",
+      "kind": "positional_or_keyword",
+      "annotation": "int"
+     },
+     {
+      "name": "converged",
+      "kind": "positional_or_keyword",
+      "annotation": "bool"
+     }
+    ]
+   },
+   "attributes": {
+    "converged": {
+     "kind": "field",
+     "annotation": "bool"
+    },
+    "deviance": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "iterations": {
+     "kind": "field",
+     "annotation": "int"
+    },
+    "n": {
+     "kind": "field",
+     "annotation": "int"
     },
     "wald": {
      "kind": "field",
@@ -27447,6 +27797,241 @@
     }
    }
   },
+  "svy.serialize.MultinomialEquationData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "outcome",
+      "kind": "keyword_only",
+      "annotation": "str | int | float | bool"
+     },
+     {
+      "name": "coefs",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.serialize.GLMCoefData]"
+     }
+    ]
+   },
+   "attributes": {
+    "coefs": {
+     "kind": "field",
+     "annotation": "list[GLMCoefData]"
+    },
+    "outcome": {
+     "kind": "field",
+     "annotation": "CatValue"
+    }
+   }
+  },
+  "svy.serialize.MultinomialFitData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "kind",
+      "kind": "keyword_only",
+      "default": "'multinomial_fit'",
+      "annotation": "Literal['multinomial_fit']"
+     },
+     {
+      "name": "schema_version",
+      "kind": "keyword_only",
+      "default": "'svy-result/1.0'",
+      "annotation": "str"
+     },
+     {
+      "name": "y",
+      "kind": "keyword_only",
+      "annotation": "str"
+     },
+     {
+      "name": "base",
+      "kind": "keyword_only",
+      "annotation": "str | int | float | bool"
+     },
+     {
+      "name": "levels",
+      "kind": "keyword_only",
+      "annotation": "list[str | int | float | bool]"
+     },
+     {
+      "name": "level_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.LevelLabelData] | None"
+     },
+     {
+      "name": "stats",
+      "kind": "keyword_only",
+      "annotation": "svy.serialize.MultinomialStatsData"
+     },
+     {
+      "name": "coefs",
+      "kind": "keyword_only",
+      "default": "<factory>",
+      "annotation": "list[svy.serialize.MultinomialEquationData]"
+     },
+     {
+      "name": "alpha",
+      "kind": "keyword_only",
+      "default": "0.05",
+      "annotation": "float"
+     },
+     {
+      "name": "variance",
+      "kind": "keyword_only",
+      "default": "'Taylor'",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "terms",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.TermData] | None"
+     },
+     {
+      "name": "findings",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.FindingData] | None"
+     }
+    ]
+   },
+   "attributes": {
+    "alpha": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "base": {
+     "kind": "field",
+     "annotation": "CatValue"
+    },
+    "coefs": {
+     "kind": "field",
+     "annotation": "list[MultinomialEquationData]"
+    },
+    "findings": {
+     "kind": "field",
+     "annotation": "list[FindingData] | None"
+    },
+    "kind": {
+     "kind": "field",
+     "annotation": "Literal['multinomial_fit']"
+    },
+    "level_labels": {
+     "kind": "field",
+     "annotation": "list[LevelLabelData] | None"
+    },
+    "levels": {
+     "kind": "field",
+     "annotation": "list[CatValue]"
+    },
+    "schema_version": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "stats": {
+     "kind": "field",
+     "annotation": "MultinomialStatsData"
+    },
+    "terms": {
+     "kind": "field",
+     "annotation": "list[TermData] | None"
+    },
+    "variance": {
+     "kind": "field",
+     "annotation": "str"
+    },
+    "where": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
+    }
+   }
+  },
+  "svy.serialize.MultinomialStatsData": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "n",
+      "kind": "keyword_only",
+      "annotation": "int"
+     },
+     {
+      "name": "wald",
+      "kind": "keyword_only",
+      "annotation": "svy.serialize.FDistData"
+     },
+     {
+      "name": "wald_adj",
+      "kind": "keyword_only",
+      "annotation": "svy.serialize.FDistData"
+     },
+     {
+      "name": "deviance",
+      "kind": "keyword_only",
+      "annotation": "float"
+     },
+     {
+      "name": "iterations",
+      "kind": "keyword_only",
+      "annotation": "int"
+     },
+     {
+      "name": "converged",
+      "kind": "keyword_only",
+      "annotation": "bool"
+     }
+    ]
+   },
+   "attributes": {
+    "converged": {
+     "kind": "field",
+     "annotation": "bool"
+    },
+    "deviance": {
+     "kind": "field",
+     "annotation": "float"
+    },
+    "iterations": {
+     "kind": "field",
+     "annotation": "int"
+    },
+    "n": {
+     "kind": "field",
+     "annotation": "int"
+    },
+    "wald": {
+     "kind": "field",
+     "annotation": "FDistData"
+    },
+    "wald_adj": {
+     "kind": "field",
+     "annotation": "FDistData"
+    }
+   }
+  },
   "svy.serialize.OrdinalFitData": {
    "kind": "class",
    "bases": [
@@ -28193,7 +28778,7 @@
   },
   "svy.serialize.ResultData": {
    "kind": "alias",
-   "type": "svy.serialize.EstimateData | svy.serialize.ResultListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.OrdinalFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData | svy.serialize.GLMMarginsData | svy.serialize.SampleSizeData | svy.serialize.PowerData"
+   "type": "svy.serialize.EstimateData | svy.serialize.ResultListData | svy.serialize.TTestData | svy.serialize.RankTestData | svy.serialize.ChiSquareData | svy.serialize.TableData | svy.serialize.GLMFitData | svy.serialize.OrdinalFitData | svy.serialize.MultinomialFitData | svy.serialize.GLMPredData | svy.serialize.DescribeResultData | svy.serialize.ContrastData | svy.serialize.GLMMarginsData | svy.serialize.SampleSizeData | svy.serialize.PowerData"
   },
   "svy.serialize.ResultListData": {
    "kind": "class",

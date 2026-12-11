@@ -288,6 +288,24 @@ class OrdinalStatsData(msgspec.Struct, kw_only=True, frozen=True):
     converged: bool
 
 
+class MultinomialStatsData(msgspec.Struct, kw_only=True, frozen=True):
+    """Model-level statistics of a multinomial fit (mirrors ``svy.glm.MultinomialStats``)."""
+
+    n: int
+    wald: FDistData
+    wald_adj: FDistData
+    deviance: float
+    iterations: int
+    converged: bool
+
+
+class MultinomialEquationData(msgspec.Struct, kw_only=True, frozen=True):
+    """One non-base outcome level's equation of a multinomial fit."""
+
+    outcome: CatValue
+    coefs: list[GLMCoefData] = []
+
+
 # ---------------------------------------------------------------------------
 # Top-level structs (kind-tagged, versioned)
 # ---------------------------------------------------------------------------
@@ -499,6 +517,32 @@ class OrdinalFitData(msgspec.Struct, kw_only=True, frozen=True):
     variance: str = "Taylor"
     where: str | None = None
     offset: str | None = None
+    terms: list[TermData] | None = None
+    findings: list[FindingData] | None = None
+
+
+@_kinded("multinomial_fit")
+class MultinomialFitData(msgspec.Struct, kw_only=True, frozen=True):
+    """
+    Serialization struct for ``svy.glm.MultinomialFit``.
+
+    Excludes: covariance. ``term_info`` travels as ``terms``.
+    """
+
+    kind: Literal["multinomial_fit"] = "multinomial_fit"
+    schema_version: str = SCHEMA_VERSION
+    y: str
+    base: CatValue
+    #: The outcome's levels, the base among them.
+    levels: list[CatValue]
+    #: Value labels of the outcome's levels, when the fit printed them.
+    level_labels: list[LevelLabelData] | None = None
+    stats: MultinomialStatsData
+    #: One equation per non-base level, in the fit's order.
+    coefs: list[MultinomialEquationData] = []
+    alpha: float = 0.05
+    variance: str = "Taylor"
+    where: str | None = None
     terms: list[TermData] | None = None
     findings: list[FindingData] | None = None
 
@@ -771,6 +815,7 @@ ResultData = (
     | TableData
     | GLMFitData
     | OrdinalFitData
+    | MultinomialFitData
     | GLMPredData
     | DescribeResultData
     | ContrastData

@@ -34,6 +34,7 @@ from svy.estimation.contrast import Contrast
 from svy.estimation.estimate import Estimate, as_df
 from svy.glm.glm import GLMFit
 from svy.glm.margins import GLMMargins
+from svy.glm.multinomial import MultinomialFit
 from svy.glm.ordinal import OrdinalFit
 from svy.glm.prediction import GLMPred
 from svy.metadata import CategoryScheme, LabellingCatalog, MetadataStore
@@ -60,6 +61,9 @@ from svy.serialize.structs import (
     GroupLevelsData,
     LevelLabelData,
     MetaData,
+    MultinomialEquationData,
+    MultinomialFitData,
+    MultinomialStatsData,
     OrdinalFitData,
     OrdinalStatsData,
     ParamEstData,
@@ -559,6 +563,46 @@ def _serialize_ordinal_fit(result: OrdinalFit) -> OrdinalFitData:
         variance=result.variance,
         where=result.where,
         offset=result.offset,
+        terms=_terms_to_data(term_info),
+        findings=_findings_to_data(result.findings),
+    )
+
+
+@_register(MultinomialFit)
+def _serialize_multinomial_fit(result: MultinomialFit) -> MultinomialFitData:
+    """Serialize ``svy.glm.MultinomialFit``."""
+    term_info = result._term_info or {}
+    dummies = {
+        dummy: (var, level)
+        for var, info in term_info.items()
+        for dummy, level in (info.get("dummies") or [])
+    }
+    st = result.stats
+    labels = result._level_labels
+    return MultinomialFitData(
+        y=result.y,
+        base=result.base,
+        levels=list(result.levels),
+        level_labels=(
+            [LevelLabelData(code=k, label=str(v)) for k, v in labels.items()] if labels else None
+        ),
+        stats=MultinomialStatsData(
+            n=_i(st.n),
+            wald=_fdist_to_data(st.wald),
+            wald_adj=_fdist_to_data(st.wald_adj),
+            deviance=_f(st.deviance),
+            iterations=_i(st.iterations),
+            converged=bool(st.converged),
+        ),
+        coefs=[
+            MultinomialEquationData(
+                outcome=outcome, coefs=[_glm_coef_to_data(c, dummies) for c in rows]
+            )
+            for outcome, rows in result.coefs.items()
+        ],
+        alpha=_f(result.alpha),
+        variance=result.variance,
+        where=result.where,
         terms=_terms_to_data(term_info),
         findings=_findings_to_data(result.findings),
     )

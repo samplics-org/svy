@@ -46,6 +46,7 @@ from svy.utils.experimental import experimental
 
 if TYPE_CHECKING:
     from svy.core.sample import Sample
+    from svy.glm.multinomial import MultinomialFit
     from svy.glm.ordinal import OrdinalFit
     from svy.metadata.variable_meta import ResolvedLabels
 
@@ -448,7 +449,10 @@ class GLM:
         self._sample = sample
 
     def __repr__(self) -> str:
-        return "<GLM: sample.glm.continuous(), binary(), count() or ordinal() returns the fit>"
+        return (
+            "<GLM: sample.glm.continuous(), binary(), count(), ordinal() or multinomial() "
+            "returns the fit>"
+        )
 
     def continuous(
         self,
@@ -678,6 +682,66 @@ class GLM:
             x=x,
             link=link,
             offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            alpha=alpha,
+        )
+
+    @experimental
+    def multinomial(
+        self,
+        y: str | Cat,
+        *,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> MultinomialFit:
+        """
+        Fit a baseline-category (multinomial) logit to an unordered outcome.
+
+        The model is ``log P(Y = j) / P(Y = b) = x'beta_j``, one equation per
+        level ``j`` other than the base ``b``, as Stata ``mlogit`` writes it.
+
+        Parameters
+        ----------
+        y : str or svy.Cat
+            The outcome. Its levels are ordered as ``Cat`` orders them (numeric
+            codes ascend, an Enum keeps its order, text sorts); the base is
+            ``Cat(y, ref=)``, a level or its value label, else the first level.
+            At least 3 levels, each with weight in the domain.
+        intercept : bool, default True
+            An intercept in every equation; False is Stata's ``noconstant``.
+        where : WhereArg, optional
+            Domain: the variance keeps the full design, as Stata's ``subpop()``.
+        method : {"taylor", "replication"}, default "taylor"
+            ``"replication"`` refits with each replicate weight, starting from
+            the full-sample fit.
+        drop_nulls : bool, default False
+            Exclude rows missing the outcome or a covariate from the fit; they
+            keep their place in the variance. Without it such a row raises.
+
+        Returns
+        -------
+        MultinomialFit
+            Coefficients keyed by (outcome, term), one block per non-base
+            level. The t tests and the slopes' Wald F use the design df, as
+            Stata's ``svy: mlogit``.
+        """
+        from svy.glm._multinomial import fit_multinomial
+
+        return fit_multinomial(
+            self,
+            y,
+            x=x,
+            intercept=intercept,
             where=where,
             method=method,
             drop_nulls=drop_nulls,
@@ -1612,15 +1676,19 @@ class GLM:
         boundary_rows: int,
         n: int,
         also_nan: str,
-        ordinal: bool = False,
+        model: Literal["glm", "ordinal", "multinomial"] = "glm",
         intercepts: Sequence[str] = ("_intercept_",),
+        terms_of: Sequence[str] | None = None,
     ) -> None:
         """
         Record the separation finding, naming the terms and levels.
 
         ``extremes`` are the (text, value) of ``y`` a categorical level can be
-        stuck at; ``also_nan`` says which model statistics are NaN too.
+        stuck at, or for a multinomial fit every level of ``y``; ``also_nan``
+        says which model statistics are NaN too. ``terms_of`` names the column
+        behind each coefficient when ``feature_names`` does not.
         """
+        terms_of = feature_names if terms_of is None else terms_of
 
         # The text names terms as the coefficient table prints them; `got` keeps codes.
         def _shown(j: int) -> str:
@@ -1632,21 +1700,33 @@ class GLM:
         unidentified = sorted(set(not_identified) | set(rep_separated))
         rep_only = [j for j in sorted(rep_separated) if j not in set(not_identified)]
 
+        # A multinomial boundary row is one where the fit rules out a level the row does not
+        # have, not one it predicts perfectly.
+        separated = (
+            f"The fit rules out a level of {y!r} on {boundary_rows} of {n} rows that do not "
+            "have it (its probability there goes to 0: quasi-complete separation)"
+            if model == "multinomial"
+            else f"{y!r} is predicted perfectly on {boundary_rows} of {n} rows (quasi-complete "
+            "separation)"
+        )
         parts = []
         if not_identified:
             parts.append(
-                f"{y!r} is predicted perfectly on {boundary_rows} of {n} rows (quasi-complete "
-                f"separation), so the estimates of {_listed(not_identified)} have no finite "
-                "value: they drift toward +/-infinity and the values shown are where the "
-                "iterations stopped."
+                f"{separated}, so the estimates of "
+                f"{_listed(not_identified)} have no finite value: they drift toward "
+                "+/-infinity and the values shown are where the iterations stopped."
             )
         if rep_only:
             counts = ", ".join(f"{_shown(j)!r} in {rep_separated[j]}" for j in rep_only)
+            what = (
+                f"a level of {y!r} is ruled out on rows that do not have it"
+                if model == "multinomial"
+                else f"{y!r} is predicted perfectly"
+            )
             parts.append(
-                f"In some replicate refits {y!r} is predicted perfectly (quasi-complete "
-                f"separation): {counts} of {n_reps}. Those refits stopped at arbitrary "
-                "values, so the spread of the refits measures nothing for these "
-                "coefficients."
+                f"In some replicate refits {what} (quasi-complete separation): {counts} of "
+                f"{n_reps}. Those refits stopped at arbitrary values, so the spread of the "
+                "refits measures nothing for these coefficients."
             )
         parts.append(
             "Their standard errors, tests and intervals are NaN"
@@ -1669,7 +1749,7 @@ class GLM:
         }
         terms: list[str] = []
         for j in unidentified:
-            name = feature_names[j]
+            name = terms_of[j]
             if name in intercepts:
                 continue
             term = dummy_owner.get(name, name)
@@ -1683,6 +1763,19 @@ class GLM:
         for term in terms:
             info = term_info.get(term)
             if info is None or info.get("type") != "categorical":
+                continue
+            if model == "multinomial":
+                seen = level_df.group_by(term).agg(pl.col(y).unique()).drop_nulls(term).sort(term)
+                absent = [
+                    (text, [lv for lv, ys in seen.iter_rows() if v not in ys])
+                    for text, v in extremes
+                ]
+                said = [f"never {text} in rows with {_in(term, lv)}" for text, lv in absent if lv]
+                if said:
+                    hints.append(
+                        f"{y!r} is {' and '.join(said)}. Collapse those levels of {term!r} "
+                        "or drop it from x."
+                    )
                 continue
             by_level = (
                 level_df.group_by(term)
@@ -1715,7 +1808,13 @@ class GLM:
             got["replicate_refits"] = {feature_names[j]: c for j, c in rep_separated.items()}
         self._sample.warn(
             ModelWarning(
-                code=Code.ORDINAL_SEPARATION if ordinal else Code.GLM_SEPARATION,
+                code=(
+                    Code.MULTINOMIAL_SEPARATION
+                    if model == "multinomial"
+                    else Code.ORDINAL_SEPARATION
+                    if model == "ordinal"
+                    else Code.GLM_SEPARATION
+                ),
                 title="Outcome separated: some coefficients are not identified",
                 detail=" ".join(parts),
                 where=caller,
