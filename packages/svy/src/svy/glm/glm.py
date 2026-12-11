@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import math
 
-from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Literal, Mapping, Sequence
 
 import msgspec
 import numpy as np
@@ -105,20 +105,22 @@ RATIO_LINKS: dict[str, tuple[str, str]] = {
 }
 
 
-def _ratio_labels(link: str) -> tuple[str, str]:
+def _ratio_labels(
+    link: str, links: Mapping[str, tuple[str, str]] = RATIO_LINKS, *, where: str = "GLMFit"
+) -> tuple[str, str]:
     """(column name, display header) for exp(beta) under `link`."""
     try:
-        return RATIO_LINKS[link]
+        return links[link]
     except KeyError:
         raise ModelError.ValueError(
             title="Not a ratio",
             detail=f"exponentiate=True is not meaningful for the {link!r} link: exp(beta) "
-            f"is a ratio only for {', '.join(sorted(RATIO_LINKS))}.",
+            f"is a ratio only for {', '.join(sorted(links))}.",
             code=Code.EXPONENTIATE_NOT_RATIO,
-            where="GLMFit",
+            where=where,
             param="exponentiate",
             got=link,
-            expected=sorted(RATIO_LINKS),
+            expected=sorted(links),
             hint="Leave exponentiate=False for this link; the coefficients are on its own scale.",
         ) from None
 
@@ -139,6 +141,140 @@ def _print_width(width: Any, *, where: str) -> int:
             hint="Use more than 20 characters.",
         )
     return w
+
+
+def term_wald(
+    name: str,
+    *,
+    names: list[str],
+    est: Sequence[float],
+    covariance: np.ndarray | None,
+    term_info: dict | None,
+    df_den: Callable[[], float],
+    where: str,
+) -> FDist:
+    """Joint Wald F that every coefficient of the term ``name`` is zero, on (q, design df)."""
+    from scipy import stats as sp_stats
+
+    info = (term_info or {}).get(name)
+    if info is not None and info.get("type") == "categorical":
+        cols = [f"{name}_{lvl}" for lvl in info["levels"][1:]]
+    else:
+        cols = [name]
+    missing = [c for c in cols if c not in names]
+    if missing or covariance is None:
+        raise ModelError.KeyError(
+            title="Unknown model term",
+            detail=(
+                f"term {name!r} resolves to coefficients {cols!r}, but "
+                f"{missing!r} are not in the fit (coefficients: {names!r})."
+                if missing
+                else "The fit carries no coefficient covariance matrix."
+            ),
+            code=Code.GLM_UNKNOWN_TERM,
+            where=where,
+            param="term",
+            got=name,
+        )
+
+    idx = [names.index(c) for c in cols]
+    beta = np.array([est[i] for i in idx], dtype=float)
+    v_sub = covariance[np.ix_(idx, idx)]
+    q = len(idx)
+    f_val = float(beta @ np.linalg.solve(v_sub, beta)) / q
+    df = df_den()
+    p_val = float(sp_stats.f.sf(f_val, q, df))
+    return FDist(df_num=q, df_den=df, value=f_val, p_value=p_val)
+
+
+def coef_rich_table(
+    coefs: Sequence[Any],
+    *,
+    alpha: float,
+    dec: int,
+    ci_headers: tuple[str, str],
+    coef_header: str = "Coef.",
+    exponentiate: bool = False,
+) -> Any:
+    """The coefficient table a fit's panel shows: one row per coefficient."""
+    from rich import box
+    from rich.table import Table as RTable
+    from rich.text import Text
+
+    coef_tbl = RTable(
+        show_header=True,
+        header_style="bold",
+        box=box.SIMPLE_HEAVY,
+        show_edge=True,
+        show_lines=False,
+        pad_edge=False,
+        expand=False,
+    )
+    lci_header, uci_header = ci_headers
+
+    for name, justify in [
+        ("Term", "left"),
+        (coef_header, "right"),
+        ("Std.Err.", "right"),
+        ("t", "right"),
+        ("P>|t|", "right"),
+        (lci_header, "right"),
+        (uci_header, "right"),
+    ]:
+        coef_tbl.add_column(
+            name,
+            justify=justify,  # type: ignore[arg-type]
+            overflow="fold" if justify == "right" else "ellipsis",
+        )
+
+    for row in coefs:
+        t_val = row.wald.value if row.wald else 0.0
+        p_val = row.wald.p_value if row.wald else 1.0
+        p_style = "bold red" if p_val < alpha else ""
+        est, lci, uci = row.est, row.lci, row.uci
+        if exponentiate:
+            est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
+        coef_tbl.add_row(
+            row.label or row.term,
+            _fmt_fixed(est, dec=dec),
+            _fmt_fixed(row.se, dec=dec),
+            _fmt_fixed(t_val, dec=dec),
+            Text(_fmt_p(p_val), style=p_style),
+            _fmt_fixed(lci, dec=dec),
+            _fmt_fixed(uci, dec=dec),
+        )
+    return coef_tbl
+
+
+def coef_plain_table(
+    coefs: Sequence[Any],
+    *,
+    dec: int,
+    ci_headers: tuple[str, str],
+    coef_header: str = "Coef.",
+    exponentiate: bool = False,
+) -> str:
+    """The coefficient table of a fit's plain-text form."""
+    headers = ["Term", coef_header, "Std.Err.", "t", "P>|t|", *ci_headers]
+    rows = []
+    for c in coefs:
+        t_val = c.wald.value if c.wald else 0.0
+        p_val = c.wald.p_value if c.wald else 1.0
+        est, lci, uci = c.est, c.lci, c.uci
+        if exponentiate:
+            est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
+        rows.append(
+            [
+                c.label or c.term,
+                _fmt_fixed(est, dec=dec),
+                _fmt_fixed(c.se, dec=dec),
+                _fmt_fixed(t_val, dec=dec),
+                _fmt_p(p_val),
+                _fmt_fixed(lci, dec=dec),
+                _fmt_fixed(uci, dec=dec),
+            ]
+        )
+    return render_plain_table(headers, rows)
 
 
 class GLMCoef(msgspec.Struct, frozen=True):
@@ -308,44 +444,21 @@ class GLMFit(msgspec.Struct, frozen=True):
         counterpart of R's ``regTermTest(method="Wald")`` (the working
         likelihood-ratio variant is not implemented).
         """
-        from scipy import stats as sp_stats
-
         name = getattr(term, "name", term)
         if not isinstance(name, str):
             raise ModelError.invalid_type(
                 where="GLMFit.term_test", param="term", got=term, expected="a str or Cat"
             )
 
-        info = (self._term_info or {}).get(name)
-        if info is not None and info.get("type") == "categorical":
-            cols = [f"{name}_{lvl}" for lvl in info["levels"][1:]]
-        else:
-            cols = [name]
-        names = self.keys()
-        missing = [c for c in cols if c not in names]
-        if missing or self.covariance is None:
-            raise ModelError.KeyError(
-                title="Unknown model term",
-                detail=(
-                    f"term {name!r} resolves to coefficients {cols!r}, but "
-                    f"{missing!r} are not in the fit (coefficients: {names!r})."
-                    if missing
-                    else "The fit carries no coefficient covariance matrix."
-                ),
-                code=Code.GLM_UNKNOWN_TERM,
-                where="GLM.term_test",
-                param="term",
-                got=name,
-            )
-
-        idx = [names.index(c) for c in cols]
-        beta = np.array([self.coefs[i].est for i in idx], dtype=float)
-        v_sub = self.covariance[np.ix_(idx, idx)]
-        q = len(idx)
-        f_val = float(beta @ np.linalg.solve(v_sub, beta)) / q
-        df_den = self._design_df()
-        p_val = float(sp_stats.f.sf(f_val, q, df_den))
-        return FDist(df_num=q, df_den=df_den, value=f_val, p_value=p_val)
+        return term_wald(
+            name,
+            names=self.keys(),
+            est=[c.est for c in self.coefs],
+            covariance=self.covariance,
+            term_info=self._term_info,
+            df_den=self._design_df,
+            where="GLM.term_test",
+        )
 
     def _alpha(self, alpha: float | None, *, where: str) -> float:
         from svy.utils.checks import validate_alpha
@@ -403,7 +516,6 @@ class GLMFit(msgspec.Struct, frozen=True):
 
     def _render_panel(self) -> Any:
         exponentiate, dec = self._exponentiate, self._dec()
-        from rich import box
         from rich.console import Group
         from rich.table import Table as RTable
         from rich.text import Text
@@ -455,51 +567,17 @@ class GLMFit(msgspec.Struct, frozen=True):
             stats_grid.add_row(*r)
 
         # Coefficients table
-        coef_tbl = RTable(
-            show_header=True,
-            header_style="bold",
-            box=box.SIMPLE_HEAVY,
-            show_edge=True,
-            show_lines=False,
-            pad_edge=False,
-            expand=False,
-        )
         coef_header = "Coef."
         if exponentiate:
             _, coef_header = _ratio_labels(self.link)
-        lci_header, uci_header = self._ci_headers()
-
-        for name, justify in [
-            ("Term", "left"),
-            (coef_header, "right"),
-            ("Std.Err.", "right"),
-            ("t", "right"),
-            ("P>|t|", "right"),
-            (lci_header, "right"),
-            (uci_header, "right"),
-        ]:
-            coef_tbl.add_column(
-                name,
-                justify=justify,  # type: ignore[arg-type]
-                overflow="fold" if justify == "right" else "ellipsis",
-            )
-
-        for row in self.coefs:
-            t_val = row.wald.value if row.wald else 0.0
-            p_val = row.wald.p_value if row.wald else 1.0
-            p_style = "bold red" if p_val < self.alpha else ""
-            est, lci, uci = row.est, row.lci, row.uci
-            if exponentiate:
-                est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
-            coef_tbl.add_row(
-                row.label or row.term,
-                _fmt_fixed(est, dec=dec),
-                _fmt_fixed(row.se, dec=dec),
-                _fmt_fixed(t_val, dec=dec),
-                Text(_fmt_p(p_val), style=p_style),
-                _fmt_fixed(lci, dec=dec),
-                _fmt_fixed(uci, dec=dec),
-            )
+        coef_tbl = coef_rich_table(
+            self.coefs,
+            alpha=self.alpha,
+            dec=dec,
+            ci_headers=self._ci_headers(),
+            coef_header=coef_header,
+            exponentiate=exponentiate,
+        )
 
         parts = [Text(f"Modeling: {self.y}", style="dim")]
         if self.where:
@@ -578,26 +656,15 @@ class GLMFit(msgspec.Struct, frozen=True):
         coef_header = "Coef."
         if exponentiate:
             _, coef_header = _ratio_labels(self.link)
-        headers = ["Term", coef_header, "Std.Err.", "t", "P>|t|", *self._ci_headers()]
-        rows = []
-        for c in self.coefs:
-            t_val = c.wald.value if c.wald else 0.0
-            p_val = c.wald.p_value if c.wald else 1.0
-            est, lci, uci = c.est, c.lci, c.uci
-            if exponentiate:
-                est, lci, uci = math.exp(est), math.exp(lci), math.exp(uci)
-            rows.append(
-                [
-                    c.label or c.term,
-                    _fmt_fixed(est, dec=dec),
-                    _fmt_fixed(c.se, dec=dec),
-                    _fmt_fixed(t_val, dec=dec),
-                    _fmt_p(p_val),
-                    _fmt_fixed(lci, dec=dec),
-                    _fmt_fixed(uci, dec=dec),
-                ]
+        lines.append(
+            coef_plain_table(
+                self.coefs,
+                dec=dec,
+                ci_headers=self._ci_headers(),
+                coef_header=coef_header,
+                exponentiate=exponentiate,
             )
-        lines.append(render_plain_table(headers, rows))
+        )
         if exponentiate:
             lines.append(
                 "Std.Err., t and P>|t| are on the link scale; "
@@ -625,14 +692,34 @@ def glm_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -
     if component == "stats":
         return _stats_frame(r)
     est_col = _ratio_labels(r.link)[0] if exponentiate else "est"
+    return coef_frame(
+        r.y,
+        r.coefs,
+        _settings(r),
+        est_col=est_col,
+        exponentiate=exponentiate,
+        where="GLMFit.to_polars",
+    )
+
+
+def coef_frame(
+    y: str,
+    coefs: Sequence[Any],
+    settings: Mapping[str, Any],
+    *,
+    est_col: str = "est",
+    exponentiate: bool = False,
+    where: str,
+) -> pl.DataFrame:
+    """One row per coefficient: term, its label when any has one, the numbers, the settings."""
     scale = math.exp if exponentiate else float
-    labelled = any(getattr(c, "label", None) for c in r.coefs)
+    labelled = any(getattr(c, "label", None) for c in coefs)
     rows = []
-    for c in r.coefs:
+    for c in coefs:
         row: dict[str, Any] = {"term": c.term}
         if labelled:
             row["term_label"] = getattr(c, "label", None) or c.term
-        row |= {"y_var": r.y, est_col: scale(c.est), "se": c.se}
+        row |= {"y_var": y, est_col: scale(c.est), "se": c.se}
         row |= {"lci": scale(c.lci), "uci": scale(c.uci)}
         wald = c.wald
         row |= {
@@ -642,8 +729,11 @@ def glm_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -
         }
         rows.append(row)
     numbers = [est_col, "se", "lci", "uci", "t", "df", "p_value"]
+    if not rows:  # an ordinal fit without predictors
+        schema = {"term": pl.String, "y_var": pl.String} | dict.fromkeys(numbers, pl.Float64)
+        return with_settings(pl.DataFrame(schema=schema), settings, where=where)
     df = pl.DataFrame(rows).with_columns(pl.col(numbers).cast(pl.Float64))
-    return with_settings(df, _settings(r), where="GLMFit.to_polars")
+    return with_settings(df, settings, where=where)
 
 
 def _stats_frame(r: Any) -> pl.DataFrame:

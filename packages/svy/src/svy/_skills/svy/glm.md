@@ -21,6 +21,7 @@ sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weig
 | `continuous(y, x=, family=, link=)` | continuous outcome: gaussian (default), gamma, inverse_gaussian |
 | `binary(y, x=, link=)` | 0/1 outcome: binomial, logit link by default |
 | `count(y, x=, family=, link=, theta=)` | count outcome: poisson (default), negative_binomial |
+| `ordinal(y, x=, link=)` | ordered outcome, 3+ levels: cumulative logit (default), probit, cloglog, loglog, cauchit; experimental |
 | `to_polars()` | coefficient table |
 | `term_test(term)` | design-based F test of one (multi-level) term |
 | `contrast(...)` | linear combinations of coefficients, with `svy.estd` |
@@ -54,6 +55,15 @@ linear = sample.glm.continuous(y="income", x=["age", svy.Cat("region")])
   the model's columns are dropped (`drop_nulls=True` by default).
 - Coefficients of a binomial or Poisson model are on the link scale;
   odds ratios are `exp(estimate)`.
+
+## Ordered outcomes
+
+`sample.glm.ordinal(svy.Ord("educ", levels=["None", "Primary", "Secondary",
+"Tertiary"]), x=["age"])` fits `P(Y <= j) = F(cut_j - x'b)` and returns an
+`OrdinalFit`: slopes in `coefs`, cut points (`"None|Primary"`, ...) in `cuts`,
+`to_polars(component="coefs" | "cuts" | "stats")`. A numeric outcome needs no
+`Ord`; a text one needs `levels=` for its order. svy's `loglog` is R
+`svyolr(method="cloglog")`. It has no `predict()` or `margins()` yet.
 
 ## After fitting
 

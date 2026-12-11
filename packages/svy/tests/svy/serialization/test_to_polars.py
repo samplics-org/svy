@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import warnings
 
 import numpy as np
 import polars as pl
@@ -18,7 +19,7 @@ from polars.testing import assert_frame_equal
 
 import svy
 
-from svy.errors import EstimationError, SerializationError
+from svy.errors import EstimationError, ExperimentalWarning, SerializationError
 from svy.serialize import from_json, serialize, to_json, to_polars
 
 
@@ -52,6 +53,12 @@ def labelled(sample) -> svy.Sample:
     s.meta.set_value_labels({"zone": {1: "Urban", 2: "Rural", 3: "Peri-urban"}})
     s.meta.set_value_labels({"sex": {"f": "Female", "m": "Male"}})
     return s
+
+
+def _ordinal(s: svy.Sample):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ExperimentalWarning)
+        return s.glm.ordinal("zone", x=["z", svy.Cat("sex")])
 
 
 # Each case: (id, result builder, to_polars options)
@@ -167,6 +174,9 @@ CASES = [
         lambda s: s.glm.continuous("y", x=["z"]).predict(pl.DataFrame({"z": [-1.0, 0.0, 1.0]})),
         {},
     ),
+    ("ordinal", _ordinal, {"exponentiate": True}),
+    ("ordinal_cuts", _ordinal, {"component": "cuts"}),
+    ("ordinal_stats", _ordinal, {"component": "stats"}),
 ]
 
 
@@ -198,6 +208,9 @@ def _payload_rows(data, opts) -> list:
         return data.coefs
     if kind == "glm_pred":
         return list(range(len(data.est)))
+    if kind == "ordinal_fit":
+        component = opts.get("component", "coefs")
+        return [data.stats] if component == "stats" else getattr(data, component)
     if kind == "chi_square":
         return [data]
     if kind == "describe":

@@ -24,6 +24,7 @@ from svy.estimation.estimate import (
 )
 from svy.glm.glm import glm_frame
 from svy.glm.margins import margins_frame, stack_margin_frames
+from svy.glm.ordinal import ordinal_frame
 from svy.glm.prediction import glm_pred_frame
 from svy.serialize.structs import (
     ChiSquareData,
@@ -33,6 +34,7 @@ from svy.serialize.structs import (
     GLMFitData,
     GLMMarginsData,
     GLMPredData,
+    OrdinalFitData,
     PowerData,
     RankTestData,
     ResultData,
@@ -162,6 +164,16 @@ def _glm_fit(
     return _indexed(glm_frame(d, component=component, exponentiate=exponentiate), row_index)
 
 
+def _ordinal_fit(
+    d: OrdinalFitData,
+    *,
+    row_index: str | None = None,
+    component: Literal["coefs", "cuts", "stats"] = "coefs",
+    exponentiate: bool = False,
+) -> pl.DataFrame:
+    return _indexed(ordinal_frame(d, component=component, exponentiate=exponentiate), row_index)
+
+
 def _glm_pred(d: GLMPredData, *, row_index: str | None = None) -> pl.DataFrame:
     return _indexed(glm_pred_frame(d), row_index)
 
@@ -185,6 +197,7 @@ _TABLES: dict[type, Callable[..., pl.DataFrame]] = {
     RankTestData: _ranktest,
     TableData: _table,
     GLMFitData: _glm_fit,
+    OrdinalFitData: _ordinal_fit,
     GLMPredData: _glm_pred,
     ChiSquareData: _chi_square,
     DescribeResultData: _describe,
