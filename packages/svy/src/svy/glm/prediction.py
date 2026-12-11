@@ -192,8 +192,12 @@ def predict(fit: GLMFit, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
 
     t_crit = stats.t.ppf(1 - alpha / 2, df)
     est = link_inverse(fit.link, eta)
-    lci = link_inverse(fit.link, eta - t_crit * se_eta)
-    uci = link_inverse(fit.link, eta + t_crit * se_eta)
+    # A decreasing link (inverse, inverse_squared) maps the upper eta bound to the lower mean.
+    ends = (
+        link_inverse(fit.link, eta - t_crit * se_eta),
+        link_inverse(fit.link, eta + t_crit * se_eta),
+    )
+    lci, uci = np.minimum(*ends), np.maximum(*ends)
     se = se_eta * np.abs(link_mu_eta(fit.link, eta))
 
     residuals = None
