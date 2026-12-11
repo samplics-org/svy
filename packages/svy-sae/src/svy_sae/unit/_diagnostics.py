@@ -43,7 +43,8 @@ def unit_diagnostics(
     S = np.zeros((m, p))
     np.add.at(S, area_index, X)
     QX = (X - wu[:, None] * S[area_index]) / sigma_e2
-    A_inv = np.linalg.inv((X.T @ X - (S.T * w) @ S) / sigma_e2)
+    A = (X.T @ X - (S.T * w) @ S) / sigma_e2
+    A_inv = np.linalg.inv(A)
 
     # Case deletion at fixed variance parameters, by the mean-shift outlier identity:
     # deleting a set of units shifts beta by A^-1 (QX)_s' P_ss^-1 (Py)_s, with Py = Qr.
@@ -51,14 +52,15 @@ def unit_diagnostics(
     P_jj = (1 - wu) / sigma_e2 - h
     with np.errstate(divide="ignore", invalid="ignore"):
         cooks_unit = Qr**2 * h / (p * P_jj**2)
+    # A whole area by its information, X_i' V_i^-1 X_i: P_ss above would be n_i x n_i.
     cooks_area = np.full(m, np.nan)
     if m > 1:
-        for i in range(m):
-            s = area_index == i
-            Qs = (np.eye(int(n[i])) - w[i]) / sigma_e2
-            Hs = QX[s] @ A_inv @ QX[s].T
-            delta = np.linalg.solve(Qs - Hs, Qr[s])
-            cooks_area[i] = delta @ Hs @ delta / p
+        order = np.argsort(area_index, kind="stable")
+        stops = np.cumsum(n).astype(int)
+        for i, (lo, hi) in enumerate(zip(stops - n.astype(int), stops)):
+            s = order[lo:hi]
+            shift = np.linalg.solve(A - X[s].T @ QX[s], X[s].T @ Qr[s])
+            cooks_area[i] = shift @ A @ shift / p
 
     fitted = X @ beta + u_hat[area_index]
     resid = r - u_hat[area_index]

@@ -147,6 +147,59 @@ def test_cooks_distances_equal_deletion_refits(corn):
     np.testing.assert_allclose(areas["cooks_d"], by_area, rtol=1e-8)
 
 
+def _irregular(sizes):
+    rng = np.random.default_rng(3)
+    index = np.repeat(np.arange(len(sizes)), sizes)
+    x1, x2 = rng.normal(size=len(index)), rng.uniform(1, 3, len(index))
+    y = 2 + x1 - 0.5 * x2 + rng.normal(0, 0.6, len(sizes))[index] + rng.normal(0, 0.5, len(index))
+    # Labels that are not 0..m-1, in shuffled row order.
+    frame = pl.DataFrame({"area": index * 10 + 5, "x1": x1, "x2": x2, "y": y})
+    return frame.sample(fraction=1.0, shuffle=True, seed=1)
+
+
+@pytest.mark.parametrize(
+    "sizes, intercept",
+    [
+        pytest.param([1, 1, 7, 30, 2, 1, 12], True, id="singleton areas"),
+        pytest.param([5, 9, 6], True, id="three areas"),
+        pytest.param([4, 6, 3, 8, 5, 7], False, id="no intercept"),
+    ],
+)
+def test_area_cooks_distances_equal_deletion_refits_on_irregular_samples(sizes, intercept):
+    smp = _irregular(sizes)
+    res = UnitLevel(smp).eblup(
+        y="y", x=["x1", "x2"], area="area", pop_data=smp.drop("y"), intercept=intercept
+    )
+    s2u, s2e = res.component("area").est, res.component("residual").est
+    area, y = smp["area"].to_numpy(), smp["y"].to_numpy()
+    X = np.column_stack(([np.ones(smp.height)] if intercept else []) + [smp["x1"], smp["x2"]])
+    V = s2u * (area[:, None] == area[None, :]) + s2e * np.eye(len(y))
+    A = X.T @ np.linalg.inv(V) @ X
+    beta = _gls(X, y, V)
+
+    def cooks(keep):
+        d = beta - _gls(X[keep], y[keep], V[np.ix_(keep, keep)])
+        return d @ A @ d / X.shape[1]
+
+    areas = res.to_polars("diagnostics").sort("area")
+    assert areas["in_sample"].all()
+    by_area = [cooks(area != a) for a in areas["area"].to_list()]
+    np.testing.assert_allclose(areas["cooks_d"], by_area, rtol=1e-8)
+
+
+def test_area_cooks_distance_builds_no_unit_by_unit_matrix():
+    import tracemalloc
+
+    smp = _irregular([6000, 40, 40, 40, 40, 40])
+    tracemalloc.start()
+    res = UnitLevel(smp).eblup(y="y", x=["x1", "x2"], area="area", pop_data=smp.drop("y"))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert res.to_polars("diagnostics")["cooks_d"].is_not_null().all()
+    # One 6,000 x 6,000 float64 matrix is 288 MB.
+    assert peak < 100e6
+
+
 def test_residuals_are_tested_against_the_fitted_values_only(corn):
     # Conditional residuals are orthogonal to X by the GLS equations: r with a covariate is 0.
     smp, res = corn
