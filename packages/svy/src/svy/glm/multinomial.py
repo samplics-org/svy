@@ -17,6 +17,7 @@ from svy.errors._api import guided_getattr
 from svy.errors._findings import SvyWarning, merge_findings
 from svy.estimation.estimate import with_settings
 from svy.glm.glm import (
+    FitRows,
     GLMCoef,
     _print_width,
     coef_frame,
@@ -37,8 +38,11 @@ from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 
 
 if TYPE_CHECKING:
+    from svy.core.result_list import ResultList
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
+    from svy.glm.margins import GLMMargins
+    from svy.glm.prediction import GLMPred
 
 
 _EXP_NOTE = (
@@ -84,6 +88,7 @@ class MultinomialFit(msgspec.Struct, frozen=True):
     findings: tuple[SvyWarning, ...] = ()
     _term_info: dict | None = None
     _level_labels: dict | None = None  # outcome level -> printed label
+    _rows: FitRows | None = None
     _exponentiate: bool = False
     _decimals: int | None = None
     _print_width: int | None = None
@@ -137,14 +142,14 @@ class MultinomialFit(msgspec.Struct, frozen=True):
         """Contrast keys: (outcome, term) per coefficient, in covariance order."""
         return [(outcome, c.term) for outcome, rows in self.coefs.items() for c in rows]
 
-    def _rows(self) -> list[GLMCoef]:
+    def _coef_rows(self) -> list[GLMCoef]:
         return [c for rows in self.coefs.values() for c in rows]
 
     def _estimates(self) -> list[float]:
-        return [c.est for c in self._rows()]
+        return [c.est for c in self._coef_rows()]
 
     def _design_df(self) -> float:
-        return float(self._rows()[0].wald.df)  # type: ignore[union-attr]
+        return float(self._coef_rows()[0].wald.df)  # type: ignore[union-attr]
 
     def _aliases(self) -> list[tuple[tuple[str, str], int]]:
         """(outcome label, term) for each coefficient, so a key may name the level by label."""
@@ -193,12 +198,60 @@ class MultinomialFit(msgspec.Struct, frozen=True):
             )
         return term_wald(
             name,
-            names=[c.term for c in self._rows()],
+            names=[c.term for c in self._coef_rows()],
             est=self._estimates(),
             covariance=self.covariance,
             term_info=self._term_info,
             df_den=self._design_df,
             where="MultinomialFit.term_test",
+        )
+
+    def _alpha(self, alpha: float | None, *, where: str) -> float:
+        from svy.utils.checks import validate_alpha
+
+        return self.alpha if alpha is None else validate_alpha(alpha, where=where)
+
+    # --- Predictions & margins ---
+
+    def predict(self, new_data: pl.DataFrame, *, alpha: float | None = None) -> GLMPred:
+        """
+        The probability of every outcome level, the base included, over ``new_data``,
+        with delta-method SEs and t intervals on the fit's design df.
+
+        Long format: one row per (row of ``new_data``, level), the level varying
+        fastest, in ``level``. ``alpha=None`` uses the fit's.
+        """
+        from svy.glm.prediction import predict_levels
+
+        where = "MultinomialFit.predict"
+        return predict_levels(self, new_data, alpha=self._alpha(alpha, where=where))
+
+    def margins(
+        self,
+        at: dict[str | tuple[str, ...], list | None] | None = None,
+        variables: str | Sequence[str] | None = None,
+        *,
+        outcome: Any = None,
+        alpha: float | None = None,
+    ) -> GLMMargins | ResultList[GLMMargins]:
+        """
+        Predictive margins or average marginal effects on each outcome level's
+        probability, as ``GLMFit.margins`` takes ``at`` and ``variables``.
+
+        ``outcome`` selects levels, the base among them, by code or value label,
+        one or a list; None means all. Rows carry their level in ``outcome``,
+        varying fastest.
+        """
+        from svy.glm._response import outcome_positions
+        from svy.glm.margins import margins
+
+        where = "MultinomialFit.margins"
+        return margins(
+            self,
+            at=at,
+            variables=variables,
+            alpha=self._alpha(alpha, where=where),
+            keep=outcome_positions(self, outcome, where=where),
         )
 
     def to_polars(

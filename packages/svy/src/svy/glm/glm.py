@@ -50,19 +50,20 @@ def offset_values(fit: GLMFit, data: pl.DataFrame) -> np.ndarray | float:
     Scalar rather than a zero vector on the common path so that
     ``eta = X @ beta + offset_values(fit, data)`` costs nothing when unused.
     """
-    if fit.offset is None:
+    offset = getattr(fit, "offset", None)  # a multinomial fit has none
+    if offset is None:
         return 0.0
-    if fit.offset not in data.columns:
+    if offset not in data.columns:
         raise ModelError.ValueError(
             title="Offset column missing",
-            detail=f"model was fitted with offset={fit.offset!r}, so that column must be "
+            detail=f"model was fitted with offset={offset!r}, so that column must be "
             f"present in the data passed here; got {list(data.columns)}.",
             code=Code.PRED_COLUMN_MISSING,
             where="GLM.predict",
             param="offset",
-            got=fit.offset,
+            got=offset,
         )
-    return data.get_column(fit.offset).to_numpy().astype(float)
+    return data.get_column(offset).to_numpy().astype(float)
 
 
 # A coefficient the fit does not identify has a NaN row and column in the

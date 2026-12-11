@@ -192,6 +192,17 @@ CASES = [
     ("ordinal_ame", lambda s: _ordinal(s).margins(variables=["z", "sex"]), {}),
     ("multinomial", _multinomial, {"exponentiate": True}),
     ("multinomial_stats", _multinomial, {"component": "stats"}),
+    (
+        "multinomial_pred",
+        lambda s: _multinomial(s).predict(pl.DataFrame({"z": [-1.0, 1.0], "sex": ["f", "m"]})),
+        {},
+    ),
+    (
+        "multinomial_margins",
+        lambda s: _multinomial(s).margins(at={"sex": None}, outcome=[1, 3]),
+        {},
+    ),
+    ("multinomial_ame", lambda s: _multinomial(s).margins(variables=["z", "sex"]), {}),
 ]
 
 
