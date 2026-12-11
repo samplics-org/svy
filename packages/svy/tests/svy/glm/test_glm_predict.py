@@ -566,6 +566,33 @@ class TestGLMPredictCI:
 
         assert np.all(width_90 < width_95)
 
+    @pytest.mark.parametrize(
+        ("family", "link", "inverse"),
+        [
+            ("gamma", "inverse", lambda eta: 1.0 / eta),
+            ("inverse_gaussian", "inverse_squared", lambda eta: 1.0 / np.sqrt(eta)),
+        ],
+    )
+    def test_ci_ordered_under_a_decreasing_link(
+        self, sample_weighted, api_strat, family, link, inverse
+    ):
+        from scipy import stats
+
+        fit = sample_weighted.glm.continuous("api00", x=["meals"], family=family, link=link)
+        new_data = api_strat.head(10)
+        pred = fit.predict(new_data)
+
+        beta = np.array([c.est for c in fit.coefs])
+        X = np.column_stack([np.ones(new_data.height), new_data["meals"].to_numpy()])
+        eta = X @ beta
+        half = stats.t.ppf(0.975, pred.df) * np.sqrt(np.sum((X @ fit.covariance) * X, axis=1))
+
+        # mu falls as eta rises, so the upper eta bound gives the lower mean.
+        np.testing.assert_allclose(pred.lci, inverse(eta + half), rtol=1e-12)
+        np.testing.assert_allclose(pred.uci, inverse(eta - half), rtol=1e-12)
+        assert np.all(pred.lci < pred.est)
+        assert np.all(pred.est < pred.uci)
+
 
 # =============================================================================
 # Categorical Variable Tests
