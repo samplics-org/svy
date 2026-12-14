@@ -166,7 +166,7 @@ def build_fpc_psu_column(
             .alias(out_col)
         ).select([strata_col, out_col])
 
-        data = data.join(stratum_fpc, on=strata_col, how="left")
+        data = data.join(stratum_fpc, on=strata_col, how="left", maintain_order="left")
     else:
         # Unstratified: pop_col must be constant across all rows
         n_unique = data[pop_col].n_unique()
@@ -298,5 +298,5 @@ def build_fpc_ssu_column(
         .alias(out_col)
     ).select([*psu_keys, out_col])
 
-    data = data.join(psu_fpc, on=psu_keys, how="left")
+    data = data.join(psu_fpc, on=psu_keys, how="left", maintain_order="left")
     return data, out_col
