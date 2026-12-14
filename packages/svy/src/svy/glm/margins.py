@@ -85,11 +85,15 @@ class GLMMargins(msgspec.Struct, frozen=True):
     margin_type: str
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
     outcome: np.ndarray | None = None
+    # Level -> printed label per categorical `at` variable; empty when it has no value labels.
+    _at_labels: dict[str, dict] | None = None
+    _outcome_labels: dict | None = None
 
     def to_polars(self) -> pl.DataFrame:
         """
         One row per margin: ``term``, ``y_var``, the ``at`` values, ``contrast``,
-        ``outcome`` (multi-level fits only), the estimates.
+        ``outcome`` (multi-level fits only), the estimates. A level with value
+        labels has them in a ``<name>_label`` column after its codes.
         """
         return margins_frame(self)
 
@@ -103,14 +107,18 @@ class GLMMargins(msgspec.Struct, frozen=True):
     def _table(self) -> tuple[list[str], list[list[str]]]:
         """Headers and formatted rows shared by the rich and plain renderers."""
         conf_pct = _fmt_conf_pct(self.alpha)
-        label_cols = [(var, list(col)) for var, col in (self.at or {}).items()]
+        levels = self._at_labels or {}
+        label_cols = [
+            (var, _level_text(col, levels[var]) if var in levels else [_fmt_value(v) for v in col])
+            for var, col in (self.at or {}).items()
+        ]
         if self.contrast is not None:
-            label_cols.append(("Contrast", list(self.contrast)))
+            label_cols.append(("Contrast", [str(c) for c in self.contrast]))
         if self.outcome is not None:
-            label_cols.append(("Outcome", list(self.outcome)))
+            label_cols.append(("Outcome", _level_text(self.outcome, self._outcome_labels)))
         headers = [name for name, _ in label_cols] + ["Margin", "SE", f"{conf_pct}% CI"]
         rows = [
-            [_fmt_value(col[i]) for _, col in label_cols]
+            [col[i] for _, col in label_cols]
             + [
                 f"{self.est[i]:.6f}",
                 f"{self.se[i]:.6f}",
@@ -165,12 +173,18 @@ def margins_frame(r: Any) -> pl.DataFrame:
     """The frame of a ``GLMMargins`` or its saved form, which has the same field names."""
     n = len(r.est)
     data: dict = {"term": [r.term] * n, "y_var": [r.y] * n}
+    at_labels, outcome_labels = _labels_of(r)
     for var, col in (r.at or {}).items():
         data[var] = col
+        # An `at` variable already named `<var>_label` keeps the column.
+        if at_labels.get(var) and f"{var}_label" not in r.at:
+            data[f"{var}_label"] = _level_text(col, at_labels[var])
     if r.contrast is not None:
         data["contrast"] = r.contrast
     if getattr(r, "outcome", None) is not None:
         data["outcome"] = r.outcome
+        if outcome_labels:
+            data["outcome_label"] = _level_text(r.outcome, outcome_labels)
     data.update(est=r.est, se=r.se, lci=r.lci, uci=r.uci)
     settings = {
         "df": float(r.df),
@@ -179,6 +193,14 @@ def margins_frame(r: Any) -> pl.DataFrame:
         "alpha": float(r.alpha),
     }
     return with_settings(pl.DataFrame(data), settings, where="GLMMargins.to_polars")
+
+
+def _labels_of(r: Any) -> tuple[dict[str, dict], dict | None]:
+    """The level labels of the ``at`` variables and of the outcome, from a live or saved result."""
+    if isinstance(r, GLMMargins):
+        return r._at_labels or {}, r._outcome_labels
+    at = {v.var: {lv.code: lv.label for lv in v.values} for v in r.at_labels or []}
+    return at, {lv.code: lv.label for lv in r.outcome_labels or []}
 
 
 def stack_margin_frames(frames: Sequence[pl.DataFrame]) -> pl.DataFrame:
@@ -190,6 +212,7 @@ def stack_margin_frames(frames: Sequence[pl.DataFrame]) -> pl.DataFrame:
     tail = (
         "contrast",
         "outcome",
+        "outcome_label",
         "est",
         "se",
         "lci",
@@ -204,8 +227,12 @@ def stack_margin_frames(frames: Sequence[pl.DataFrame]) -> pl.DataFrame:
     return df.select(*head, *[c for c in df.columns if c not in (*head, *tail)], *tail)
 
 
+def _level_text(levels: Any, labels: dict | None) -> list[str]:
+    """Each level as its value label, or as the code itself."""
+    return [str((labels or {}).get(lv, lv)) for lv in levels]
+
+
 def _fmt_value(v: object) -> str:
-    # Numeric at-values print fixed-point; levels and contrast labels as text.
     return (
         f"{v:.2f}"
         if isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
@@ -537,6 +564,12 @@ def _with_ci(
     outcome = None
     if resp.outcomes is not None:
         outcome = np.tile(np.asarray(resp.outcomes)[keep], margins.shape[0])
+    term_info = fit._term_info or {}
+    at_labels = {
+        var: term_info[var].get("labels") or {}
+        for var in at or {}
+        if (term_info.get(var) or {}).get("type") == "categorical"
+    }
     return GLMMargins(
         y=fit.y,
         term=term,
@@ -550,6 +583,8 @@ def _with_ci(
         alpha=alpha,
         margin_type=margin_type,
         outcome=outcome,
+        _at_labels=at_labels or None,
+        _outcome_labels=getattr(fit, "_level_labels", None),
     )
 
 

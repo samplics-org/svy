@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`margins()` and ordinal or multinomial `predict()` carry value labels.** Their printed tables show a level by its label, or its code when it has none, where `margins()` printed codes as `1.00` and `predict()` as `P(1)`. `to_polars()` keeps the codes and adds `<var>_label`, `outcome_label` and `level_label` columns for the variables with value labels, as estimates do. Saved `glm_margins` and `glm_pred` results keep the labels; older payloads read without them.
+
 ## [2026.1] — 2026-12-11
 
 One GLM method per kind of outcome, with ordinal and multinomial models (experimental). Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.23.0, which carries their kernels, and [`svy-io`](../svy-io/CHANGELOG.md) 0.10.0, which fixes reading SAS, SPSS and Stata files on Windows.

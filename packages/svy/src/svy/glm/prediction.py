@@ -52,11 +52,13 @@ class GLMPred(msgspec.Struct, frozen=True):
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
     #: The outcome level each row predicts; None on a GLM fit.
     level: np.ndarray | None = None
+    _level_labels: dict | None = None  # level -> printed label
 
     def to_polars(self) -> pl.DataFrame:
         """
         One row per row of ``new_data``, in its order (per row and ``level`` on
-        a multi-level fit); ``row`` is the position in ``new_data``.
+        a multi-level fit, with ``level_label`` when the levels have value
+        labels); ``row`` is the position in ``new_data``.
         """
         return glm_pred_frame(self)
 
@@ -68,10 +70,16 @@ class GLMPred(msgspec.Struct, frozen=True):
         """Header rows of a multi-level prediction: the mean probability and SE per level."""
         levels = list(dict.fromkeys(self.level.tolist()))  # type: ignore[union-attr]
         rows = [("n", str(len(self) // max(1, len(levels))), "DF", f"{self.df:.1f}")]
+        labels = self._level_labels or {}
         for lv in levels:
             at = self.level == lv  # type: ignore[union-attr]
             rows.append(
-                (f"P({lv})", f"{self.est[at].mean():.4f}", "Mean SE", f"{self.se[at].mean():.4f}")
+                (
+                    f"P({labels.get(lv, lv)})",
+                    f"{self.est[at].mean():.4f}",
+                    "Mean SE",
+                    f"{self.se[at].mean():.4f}",
+                )
             )
         return rows
 
@@ -162,12 +170,23 @@ def glm_pred_frame(r: Any) -> pl.DataFrame:
     }
     if level is not None:
         data["level"] = pl.Series(level)
+        labels = _labels_of(r)
+        if labels:
+            text = [labels.get(lv, str(lv)) for lv in level]
+            data["level_label"] = pl.Series(text, dtype=pl.String)
     numbers = {"est": r.est, "se": r.se, "lci": r.lci, "uci": r.uci}
     if r.residuals is not None:
         numbers["residuals"] = r.residuals
     data |= {k: pl.Series(v, dtype=pl.Float64) for k, v in numbers.items()}
     settings = {"df": float(r.df), "variance": r.variance, "alpha": float(r.alpha)}
     return with_settings(pl.DataFrame(data), settings, where="GLMPred.to_polars")
+
+
+def _labels_of(r: Any) -> dict[Any, str]:
+    """The level labels of a ``GLMPred`` or its saved form."""
+    if isinstance(r, GLMPred):
+        return r._level_labels or {}
+    return {lv.code: lv.label for lv in r.level_labels or []}
 
 
 def predict(fit: GLMFit, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
@@ -255,4 +274,5 @@ def predict_levels(fit: Any, new_data: pl.DataFrame, *, alpha: float) -> GLMPred
         alpha=alpha,
         variance=fit.variance,
         level=np.tile(np.asarray(resp.outcomes), new_data.height),
+        _level_labels=fit._level_labels,
     )
