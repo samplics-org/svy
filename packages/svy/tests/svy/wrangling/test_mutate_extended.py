@@ -299,6 +299,31 @@ def test_mutate_many_columns():
 # ==================== Inplace parameter ====================
 
 
+def test_mutate_adds_columns_in_the_order_given(sample_basic: Sample):
+    before = sample_basic.data.columns
+    names = [f"new_{c}" for c in "qwertyuiopas"]
+    out = sample_basic.wrangling.mutate({n: i for i, n in enumerate(names)})
+    assert out.data.columns == [*before, *names]
+
+
+def test_mutate_order_holds_across_dependencies_and_overwrites():
+    s = Sample(pl.DataFrame({"x": [1, 2], "y": [3, 4], "z": [5, 6]}))
+    before = s.data.columns
+    out = s.wrangling.mutate(
+        {
+            "total": pl.col("double") + pl.col("y"),
+            "double": pl.col("x") * 2,
+            "y": pl.col("y") * 10,
+            "last": pl.col("total") + 1,
+        }
+    )
+    assert out.data.columns == [*before, "total", "double", "last"]
+    assert out.data["y"].to_list() == [30, 40]
+    assert out.data["double"].to_list() == [2, 4]
+    assert out.data["total"].to_list() == [32, 44]
+    assert out.data["last"].to_list() == [33, 45]
+
+
 def test_mutate_inplace_true_modifies_original():
     df = pl.DataFrame({"a": [1, 2, 3]})
     s = Sample(df)

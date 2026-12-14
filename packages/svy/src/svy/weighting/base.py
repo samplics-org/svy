@@ -217,7 +217,8 @@ class Weighting:
             Prefix of the replicate columns (``<prefix>1..R``). None uses the
             weight column's name.
         rng : RNGLike
-            Seed or generator for ``shuffle``.
+            Seed or generator for ``shuffle`` and, with ``paired=True``, for the PSU
+            each replicate drops. None draws a new one on every call.
         drop_nulls : bool
             Drop rows with a null or non-finite weight, stratum or PSU first.
         inplace : bool
