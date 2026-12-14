@@ -119,6 +119,11 @@ def _list_or_none(v: Any) -> list | None:
     return list(v)
 
 
+def _level_labels(labels: Mapping[Any, str] | None) -> list[LevelLabelData] | None:
+    """Codes paired with their labels; None when there are none."""
+    return [LevelLabelData(code=k, label=str(v)) for k, v in (labels or {}).items()] or None
+
+
 def _arr(v: Any) -> list[float]:
     """Convert a numpy array (or sequence) to list[float]."""
     if v is None:
@@ -426,6 +431,13 @@ def _serialize_glm_margins(result: GLMMargins) -> GLMMarginsData:
         margin_type=result.margin_type,
         variance=result.variance,
         outcome=_list_or_none(result.outcome),
+        at_labels=[
+            VarLabelsData(var=var, values=_level_labels(labels))
+            for var, labels in (result._at_labels or {}).items()
+            if labels
+        ]
+        or None,
+        outcome_labels=_level_labels(result._outcome_labels),
     )
 
 
@@ -644,6 +656,7 @@ def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
         uci=_arr(result.uci),
         residuals=_arr(result.residuals) if result.residuals is not None else None,
         level=_list_or_none(result.level),
+        level_labels=_level_labels(result._level_labels),
     )
 
 

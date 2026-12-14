@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`margins()` and ordinal or multinomial `predict()` carry value labels.** Their printed tables show a level by its label, or its code when it has none, where `margins()` printed codes as `1.00` and `predict()` as `P(1)`. `to_polars()` keeps the codes and adds `<var>_label`, `outcome_label` and `level_label` columns for the variables with value labels, as estimates do. Saved `glm_margins` and `glm_pred` results keep the labels; older payloads read without them.
+
 ### Fixed
 
 - **A log link's exponentiated coefficients print under the name of what they are.** `style(exponentiate=True)` headed them `Rate ratio` for every family; it is now `Risk ratio` on a `binary()` fit and `Ratio of means` on a `continuous()` one. `count()` keeps `Rate ratio`. The numbers and the `rate_ratio` column of `to_polars(exponentiate=True)` are unchanged.

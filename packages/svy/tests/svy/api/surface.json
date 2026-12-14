@@ -23331,6 +23331,18 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "_at_labels",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "dict[str, dict] | None"
+     },
+     {
+      "name": "_outcome_labels",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "dict | None"
      }
     ]
    },
@@ -23453,6 +23465,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "_level_labels",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "dict | None"
      }
     ]
    },
@@ -27500,6 +27518,18 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "list[str | int | float | bool] | None"
+     },
+     {
+      "name": "at_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.VarLabelsData] | None"
+     },
+     {
+      "name": "outcome_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.LevelLabelData] | None"
      }
     ]
    },
@@ -27511,6 +27541,10 @@
     "at": {
      "kind": "field",
      "annotation": "dict[str, list[CatValue]] | None"
+    },
+    "at_labels": {
+     "kind": "field",
+     "annotation": "list[VarLabelsData] | None"
     },
     "contrast": {
      "kind": "field",
@@ -27539,6 +27573,10 @@
     "outcome": {
      "kind": "field",
      "annotation": "list[CatValue] | None"
+    },
+    "outcome_labels": {
+     "kind": "field",
+     "annotation": "list[LevelLabelData] | None"
     },
     "schema_version": {
      "kind": "field",
@@ -27638,6 +27676,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "list[str | int | float | bool] | None"
+     },
+     {
+      "name": "level_labels",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "list[svy.serialize.LevelLabelData] | None"
      }
     ]
    },
@@ -27665,6 +27709,10 @@
     "level": {
      "kind": "field",
      "annotation": "list[CatValue] | None"
+    },
+    "level_labels": {
+     "kind": "field",
+     "annotation": "list[LevelLabelData] | None"
     },
     "residuals": {
      "kind": "field",

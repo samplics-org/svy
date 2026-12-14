@@ -587,6 +587,8 @@ class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
     residuals: list[float] | None = None
     #: The outcome level of each row on a multi-level fit; None on a GLM.
     level: list[CatValue] | None = None
+    #: Value labels of the outcome's levels, when it has them.
+    level_labels: list[LevelLabelData] | None = None
 
 
 @_kinded("describe")
@@ -633,6 +635,10 @@ class GLMMarginsData(msgspec.Struct, kw_only=True, frozen=True):
     variance: str = "Taylor"
     #: The outcome level of each row on a multi-level fit; None on a GLM.
     outcome: list[CatValue] | None = None
+    #: Value labels of the ``at`` variables that have them.
+    at_labels: list[VarLabelsData] | None = None
+    #: Value labels of the outcome's levels, when it has them.
+    outcome_labels: list[LevelLabelData] | None = None
 
 
 @_kinded("sample_size")
