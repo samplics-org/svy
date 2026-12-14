@@ -105,6 +105,15 @@ RATIO_LINKS: dict[str, tuple[str, str]] = {
     "cloglog": ("hazard_ratio", "Hazard ratio"),
 }
 
+# What exp(beta) is under a log link when the mean is not a rate. Headers only:
+# the column is `rate_ratio` for every family, and renaming it would break readers.
+_LOG_RATIO_HEADERS: dict[str, str] = {
+    "binomial": "Risk ratio",
+    "gaussian": "Ratio of means",
+    "gamma": "Ratio of means",
+    "inverse_gaussian": "Ratio of means",
+}
+
 
 def _ratio_labels(
     link: str, links: Mapping[str, tuple[str, str]] = RATIO_LINKS, *, where: str = "GLMFit"
@@ -358,8 +367,9 @@ class GLMFit(msgspec.Struct, frozen=True):
         """A copy that prints with these settings; the fit itself is unchanged.
 
         ``exponentiate=True`` shows exp(beta) and exp(CI) -- odds ratios for
-        ``logit``, rate ratios for ``log``, hazard ratios for ``cloglog`` -- and
-        raises for links where that is not a ratio.
+        ``logit``, hazard ratios for ``cloglog``, and for ``log`` rate ratios on a
+        count, risk ratios on a binary and ratios of means on a continuous
+        outcome -- and raises for links where that is not a ratio.
         """
         changes: dict[str, Any] = {}
         if exponentiate is not None:
@@ -505,9 +515,10 @@ class GLMFit(msgspec.Struct, frozen=True):
         model statistics.
 
         With ``exponentiate=True`` the estimate and its confidence bounds are
-        returned on the ratio scale — an odds ratio for ``logit``, a rate ratio
-        for ``log``, a hazard ratio for ``cloglog`` — and the estimate column is
-        renamed accordingly. The bounds are the exponentiated *link-scale*
+        returned on the ratio scale and the estimate column is renamed:
+        ``odds_ratio`` for ``logit``, ``hazard_ratio`` for ``cloglog``, and
+        ``rate_ratio`` for ``log`` whatever the family, though it is a risk
+        ratio on a binary outcome and a ratio of means on a continuous one. The bounds are the exponentiated *link-scale*
         bounds, so they are not symmetric about the ratio. ``se``, ``t`` and
         the p-value are left on the link scale, where the Wald
         test is computed; a symmetric standard error around a ratio is the
@@ -573,7 +584,7 @@ class GLMFit(msgspec.Struct, frozen=True):
         # Coefficients table
         coef_header = "Coef."
         if exponentiate:
-            _, coef_header = _ratio_labels(self.link)
+            coef_header = self._ratio_header()
         coef_tbl = coef_rich_table(
             self.coefs,
             alpha=self.alpha,
@@ -659,7 +670,7 @@ class GLMFit(msgspec.Struct, frozen=True):
         lines += ["", "Coefficients:"]
         coef_header = "Coef."
         if exponentiate:
-            _, coef_header = _ratio_labels(self.link)
+            coef_header = self._ratio_header()
         lines.append(
             coef_plain_table(
                 self.coefs,
@@ -676,6 +687,10 @@ class GLMFit(msgspec.Struct, frozen=True):
             )
         lines.extend(finding_notes(self.findings))
         return "\n".join(lines)
+
+    def _ratio_header(self) -> str:
+        _, header = _ratio_labels(self.link)
+        return _LOG_RATIO_HEADERS.get(self.family, header) if self.link == "log" else header
 
     def _family_label(self) -> str:
         return FAMILY_LABELS.get(self.family, self.family)
