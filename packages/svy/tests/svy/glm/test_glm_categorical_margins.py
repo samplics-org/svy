@@ -174,6 +174,39 @@ class TestExponentiatedCoefficients:
         assert "link scale" in text
         assert "20.56124" in text
 
+    @pytest.mark.parametrize(
+        ("family", "y", "header"),
+        [
+            ("binomial", "y", "Risk ratio"),
+            ("poisson", "enroll", "Rate ratio"),
+            ("negative_binomial", "enroll", "Rate ratio"),
+            ("gaussian", "api00", "Ratio of means"),
+            ("gamma", "api00", "Ratio of means"),
+            ("inverse_gaussian", "api00", "Ratio of means"),
+        ],
+    )
+    def test_log_link_ratio_is_named_for_the_outcome(
+        self, api_binary, fit_family, family, y, header
+    ):
+        # One two-level predictor saturates the model: exp(beta) is the ratio
+        # of the two weighted group means.
+        df = api_binary.with_columns(high=(pl.col("stype") == "H").cast(pl.Int64))
+        fit = fit_family(
+            Sample(df, Design(wgt="pw")), y=y, x=["high"], family=family, link="log", tol=1e-12
+        )
+        mean = {
+            k: np.average(g[y].to_numpy(), weights=g["pw"].to_numpy())
+            for (k,), g in df.group_by("high")
+        }
+
+        ratios = fit.style(exponentiate=True)
+        others = {"Risk ratio", "Rate ratio", "Ratio of means"} - {header}
+        for text in (str(ratios), ratios.__plain_str__()):
+            assert header in text
+            assert not any(other in text for other in others)
+        frame = fit.to_polars(exponentiate=True)
+        assert frame["rate_ratio"][1] == pytest.approx(mean[1] / mean[0], rel=1e-8)
+
     def test_default_is_unchanged(self, model):
         assert "est" in model.to_polars().columns
         assert "Coef." in model.__plain_str__()
