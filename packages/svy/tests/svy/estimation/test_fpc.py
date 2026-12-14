@@ -536,5 +536,29 @@ class TestFPCValidation:
             Sample(data, design)
 
 
+@pytest.mark.parametrize(
+    "pop_size", ["fpc_psu", PopSize(psu="fpc_psu", ssu="fpc_ssu")], ids=["psu", "psu-ssu"]
+)
+def test_results_do_not_depend_on_join_row_order(data, pop_size, monkeypatch):
+    # polars may return joined rows in any order unless asked. ranktest shows it: R ranks
+    # tied values by running weight, so their row order reaches the estimate.
+    design = Design(stratum="stratum", psu="psu", ssu="ssu", wgt="wgt", pop_size=pop_size)
+    sample = Sample(data, design)
+    expected = sample.categorical.ranktest("y", group="binary_y").to_polars()
+
+    join = pl.DataFrame.join
+
+    def shuffling_join(self, *args, **kwargs):
+        out = join(self, *args, **kwargs)
+        if kwargs.get("maintain_order", "none") != "none":
+            return out
+        return out.sample(fraction=1.0, shuffle=True, seed=1)
+
+    monkeypatch.setattr(pl.DataFrame, "join", shuffling_join)
+    got = sample.categorical.ranktest("y", group="binary_y").to_polars()
+
+    assert got.equals(expected)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

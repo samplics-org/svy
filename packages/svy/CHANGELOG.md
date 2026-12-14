@@ -10,6 +10,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 - **`wrangling.mutate()` adds new columns in the order they are given.** Several new columns in one call came out in an order that changed from one Python session to the next; the values were right. A column computed from another in the same call keeps its place too, and an overwritten column stays where it was.
 - **`create_jk_wgts()` documents its random draw.** With `paired=True` each replicate drops one PSU of its variance stratum at random, so the standard errors change between calls unless `rng=` is set; the help said `rng` was for `shuffle` only. The weights are unchanged.
+- **A finite population correction keeps the rows in order.** Its joins relied on a row order polars does not guarantee; they now ask for it. No result changes.
 
 ## [2026.1.1] — 2026-12-14
 
