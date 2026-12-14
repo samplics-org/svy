@@ -224,6 +224,10 @@ def mutate(
             hint=("Split into multiple mutate() calls or break the circular reference."),
         )
 
+    # Batches run in dependency order; the new columns keep the order they were given in.
+    new_cols = [name for name in compiled if name not in existing_cols]
+    local_data = local_data.select([*sample._data.columns, *new_cols])
+
     _guard_weight_writes(sample, local_data, where="wrangling.mutate", targets=specs)
     target = _resolve_target(sample, local_data, inplace=inplace)
 
