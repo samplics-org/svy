@@ -136,7 +136,10 @@ def multistage(
             gen=gen,
         )
         prob_col = _stage_col(SVY_PROB, k)
-        rows = rows.join(probs.rename({SVY_PROB: prob_col}), on=keys, how="inner")
+        # The next stage draws from these rows, so their order decides what a seed selects.
+        rows = rows.join(
+            probs.rename({SVY_PROB: prob_col}), on=keys, how="inner", maintain_order="left"
+        )
         prob_cols.append(prob_col)
         chain = keys
 

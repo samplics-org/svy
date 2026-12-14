@@ -97,6 +97,23 @@ class TestResult:
         a, b = _draw(rng=g).data, _draw(rng=g).data
         assert not a.equals(b)
 
+    @pytest.mark.parametrize("stratum", ["region", None])
+    def test_draw_does_not_depend_on_join_row_order(self, stratum, monkeypatch):
+        # polars may return joined rows in any order unless asked.
+        stages = [Stage(("region", "district"), n=3), *STAGES[1:]]
+        expected = _draw(stages, stratum=stratum).data
+
+        join = pl.DataFrame.join
+
+        def shuffling_join(self, *args, **kwargs):
+            out = join(self, *args, **kwargs)
+            if kwargs.get("maintain_order", "none") != "none":
+                return out
+            return out.sample(fraction=1.0, shuffle=True, seed=1)
+
+        monkeypatch.setattr(pl.DataFrame, "join", shuffling_join)
+        assert _draw(stages, stratum=stratum).data.equals(expected)
+
 
 class TestStageShapes:
     def test_four_stages_and_a_composite_unit(self):
