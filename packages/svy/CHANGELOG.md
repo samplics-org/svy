@@ -6,12 +6,13 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
-### Added
+## [2026.1.1] — 2026-12-14
 
-- **`margins()` and ordinal or multinomial `predict()` carry value labels.** Their printed tables show a level by its label, or its code when it has none, where `margins()` printed codes as `1.00` and `predict()` as `P(1)`. `to_polars()` keeps the codes and adds `<var>_label`, `outcome_label` and `level_label` columns for the variables with value labels, as estimates do. Saved `glm_margins` and `glm_pred` results keep the labels; older payloads read without them.
+Printed and exported GLM tables name their levels and ratios. No number changes, and `svy-rs` and `svy-io` are the ones 2026.1 needs.
 
 ### Fixed
 
+- **`margins()` and ordinal or multinomial `predict()` carry value labels.** Their printed tables show a level by its label, or its code when it has none, where `margins()` printed codes as `1.00` and `predict()` as `P(1)`. `to_polars()` keeps the codes and adds `<var>_label`, `outcome_label` and `level_label` columns for the variables with value labels, as estimates do. Saved `glm_margins` and `glm_pred` results keep the labels; older payloads read without them.
 - **A log link's exponentiated coefficients print under the name of what they are.** `style(exponentiate=True)` headed them `Rate ratio` for every family; it is now `Risk ratio` on a `binary()` fit and `Ratio of means` on a `continuous()` one. `count()` keeps `Rate ratio`. The numbers and the `rate_ratio` column of `to_polars(exponentiate=True)` are unchanged.
 
 ## [2026.1] — 2026-12-11
@@ -1639,7 +1640,8 @@ Builds on [`svy-rs`](../svy-rs/CHANGELOG.md) 0.11.0 and [`svy-io`](../svy-io/CHA
 
 First release tracked in this changelog. For the history prior to 0.18.2, see the [Git tags](https://github.com/samplics-org/svy/tags) and [GitHub Releases](https://github.com/samplics-org/svy/releases).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.1...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.1.1...HEAD
+[2026.1.1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.1.1
 [2026.1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.1
 [2026.0]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0
 [0.37.0]: https://github.com/samplics-org/svy/releases/tag/svy-v0.37.0
