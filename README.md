@@ -187,7 +187,6 @@ A software paper for svy is under review at the Journal of Open Source Software.
 ## Feedback
 
 - Issues: [github.com/samplics-org/svy/issues](https://github.com/samplics-org/svy/issues)
-- Discussions: [github.com/samplics-org/svy/discussions](https://github.com/samplics-org/svy/discussions)
 
 If you work with complex surveys and want to influence the design of a modern Python survey stack, this is the right place to engage.
 
