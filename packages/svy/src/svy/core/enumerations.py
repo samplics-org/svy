@@ -195,7 +195,7 @@ _describe(
             "Complementary log-log",
             "log(-log(1 - mu)); exponentiated coefficients are hazard ratios.",
         ),
-        "log": ("Log", "log(mu); exponentiated coefficients are rate ratios."),
+        "log": ("Log", "log(mu); exponentiated coefficients are ratios of means."),
         "sqrt": ("Square root", "sqrt(mu)."),
         "inverse": ("Inverse", "1 / mu."),
         "inverse_squared": ("Inverse squared", "1 / mu^2."),

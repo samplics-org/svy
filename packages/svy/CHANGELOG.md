@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Fixed
+
+- **A log link's exponentiated coefficients print under the name of what they are.** `style(exponentiate=True)` headed them `Rate ratio` for every family; it is now `Risk ratio` on a `binary()` fit and `Ratio of means` on a `continuous()` one. `count()` keeps `Rate ratio`. The numbers and the `rate_ratio` column of `to_polars(exponentiate=True)` are unchanged.
+
 ## [2026.1] — 2026-12-11
 
 One GLM method per kind of outcome, with ordinal and multinomial models (experimental). Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.23.0, which carries their kernels, and [`svy-io`](../svy-io/CHANGELOG.md) 0.10.0, which fixes reading SAS, SPSS and Stata files on Windows.
