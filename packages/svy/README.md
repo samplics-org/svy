@@ -104,7 +104,6 @@ Full documentation, tutorials, and methodological notes:
 ## Feedback
 
 - Issues: [github.com/samplics-org/svy/issues](https://github.com/samplics-org/svy/issues)
-- Discussions: [github.com/samplics-org/svy/discussions](https://github.com/samplics-org/svy/discussions)
 
 ---
 
