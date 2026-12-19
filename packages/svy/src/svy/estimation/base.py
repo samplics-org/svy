@@ -680,8 +680,9 @@ class Estimation:
                 (Parker et al. 2017).
 
             ``"wilson"``
-                Wilson score interval with the df-adjusted effective sample
-                size.
+                Wilson score interval with effective sample size
+                ``p(1-p)/se²`` and the ``t(df)`` quantile, as R's
+                ``survey::svyciprop(method="wilson")``.
 
         Degenerate cases, checked in this order:
 
@@ -782,17 +783,12 @@ class Estimation:
         else:  # wilson
             # ── Wilson score interval ──
             # Uses the score-test inversion with effective sample size.
-            # Replaces n with n_eff = p(1-p)/se² and uses t-quantile for df.
+            # The t-quantile is the whole df correction: also df-adjusting n_eff,
+            # as Korn-Graubard does, would apply it twice.
             # Reference: Wilson (1927); Franco et al. (2019, JSSAM).
 
             # Effective sample size
             n_eff = (p * (1 - p)) / (se**2)
-
-            # df-adjustment (Korn & Graubard eq 2.2, without truncation)
-            if n > 1:
-                t_n = stats.t.ppf(1 - alpha / 2, n - 1)
-                t_df = stats.t.ppf(1 - alpha / 2, df)
-                n_eff = n_eff * (t_n / t_df) ** 2
 
             # Wilson score interval: roots of the score-test quadratic
             z = self._t_crit(alpha, df)
