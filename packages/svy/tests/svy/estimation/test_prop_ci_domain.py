@@ -2,11 +2,11 @@
 """
 Domain sample size and degenerate cases in proportion confidence intervals.
 
-`korn-graubard` and `wilson` read a respondent count `n` from the
-kernel. It must be the domain count n_d -- rows in the domain (and by-level)
-with a nonzero weight -- whatever way the domain is expressed. Under `where=`
-out-of-domain rows stay in the frame with zero weight, and the kernels used to
-count them, so a `where=` domain got the whole-sample `n`.
+`korn-graubard` reads a respondent count `n` from the kernel. It must be the
+domain count n_d -- rows in the domain (and by-level) with a nonzero weight --
+whatever way the domain is expressed. Under `where=` out-of-domain rows stay in
+the frame with zero weight, and the kernels used to count them, so a `where=`
+domain got the whole-sample `n`.
 
 Rules pinned here:
   - n_d counts rows in the domain with weight != 0 (zero-weight rows represent
