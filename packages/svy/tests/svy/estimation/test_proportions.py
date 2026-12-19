@@ -365,12 +365,9 @@ class TestWardExample2:
 
 
 # =========================================================================
-# Wilson score interval — manual R reference values
+# Wilson score interval
 #
-# R survey CRAN does not yet include method="wilson".
-# Reference values computed manually in R using:
-#   n_eff = p(1-p)/var, df-adjusted via (t_{n-1}/t_{df})^2,
-#   then Wilson score formula with t-quantile.
+# R survey 4.5: svyciprop(method="wilson")
 # Same p, se, n, df as the R beta/logit tests above.
 # =========================================================================
 
@@ -393,8 +390,8 @@ class TestWilsonStratified:
 
     def test_ci(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
-        assert lci == pytest.approx(0.469627347615766, abs=TOL)
-        assert uci == pytest.approx(0.544985691416404, abs=TOL)
+        assert lci == pytest.approx(0.469627509079680, abs=TOL)
+        assert uci == pytest.approx(0.544985530666348, abs=TOL)
 
 
 class TestWilsonClustered:
@@ -404,8 +401,8 @@ class TestWilsonClustered:
 
     def test_ci(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
-        assert lci == pytest.approx(0.473734388405036, abs=TOL)
-        assert uci == pytest.approx(0.540895823087696, abs=TOL)
+        assert lci == pytest.approx(0.474378123948905, abs=TOL)
+        assert uci == pytest.approx(0.540254600424203, abs=TOL)
 
 
 class TestWilsonStratClus:
@@ -415,18 +412,18 @@ class TestWilsonStratClus:
 
     def test_ci(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
-        assert lci == pytest.approx(0.473100648434371, abs=TOL)
-        assert uci == pytest.approx(0.541527041874996, abs=TOL)
+        assert lci == pytest.approx(0.473793941936403, abs=TOL)
+        assert uci == pytest.approx(0.540836504062585, abs=TOL)
 
     def test_width_ordering(self):
-        """Logit narrowest, then korn-graubard, then Wilson widest (for this design)."""
+        """Wilson narrowest, then logit, then korn-graubard widest (for this design)."""
         lci_l, uci_l = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "logit")
         lci_k, uci_k = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
         lci_w, uci_w = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
         width_logit = uci_l - lci_l
         width_kg = uci_k - lci_k
         width_wilson = uci_w - lci_w
-        assert width_logit < width_kg < width_wilson
+        assert width_wilson < width_logit < width_kg
 
 
 class TestWilsonSubsetHighSchool:
@@ -436,8 +433,8 @@ class TestWilsonSubsetHighSchool:
 
     def test_ci(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
-        assert lci == pytest.approx(0.402157571004044, abs=TOL)
-        assert uci == pytest.approx(0.542955544303627, abs=TOL)
+        assert lci == pytest.approx(0.403331742559868, abs=TOL)
+        assert uci == pytest.approx(0.541743956501511, abs=TOL)
 
 
 class TestWilsonSubsetPostgraduate:
@@ -447,8 +444,8 @@ class TestWilsonSubsetPostgraduate:
 
     def test_ci(self):
         lci, uci = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
-        assert lci == pytest.approx(0.413185286701914, abs=TOL)
-        assert uci == pytest.approx(0.589403471572584, abs=TOL)
+        assert lci == pytest.approx(0.414561337609440, abs=TOL)
+        assert uci == pytest.approx(0.588029989478929, abs=TOL)
 
 
 # =========================================================================
@@ -499,11 +496,3 @@ class TestWilsonComparison:
         assert midpoint != pytest.approx(self.p, abs=1e-6)
         assert abs(midpoint - 0.5) < abs(self.p - 0.5)
         assert self.p == pytest.approx(0.507348, abs=1e-4)
-
-    def test_wilson_and_kg_similar_width(self):
-        """Wilson and Korn-Graubard widths are close (within 1%)."""
-        lci_w, uci_w = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "wilson")
-        lci_k, uci_k = compute_prop_ci(self.p, self.se, ALPHA, self.df, self.n, "korn-graubard")
-        width_w = uci_w - lci_w
-        width_k = uci_k - lci_k
-        assert abs(width_w - width_k) / width_k < 0.01
