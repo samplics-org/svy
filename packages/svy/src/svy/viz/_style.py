@@ -14,6 +14,7 @@ COLORS = tuple(PALETTE["categorical"].values())
 # A shape per color, so groups stay apart in grayscale.
 MARKERS = ("o", "s", "D", "^", "v", "P", "X", "p")
 SURFACE = "#FFFFFF"
+REFERENCE = PALETTE["neutral"]["600"]
 
 
 def load_pyplot(*, where: str) -> ModuleType:

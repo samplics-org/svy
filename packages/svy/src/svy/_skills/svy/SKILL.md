@@ -75,7 +75,8 @@ Every result has `.to_polars()` with full-precision columns:
 | `glm.continuous/binary/count`        | `term`, `estimate`, `std_err`, `conf_low`, `conf_high`, `statistic`, `p_value`, `df` |
 
 `estimate.plot()` draws an estimate with its intervals (needs `svy[viz]`;
-experimental); `svy.viz.estimates(results)` draws a list of results.
+experimental); `svy.viz.estimates(results)` draws a list of results. A `glm` fit's
+`plot(exponentiate=True)` draws its odds or rate ratios.
 
 A list of columns as `y` returns a list of results, one per column. Results
 are not DataFrames: no `.est`, `.head()`, `[...]` or `.to_pandas()`; call

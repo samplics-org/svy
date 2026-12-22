@@ -38,6 +38,8 @@ class PlotData:
     #: Categories of several outcomes, so each outcome has its own.
     nested: bool
     titles: dict[str, str] = field(default_factory=dict)
+    #: Row position -> text shown where an estimate cannot be drawn.
+    notes: dict[int, str] = field(default_factory=dict)
 
     @property
     def dimensions(self) -> list[str]:
@@ -131,7 +133,7 @@ def _from_frame(
         numbers[c] = df[c].cast(pl.Float64).fill_null(float("nan")).to_numpy()
 
     columns: dict[str, list[Level | None]] = {
-        c: _read(df, c) for c in (*SETTINGS, PROB) if c in df.columns
+        c: read_levels(df, c) for c in (*SETTINGS, PROB) if c in df.columns
     }
     ys = df[OUTCOME].to_list() if OUTCOME in df.columns else []
     categorical = [y for y in dict.fromkeys(ys) if y in df.columns]
@@ -140,7 +142,7 @@ def _from_frame(
     if domains is None:
         domains = _level_columns(df, skip={*categorical, *([PROB] if probability else [])})
     for c in domains:
-        columns[c] = _read(df, c)
+        columns[c] = read_levels(df, c)
 
     outcomes: list[Any] = []
     if ys:
@@ -150,10 +152,10 @@ def _from_frame(
     category = None
     if len(categorical) == 1:
         category = categorical[0]
-        columns[category] = _read(df, category)
+        columns[category] = read_levels(df, category)
     elif categorical:
         category = next(n for n in ("level", "y_level", "category") if n not in columns)
-        own = {y: _read(df, y) for y in categorical}
+        own = {y: read_levels(df, y) for y in categorical}
         columns[category] = [own[y][i] if y in own else None for i, y in enumerate(ys)]
     elif probability and len(set(columns[PROB])) > 1:
         category = PROB
@@ -180,7 +182,7 @@ def _level_columns(df: pl.DataFrame, *, skip: set[str]) -> list[str]:
     return [c for c in df.columns if c not in known and c not in labels]
 
 
-def _read(df: pl.DataFrame, name: str) -> list[Level | None]:
+def read_levels(df: pl.DataFrame, name: str) -> list[Level | None]:
     values = df[name].to_list()
     label = f"{name}_label"
     texts = df[label].to_list() if label in df.columns else [None] * len(values)

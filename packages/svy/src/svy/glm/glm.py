@@ -30,10 +30,13 @@ from svy.ui.printing import (
     render_rich_to_str,
     resolve_width,
 )
+from svy.utils.experimental import experimental
 from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
     from svy.core.result_list import ResultList
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
@@ -525,6 +528,44 @@ class GLMFit(msgspec.Struct, frozen=True):
         mistake this is meant to prevent.
         """
         return glm_frame(self, component=component, exponentiate=exponentiate)
+
+    @experimental
+    def plot(
+        self,
+        *,
+        exponentiate: bool | None = None,
+        intercept: bool = False,
+        ax: Axes | None = None,
+    ) -> Axes:
+        """
+        Draw the coefficients as dots with their confidence intervals as lines.
+
+        A dashed line marks no effect: 0, or 1 for ratios, which go on a log
+        axis. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        exponentiate : bool | None
+            Draw exp(coefficient), as ``to_polars(exponentiate=True)`` gives it. None follows ``style()``.
+        intercept : bool
+            Draw the intercept too; its scale can hide the other coefficients.
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._coefs import draw_coefs
+
+        ratio = self._exponentiate if exponentiate is None else exponentiate
+        return draw_coefs(
+            self,
+            title=self._value_title(ratio),
+            exponentiate=ratio,
+            intercept=intercept,
+            ax=ax,
+            where="GLMFit.plot",
+        )
+
+    def _value_title(self, ratio: bool) -> str:
+        return f"{self._ratio_header() if ratio else 'Coefficient'} for {self.y}"
 
     def __rich_console__(self, console, options):
         yield from self._render_panel()
