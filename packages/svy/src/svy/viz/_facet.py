@@ -22,10 +22,16 @@ class Layout(NamedTuple):
 
 
 def assign(
-    data: PlotData, *, rows: str | None, facet: str | None, group: str | None, where: str
+    data: PlotData,
+    *,
+    rows: str | None,
+    facet: str | None,
+    group: str | None,
+    where: str,
+    rows_name: str = "rows",
 ) -> Layout:
     """Fill the slots the caller left out; every dimension must end up in one."""
-    given = {"rows": rows, "facet": facet, "group": group}
+    given = {rows_name: rows, "facet": facet, "group": group}
     check_places(data, given, where=where)
     left = [d for d in data.dimensions if d not in given.values()]
 
@@ -45,12 +51,17 @@ def assign(
     if facet is None:
         facet = take(*left)
     if left:
-        used = {"rows": rows, "facet": facet, "group": group}
+        used = {rows_name: rows, "facet": facet, "group": group}
         assigned = ", ".join(f"{k}={v!r}" for k, v in used.items() if v is not None)
-        raise VizError.unassigned(where=where, columns=left, assigned=assigned)
+        raise VizError.unassigned(
+            where=where,
+            columns=left,
+            assigned=assigned,
+            places=f"three variables: {rows_name}=, facet= and group=",
+        )
 
     layout = Layout(rows, facet, group)
-    reject_overlap(data, layout, where=where)
+    reject_overlap(data, layout, where=where, places=(rows_name, "facet", "group"))
     return layout
 
 

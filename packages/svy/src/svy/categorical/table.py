@@ -41,10 +41,15 @@ from svy.ui.printing import (
     render_rich_to_str,
     resolve_width,
 )
+from svy.utils.experimental import experimental
 from svy.utils.formats import _fmt_fixed
 
 
 if TYPE_CHECKING:
+    import numpy as np
+
+    from matplotlib.axes import Axes
+
     from svy.errors._findings import SvyWarning
     from svy.metadata import MetadataStore
 
@@ -519,6 +524,38 @@ class Table:
         """One row per cell, levels in their column's type; ``use_labels`` adds ``<var>_label`` columns."""
         resolve = use_labels if use_labels is not None else self._resolve_use_labels()
         return table_frame(self, tidy=tidy, labels=self._labels() if resolve else None)
+
+    @experimental
+    def plot(
+        self,
+        *,
+        rows: str | None = None,
+        facet: str | None = None,
+        group: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw each cell as a dot over its confidence interval.
+
+        The row variable goes down the axis and the column variable is a color;
+        with ``share_of="col"`` they swap, so shares of one column sit together.
+        Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        rows, facet, group : str | None
+            The variable down the axis, across panels, and by color.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per panel, with ``facet``.
+        """
+        from svy.viz._categorical import draw_table
+
+        return draw_table(self, rows=rows, facet=facet, group=group, ax=ax, where="Table.plot")
 
     # ------------------------------------------------------------------ #
     # Show and Crosstab view

@@ -27,11 +27,15 @@ from svy.ui.printing import (
     render_rich_to_str,
     resolve_width,
 )
+from svy.utils.experimental import experimental
 from svy.utils.formats import _fmt_fixed
 
 
 if TYPE_CHECKING:
+    import numpy as np
     import polars as pl
+
+    from matplotlib.axes import Axes
 
     from svy.metadata.variable_meta import ResolvedLabels
 
@@ -237,6 +241,30 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
             self._by_labels if (self.use_labels if use_labels is None else use_labels) else None
         )
         return ttest_frame(self, component, tidy=tidy, labels=labels)
+
+    @experimental
+    def plot(self, *, ax: Axes | Sequence[Axes] | np.ndarray | None = None) -> Axes | np.ndarray:
+        """
+        Draw the group means and, beside them, their difference against zero.
+
+        A one-sample or paired test draws its mean against ``mean_h0`` in one
+        panel. Domains are rows. The intervals are two-sided whatever the
+        ``alternative``. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        ax : Axes | sequence of Axes | None
+            Where to draw: two ``Axes`` for two groups, else one. None makes a
+            new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            An array of the two ``Axes`` for two groups, else the ``Axes``.
+        """
+        from svy.viz._categorical import draw_ttest
+
+        return draw_ttest(self, ax=ax, where="TTest.plot")
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))
