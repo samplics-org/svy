@@ -45,6 +45,7 @@ from svy.errors._findings import (
     findings_to,
 )
 from svy.metadata import MetadataStore
+from svy.utils.experimental import experimental
 from svy.utils.helpers import _colspec_to_list, _normalize_columns_arg
 from svy.utils.random_state import advance_generator, seed_from_rng
 from svy.utils.trace import log_step
@@ -53,6 +54,7 @@ from svy.utils.trace import log_step
 if TYPE_CHECKING:
     from svy.categorical import Categorical
     from svy.core.check import SampleCheck
+    from svy.core.compare import SampleCompare
     from svy.estimation import Estimation
     from svy.glm import GLM
     from svy.metadata import LabellingCatalog
@@ -1649,6 +1651,49 @@ class Sample:
             )
         return SampleCheck(
             weights=weights, case_id=case_id, nesting=nesting, singletons=singletons
+        )
+
+    @experimental
+    def compare(
+        self,
+        other: Sample,
+        *,
+        on: str | Sequence[str] | None = None,
+        cols: str | Sequence[str] | None = None,
+        abs_tol: float = 0.0,
+        rel_tol: float = 0.0,
+        limit: int = 10,
+    ) -> SampleCompare:
+        """Compare this sample, the base, with another: design, metadata and data.
+
+        ``.equal`` says whether everything matches, printing shows the parts
+        that differ, ``.to_polars()`` lists every difference and
+        ``.mismatches(col)`` the rows where a variable differs. Differences are
+        reported, never raised.
+
+        A null equals a null and nothing else. Numbers are equal when they
+        differ by at most ``abs_tol``, or ``rel_tol`` times the larger
+        magnitude, as in ``polars.testing.assert_frame_equal``. Text and
+        categories compare as text. A variable stored as codes in one sample
+        and as their labels in the other is recognised by its value labels and
+        compared as labels.
+
+        Parameters
+        ----------
+        on : str or sequence of str, optional
+            The columns that identify a row. By default the designs' case id,
+            with the wave on a panel, or the row's position when neither
+            design has one. Rows with a null key match nothing.
+        cols : str or sequence of str, optional
+            Variables to compare. The key and the columns the designs use are
+            always compared too.
+        limit : int
+            How many examples the printed report lists.
+        """
+        from svy.core._compare import compare_samples
+
+        return compare_samples(
+            self, other, on=on, cols=cols, abs_tol=abs_tol, rel_tol=rel_tol, limit=limit
         )
 
     def domain_singletons(

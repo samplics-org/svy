@@ -73,7 +73,7 @@ def _not_whole(values: pl.Series) -> list:
     return v.filter(v != v.floor()).unique(maintain_order=True).head(_SHOWN).to_list()
 
 
-def _align_key(left: pl.Series, right: pl.Series) -> pl.DataType | None:
+def _align_key(left: pl.Series, right: pl.Series, *, where: str = _WHERE) -> pl.DataType | None:
     """The type both sides of a key are joined as; None when they join as they are."""
     lt, rt = left.dtype, right.dtype
     if lt == rt:
@@ -94,7 +94,7 @@ def _align_key(left: pl.Series, right: pl.Series) -> pl.DataType | None:
                     f"values such as {fractional} cannot match an integer key."
                 ),
                 code=Code.JOIN_KEY_TYPE_MISMATCH,
-                where=_WHERE,
+                where=where,
                 param="on",
             )
         return pl.Int64
@@ -104,7 +104,7 @@ def _align_key(left: pl.Series, right: pl.Series) -> pl.DataType | None:
         title="Join key types do not match",
         detail=f"{lt} on this sample, {rt} on the other.",
         code=Code.JOIN_KEY_TYPE_MISMATCH,
-        where=_WHERE,
+        where=where,
         param="on",
         hint="Cast one side first so both hold the same kind of value.",
     )

@@ -6,7 +6,13 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`sample.compare(other)`: what differs between two samples (experimental).** It compares the design setting by setting, the metadata (labels, value labels code by code, the catalog) and the data (columns, types, rows and values), and returns a `SampleCompare`: `.equal`, a printed report of the parts that differ, `.to_polars()` with one row per difference (`component="design" | "meta" | "data"` for one part in detail), and `.mismatches(col)` with the rows where a variable differs. Rows are matched on the designs' case id (with the wave on a panel), on `on=`, or by position when neither design has one. `abs_tol=` and `rel_tol=` follow `polars.testing.assert_frame_equal`, for integers too; `cols=` limits the variables, the design's columns always included. A variable held as codes in one sample and as labels in the other is recognised and compared as labels. Different case ids raise `COMPARE_KEY_MISMATCH` and a key that repeats raises `COMPARE_KEY_NOT_UNIQUE`.
+
 ### Fixed
+
+- **`sample.check()` prints text in square brackets.** An example such as `[north]` was read as print markup and left out.
 
 - **`wrangling.mutate()` adds new columns in the order they are given.** Several new columns in one call came out in an order that changed from one Python session to the next; the values were right. A column computed from another in the same call keeps its place too, and an overwritten column stays where it was.
 - **`create_jk_wgts()` documents its random draw.** With `paired=True` each replicate drops one PSU of its variance stratum at random, so the standard errors change between calls unless `rng=` is set; the help said `rng` was for `shuffle` only. The weights are unchanged.

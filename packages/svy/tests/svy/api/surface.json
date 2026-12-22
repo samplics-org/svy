@@ -1961,6 +1961,48 @@
      "params": [],
      "returns": "Sample"
     },
+    "compare": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "other",
+       "kind": "positional_or_keyword",
+       "annotation": "Sample"
+      },
+      {
+       "name": "on",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "cols",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "abs_tol",
+       "kind": "keyword_only",
+       "default": "0.0",
+       "annotation": "float"
+      },
+      {
+       "name": "rel_tol",
+       "kind": "keyword_only",
+       "default": "0.0",
+       "annotation": "float"
+      },
+      {
+       "name": "limit",
+       "kind": "keyword_only",
+       "default": "10",
+       "annotation": "int"
+      }
+     ],
+     "returns": "SampleCompare",
+     "experimental": true
+    },
     "data": {
      "kind": "property",
      "returns": "DF"
@@ -7783,6 +7825,8 @@
     "CAST_TRUNCATION": "'CAST_TRUNCATION'",
     "CAST_UNKNOWN_DTYPE": "'CAST_UNKNOWN_DTYPE'",
     "COLUMN_NOT_NUMERIC": "'COLUMN_NOT_NUMERIC'",
+    "COMPARE_KEY_MISMATCH": "'COMPARE_KEY_MISMATCH'",
+    "COMPARE_KEY_NOT_UNIQUE": "'COMPARE_KEY_NOT_UNIQUE'",
     "DROP_PROTECTED_COLUMNS": "'DROP_PROTECTED_COLUMNS'",
     "FILTER_FAILED": "'FILTER_FAILED'",
     "JOIN_COLUMN_EXISTS": "'JOIN_COLUMN_EXISTS'",
