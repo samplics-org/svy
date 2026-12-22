@@ -28,6 +28,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   errors and the share of them in the sample, an error of the order of the
   sampling fraction: under 0.5% on cornsoybean, but 54% too high on average at
   sampling fractions of 18% to 62%. Without sizes it still targets the area mean.
+- **`ebp`'s quintile share ratio divides the mean income of the top quintile by
+  that of the bottom one.** It divided totals over groups that often differ by a
+  unit, which raised the ratio by the size difference: 2.6% on average over emdi's
+  eusilcA districts, and more in small areas.
 
 ## [0.9.0] — 2026-12-11
 
