@@ -17,7 +17,7 @@ from svy.estimation.estimate import _IDENTITY_COLS, _TAIL_COLS, Estimate, _displ
 OUTCOME, PAIR = _IDENTITY_COLS
 PROB = "p"
 SETTINGS = ("param", "variance", "alpha")
-_NUMBERS = ("est", "lci", "uci")
+_INTERVAL = ("est", "lci", "uci")
 
 
 class Level(NamedTuple):
@@ -82,13 +82,14 @@ def _merged_order(runs: Sequence[Sequence[Level]]) -> list[Level]:
     return order
 
 
-def normalize(data: Any, *, where: str) -> PlotData:
+def normalize(data: Any, *, where: str, numbers: tuple[str, ...] = _INTERVAL) -> PlotData:
+    """``data`` with the columns ``numbers`` read as the values to draw."""
     if isinstance(data, Estimate):
-        return _from_estimates([data], where=where)
+        return _from_estimates([data], where=where, numbers=numbers)
     if isinstance(data, pl.DataFrame):
-        return _from_frame(data, domains=None, titles={}, where=where)
+        return _from_frame(data, domains=None, titles={}, where=where, numbers=numbers)
     if isinstance(data, (list, tuple)) and all(isinstance(e, Estimate) for e in data):
-        return _from_estimates(data, where=where)
+        return _from_estimates(data, where=where, numbers=numbers)
     raise VizError.invalid_type(
         where=where,
         param="data",
@@ -97,7 +98,9 @@ def normalize(data: Any, *, where: str) -> PlotData:
     )
 
 
-def _from_estimates(members: Sequence[Estimate], *, where: str) -> PlotData:
+def _from_estimates(
+    members: Sequence[Estimate], *, where: str, numbers: tuple[str, ...]
+) -> PlotData:
     members = [e for e in members if e.estimates]
     if not members:
         raise VizError.empty_estimates(where=where, param="data")
@@ -111,13 +114,18 @@ def _from_estimates(members: Sequence[Estimate], *, where: str) -> PlotData:
         for var in (*(first.by or ()), *(v for p in e.estimates for v in (p.y, p.x) if v)):
             titles.setdefault(var, e._get_var_label(var))
     frame = members[0].to_polars() if len(members) == 1 else Estimate._stack_frame(members)
-    return _from_frame(frame, domains=domains[0], titles=titles, where=where)
+    return _from_frame(frame, domains=domains[0], titles=titles, where=where, numbers=numbers)
 
 
 def _from_frame(
-    df: pl.DataFrame, *, domains: list[str] | None, titles: dict[str, str], where: str
+    df: pl.DataFrame,
+    *,
+    domains: list[str] | None,
+    titles: dict[str, str],
+    where: str,
+    numbers: tuple[str, ...],
 ) -> PlotData:
-    missing = [c for c in _NUMBERS if c not in df.columns]
+    missing = [c for c in numbers if c not in df.columns]
     if missing:
         raise VizError.missing_columns(
             where=where, param="data", missing=missing, available=df.columns
@@ -125,13 +133,13 @@ def _from_frame(
     if df.is_empty():
         raise VizError.empty_estimates(where=where, param="data")
 
-    numbers = {}
-    for c in _NUMBERS:
+    values = {}
+    for c in numbers:
         if not df[c].dtype.is_numeric():
             raise VizError.invalid_type(
                 where=where, param=c, got=df[c], expected="a numeric column"
             )
-        numbers[c] = df[c].cast(pl.Float64).fill_null(float("nan")).to_numpy()
+        values[c] = df[c].cast(pl.Float64).fill_null(float("nan")).to_numpy()
 
     columns: dict[str, list[Level | None]] = {
         c: read_levels(df, c) for c in (*SETTINGS, PROB) if c in df.columns
@@ -163,7 +171,7 @@ def _from_frame(
         titles = {PROB: "Quantile", **titles}
 
     data = PlotData(
-        numbers=numbers,
+        numbers=values,
         columns=columns,
         domains=domains,
         category=category,

@@ -10,6 +10,7 @@ import polars as pl
 
 from svy.utils.experimental import experimental
 from svy.viz._estimates import draw_estimates
+from svy.viz._reliability import draw_reliability
 
 
 if TYPE_CHECKING:
@@ -50,3 +51,50 @@ def estimates(
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
     return draw_estimates(data, rows=rows, facet=facet, group=group, ax=ax, where="viz.estimates")
+
+
+@experimental
+def reliability(
+    data: Estimate | Sequence[Estimate] | pl.DataFrame,
+    *,
+    caution: float | None = None,
+    suppress: float | None = None,
+    facet: str | None = None,
+    group: str | None = None,
+    ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+) -> Axes | np.ndarray:
+    """
+    The coefficient of variation (CV) of each estimate against its size.
+
+    A CV above 100% is drawn at the top edge with its value beside it. Names go
+    where there is room, least reliable first; past 20 estimates in a panel,
+    only those above a cut-off are named.
+
+    Parameters
+    ----------
+    data : Estimate | sequence of Estimate | pl.DataFrame
+        One result, several by the same variables, or a frame with the columns
+        of ``Estimate.to_polars()``: ``est``, ``cv``, and a column per variable.
+    caution, suppress : float | None
+        Your publication rule: the CV, as a fraction, above which an estimate
+        needs a caution, and above which it is not published. svy sets none.
+    facet, group : str | None
+        The variable across panels, and by color. By default several outcomes
+        are panels.
+    ax : Axes | sequence of Axes | None
+        Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+    Returns
+    -------
+    Axes | np.ndarray
+        The ``Axes``, or an array of them, one per panel, with ``facet``.
+    """
+    return draw_reliability(
+        data,
+        caution=caution,
+        suppress=suppress,
+        facet=facet,
+        group=group,
+        ax=ax,
+        where="viz.reliability",
+    )
