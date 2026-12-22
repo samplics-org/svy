@@ -32,6 +32,17 @@ PALETTE: Dict[str, Dict[str, str]] = {
         "warning": "#F59E0B",
         "error": "#EF4444",
     },
+    # The order is what keeps neighbours apart for color-blind readers.
+    "categorical": {
+        "1": "#0D9488",
+        "2": "#F47230",
+        "3": "#6A4CE2",
+        "4": "#F2A600",
+        "5": "#257DE0",
+        "6": "#EE7FAC",
+        "7": "#008A17",
+        "8": "#EC4647",
+    },
 }
 
 

@@ -9,6 +9,8 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 ### Added
 
 - **`sample.compare(other)`: what differs between two samples (experimental).** It compares the design setting by setting, the metadata (labels, value labels code by code, the catalog) and the data (columns, types, rows and values), and returns a `SampleCompare`: `.equal`, a printed report of the parts that differ, `.to_polars()` with one row per difference (`component="design" | "meta" | "data"` for one part in detail), and `.mismatches(col)` with the rows where a variable differs. Rows are matched on the designs' case id (with the wave on a panel), on `on=`, or by position when neither design has one. `abs_tol=` and `rel_tol=` follow `polars.testing.assert_frame_equal`, for integers too; `cols=` limits the variables, the design's columns always included. A variable held as codes in one sample and as labels in the other is recognised and compared as labels. Different case ids raise `COMPARE_KEY_MISMATCH` and a key that repeats raises `COMPARE_KEY_NOT_UNIQUE`.
+- **`Estimate.plot()`: estimates with their confidence intervals (experimental).** It draws the numbers the result holds, as dots over interval lines, with the variable and value labels. Domains, categories and several outcomes go to rows, colors and panels; `rows=`, `facet=` and `group=` move them, and `ax=` draws on your own axes. `svy.viz.estimates()` does the same for a list of results or a saved `to_polars()` frame. A chart that would hide or overlay an estimate raises instead.
+- **A `viz` extra**: `pip install "svy[viz]"` adds matplotlib. svy loads it only when a chart is drawn; without it, charts raise `VIZ_UNAVAILABLE`.
 
 ### Fixed
 

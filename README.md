@@ -27,10 +27,10 @@ svy is a design-based, production-oriented library covering the full survey work
 
 ```bash
 pip install svy             # or: uv add svy
-pip install "svy[all]"      # adds rich terminal output and the online dataset catalog
+pip install "svy[all]"      # adds rich terminal output, charts and the online dataset catalog
 ```
 
-A base install makes no network calls: its example datasets are the subsets packaged with svy. The `report` extra adds rich terminal output, and `remote` adds downloads of the full example datasets from the svyLab catalog.
+A base install makes no network calls: its example datasets are the subsets packaged with svy. The `report` extra adds rich terminal output, `viz` adds charts (matplotlib), and `remote` adds downloads of the full example datasets from the svyLab catalog.
 
 **Platforms.** Python 3.12 or later. Prebuilt wheels for Linux (x86_64 and aarch64, glibc 2.28 or later), macOS (arm64 and x86_64) and Windows (x86_64), so no compiler or Rust toolchain is needed. Elsewhere pip builds from source, which needs Rust 1.91 or later.
 

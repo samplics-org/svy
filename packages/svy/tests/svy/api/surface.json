@@ -194,6 +194,9 @@
    "info": "svy.datasets.info",
    "load": "svy.datasets.load"
   },
+  "svy.viz": {
+   "estimates": "svy.viz.estimates"
+  },
   "svy.errors": {
    "Code": "svy.errors.Code",
    "DataError": "svy.errors.DataError",
@@ -222,6 +225,7 @@
    "UnknownNameError": "svy.errors.UnknownNameError",
    "UsageError": "svy.errors.UsageError",
    "UsageWarning": "svy.errors.UsageWarning",
+   "VizError": "svy.errors.VizError",
    "WarningStore": "svy.errors.WarningStore",
    "WeightingError": "svy.errors.WeightingError",
    "WeightingWarning": "svy.errors.WeightingWarning"
@@ -7808,6 +7812,11 @@
     "SIZE_NO_VARIANCE": "'SIZE_NO_VARIANCE'",
     "STAGE_PSUS_UNMATCHED": "'STAGE_PSUS_UNMATCHED'",
     "STAGE_TAKES_ALL": "'STAGE_TAKES_ALL'",
+    "PLOT_COLUMNS_UNASSIGNED": "'PLOT_COLUMNS_UNASSIGNED'",
+    "PLOT_ESTIMATES_OVERLAP": "'PLOT_ESTIMATES_OVERLAP'",
+    "PLOT_LEVEL_MISSING": "'PLOT_LEVEL_MISSING'",
+    "PLOT_TOO_MANY_GROUPS": "'PLOT_TOO_MANY_GROUPS'",
+    "VIZ_UNAVAILABLE": "'VIZ_UNAVAILABLE'",
     "COMBINE_CATALOGS_RESOLVED": "'COMBINE_CATALOGS_RESOLVED'",
     "COMBINE_LABELS_CONFLICT": "'COMBINE_LABELS_CONFLICT'",
     "COMBINE_MTYPE_CONFLICT": "'COMBINE_MTYPE_CONFLICT'",
@@ -7898,6 +7907,7 @@
     "SVY_WARNING": "'SVY_WARNING'",
     "SVY_WARNINGS_ERROR": "'SVY_WARNINGS_ERROR'",
     "USAGE_ERROR": "'USAGE_ERROR'",
+    "VIZ_ERROR": "'VIZ_ERROR'",
     "WEIGHTING_ERROR": "'WEIGHTING_ERROR'"
    },
    "attributes": {}
@@ -19658,6 +19668,791 @@
     }
    }
   },
+  "svy.errors.VizError": {
+   "kind": "class",
+   "bases": [
+    "svy.SvyError"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "title",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "detail",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "code",
+      "kind": "positional_or_keyword",
+      "default": "<Code.SVY_ERROR: 'SVY_ERROR'>",
+      "annotation": "str"
+     },
+     {
+      "name": "where",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "param",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "got",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Any"
+     },
+     {
+      "name": "expected",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Any"
+     },
+     {
+      "name": "hint",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "docs_url",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[str]"
+     },
+     {
+      "name": "extra",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "Optional[Mapping[str, Any]]"
+     },
+     {
+      "name": "http_status",
+      "kind": "positional_or_keyword",
+      "default": "400",
+      "annotation": "int"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "AttributeError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.AttributeError"
+    },
+    "FileNotFoundError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.FileNotFoundError"
+    },
+    "ImportError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.ImportError"
+    },
+    "KeyError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.KeyError"
+    },
+    "NotImplementedError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.NotImplementedError"
+    },
+    "OSError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.OSError"
+    },
+    "PermissionError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.PermissionError"
+    },
+    "RuntimeError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.RuntimeError"
+    },
+    "TypeError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.TypeError"
+    },
+    "ValueError": {
+     "kind": "class",
+     "ref": "svy.errors.VizError.ValueError"
+    },
+    "ansi": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "code": {
+     "kind": "value",
+     "type": "Code",
+     "repr": "<Code.SVY_ERROR: 'SVY_ERROR'>"
+    },
+    "data_rows_changed": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "n_old",
+       "kind": "keyword_only",
+       "annotation": "int"
+      },
+      {
+       "name": "n_new",
+       "kind": "keyword_only",
+       "annotation": "int"
+      }
+     ],
+     "returns": "Self"
+    },
+    "docs_url": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "empty_estimates": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "default": "'estimates'",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Run an analysis first or pass non-empty estimates.'",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "expected": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "extra": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "got": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "group_levels_mismatch": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "var",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "expected_levels",
+       "kind": "keyword_only",
+       "annotation": "Iterable[Any]"
+      },
+      {
+       "name": "got_levels",
+       "kind": "keyword_only",
+       "annotation": "Iterable[Any]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Ensure estimates only include the two requested levels.'",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "hint": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "html": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "http_status": {
+     "kind": "value",
+     "type": "int",
+     "repr": "400"
+    },
+    "invalid_choice": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "allowed",
+       "kind": "keyword_only",
+       "annotation": "Iterable[Any]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_range": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "min_",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | int | None"
+      },
+      {
+       "name": "max_",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | int | None"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_rep_prefix": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_type": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "expected",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "invalid_value": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str | None"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      }
+     ],
+     "returns": "Self"
+    },
+    "level_missing": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "column",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "VizError"
+    },
+    "markdown": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "missing_columns": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "missing",
+       "kind": "keyword_only",
+       "annotation": "Iterable[str]"
+      },
+      {
+       "name": "available",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Iterable[str] | None"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "'Check spelling or inspect df.columns.'",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "no_rep_wgts": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "not_applicable": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "reason",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "docs_url",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Optional[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "ord_not_accepted": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "term",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "use",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
+    "overlapping": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "differ",
+       "kind": "keyword_only",
+       "annotation": "Sequence[str]"
+      }
+     ],
+     "returns": "VizError"
+    },
+    "param": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    },
+    "param_renamed": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "old",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "new",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "note",
+       "kind": "keyword_only",
+       "default": "''",
+       "annotation": "str"
+      }
+     ],
+     "returns": "Self"
+    },
+    "rep_rename_collision": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "prefix",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "existing",
+       "kind": "keyword_only",
+       "annotation": "list[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "reserved_columns": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "cols",
+       "kind": "keyword_only",
+       "annotation": "list[str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "summary": {
+     "kind": "method",
+     "params": [],
+     "returns": "str"
+    },
+    "text": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "indent",
+       "kind": "keyword_only",
+       "default": "2",
+       "annotation": "int"
+      },
+      {
+       "name": "surround",
+       "kind": "keyword_only",
+       "default": "True",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "str"
+    },
+    "to_dict": {
+     "kind": "method",
+     "params": [],
+     "returns": "dict[str, Any]"
+    },
+    "too_many_groups": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "column",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "n",
+       "kind": "keyword_only",
+       "annotation": "int"
+      },
+      {
+       "name": "limit",
+       "kind": "keyword_only",
+       "annotation": "int"
+      }
+     ],
+     "returns": "VizError"
+    },
+    "unassigned": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "columns",
+       "kind": "keyword_only",
+       "annotation": "Sequence[str]"
+      },
+      {
+       "name": "assigned",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "VizError"
+    },
+    "unavailable": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "VizError"
+    },
+    "unknown_rep_prefix": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "got",
+       "kind": "keyword_only",
+       "annotation": "Any"
+      },
+      {
+       "name": "known",
+       "kind": "keyword_only",
+       "annotation": "dict[str, tuple[Any, int]]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "weight_overwrite": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "Optional[str]"
+      },
+      {
+       "name": "cols",
+       "kind": "keyword_only",
+       "annotation": "dict[str, str]"
+      }
+     ],
+     "returns": "Self"
+    },
+    "where": {
+     "kind": "value",
+     "type": "NoneType",
+     "repr": "None"
+    }
+   }
+  },
   "svy.errors.WarningStore": {
    "kind": "class",
    "bases": [],
@@ -21807,6 +22602,37 @@
     },
     "param": {
      "kind": "field"
+    },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "rows",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
     },
     "print_width": {
      "kind": "property",
@@ -31590,6 +32416,42 @@
      "annotation": "str | None"
     }
    ]
+  },
+  "svy.viz.estimates": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "data",
+     "kind": "positional_or_keyword",
+     "annotation": "Estimate | Sequence[Estimate] | pl.DataFrame"
+    },
+    {
+     "name": "rows",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "facet",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ax",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+    }
+   ],
+   "returns": "Axes | np.ndarray",
+   "experimental": true
   },
   "svy.weighting.Weighting": {
    "kind": "class",

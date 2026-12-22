@@ -34,7 +34,7 @@ or
 uv add svy
 ```
 
-A base install makes no network calls: its example datasets are the subsets packaged with svy. `svy[remote]` adds downloads of the full example datasets from the svyLab catalog; `svy[all]` installs both extras.
+A base install makes no network calls: its example datasets are the subsets packaged with svy. `svy[remote]` adds downloads of the full example datasets from the svyLab catalog; `svy[viz]` adds charts, drawn with matplotlib; `svy[all]` installs every extra.
 
 **Coding agents.** svy ships agent skills: guidance for coding agents such as Claude Code, matching the installed version. Run this once per project, from the project folder:
 

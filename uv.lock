@@ -3096,6 +3096,7 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "httpx" },
+    { name = "matplotlib" },
     { name = "rich" },
 ]
 remote = [
@@ -3103,6 +3104,9 @@ remote = [
 ]
 report = [
     { name = "rich" },
+]
+viz = [
+    { name = "matplotlib" },
 ]
 
 [package.dev-dependencies]
@@ -3112,6 +3116,7 @@ dev = [
     { name = "httpx" },
     { name = "jupyterlab" },
     { name = "line-profiler" },
+    { name = "matplotlib" },
     { name = "maturin" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -3126,6 +3131,8 @@ dev = [
 requires-dist = [
     { name = "httpx", marker = "extra == 'all'", specifier = ">=0.28.1" },
     { name = "httpx", marker = "extra == 'remote'", specifier = ">=0.28.1" },
+    { name = "matplotlib", marker = "extra == 'all'", specifier = ">=3.10" },
+    { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.10" },
     { name = "msgspec", specifier = ">=0.21.0" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "polars", extras = ["pyarrow"], specifier = ">=2.0.0" },
@@ -3135,7 +3142,7 @@ requires-dist = [
     { name = "svy-io", editable = "packages/svy-io" },
     { name = "svy-rs", editable = "packages/svy-rs" },
 ]
-provides-extras = ["report", "remote", "all"]
+provides-extras = ["report", "remote", "viz", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3144,6 +3151,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "jupyterlab" },
     { name = "line-profiler" },
+    { name = "matplotlib", specifier = ">=3.10" },
     { name = "maturin" },
     { name = "pytest" },
     { name = "pytest-cov" },

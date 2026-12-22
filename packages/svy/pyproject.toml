@@ -53,7 +53,8 @@ svy-rs = { workspace = true }
 report = ["rich>=14.1"]
 # Online dataset catalog; a base install makes no network calls.
 remote = ["httpx>=0.28.1"]
-all = ["rich>=14.1", "httpx>=0.28.1"]
+viz = ["matplotlib>=3.10"]
+all = ["rich>=14.1", "httpx>=0.28.1", "matplotlib>=3.10"]
 
 [dependency-groups]
 dev = [
@@ -62,6 +63,7 @@ dev = [
   "httpx>=0.28.1",
   "jupyterlab",
   "line_profiler",
+  "matplotlib>=3.10",
   "pytest",
   "pytest-cov",
   "tqdm",

@@ -233,7 +233,7 @@ _maybe_install_rich()
 
 
 if TYPE_CHECKING:
-    from svy import datasets  # noqa: F401
+    from svy import datasets, viz  # noqa: F401
 
 
 # Subpackages exposed as attributes but imported only when first touched.
@@ -241,7 +241,7 @@ if TYPE_CHECKING:
 # polars and numpy it shares with the rest of svy, and most callers never load a
 # dataset. Deferring it does not change the public API: ``svy.datasets.load(...)``,
 # ``from svy import datasets`` and ``import svy.datasets`` all still work.
-_LAZY_SUBMODULES = frozenset({"datasets"})
+_LAZY_SUBMODULES = frozenset({"datasets", "viz"})
 
 
 def __getattr__(name: str):
