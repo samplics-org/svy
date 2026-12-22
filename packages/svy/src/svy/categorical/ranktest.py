@@ -24,7 +24,12 @@ from svy.core.types import Category
 from svy.errors import EstimationError
 from svy.errors._api import guided_getattr
 from svy.errors._findings import SvyWarning, merge_findings
-from svy.estimation.estimate import VarLabels, with_label_columns, with_settings
+from svy.estimation.estimate import (
+    VarLabels,
+    reject_column_clash,
+    with_label_columns,
+    with_settings,
+)
 from svy.ui.options import print_option
 from svy.ui.printing import finding_notes, make_panel, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_fixed
@@ -240,6 +245,9 @@ def ranktest_frame(
     two = any(t.f is None for t in r.tests)
     k = any(t.f is not None for t in r.tests)
     numbers = (_TWO if two or not k else ()) + (_K if k else ()) + ("p_value",)
+    if tidy:
+        lead = ("y_var", "group_var")
+        reject_column_clash(r.by or (), (*lead, *numbers), where="RankTest.to_polars")
     rows = []
     for t in r.tests:
         row: dict[str, Any] = {"y_var": r.y, "group_var": r.group}

@@ -14,6 +14,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ## [Unreleased]
 
+### Added
+
+- **`predictor=` and `unit_id=` on `eblup`, as on `ebp`.** `predictor="eb"` keeps
+  the observed outcomes of the sampled units and predicts only the rest, as R's
+  `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
+  `"ceb"` is unchanged. The two differ by the order of the sampling fraction.
+
 ### Fixed
 
 - **`eblup`'s analytical MSE targets the finite population mean when area sizes
