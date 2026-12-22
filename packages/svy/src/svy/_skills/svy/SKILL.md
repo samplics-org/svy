@@ -83,7 +83,9 @@ cut-offs, as fractions; svy has no default, so ask for the publication rule.
 (one question: `estimate.likert()`); leave "don't know" out of the estimates first. A `glm` fit's
 `plot(exponentiate=True)` draws its odds or rate ratios, and
 `fit.margins(at={"age": [20, 40, 60]}).plot()` its predictions.
-`estimate.trend()` draws estimates by wave as a line with a band, and `sample.viz.retention()` a
+`svy.Power()...plot()` and `svy.SampleSize()...plot()` draw what other sample sizes would give,
+`svy.viz.allocations({name: allocation})` compares allocations and `sample.viz.selection()` shows a
+PPS sample's selection probabilities. `estimate.trend()` draws estimates by wave as a line with a band, and `sample.viz.retention()` a
 panel's attrition. `table.plot()` draws a table's cells and `ttest.plot()` the group means with their difference.
 `sample.viz.weights()` draws the weights after each adjustment, `sample.viz.factors()` the
 factors of the last one, and `sample.viz.trimming()` the weights before and after `trim()`.

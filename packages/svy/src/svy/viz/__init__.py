@@ -5,7 +5,7 @@ A chart draws the numbers a result holds and computes none of its own.
 """
 
 from .base import Viz
-from .functions import estimates, likert, reliability, trend
+from .functions import allocations, estimates, likert, reliability, trend
 
 
-__all__ = ["Viz", "estimates", "likert", "reliability", "trend"]
+__all__ = ["Viz", "allocations", "estimates", "likert", "reliability", "trend"]

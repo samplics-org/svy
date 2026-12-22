@@ -8,7 +8,7 @@ Each goal method answers one question in a new Power; the properties read it bac
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
 
@@ -24,6 +24,11 @@ from svy.size.power_goals import power_test_mean as _power_test_mean
 from svy.size.power_goals import power_test_prop as _power_test_prop
 from svy.size.types import PowerRow, TargetPower
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
+from svy.utils.experimental import experimental
+
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 _COLUMNS = ("n", "n_eff", "effect", "power")
@@ -489,6 +494,25 @@ class Power:
         inputs, a per-stratum input as that stratum's value.
         """
         return frame(self._row_dicts(with_settings=True), list(_COLUMNS))
+
+    @experimental
+    def plot(self, *, ax: Axes | None = None) -> Axes:
+        """
+        Draw the curve this result is a point of.
+
+        After a goal that gives the power, power against the sample size; after
+        ``mde_*``, the smallest detectable difference against it. The marker is
+        this result, and a color is a stratum. Every other input is held. Needs
+        matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._size import draw_power
+
+        return draw_power(self, ax=ax, where="Power.plot")
 
     def _table(self) -> tuple[list[str], list[list[str]]]:
         rows = self._row_dicts(with_settings=False)
