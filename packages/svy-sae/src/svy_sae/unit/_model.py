@@ -118,6 +118,8 @@ class UnitLevel:
         tol: float = 1e-5,
         max_iter: int = 100,
         progress_bar: bool = True,
+        predictor: Literal["ceb", "eb"] = "ceb",
+        unit_id: str | None = None,
     ) -> SAEResults:
         """Fit the Battese-Harter-Fuller nested-error model and predict area means.
 
@@ -155,6 +157,14 @@ class UnitLevel:
             Iteration limit of the optimizer.
         progress_bar
             Show bootstrap progress on stderr once a bootstrap runs past 2 s.
+        predictor
+            "ceb" predicts every population unit; "eb" keeps the observed outcomes of
+            the sampled units and needs population sizes. Under "eb", area means with
+            `pop_size` describe the whole population, while unit-level `pop_data`
+            without `unit_id` must hold only out-of-sample units.
+        unit_id
+            Under "eb" with unit-level `pop_data`, a column identifying units in both
+            `data` and `pop_data`; the census rows of sampled units are dropped.
         """
         call = Call("eblup", locals())
         from scipy import stats
@@ -175,11 +185,38 @@ class UnitLevel:
         mse_type = options.normalize(mse, options.MSE, "mse")
         if mse_type not in ("analytical", "bootstrap"):
             raise ValueError(f"Invalid mse option: '{mse}'. Must be 'Analytical' or 'Bootstrap'.")
+        predictor = options.normalize(predictor, options.PREDICTOR, "predictor")
+        if unit_id is not None and predictor == "ceb":
+            raise UsageError(
+                title="unit_id needs the EB",
+                detail=(
+                    "The census form predicts every population unit, so it has no use for "
+                    "a link to the sample. Pass predictor='eb' to keep the observed outcomes."
+                ),
+                param="predictor",
+                got="ceb",
+                expected=["eb"],
+            )
+        if unit_id is not None and pop_size:
+            raise UsageError(
+                title="unit_id needs unit-level pop_data",
+                detail=(
+                    "With pop_size, pop_data holds one row per area, so there are no "
+                    "units to link to the sample."
+                ),
+                param="unit_id",
+                got=unit_id,
+                expected=None,
+                hint="Drop unit_id: area means and sizes already describe the whole population.",
+            )
+        exact = predictor == "eb"
 
         try:
             # The row index ties each unit's diagnostics back to the caller's data.
             df_sample_lazy = self._data.with_row_index(_ROW).select(
-                [pl.col(area_col), pl.col(y), pl.col(_ROW)] + feature_exprs
+                [pl.col(area_col), pl.col(y), pl.col(_ROW)]
+                + feature_exprs
+                + ([pl.col(unit_id)] if unit_id else [])
             )
             df_sample_lazy = _standardize_area_col(df_sample_lazy, area_col)
 
@@ -285,6 +322,7 @@ class UnitLevel:
                 [pl.col(area_col)]
                 + [pl.col(f) for f in feature_names]
                 + ([pl.col(pop_size)] if pop_size else [])
+                + ([pl.col(unit_id)] if unit_id else [])
             )
             lf_pop = _standardize_area_col(lf_pop, area_col)
 
@@ -296,6 +334,8 @@ class UnitLevel:
         except ColumnNotFoundError as e:
             raise ModelError(title="Missing Population Columns", detail=str(e))
 
+        if unit_id is not None:
+            df_pop = _drop_sampled(df_pop, df_sample, unit_id, area_col)
         pop_areas = df_pop[area_col].unique().sort().to_numpy()
         n_pop_areas = len(pop_areas)
 
@@ -336,6 +376,28 @@ class UnitLevel:
             .sort(area_col)
         )
 
+        if exact and not pop_size:
+            if df_pop.height == n_pop_areas:
+                raise UsageError(
+                    title="EB needs population sizes",
+                    detail=(
+                        "pop_data has one row per area and no pop_size, so the area "
+                        "sizes the EB weights the observed outcomes by are unknown."
+                    ),
+                    param="pop_size",
+                    got=None,
+                    expected="a column of area population sizes",
+                    hint="Pass pop_size with area means, or unit-level pop_data.",
+                )
+            pop_agg = _with_sampled_units(pop_agg, samp_agg, area_col, feature_names)
+            N_i_for_boot = pop_agg["N_i"].to_numpy()
+            pop_areas = pop_agg[area_col].to_numpy()
+            n_pop_areas = len(pop_areas)
+            labels = pl.concat(
+                [labels, _area_labels(self._data.lazy(), area_col).collect()],
+                how="vertical_relaxed",
+            ).unique(subset=area_col, keep="first", maintain_order=True)
+
         df_pred = pop_agg.join(samp_agg, on=area_col, how="left", suffix="_smp")
 
         N_i = df_pred["N_i"].to_numpy()
@@ -357,7 +419,23 @@ class UnitLevel:
 
         resid_s = y_bar_s - X_smp_means @ beta_hat
         u_hat = gamma_i * resid_s
-        eblup_est = X_pop_means @ beta_hat + u_hat
+        if exact:
+            if np.any(n_i > N_i):
+                raise ModelError(
+                    title="Sample larger than the population",
+                    detail=(
+                        f"{int(np.sum(n_i > N_i))} areas have more sampled units than "
+                        f"their {pop_size!r} population size."
+                    ),
+                )
+            f_i = n_i / N_i
+            eblup_est = (
+                f_i * y_bar_s
+                + (X_pop_means - f_i[:, None] * X_smp_means) @ beta_hat
+                + (1.0 - f_i) * u_hat
+            )
+        else:
+            eblup_est = X_pop_means @ beta_hat + u_hat
 
         mse_est = np.zeros(n_pop_areas)
 
@@ -420,6 +498,7 @@ class UnitLevel:
                 sigma_e_raw,
                 progress_bar=progress_bar,
                 has_intercept=intercept,
+                exact=exact,
             )
             mse_est = np.array(mse_vals)
 
@@ -434,16 +513,29 @@ class UnitLevel:
                 jnp.array(np.bincount(area_indices, minlength=n_areas)),
             )
 
+            # Under the EB only out-of-sample units are predicted: their covariate means
+            # enter g2, and their own errors add (N - n) sigma_e^2 / N^2.
+            unsampled = 1.0 - f_i if exact else np.ones(n_pop_areas)
+            X_target = X_pop_means
+            if exact:
+                X_target = np.divide(
+                    X_pop_means - f_i[:, None] * X_smp_means,
+                    unsampled[:, None],
+                    out=np.zeros_like(X_pop_means),
+                    where=unsampled[:, None] > 0,
+                )
             mse_vals = analytical_mse_bhf(
                 sigma_u_raw**2,
                 sigma_e_raw**2,
                 jnp.array(beta_cov),
-                jnp.array(X_pop_means),
+                jnp.array(X_target),
                 jnp.array(n_i),
                 var_cov_params=var_cov_params,
                 X_smp_means=jnp.array(X_smp_means),
             )
-            mse_est = np.array(mse_vals)
+            mse_est = unsampled**2 * np.array(mse_vals)
+            if exact:
+                mse_est = mse_est + (N_i - n_i) * sigma_e_raw**2 / N_i**2
 
         area_label = _label_map(labels, area_col)
         predictions = []
@@ -1218,6 +1310,31 @@ def _diagnostics(data, area_col, df_sample, sample_areas, area_index, pop_areas,
         sampled=np.array([position.get(a, -1) for a in pop_areas]),
         **kw,
     )
+
+
+def _with_sampled_units(
+    rest: pl.DataFrame, samp_agg: pl.DataFrame, area_col: str, features: list[str]
+) -> pl.DataFrame:
+    """Area sizes and covariate means of the out-of-sample units and the sampled ones together."""
+    both = rest.join(
+        samp_agg.select(area_col, "n_i", *features),
+        on=area_col,
+        how="full",
+        coalesce=True,
+        suffix="_s",
+    )
+    n_rest, n_smp = pl.col("N_i").fill_null(0), pl.col("n_i").fill_null(0)
+    return both.select(
+        area_col,
+        (n_rest + n_smp).alias("N_i"),
+        *[
+            (
+                (pl.col(f).fill_null(0.0) * n_rest + pl.col(f"{f}_s").fill_null(0.0) * n_smp)
+                / (n_rest + n_smp)
+            ).alias(f)
+            for f in features
+        ],
+    ).sort(area_col)
 
 
 def _drop_sampled(
