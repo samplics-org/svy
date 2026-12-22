@@ -339,7 +339,6 @@ def test_a_list_mixing_results(sample, binary):
     [
         (lambda s: ResultList(), "no results"),
         (lambda s: ResultList([s.categorical.tabulate("sex")]), "Table"),
-        (lambda s: s.estimation.mean(["income", "age"]), "Estimate"),
     ],
 )
 def test_a_list_without_a_chart_says_what_it_holds(sample, results, holds):

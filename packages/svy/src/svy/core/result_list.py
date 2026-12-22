@@ -53,17 +53,16 @@ class ResultList(list[T]):
         group: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
-        """The margins of one ``margins()`` call in one chart, as ``GLMMargins.plot()`` draws them."""
+        """The list's estimates or margins in one chart, as ``plot()`` on one of them draws it."""
         plot_all = self._hook("_plot_all")
         if plot_all is None:
             kind = type(self[0]).__name__ if self else "no results"
             raise UnknownNameError(
                 title="This list has no chart of its own",
-                detail=f"plot() draws a list of GLMMargins; this one holds {kind}.",
+                detail=f"plot() draws a list of estimates or margins; this one holds {kind}.",
                 code=Code.UNKNOWN_NAME,
                 where="ResultList.plot",
                 got=kind,
-                hint="For a list of estimates, use svy.viz.estimates(results).",
             )
         return plot_all(list(self), rows=rows, facet=facet, group=group, ax=ax)
 

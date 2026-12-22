@@ -445,10 +445,31 @@ def test_levels_keep_their_order_when_a_setting_tells_results_apart(sample, plac
     assert row_names(axes[0]) == ["North", "South", "East"]
 
 
-def test_a_list_of_results_points_to_the_function(sample):
-    ests = sample.estimation.mean(["income", "hours"])
-    with pytest.raises(AttributeError, match=r"svy\.viz\.estimates"):
-        ests.plot()
+def test_a_list_from_one_call_draws_a_panel_per_outcome(sample):
+    ests = sample.estimation.mean(["income", "hours"], by="region")
+    axes = ests.plot()
+    assert [ax.get_title(loc="left") for ax in axes] == ["Monthly income", "hours"]
+    assert row_names(axes[0]) == ["North", "South", "East"]
+    for ax, est in zip(axes, ests, strict=True):
+        df = est.to_polars()
+        np.testing.assert_array_equal(dots(ax)[0][:, 0], df["est"])
+        np.testing.assert_array_equal(whiskers(ax), df.select("lci", "uci").to_numpy())
+
+
+def test_a_list_takes_the_layout_options(sample):
+    ests = sample.estimation.mean(["income", "hours"], by=["region", "sex"])
+    axes = ests.plot(rows="sex", group="region")
+    assert row_names(axes[0]) == ["Men", "Women"]
+    assert legend_names(axes[0].figure.legends[0]) == ["North", "South", "East"]
+    _, given = plt.subplots(1, 2)
+    assert list(ests.plot(ax=given)) == list(given)
+
+
+def test_a_list_reports_its_own_name(sample):
+    ests = sample.estimation.mean(["income", "hours"], by="region")
+    with pytest.raises(VizError) as exc:
+        ests.plot(rows="nope")
+    assert exc.value.where == "ResultList.plot"
 
 
 # ---- matplotlib stays optional ------------------------------------------------------------------
