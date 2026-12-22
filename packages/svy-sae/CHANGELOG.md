@@ -21,6 +21,14 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
   `"ceb"` is unchanged. The two differ by the order of the sampling fraction.
 
+### Fixed
+
+- **`eblup`'s analytical MSE targets the finite population mean when area sizes
+  are known**, as its bootstrap and R's `pbmseBHF` do. It ignored the units' own
+  errors and the share of them in the sample, an error of the order of the
+  sampling fraction: under 0.5% on cornsoybean, but 54% too high on average at
+  sampling fractions of 18% to 62%. Without sizes it still targets the area mean.
+
 ## [0.9.0] — 2026-12-11
 
 ### Added

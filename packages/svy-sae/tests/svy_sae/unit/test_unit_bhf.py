@@ -75,7 +75,7 @@ def test_eblup_bhf_reml_benchmark(corn_soybean_paths):
     preds = {p.area: p for p in result.prediction}
     assert preds[1].pred == pytest.approx(122.56, abs=0.1)
     # Prasad-Rao reference computed in R; see R_PRASAD_RAO_MSE below.
-    assert preds[1].mse == pytest.approx(85.495425, rel=1e-4)
+    assert preds[1].mse == pytest.approx(85.82589456, rel=1e-4)
 
 
 # -------------------------------------------------------------------------
@@ -196,11 +196,11 @@ R_FIXED_EFFECTS = {
     "SoyBeansPix": (-0.03036379638, 0.06757615759),
 }
 
-# Prasad-Rao g1 + g2 + 2*g3 with g3 from the inverse Fisher information, computed in R
-# from dense V, (X'V^-1X)^-1 and 0.5*tr(V^-1 dV V^-1 dV) at the nlme REML estimates.
+# Var(EBLUP - finite population mean) from dense V at the nlme REML estimates, plus 2*g3
+# from the inverse Fisher information 0.5*tr(V^-1 dV V^-1 dV); computed in R.
 R_PRASAD_RAO_MSE = [
-    85.495425, 85.64897996, 85.00473519, 83.23601283, 72.01701892, 73.3569719,
-    72.00754103, 73.58004001, 65.29905955, 58.42626003, 57.51824625, 53.87676297,
+    85.82589456, 85.96843362, 85.44711058, 83.49920716, 72.07531102, 73.40290450,
+    72.08773334, 73.64269468, 65.27037698, 58.35790519, 57.47495686, 53.76101295,
 ]  # fmt: skip
 
 

@@ -536,6 +536,17 @@ class UnitLevel:
             mse_est = unsampled**2 * np.array(mse_vals)
             if exact:
                 mse_est = mse_est + (N_i - n_i) * sigma_e_raw**2 / N_i**2
+            elif np.max(N_i_for_boot) > 1.0:
+                # With known sizes the target is the finite population mean, as in the
+                # bootstrap: its unit errors add sigma_e^2 / N, less what the sample shares.
+                f_i = n_i / N_i
+                x_gap = X_pop_means - gamma_i[:, None] * X_smp_means
+                shared = np.einsum("ij,jk,ik->i", x_gap, beta_cov, X_smp_means)
+                mse_est = (
+                    mse_est
+                    + (1.0 - 2.0 * gamma_i) * sigma_e_raw**2 / N_i
+                    - 2.0 * f_i * (1.0 - gamma_i) * shared
+                )
 
         area_label = _label_map(labels, area_col)
         predictions = []
