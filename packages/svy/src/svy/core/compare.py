@@ -90,6 +90,10 @@ def _sides(base: Any, other: Any) -> str:
     return f"base: {_text(base) or '—'} | other: {_text(other) or '—'}"
 
 
+def _short(x: Any, limit: int) -> Any:
+    return _some(x, limit) if isinstance(x, tuple) else x
+
+
 def _some(items: Sequence[Any], limit: int) -> str:
     shown = ", ".join(map(str, items[:limit]))
     more = len(items) - limit
@@ -225,7 +229,10 @@ class MetaCompare(_Report, frozen=True, kw_only=True):
 
     def _rows(self) -> list[tuple[str, str]]:
         rows = [
-            (f"{d.var}: {d.field}" if d.var else d.field, _sides(d.base, d.other))
+            (
+                f"{d.var}: {d.field}" if d.var else d.field,
+                _sides(_short(d.base, self.limit), _short(d.other, self.limit)),
+            )
             for d in self.differs[: self.limit]
         ]
         if len(self.differs) > self.limit:

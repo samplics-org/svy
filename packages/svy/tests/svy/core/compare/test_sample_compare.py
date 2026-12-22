@@ -14,6 +14,7 @@ from polars.testing import assert_frame_equal
 import svy
 
 from svy.core.compare import OVERVIEW_SCHEMA
+from svy.core.enumerations import MeasurementType
 from svy.errors import Code, ExperimentalWarning
 from svy.metadata import LabellingCatalog
 
@@ -185,6 +186,64 @@ def test_category_order_counts_only_for_an_ordered_variable():
     for s, order in ((a, ["lo", "hi"]), (b, ["hi", "lo"])):
         s.meta.set_categories("x", order, ordered=True)
     assert [d.field for d in a.compare(b).meta.differs] == ["categories"]
+
+
+def _people(ids: list[str], region: list[str], dtype=pl.String, *, label: bool = False):
+    df = pl.DataFrame({"id": ids, "region": pl.Series(region, dtype=pl.String).cast(dtype)})
+    s = svy.Sample(df, KEY)
+    if label:
+        s.meta.set_var_labels({"id": "Person", "region": "Region"})
+    return s
+
+
+@pytest.mark.parametrize("label", [False, True])
+@pytest.mark.parametrize("dtype", [pl.String, pl.Categorical])
+def test_a_lost_row_or_edited_text_is_not_a_metadata_difference(dtype, label):
+    a = _people(["a", "b", "c"], ["N", "S", "E"], dtype, label=label)
+    lost = _people(["a", "b"], ["N", "S"], dtype, label=label)
+    assert _overview(a.compare(lost)) == [("data", None, "rows", "rows_only_base", None, None, 1)]
+    edited = _people(["a", "b", "c"], ["N", "S", "W"], dtype, label=label)
+    assert _overview(a.compare(edited)) == [("data", "region", None, "values", None, None, 1)]
+
+
+@pytest.mark.parametrize("n", [1000, 1001])
+def test_the_number_of_text_values_is_not_a_metadata_difference(n):
+    ids = [f"p{i}" for i in range(n + 1)]
+    a, b = _people(ids, ["N"] * (n + 1)), _people(ids[:n], ["N"] * n)
+    assert _overview(a.compare(b)) == [("data", None, "rows", "rows_only_base", None, None, 1)]
+
+
+def test_declared_text_categories_are_compared():
+    a, b = _people(["a", "b"], ["N", "S"]), _people(["a", "b"], ["N", "S"])
+    a.meta.set_categories("region", ["N", "S", "E"])
+    r = a.compare(b)
+    assert _overview(r) == [
+        ("meta", "region", "categories", "changed", "N, S, E", "N, S", None),
+        ("meta", "region", "source", "changed", "user", "inferred", None),
+    ]
+
+
+@pytest.mark.parametrize("theirs", [None, [1, 2, 9]])
+def test_declared_numeric_categories_are_compared_even_when_they_match_the_data(theirs):
+    a, b = _of([1, 2]), _of([1, 2])
+    a.meta.set_categories("x", [1, 2])
+    if theirs:
+        b.meta.set_categories("x", theirs)
+    assert "categories" in [d.field for d in a.compare(b).meta.differs]
+
+
+def test_a_declared_type_of_a_text_variable_is_compared():
+    a, b = _people(["a", "b"], ["N", "S"]), _people(["a", "b"], ["N", "S"])
+    a.meta.set_type("region", MeasurementType.STRING)
+    assert "mtype" in [d.field for d in a.compare(b).meta.differs]
+
+
+def test_print_shortens_long_categories():
+    a, b = _of(["v0"]), _of(["v0"])
+    a.meta.set_categories("x", [f"v{i}" for i in range(30)])
+    r = a.compare(b, limit=3)
+    assert "v0, v1, v2, and 27 more" in str(r) and "v3," not in str(r)
+    assert "v29" in r.to_polars()["base"][0]
 
 
 def _with_catalog(mapping: dict | None, *, use: bool = False) -> svy.Sample:
