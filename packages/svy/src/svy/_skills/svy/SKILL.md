@@ -76,7 +76,8 @@ Every result has `.to_polars()` with full-precision columns:
 
 `estimate.plot()` draws an estimate with its intervals (needs `svy[viz]`;
 experimental); `svy.viz.estimates(results)` draws a list of results. A `glm` fit's
-`plot(exponentiate=True)` draws its odds or rate ratios.
+`plot(exponentiate=True)` draws its odds or rate ratios, and
+`fit.margins(at={"age": [20, 40, 60]}).plot()` its predictions.
 
 A list of columns as `y` returns a list of results, one per column. Results
 are not DataFrames: no `.est`, `.head()`, `[...]` or `.to_pandas()`; call
