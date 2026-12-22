@@ -26,9 +26,12 @@ from svy.ui.printing import (
     resolve_width,
     sort_display_rows,
 )
+from svy.utils.experimental import experimental
 
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
     from svy.errors._findings import SvyWarning
     from svy.estimation.contrast import Contrast, ContrastExpr
     from svy.metadata import MetadataStore
@@ -1177,6 +1180,41 @@ class Estimate:
         if layout is not None:
             self._set_layout(layout)
         return self
+
+    @experimental
+    def plot(
+        self,
+        *,
+        rows: str | None = None,
+        facet: str | None = None,
+        group: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw the estimates as dots with their confidence intervals as lines.
+
+        Needs matplotlib: ``pip install "svy[viz]"``. ``svy.viz.estimates()``
+        draws several results, or a frame, the same way.
+
+        Parameters
+        ----------
+        rows, facet, group : str | None
+            The variable down the axis, across panels, and by color. By
+            default the first domain is the rows, and the categories or the
+            second domain are the colors.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per panel, with ``facet``.
+        """
+        from svy.viz._estimates import draw_estimates
+
+        return draw_estimates(
+            self, rows=rows, facet=facet, group=group, ax=ax, where="Estimate.plot"
+        )
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         self.findings = list(merge_findings(self.findings, found))

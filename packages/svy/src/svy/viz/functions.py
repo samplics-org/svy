@@ -1,0 +1,52 @@
+# svy/viz/functions.py
+"""Charts of several results, or of a frame of results."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Sequence
+
+import numpy as np
+import polars as pl
+
+from svy.utils.experimental import experimental
+from svy.viz._estimates import draw_estimates
+
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
+    from svy.estimation.estimate import Estimate
+
+
+@experimental
+def estimates(
+    data: Estimate | Sequence[Estimate] | pl.DataFrame,
+    *,
+    rows: str | None = None,
+    facet: str | None = None,
+    group: str | None = None,
+    ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+) -> Axes | np.ndarray:
+    """
+    Estimates as dots with their confidence intervals as lines.
+
+    Parameters
+    ----------
+    data : Estimate | sequence of Estimate | pl.DataFrame
+        One result, several by the same variables, or a frame with the columns
+        of ``Estimate.to_polars()``: ``est``, ``lci``, ``uci``, and a column
+        per variable.
+    rows, facet, group : str | None
+        The variable down the axis, across panels, and by color. By default
+        several outcomes (``y_var``) are panels, the first domain is the rows,
+        and the categories or the second domain are the colors. Proportions of
+        several variables have their categories under ``level``.
+    ax : Axes | sequence of Axes | None
+        Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+    Returns
+    -------
+    Axes | np.ndarray
+        The ``Axes``, or an array of them, one per panel, with ``facet``.
+    """
+    return draw_estimates(data, rows=rows, facet=facet, group=group, ax=ax, where="viz.estimates")

@@ -18,6 +18,7 @@ from ._model import ModelError, ModelWarning
 from ._selection import SelectionError, SelectionWarning
 from ._serialization import SerializationError
 from ._singleton import SingletonError, SingletonWarning
+from ._viz import VizError
 from ._weighting import WeightingError, WeightingWarning
 
 
@@ -49,6 +50,7 @@ __all__ = [
     "UnknownNameError",
     "UsageError",
     "UsageWarning",
+    "VizError",
     "WarningStore",
     "WeightingError",
     "WeightingWarning",

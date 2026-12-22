@@ -39,6 +39,7 @@ NAMESPACES = (
     "svy.metadata",
     "svy.serialize",
     "svy.datasets",
+    "svy.viz",
     "svy.errors",
     "svy.enums",
     "svy.typing",

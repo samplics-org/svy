@@ -58,6 +58,7 @@ def test_public_surface():
         "ExperimentalWarning",
         "UnknownNameError",
         "SerializationError",
+        "VizError",
         *(
             f"{area}{kind}"
             for area in (
