@@ -174,19 +174,17 @@ def test_eb_of_a_fully_sampled_area_is_its_mean_without_error(census, county_1_e
     assert p.in_sample
 
 
-def test_eb_out_of_sample_areas_add_their_unit_errors(smp, populations):
+def test_eb_and_ceb_agree_on_out_of_sample_areas(smp, populations):
     means = populations["means"]
     eb = UnitLevel(smp).eblup(**LINKED, **means, predictor="eb", progress_bar=False)
     ceb = UnitLevel(smp).eblup(**LINKED, **means, progress_bar=False)
 
-    sigma_e2 = eb.component("residual").est
-    sizes = dict(means["pop_data"].select("county_id", "N").iter_rows())
     eb_pred, ceb_pred = _by_area(eb), _by_area(ceb)
     out = [a for a, p in eb_pred.items() if not p.in_sample]
     assert len(out) == 21
     for a in out:
         assert eb_pred[a].pred == pytest.approx(ceb_pred[a].pred, rel=1e-12)
-        assert eb_pred[a].mse - ceb_pred[a].mse == pytest.approx(sigma_e2 / sizes[a], rel=1e-9)
+        assert eb_pred[a].mse == pytest.approx(ceb_pred[a].mse, rel=1e-12)
 
 
 def test_unit_id_with_ceb_raises(smp, census):
