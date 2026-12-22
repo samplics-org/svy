@@ -195,6 +195,7 @@
    "load": "svy.datasets.load"
   },
   "svy.viz": {
+   "Viz": "svy.viz.Viz",
    "estimates": "svy.viz.estimates",
    "likert": "svy.viz.likert",
    "reliability": "svy.viz.reliability"
@@ -2258,6 +2259,10 @@
       }
      ],
      "returns": "Sample"
+    },
+    "viz": {
+     "kind": "property",
+     "returns": "Viz"
     },
     "warn": {
      "kind": "method",
@@ -7814,6 +7819,7 @@
     "SIZE_NO_VARIANCE": "'SIZE_NO_VARIANCE'",
     "STAGE_PSUS_UNMATCHED": "'STAGE_PSUS_UNMATCHED'",
     "STAGE_TAKES_ALL": "'STAGE_TAKES_ALL'",
+    "PLOT_ADJUSTMENT_MISSING": "'PLOT_ADJUSTMENT_MISSING'",
     "PLOT_COLUMNS_UNASSIGNED": "'PLOT_COLUMNS_UNASSIGNED'",
     "PLOT_ESTIMATES_OVERLAP": "'PLOT_ESTIMATES_OVERLAP'",
     "PLOT_LEVEL_MISSING": "'PLOT_LEVEL_MISSING'",
@@ -19784,6 +19790,27 @@
     "ValueError": {
      "kind": "class",
      "ref": "svy.errors.VizError.ValueError"
+    },
+    "adjustment_missing": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "detail",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "VizError"
     },
     "ansi": {
      "kind": "method",
@@ -32659,6 +32686,85 @@
      "annotation": "str | None"
     }
    ]
+  },
+  "svy.viz.Viz": {
+   "kind": "class",
+   "bases": [],
+   "init": {
+    "params": [
+     {
+      "name": "sample",
+      "kind": "positional_or_keyword",
+      "annotation": "Sample"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "factors": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "wgt",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
+     "experimental": true
+    },
+    "trimming": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "wgt",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
+    },
+    "weights": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "wgts",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "relative",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "np.ndarray",
+     "experimental": true
+    }
+   }
   },
   "svy.viz.estimates": {
    "kind": "function",

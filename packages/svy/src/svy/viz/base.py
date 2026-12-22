@@ -1,0 +1,108 @@
+# svy/viz/base.py
+"""``sample.viz``: charts of the sample itself, which no result holds."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Sequence
+
+from svy.utils.experimental import experimental
+
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from matplotlib.axes import Axes
+
+    from svy.core.sample import Sample
+
+
+class Viz:
+    """Charts of a sample's weights. Results draw themselves, e.g. ``estimate.plot()``."""
+
+    def __init__(self, sample: Sample) -> None:
+        self._sample = sample
+
+    @experimental
+    def weights(
+        self,
+        wgts: str | Sequence[str] | None = None,
+        *,
+        relative: bool = False,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> np.ndarray:
+        """
+        Draw how the weights are distributed after each adjustment.
+
+        One panel per weight, on the same axis, with its Kish design effect and
+        effective sample size, over the rows the sample has now. Zero weights
+        are counted, not drawn. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        wgts : str | Sequence[str] | None
+            The weight columns. By default the current weight and those it was
+            made from, first to last.
+        relative : bool
+            Divide each weight by its mean, to compare weights on different
+            scales, as after ``normalize()``.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per weight. None makes a new figure.
+
+        Returns
+        -------
+        np.ndarray
+            The ``Axes``, one per weight.
+        """
+        from svy.viz._weights import draw_weights
+
+        return draw_weights(
+            self._sample, wgts=wgts, relative=relative, ax=ax, where="Sample.viz.weights"
+        )
+
+    @experimental
+    def factors(self, wgt: str | None = None, *, ax: Axes | None = None) -> Axes:
+        """
+        Draw the factors one adjustment multiplied the weights by.
+
+        A dashed line marks 1, no change. Units set to zero are counted, not
+        drawn. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        wgt : str | None
+            The weight the adjustment made. By default the current one.
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._weights import draw_factors
+
+        return draw_factors(self._sample, wgt=wgt, ax=ax, where="Sample.viz.factors")
+
+    @experimental
+    def trimming(
+        self,
+        wgt: str | None = None,
+        *,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw each weight before and after ``trim()``, with the bounds it used.
+
+        Weights on the diagonal did not change; those just above it took a
+        share of what was trimmed. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        wgt : str | None
+            The weight ``trim()`` made. By default the last one.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per domain, after ``trim(by=...)``.
+        """
+        from svy.viz._weights import draw_trimming
+
+        return draw_trimming(self._sample, wgt=wgt, ax=ax, where="Sample.viz.trimming")

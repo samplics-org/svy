@@ -284,7 +284,15 @@ def _run_trim(
             hint=f"Increase {param} (now {config.max_iter}) or relax tol (now {config.tol:g}).",
         )
     for label, r in results:
-        _emit_audit(sample, r, domain=label, where=where)
+        _emit_audit(
+            sample,
+            r,
+            domain=label,
+            where=where,
+            # A weight replaced in place has no column from before to name.
+            wgts=None if replace else (wgt, target_wgt),
+            by=by_cols,
+        )
         if not r.converged:
             sample.warn(
                 WeightingWarning(
@@ -542,6 +550,8 @@ def _emit_audit(
     result: TrimResult,
     domain: str,
     where: str,
+    wgts: tuple[str, str] | None,
+    by: list[str] | None,
 ) -> None:
     sample.warn(
         WeightingWarning(
@@ -559,6 +569,9 @@ def _emit_audit(
             level=Severity.INFO,
             extra={
                 "domain": domain,
+                "by": by,
+                "prev_wgt": wgts[0] if wgts else None,
+                "new_wgt": wgts[1] if wgts else None,
                 "upper_threshold": result.upper_threshold,
                 "lower_threshold": result.lower_threshold,
                 "n_trimmed_upper": result.n_trimmed_upper,

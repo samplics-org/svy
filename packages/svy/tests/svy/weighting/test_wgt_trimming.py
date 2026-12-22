@@ -805,6 +805,16 @@ class TestTrimWarnings:
         ):
             assert key in audit.extra, f"Missing key: {key}"
 
+    @pytest.mark.parametrize("wgt_name", ["t", None])
+    def test_audit_record_names_the_weights_and_domains(self, domain_sample, wgt_name):
+        out = domain_sample.weighting.trim(
+            upper=50.0, by="domain", min_cell_size=1, wgt_name=wgt_name
+        )
+        prev = domain_sample.design.wgt if wgt_name else None
+        for audit in _warnings_of(out, Code.WEIGHT_ADJ_AUDIT):
+            assert audit.extra["by"] == ["domain"]
+            assert (audit.extra["prev_wgt"], audit.extra["new_wgt"]) == (prev, wgt_name)
+
     def test_audit_record_per_domain_when_by_set(self, domain_sample):
         out = domain_sample.weighting.trim(upper=50.0, by="domain", min_cell_size=1)
         audits = _warnings_of(out, Code.WEIGHT_ADJ_AUDIT)
