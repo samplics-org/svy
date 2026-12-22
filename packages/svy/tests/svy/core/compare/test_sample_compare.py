@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import sys
+import warnings
 
 import polars as pl
 import pytest
@@ -12,8 +14,11 @@ from polars.testing import assert_frame_equal
 import svy
 
 from svy.core.compare import OVERVIEW_SCHEMA
+from svy.errors import Code, ExperimentalWarning
 from svy.metadata import LabellingCatalog
 
+
+pytestmark = pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
 
 KEY = svy.Design(case_id="id")
 FULL = svy.Design(case_id="id", stratum="reg", psu="psu", wgt="w")
@@ -540,6 +545,17 @@ def test_a_key_named_like_a_result_column():
     with pytest.raises(svy.errors.EstimationError) as err:
         r.mismatches("x")
     assert err.value.code == "RESULT_COLUMN_CLASH" and "'base'" in err.value.detail
+
+
+def test_the_first_call_says_it_is_experimental(monkeypatch):
+    monkeypatch.setattr(sys.modules["svy.utils.experimental"], "_WARNED", set())
+    a = _sample()
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        assert a.compare(a).equal and a.compare(a).equal
+    (only,) = [r for r in rec if isinstance(r.message, ExperimentalWarning)]
+    assert only.message.code == Code.EXPERIMENTAL and "Sample.compare()" in only.message.detail
+    assert "**Experimental.**" in svy.Sample.compare.__doc__
 
 
 # ---- errors ----------------------------------------------------------------------

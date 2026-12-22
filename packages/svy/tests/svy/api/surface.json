@@ -2000,7 +2000,8 @@
        "annotation": "int"
       }
      ],
-     "returns": "SampleCompare"
+     "returns": "SampleCompare",
+     "experimental": true
     },
     "data": {
      "kind": "property",

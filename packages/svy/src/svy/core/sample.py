@@ -45,6 +45,7 @@ from svy.errors._findings import (
     findings_to,
 )
 from svy.metadata import MetadataStore
+from svy.utils.experimental import experimental
 from svy.utils.helpers import _colspec_to_list, _normalize_columns_arg
 from svy.utils.random_state import advance_generator, seed_from_rng
 from svy.utils.trace import log_step
@@ -1652,6 +1653,7 @@ class Sample:
             weights=weights, case_id=case_id, nesting=nesting, singletons=singletons
         )
 
+    @experimental
     def compare(
         self,
         other: Sample,
