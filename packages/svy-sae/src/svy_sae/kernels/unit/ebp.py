@@ -72,22 +72,21 @@ def calc_qsr(y, mask, N_i, threshold=None):
     y_sorted = jnp.sort(y_safe, axis=1)
 
     max_N = y.shape[1]
-    ranks = jnp.arange(1, max_N + 1, dtype=jnp.float32)
-    valid_rank_mask = ranks[None, :] <= N_i[:, None]
-    y_s = jnp.where(valid_rank_mask, y_sorted, 0.0)
+    ranks = jnp.arange(1, max_N + 1, dtype=y.dtype)[None, :]
+    valid = ranks <= N_i[:, None]
+    y_s = jnp.where(valid, y_sorted, 0.0)
 
-    cut_20 = (0.2 * N_i).astype(jnp.int32)
-    cut_80 = (0.8 * N_i).astype(jnp.int32)
+    # The quintiles are the first order statistics with rank / N >= 0.2 and 0.8; the groups
+    # then differ in size by a unit or so, hence a ratio of means rather than of totals.
+    frac = ranks / N_i[:, None]
+    n_bot = jnp.sum(valid & (frac < 0.2), axis=1) + 1.0
+    q_80 = jnp.sum(valid & (frac < 0.8), axis=1) + 1.0
+    n_top = N_i - q_80
 
-    r_broad = ranks[None, :]
+    mean_bot = jnp.sum(y_s * (ranks <= n_bot[:, None]), axis=1) / n_bot
+    mean_top = jnp.sum(y_s * ((ranks > q_80[:, None]) & valid), axis=1) / jnp.maximum(n_top, 1.0)
 
-    mask_bot = r_broad <= cut_20[:, None]
-    mask_top = (r_broad > cut_80[:, None]) & (r_broad <= N_i[:, None])
-
-    sum_bot = jnp.sum(y_s * mask_bot, axis=1)
-    sum_top = jnp.sum(y_s * mask_top, axis=1)
-
-    return jnp.where(sum_bot > 1e-6, sum_top / sum_bot, 0.0)
+    return jnp.where((mean_bot > 1e-6) & (n_top > 0), mean_top / mean_bot, 0.0)
 
 
 def _generate_synthetic_population(

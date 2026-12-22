@@ -34,6 +34,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   mixed an ML rescaling with REML and gave a slightly different λ: 0.6033 instead
   of 0.6047 on emdi's eusilcA example. Estimates with `boxcox_param=` given are
   unchanged.
+- **`ebp`'s quintile share ratio divides the mean income of the top quintile by
+  that of the bottom one.** It divided totals over groups that often differ by a
+  unit, which raised the ratio by the size difference: 2.6% on average over emdi's
+  eusilcA districts, and more in small areas.
 
 ## [0.9.0] — 2026-12-11
 
