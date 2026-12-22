@@ -38,6 +38,8 @@ from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
     from svy.core.result_list import ResultList
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
@@ -268,6 +270,54 @@ class MultinomialFit(msgspec.Struct, frozen=True):
         log-scale bounds; ``se``, ``t`` and the p-value stay on the log scale.
         """
         return multinomial_frame(self, component=component, exponentiate=exponentiate)
+
+    @experimental
+    def plot(
+        self,
+        *,
+        rows: str | None = None,
+        facet: str | None = None,
+        group: str | None = None,
+        exponentiate: bool | None = None,
+        intercept: bool = False,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw the coefficients as dots with their confidence intervals as lines.
+
+        A dashed line marks no effect: 0, or 1 for ratios, which go on a log
+        axis. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        rows, facet, group : str | None
+            What goes down the axis, across panels, and by color: ``term`` or
+            ``outcome``. By default terms are the rows and outcomes the colors.
+        exponentiate : bool | None
+            Draw relative-risk ratios. None follows ``style()``.
+        intercept : bool
+            Draw the intercept too; its scale can hide the other coefficients.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+        """
+        from svy.viz._coefs import draw_coefs
+
+        ratio = self._exponentiate if exponentiate is None else exponentiate
+        return draw_coefs(
+            self,
+            title=self._value_title(ratio),
+            exponentiate=ratio,
+            intercept=intercept,
+            ax=ax,
+            where="MultinomialFit.plot",
+            rows=rows,
+            facet=facet,
+            group=group,
+        )
+
+    def _value_title(self, ratio: bool) -> str:
+        header = "Relative-risk ratio" if ratio else "Coefficient"
+        return f"{header} for {self.y}, against {self._outcome_text(self.base)}"
 
     # --- Printing ---
 

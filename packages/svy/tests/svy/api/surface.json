@@ -24040,6 +24040,31 @@
      "kind": "field",
      "annotation": "str | None"
     },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
+     "experimental": true
+    },
     "predict": {
      "kind": "method",
      "params": [
@@ -24697,6 +24722,49 @@
      ],
      "returns": "GLMMargins | ResultList[GLMMargins]"
     },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "rows",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      },
+      {
+       "name": "intercept",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
+    },
     "predict": {
      "kind": "method",
      "params": [
@@ -25060,6 +25128,25 @@
      "kind": "method",
      "params": [],
      "returns": "ParallelTest",
+     "experimental": true
+    },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "exponentiate",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "bool | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
      "experimental": true
     },
     "predict": {

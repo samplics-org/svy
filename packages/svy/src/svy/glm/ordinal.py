@@ -40,6 +40,8 @@ from svy.utils.formats import _fmt_fixed, _fmt_level, _fmt_p, _fmt_smart
 
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
     from svy.core.result_list import ResultList
     from svy.core.terms import Cat
     from svy.estimation.contrast import Contrast, ContrastExpr
@@ -308,6 +310,44 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         the link scale. Logit only, and never for cut points.
         """
         return ordinal_frame(self, component=component, exponentiate=exponentiate)
+
+    @experimental
+    def plot(
+        self,
+        *,
+        exponentiate: bool | None = None,
+        ax: Axes | None = None,
+    ) -> Axes:
+        """
+        Draw the slopes as dots with their confidence intervals as lines.
+
+        A dashed line marks no effect: 0, or 1 for ratios, which go on a log
+        axis. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        exponentiate : bool | None
+            Draw cumulative odds ratios. None follows ``style()``.
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._coefs import draw_coefs
+
+        ratio = self._exponentiate if exponentiate is None else exponentiate
+        return draw_coefs(
+            self,
+            title=self._value_title(ratio),
+            exponentiate=ratio,
+            intercept=False,
+            ax=ax,
+            where="OrdinalFit.plot",
+        )
+
+    def _value_title(self, ratio: bool) -> str:
+        header = "Coefficient"
+        if ratio:
+            header = _ratio_labels(self.link, ORDINAL_RATIO_LINKS, where="OrdinalFit.plot")[1]
+        return f"{header} for {self.y}"
 
     # --- Printing ---
 
