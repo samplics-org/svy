@@ -55,10 +55,3 @@ def inverse_transform(y_trans: Array, lmbda: float, kind: str = "boxcox") -> Arr
     if kind == "none":
         return y_trans
     raise ValueError(f"unknown transformation {kind!r}; expected one of {TRANSFORMS}")
-
-
-@jit
-def boxcox_log_jacobian(y: Array, lmbda: float) -> Array:
-    """Log-Jacobian (lambda - 1) * sum(log(y)) of the Box-Cox transform."""
-    y_safe = jnp.maximum(y, 1e-6)
-    return (lmbda - 1.0) * jnp.sum(jnp.log(y_safe))

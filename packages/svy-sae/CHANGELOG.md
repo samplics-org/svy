@@ -28,6 +28,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   errors and the share of them in the sample, an error of the order of the
   sampling fraction: under 0.5% on cornsoybean, but 54% too high on average at
   sampling fractions of 18% to 62%. Without sizes it still targets the area mean.
+- **`ebp` estimates the Box–Cox λ by REML of the transform scaled by the geometric
+  mean**, the criterion of the data-driven transformations literature and of R's
+  `emdi::ebp`, and to a tolerance of 1e-7 instead of 1e-3. Its own criterion
+  mixed an ML rescaling with REML and gave a slightly different λ: 0.6033 instead
+  of 0.6047 on emdi's eusilcA example. Estimates with `boxcox_param=` given are
+  unchanged.
 - **`ebp`'s quintile share ratio divides the mean income of the top quintile by
   that of the bottom one.** It divided totals over groups that often differ by a
   unit, which raised the ratio by the size difference: 2.6% on average over emdi's

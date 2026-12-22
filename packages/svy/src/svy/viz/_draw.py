@@ -14,6 +14,33 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
 
+def curve_band(
+    ax: Axes,
+    x: np.ndarray,
+    est: np.ndarray,
+    lci: np.ndarray,
+    uci: np.ndarray,
+    *,
+    color: str,
+    marker: str,
+    label: str | None,
+) -> None:
+    """A line through the estimates over a band from ``lci`` to ``uci``; markers show where ``x`` was set."""
+    ax.fill_between(x, lci, uci, color=color, alpha=0.13, linewidth=0, zorder=2)
+    ax.plot(
+        x,
+        est,
+        color=color,
+        linewidth=1.5,
+        marker=marker,
+        markersize=5,
+        markeredgecolor=SURFACE,
+        markeredgewidth=0.8,
+        label=label,
+        zorder=3,
+    )
+
+
 def dot_whisker(
     ax: Axes,
     y: np.ndarray,

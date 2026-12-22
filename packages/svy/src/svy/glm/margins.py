@@ -22,10 +22,13 @@ from svy.glm._response import Response, response_of
 from svy.glm._terms import design_terms, prediction_matrix, term_matrix
 from svy.glm.glm import delta_var, offset_values
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
+from svy.utils.experimental import experimental
 from svy.utils.formats import _fmt_conf_pct
 
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
     from svy.glm.glm import GLMFit
 
 log = logging.getLogger(__name__)
@@ -88,6 +91,7 @@ class GLMMargins(msgspec.Struct, frozen=True):
     # Level -> printed label per categorical `at` variable; empty when it has no value labels.
     _at_labels: dict[str, dict] | None = None
     _outcome_labels: dict | None = None
+    _probability: bool = False  # the fit predicts a probability
 
     def to_polars(self) -> pl.DataFrame:
         """
@@ -100,6 +104,49 @@ class GLMMargins(msgspec.Struct, frozen=True):
     @staticmethod
     def _stack_frame(members: Sequence[GLMMargins]) -> pl.DataFrame:
         return stack_margin_frames([m.to_polars() for m in members])
+
+    @experimental
+    def plot(
+        self,
+        *,
+        rows: str | None = None,
+        facet: str | None = None,
+        group: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw the margins with their confidence intervals.
+
+        Predictions and effects are dots over interval lines, one row each. A
+        numeric ``at`` variable set to several values goes across instead, as
+        a line with a band. Effects get a dashed line at zero. Needs
+        matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        rows, facet, group : str | None
+            The ``at`` variable, ``term`` (the effects) or ``outcome`` down
+            the axis, across panels, and by color. ``rows=`` with a numeric
+            variable draws it as rows.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per panel, with ``facet``.
+        """
+        from svy.viz._margins import draw_margins
+
+        return draw_margins(
+            [self], rows=rows, facet=facet, group=group, ax=ax, where="GLMMargins.plot"
+        )
+
+    @staticmethod
+    def _plot_all(members: Sequence[GLMMargins], **options: Any) -> Axes | np.ndarray:
+        from svy.viz._margins import draw_margins
+
+        return draw_margins(members, where="ResultList.plot", **options)
 
     def __len__(self) -> int:
         return len(self.est)
@@ -591,6 +638,7 @@ def _with_ci(
         outcome=outcome,
         _at_labels=at_labels or None,
         _outcome_labels=getattr(fit, "_level_labels", None),
+        _probability=outcome is not None or getattr(fit, "family", None) == "binomial",
     )
 
 

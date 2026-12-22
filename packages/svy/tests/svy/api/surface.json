@@ -23309,6 +23309,37 @@
     ]
    },
    "attributes": {
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "rows",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
+    },
     "to_polars": {
      "kind": "method",
      "params": [
@@ -24238,6 +24269,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "dict | None"
+     },
+     {
+      "name": "_probability",
+      "kind": "positional_or_keyword",
+      "default": "False",
+      "annotation": "bool"
      }
     ]
    },
@@ -24273,6 +24310,37 @@
     "outcome": {
      "kind": "field",
      "annotation": "np.ndarray | None"
+    },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "rows",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
     },
     "se": {
      "kind": "field",
