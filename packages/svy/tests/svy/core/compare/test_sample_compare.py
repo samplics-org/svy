@@ -14,7 +14,7 @@ from polars.testing import assert_frame_equal
 import svy
 
 from svy.core.compare import OVERVIEW_SCHEMA
-from svy.core.enumerations import MeasurementType
+from svy.core.enumerations import MeasurementType, MetadataSource
 from svy.errors import Code, ExperimentalWarning
 from svy.metadata import LabellingCatalog
 
@@ -161,6 +161,14 @@ def test_unit_and_notes_are_compared(field, value):
     assert _overview(a.compare(b)) == [("meta", "x", field, "changed", None, value, None)]
 
 
+def test_where_metadata_came_from_is_not_a_difference():
+    a, b = _of([1, 2]), _of([1, 2])
+    for s, source in ((a, MetadataSource.IMPORTED), (b, MetadataSource.USER)):
+        s.meta.set("x", s.meta.get("x")._clone(label="Age", source=source))
+    assert a.meta.get("x").source != b.meta.get("x").source
+    assert a.compare(b).equal
+
+
 def test_value_labels_are_compared_code_by_code():
     a = _labelled({1: "Married", 2: "Separated", 8: "DK"})
     b = _labelled({1: "Married", 2: "Divorced", 9: "Refused"})
@@ -219,7 +227,6 @@ def test_declared_text_categories_are_compared():
     r = a.compare(b)
     assert _overview(r) == [
         ("meta", "region", "categories", "changed", "N, S, E", "N, S", None),
-        ("meta", "region", "source", "changed", "user", "inferred", None),
     ]
 
 

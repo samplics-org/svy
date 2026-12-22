@@ -144,7 +144,9 @@ def _compare_meta(
 ) -> MetaCompare:
     left, right = base.meta, other.meta
     shared = [v for v in left if v in right and (cols is None or v in cols)]
-    fields = [f for f in VariableMeta.__struct_fields__ if f not in ("name", "value_labels")]
+    # ``source`` is how the metadata got here, not what they say.
+    skipped = ("name", "value_labels", "source")
+    fields = [f for f in VariableMeta.__struct_fields__ if f not in skipped]
     differs: list[MetaDiff] = []
     for var in shared:
         lm, rm = left._vars[var], right._vars[var]
