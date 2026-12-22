@@ -231,11 +231,11 @@ def _log_scale(ax: Axes, *, at_least: int) -> None:
     ax.xaxis.set_minor_locator(NullLocator())
 
 
-def as_percent(value: float, _pos: int | None = None) -> str:
+def as_percent(value: float, _pos: float | None = None) -> str:
     return f"{100 * value:.10g}%"
 
 
-def as_number(value: float, _pos: int | None = None) -> str:
+def as_number(value: float, _pos: float | None = None) -> str:
     return f"{value:,.10g}"
 
 

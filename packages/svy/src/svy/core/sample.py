@@ -59,6 +59,7 @@ if TYPE_CHECKING:
     from svy.glm import GLM
     from svy.metadata import LabellingCatalog
     from svy.sampling import Sampling
+    from svy.viz import Viz
     from svy.weighting import Weighting
     from svy.wrangling import Wrangling
 
@@ -1537,6 +1538,12 @@ class Sample:
         from svy.glm import GLM
 
         return GLM(self)
+
+    @property
+    def viz(self) -> Viz:
+        from svy.viz import Viz
+
+        return Viz(self)
 
     # ════════════════════════════════════════════════════════════════════════
     # CORE PROPERTIES (data, design, metadata)

@@ -91,3 +91,13 @@ class VizError(SvyError):
             got=n,
             hint=f"Put it elsewhere: rows={column!r} or facet={column!r}.",
         )
+
+    @classmethod
+    def adjustment_missing(cls, *, where: str, detail: str, hint: str) -> VizError:
+        return cls.ValueError(
+            title="No weight adjustment to chart",
+            detail=detail,
+            code=Code.PLOT_ADJUSTMENT_MISSING,
+            where=where,
+            hint=hint,
+        )
