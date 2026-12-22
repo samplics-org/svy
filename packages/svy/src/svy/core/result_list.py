@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Iterator, Self, Sequence, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Self, Sequence, TypeVar
 
 import polars as pl
 
-from svy.errors import SvyWarning
-from svy.errors._api import guided_getattr
+from svy.errors import Code, SvyWarning
+from svy.errors._api import UnknownNameError, guided_getattr
 from svy.ui.printing import render_rich_to_str, resolve_width
+from svy.utils.experimental import experimental
+
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from matplotlib.axes import Axes
 
 
 T = TypeVar("T")
@@ -24,7 +31,8 @@ class ResultList(list[T]):
 
     __slots__ = ()
 
-    # A member kind may define `_stack_frame(members, **options)` and `_stack_view(members)`.
+    # A member kind may define `_stack_frame(members, **options)`, `_stack_view(members)`
+    # and `_plot_all(members, **options)`.
     def _hook(self, name: str) -> Callable[..., Any] | None:
         return getattr(type(self[0]), name, None) if self else None
 
@@ -35,6 +43,29 @@ class ResultList(list[T]):
             return stack(list(self), **options)
         frames = [m.to_polars(**options) for m in self]  # type: ignore[attr-defined]
         return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
+
+    @experimental
+    def plot(
+        self,
+        *,
+        rows: str | None = None,
+        facet: str | None = None,
+        group: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """The margins of one ``margins()`` call in one chart, as ``GLMMargins.plot()`` draws them."""
+        plot_all = self._hook("_plot_all")
+        if plot_all is None:
+            kind = type(self[0]).__name__ if self else "no results"
+            raise UnknownNameError(
+                title="This list has no chart of its own",
+                detail=f"plot() draws a list of GLMMargins; this one holds {kind}.",
+                code=Code.UNKNOWN_NAME,
+                where="ResultList.plot",
+                got=kind,
+                hint="For a list of estimates, use svy.viz.estimates(results).",
+            )
+        return plot_all(list(self), rows=rows, facet=facet, group=group, ax=ax)
 
     def _view(self) -> Any:
         view = self._hook("_stack_view")

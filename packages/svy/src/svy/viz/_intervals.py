@@ -1,5 +1,5 @@
 # svy/viz/_intervals.py
-"""Dots over interval lines, in rows, colors and panels: the chart several results share."""
+"""Estimates with their intervals, in rows or along a curve: the chart several results share."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 
 from svy.errors import VizError
-from svy.viz._draw import dot_whisker
+from svy.viz._draw import curve_band, dot_whisker
 from svy.viz._facet import MAX_COLUMNS, Layout, given_panels, make_panels
 from svy.viz._normalize import OUTCOME, Level, PlotData
 from svy.viz._style import COLORS, MARKERS, REFERENCE, rc_params
@@ -32,8 +32,16 @@ class ValueAxis(NamedTuple):
 
 
 def draw_intervals(
-    plt: Any, d: PlotData, layout: Layout, axis: ValueAxis, *, ax: Any, where: str
+    plt: Any,
+    d: PlotData,
+    layout: Layout,
+    axis: ValueAxis,
+    *,
+    ax: Any,
+    where: str,
+    curve: bool = False,
 ) -> Axes | np.ndarray:
+    """A panel per ``layout.facet``; with ``curve``, ``layout.rows`` is numeric and goes across."""
     everything = list(range(len(d.numbers["est"])))
     panels: list[tuple[Level | None, list[int]]] = [(None, everything)]
     if layout.facet is not None:
@@ -69,20 +77,25 @@ def draw_intervals(
                 plt,
                 len(panels),
                 width=(6.4 if n_cols == 1 else 1.4 + 2.8 * n_cols) + 1.2 * n_legends,
-                height=0.9 + max(map(len, row_levels)) * max(0.36, 0.2 * n_groups),
-                sharex=axis.shared,
-                sharey=shared_rows,
+                height=3.6
+                if curve
+                else 0.9 + max(map(len, row_levels)) * max(0.36, 0.2 * n_groups),
+                sharex=shared_rows if curve else axis.shared,
+                sharey=axis.shared if curve else shared_rows,
             )
         else:
             axes = given_panels(ax, len(panels), where=where)
 
         for a, (level, at), rs, gs in zip(axes, panels, row_levels, group_levels):
-            _draw_panel(a, d, layout, at, rs, gs)
+            if curve:
+                _draw_curves(a, d, layout, at, gs)
+            else:
+                _draw_panel(a, d, layout, at, rs, gs)
             if level is not None:
                 named = layout.facet == OUTCOME
                 text = level.text if named else f"{d.title(str(layout.facet))}: {level.text}"
                 a.set_title(_wrapped(text))
-        _finish_axes(axes, d, layout, axis, created=created)
+        _finish_axes(axes, d, layout, axis, created=created, curve=curve)
         _add_legend(axes, d, layout, created=created, own=own_levels(layout.group))
     return axes[0] if layout.facet is None else axes
 
@@ -124,37 +137,72 @@ def _draw_panel(
     ax.set_ylim(len(rows) - 0.5, -0.5)
 
 
+def _draw_curves(
+    ax: Axes, d: PlotData, layout: Layout, at: list[int], groups: list[Level | None]
+) -> None:
+    across = d.columns[str(layout.rows)]
+    for k, level in enumerate(groups):
+        mine = [i for i in at if layout.group is None or d.columns[layout.group][i] == level]
+        mine.sort(key=lambda i: across[i].value)
+        curve_band(
+            ax,
+            np.array([across[i].value for i in mine], dtype=float),  # type: ignore[union-attr]
+            *(d.numbers[c][mine] for c in ("est", "lci", "uci")),
+            color=COLORS[k],
+            marker=MARKERS[k],
+            label=None if level is None else level.text,
+        )
+
+
 def _finish_axes(
-    axes: np.ndarray, d: PlotData, layout: Layout, axis: ValueAxis, *, created: bool
+    axes: np.ndarray,
+    d: PlotData,
+    layout: Layout,
+    axis: ValueAxis,
+    *,
+    created: bool,
+    curve: bool,
 ) -> None:
     from matplotlib.ticker import MaxNLocator
 
-    value, row = axis.title, "" if layout.rows is None else d.title(layout.rows)
+    across, up = axis.title, "" if layout.rows is None else d.title(layout.rows)
+    if curve:
+        across, up = up, textwrap.fill(across, 40)
     if created and len(axes) > 1:
-        axes[0].figure.supxlabel(value, color=axes[0].xaxis.label.get_color(), size="medium")
-        axes[0].figure.supylabel(row, color=axes[0].yaxis.label.get_color(), size="medium")
+        axes[0].figure.supxlabel(across, color=axes[0].xaxis.label.get_color(), size="medium")
+        axes[0].figure.supylabel(up, color=axes[0].yaxis.label.get_color(), size="medium")
     else:
         for a in axes:
-            a.set_xlabel(value)
-            a.set_ylabel(row)
+            a.set_xlabel(across)
+            a.set_ylabel(up)
 
     for a in axes:
+        values = a.yaxis if curve else a.xaxis
         if axis.reference is not None:
-            a.axvline(axis.reference, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
+            line = a.axhline if curve else a.axvline
+            line(axis.reference, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
         if axis.log:
             _log_scale(a, at_least=3 if len(axes) > 1 else 4)
         elif created:
-            a.xaxis.set_major_locator(MaxNLocator(3 if len(axes) > 1 else 6))
-        a.xaxis.set_major_formatter(_percent if axis.percent else _number)
+            values.set_major_locator(
+                MaxNLocator(3 if len(axes) > 1 and not curve else 6, steps=_STEPS)
+            )
+        values.set_major_formatter(_percent if axis.percent else _number)
+        if curve and created:
+            a.xaxis.set_major_locator(MaxNLocator(4 if len(axes) > 1 else 8, steps=_STEPS))
+            a.grid(visible=False, axis="x")
+            a.grid(visible=True, axis="y")
     if axis.percent and created:
         # Padding would otherwise run a proportion's axis past 0% or 100%.
         lowest = min(0, *np.nan_to_num(d.numbers["lci"], nan=0))
         highest = max(1, *np.nan_to_num(d.numbers["uci"], nan=1))
         for a in axes:
-            low, high = a.get_xlim()
-            a.set_xlim(max(low, lowest), min(high, highest))
+            get, put = (a.get_ylim, a.set_ylim) if curve else (a.get_xlim, a.set_xlim)
+            low, high = get()
+            put(max(low, lowest), min(high, highest))
 
 
+_STEPS = [1, 2, 2.5, 5, 10]
 # Tick marks within each power of ten, sparsest first.
 _LOG_SUBS = ((1,), (1, 3), (1, 2, 5), (1, 1.5, 2, 3, 5, 7))
 
@@ -172,7 +220,7 @@ def _log_scale(ax: Axes, *, at_least: int) -> None:
             for o in options
             if sum(low <= v <= high for v in o.tick_values(low, high)) >= at_least
         ),
-        MaxNLocator(at_least + 1, steps=[1, 2, 2.5, 5, 10]),
+        MaxNLocator(at_least + 1, steps=_STEPS),
     )
     ax.xaxis.set_major_locator(ticks)
     ax.xaxis.set_minor_locator(NullLocator())
