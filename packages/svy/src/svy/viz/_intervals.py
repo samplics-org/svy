@@ -113,7 +113,9 @@ def _draw_panel(
     rows: list[Level | None],
     groups: list[Level | None],
 ) -> None:
-    step = min(0.22, 0.75 / len(groups))
+    # A group alone in its panel has nothing to stand apart from.
+    alone = layout.group is not None and len({d.columns[layout.group][i] for i in at}) == 1
+    step = 0.0 if alone else min(0.22, 0.75 / len(groups))
     for k, level in enumerate(groups):
         mine = [i for i in at if layout.group is None or d.columns[layout.group][i] == level]
         place = [0 if layout.rows is None else rows.index(d.columns[layout.rows][i]) for i in mine]

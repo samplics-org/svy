@@ -4909,6 +4909,19 @@
      "kind": "field",
      "annotation": "bool"
     },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
+    },
     "style": {
      "kind": "method",
      "params": [
@@ -5295,6 +5308,37 @@
     },
     "findings": {
      "kind": "field"
+    },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "rows",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
     },
     "print_width": {
      "kind": "property",
