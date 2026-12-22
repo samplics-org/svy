@@ -3,17 +3,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import Any, NamedTuple, Sequence
 
 import numpy as np
 
 from svy.core.enumerations import PopParam
 from svy.errors import VizError
 from svy.viz._normalize import OUTCOME, SETTINGS, PlotData
-
-
-if TYPE_CHECKING:
-    pass
 
 
 MAX_COLUMNS = 3
@@ -54,7 +50,7 @@ def assign(
         raise VizError.unassigned(where=where, columns=left, assigned=assigned)
 
     layout = Layout(rows, facet, group)
-    _reject_overlap(data, layout, where=where)
+    reject_overlap(data, layout, where=where)
     return layout
 
 
@@ -77,7 +73,13 @@ def check_places(data: PlotData, given: dict[str, str | None], *, where: str) ->
             )
 
 
-def _reject_overlap(data: PlotData, layout: Layout, *, where: str) -> None:
+def reject_overlap(
+    data: PlotData,
+    layout: Layout,
+    *,
+    where: str,
+    places: Sequence[str] = ("rows", "facet", "group"),
+) -> None:
     seen: dict[tuple, int] = {}
     for i in range(len(data.numbers["est"])):
         place = tuple(data.columns[c][i] for c in layout if c is not None)
@@ -85,7 +87,7 @@ def _reject_overlap(data: PlotData, layout: Layout, *, where: str) -> None:
         if j != i:
             differ = [c for c in SETTINGS if c in data.columns]
             differ = [c for c in differ if data.columns[c][i] != data.columns[c][j]]
-            raise VizError.overlapping(where=where, differ=differ)
+            raise VizError.overlapping(where=where, differ=differ, places=places)
 
 
 def make_panels(

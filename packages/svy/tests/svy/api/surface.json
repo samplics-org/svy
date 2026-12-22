@@ -196,6 +196,7 @@
   },
   "svy.viz": {
    "estimates": "svy.viz.estimates",
+   "likert": "svy.viz.likert",
    "reliability": "svy.viz.reliability"
   },
   "svy.errors": {
@@ -20246,6 +20247,12 @@
        "name": "differ",
        "kind": "keyword_only",
        "annotation": "Sequence[str]"
+      },
+      {
+       "name": "places",
+       "kind": "keyword_only",
+       "default": "('rows', 'facet', 'group')",
+       "annotation": "Sequence[str]"
       }
      ],
      "returns": "VizError"
@@ -20394,6 +20401,18 @@
       {
        "name": "assigned",
        "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "places",
+       "kind": "keyword_only",
+       "default": "'three variables: rows=, facet= and group='",
+       "annotation": "str"
+      },
+      {
+       "name": "function",
+       "kind": "keyword_only",
+       "default": "'estimates'",
        "annotation": "str"
       }
      ],
@@ -22590,6 +22609,37 @@
     },
     "level_orders": {
      "kind": "field"
+    },
+    "likert": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "neutral",
+       "kind": "keyword_only",
+       "default": "'auto'",
+       "annotation": "str | float | None"
+      },
+      {
+       "name": "rows",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
     },
     "metadata": {
      "kind": "property",
@@ -32632,6 +32682,42 @@
     },
     {
      "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ax",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+    }
+   ],
+   "returns": "Axes | np.ndarray",
+   "experimental": true
+  },
+  "svy.viz.likert": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "data",
+     "kind": "positional_or_keyword",
+     "annotation": "Estimate | Sequence[Estimate] | pl.DataFrame"
+    },
+    {
+     "name": "neutral",
+     "kind": "keyword_only",
+     "default": "'auto'",
+     "annotation": "str | float | None"
+    },
+    {
+     "name": "rows",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "facet",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "str | None"
