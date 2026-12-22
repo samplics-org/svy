@@ -15,6 +15,7 @@ from svy.estimation.estimate import (
     VarLabels,
     _display_level,
     _label_of,
+    reject_column_clash,
     with_label_columns,
     with_settings,
 )
@@ -441,6 +442,8 @@ def ttest_frame(
     groups, by = r.groups, r.by
     if component == "tests":
         lead = ["y_var"] + ([] if groups is None else ["group_var"])
+        if tidy:
+            reject_column_clash(by or (), (*lead, *_TEST_COLS), where="TTest.to_polars")
         rows = []
         for t in r.tests:
             row: dict[str, Any] = {"y_var": r.y}
@@ -457,6 +460,9 @@ def ttest_frame(
         else:
             settings["paired"] = bool(r.paired)
     else:
+        if tidy:
+            variables = [*(by or ()), *([] if groups is None else [groups.var])]
+            reject_column_clash(variables, ("y_var", *_ESTIMATE_COLS), where="TTest.to_polars")
         rows = []
         for e in r.estimates:
             if tidy:

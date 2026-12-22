@@ -17,7 +17,7 @@ import polars as pl
 from svy.core.result_list import ResultList
 from svy.errors import Code, ModelError
 from svy.errors._api import guided_getattr
-from svy.estimation.estimate import with_settings
+from svy.estimation.estimate import reject_column_clash, with_settings
 from svy.glm._response import Response, response_of
 from svy.glm._terms import design_terms, prediction_matrix, term_matrix
 from svy.glm.glm import delta_var, offset_values
@@ -174,6 +174,12 @@ def margins_frame(r: Any) -> pl.DataFrame:
     n = len(r.est)
     data: dict = {"term": [r.term] * n, "y_var": [r.y] * n}
     at_labels, outcome_labels = _labels_of(r)
+    columns = {*data, "est", "se", "lci", "uci"}
+    if r.contrast is not None:
+        columns.add("contrast")
+    if getattr(r, "outcome", None) is not None:
+        columns |= {"outcome", "outcome_label"} if outcome_labels else {"outcome"}
+    reject_column_clash(r.at or {}, columns, where="GLMMargins.to_polars")
     for var, col in (r.at or {}).items():
         data[var] = col
         # An `at` variable already named `<var>_label` keeps the column.

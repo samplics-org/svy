@@ -19,6 +19,8 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **A finite population correction keeps the rows in order.** Its joins relied on a row order polars does not guarantee; they now ask for it. No result changes.
 - **`sampling.multistage()` selects the same units for a seed whatever order polars joins in.** Each stage drew from joined rows whose order polars does not guarantee; the join now asks for it. Seeds keep the samples they gave.
 - **`ci_method="wilson"` no longer corrects twice for few degrees of freedom.** It shrank the effective sample size by `(t(n−1)/t(df))²` and also used the `t(df)` quantile, so intervals were too wide: at p = 0.349, se = 0.035 and 7 degrees of freedom, 0.259 to 0.452 instead of 0.273 to 0.435. It now uses `p(1−p)/se²` with `t(df)`, as R's `svyciprop(method="wilson")`. Estimates, standard errors and the other intervals are unchanged.
+- **A variable named like a result column no longer disappears.** Estimating by, or tabulating, a variable called `est`, `se`, `lci`, `uci`, `cv`, `df` or `n` overwrote its levels in `to_polars()` without a word; `p` on a quantile, and `t`, `p_value`, `y_var` or `group_var` on a test, lost a column the same way. Estimates, tables, t-tests, rank tests and GLM margins now raise `RESULT_COLUMN_CLASH`, as `param` and `alpha` did, and so do their saved forms. `to_polars(tidy=False)` still works.
+- **Printed estimates show every domain.** A domain named like a number column was missing from the table, and two domains with the same variable label printed as one. The first now prints as `est (level)`; the others print under their names.
 
 ## [2026.1.1] — 2026-12-14
 

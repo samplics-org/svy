@@ -25,6 +25,7 @@ from svy.errors._findings import merge_findings
 from svy.estimation.estimate import (
     VarLabels,
     checked_print_width,
+    reject_column_clash,
     with_label_columns,
     with_settings,
 )
@@ -870,6 +871,9 @@ def table_frame(
                 # Cells spell their levels as text; the table's levels hold the values.
                 source = {_level_text(v): v for v in values}
                 df = df.with_columns(pl.Series(col, [source.get(t, t) for t in df[col].to_list()]))
+        numbers = [c for c in df.columns if c not in ("row", "col")]
+        variables = [v for v in (r.row, r.col) if v]
+        reject_column_clash(variables, numbers, where="Table.to_polars")
         df = df.rename({"row": r.row} | ({"col": r.col} if r.col else {}))
         df = with_label_columns(df, labels, where="Table.to_polars")
     settings = {"share_of": r.share_of, "units": r.units, "variance": r.variance, "alpha": r.alpha}
