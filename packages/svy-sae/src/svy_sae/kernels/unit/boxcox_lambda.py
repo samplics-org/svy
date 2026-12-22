@@ -1,6 +1,7 @@
 import jax.numpy as jnp
+import numpy as np
 
-from svy_sae.kernels.unit.boxcox import boxcox_log_jacobian, boxcox_transform
+from svy_sae.kernels.unit.boxcox import boxcox_transform
 from svy_sae.kernels.unit.lmm import fit_lmm_reml
 
 
@@ -13,7 +14,7 @@ def estimate_boxcox_lambda(
     tol: float = 1e-5,
     max_iter: int = 100,
 ) -> float:
-    """Box-Cox lambda maximizing the REML profile log-likelihood."""
+    """Box-Cox lambda maximizing the REML likelihood of the geometric-mean-scaled transform."""
     from scipy.optimize import minimize_scalar
 
     X_mat = jnp.array(X_mat)
@@ -21,6 +22,8 @@ def estimate_boxcox_lambda(
     area_indices = jnp.array(area_indices)
 
     n_obs = len(y_raw)
+    reml_df = n_obs - np.linalg.matrix_rank(np.asarray(X_mat))
+    log_gm = jnp.mean(jnp.log(y_raw))
 
     def neg_profile_loglike(lmbda):
         y_trans = boxcox_transform(y_raw, lmbda)
@@ -50,19 +53,15 @@ def estimate_boxcox_lambda(
 
         neg_2_ll_scaled = opt_result.fun
 
-        ll_scaled = -0.5 * neg_2_ll_scaled
-
-        # Undo the standardization: LL(y) = LL(y_scaled) - n * log(sd).
-        ll_unscaled = ll_scaled - n_obs * jnp.log(yt_std_safe)
-
-        jacobian = boxcox_log_jacobian(y_raw, lmbda)
-
-        profile_ll = ll_unscaled + jacobian
+        # Dividing the transform by gm^(lambda - 1) makes its Jacobian 1, so REML values
+        # compare across lambda; scaling data by c lowers REML by (n - rank X) log c.
+        log_scale = jnp.log(yt_std_safe) - (lmbda - 1.0) * log_gm
+        profile_ll = -0.5 * neg_2_ll_scaled - reml_df * log_scale
 
         return -float(profile_ll)
 
     result = minimize_scalar(
-        neg_profile_loglike, bounds=interval, method="bounded", options={"xatol": 1e-3}
+        neg_profile_loglike, bounds=interval, method="bounded", options={"xatol": 1e-7}
     )
 
     return float(result.x)
