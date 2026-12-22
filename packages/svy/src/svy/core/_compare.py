@@ -25,6 +25,7 @@ from svy.core.compare import (
     ValuesCompare,
     VarCompare,
 )
+from svy.core.enumerations import MeasurementType, MetadataSource
 from svy.core.panel import case_id_cols
 from svy.errors import Code, DataError
 from svy.metadata import VariableMeta
@@ -143,7 +144,9 @@ def _compare_meta(
 ) -> MetaCompare:
     left, right = base.meta, other.meta
     shared = [v for v in left if v in right and (cols is None or v in cols)]
-    fields = [f for f in VariableMeta.__struct_fields__ if f not in ("name", "value_labels")]
+    # ``source`` is how the metadata got here, not what they say.
+    skipped = ("name", "value_labels", "source")
+    fields = [f for f in VariableMeta.__struct_fields__ if f not in skipped]
     differs: list[MetaDiff] = []
     for var in shared:
         lm, rm = left._vars[var], right._vars[var]
@@ -151,6 +154,10 @@ def _compare_meta(
             MetaDiff(var=var, field=f, kind="changed", base=getattr(lm, f), other=getattr(rm, f))
             for f in fields
             if _field_differs(f, lm, rm)
+            and not (
+                _read_from_data(f, lm, cast(pl.DataFrame, base.data)[var])
+                and _read_from_data(f, rm, cast(pl.DataFrame, other.data)[var])
+            )
         ]
         differs += _label_diffs(var, left._resolve(var).labels, right._resolve(var).labels)
 
@@ -160,6 +167,25 @@ def _compare_meta(
         concepts = {r.concept for r in refs if r is not None}
     return MetaCompare(
         differs=differs + _catalog_diffs(left.catalog, right.catalog, concepts), limit=limit
+    )
+
+
+def _read_from_data(field: str, meta: VariableMeta, values: pl.Series) -> bool:
+    """Whether svy filled the field from the variable's values, which the data part compares."""
+    categories, dtype = meta.categories, values.dtype
+    if field == "mtype":
+        # A text variable is nominal when it has few enough values to list.
+        listed = MeasurementType.STRING if categories is None else MeasurementType.NOMINAL
+        return dtype == pl.String and meta.mtype == listed
+    if field != "categories" or meta.is_ordered:
+        return False
+    if categories is None:
+        return True
+    if dtype.is_numeric() or dtype.is_temporal() or dtype in (pl.Boolean, pl.Object):
+        return False
+    # A label marks all the metadata as the user's, so the source alone cannot tell.
+    return meta.source is MetadataSource.INFERRED or (
+        set(map(repr, categories)) == set(map(repr, values.drop_nulls().unique().to_list()))
     )
 
 
