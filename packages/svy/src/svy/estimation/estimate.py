@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Any, Literal, Mapping, NamedTuple, Self, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, NamedTuple, Self, Sequence
 
 import msgspec
 import numpy as np
@@ -188,6 +188,34 @@ def result_column_clash(name: str, *, where: str) -> EstimationError:
     )
 
 
+def reject_column_clash(variables: Iterable[str], columns: Iterable[str], *, where: str) -> None:
+    """Raise when a variable's column would overwrite one of the result's ``columns``."""
+    clash = sorted(set(variables) & set(columns))
+    if clash:
+        raise result_column_clash(clash[0], where=where)
+
+
+def _number_columns(estimates: Sequence[Any], *, param: str) -> set[str]:
+    """The number columns an estimate's rows fill; ``deff`` only when requested."""
+    keys = (*_DECIMAL_KEYS, "df", "n")
+    filled = {k for k in keys if any(getattr(e, k, None) is not None for e in estimates)}
+    return filled | ({"p"} if param == PopParam.QUANTILE else set())
+
+
+def _shown_names(
+    names: Sequence[str], labels: Mapping[str, VarLabels], numbers: set[str]
+) -> dict[str, str]:
+    """Each variable's printed column, kept apart from the others and from ``numbers``.
+
+    Variable labels, or names when two columns would share a heading; a name
+    that is itself a number column prints as ``<name> (level)``.
+    """
+    shown = {v: (labels[v].var_label if v in labels else "") or v for v in names}
+    if len(set(shown.values())) == len(names) and not numbers & set(shown.values()):
+        return shown
+    return {v: f"{v} (level)" if v in numbers else v for v in names}
+
+
 def with_settings(df: pl.DataFrame, settings: Mapping[str, Any], *, where: str) -> pl.DataFrame:
     """``df`` with each setting as a trailing column, the same on every row."""
     for name in settings:
@@ -284,10 +312,13 @@ def estimate_frame(
         labels.get(v) and labels[v].var_label for e in estimates for v in (e.y, e.x)
     )
     has_x = any(e.x is not None for e in estimates)
+    numbers = _number_columns(estimates, param=param)
     if not display:
-        taken = sorted(set(_IDENTITY_COLS) & set(names))
-        if taken:
-            raise result_column_clash(taken[0], where="Estimate.to_polars")
+        identity = {*_IDENTITY_COLS}
+        if pair_labelled:
+            identity |= {f"{c}_label" for c in _IDENTITY_COLS}
+        reject_column_clash(names, identity | numbers, where="Estimate.to_polars")
+    heads = _shown_names(names, labels, numbers) if display else {}
     if pair and display:
         shown = [((labels[c].var_label if c in labels else "") or c) for c in names]
         clash = sorted(set(_PAIR_COLS) & set(shown))
@@ -322,7 +353,7 @@ def estimate_frame(
         for col, raw in _row_levels(est, names, n_by):
             lab = labels.get(col)
             if display:
-                r[(lab.var_label if lab else "") or col] = _label_of(lab, raw)
+                r[heads[col]] = _label_of(lab, raw)
                 continue
             r[col] = raw
         if pair and display:
@@ -362,7 +393,7 @@ def estimate_frame(
         shown: dict[Any, int] = {}
         for raw, i in rank.items():
             shown.setdefault(_label_of(lab, raw), i)
-        ranks[(lab.var_label if lab else "") or var] = shown
+        ranks[heads[var]] = shown
     sort_display_rows(rows, numeric_keys=skip, ranks=ranks)
     order = [r.pop(_ROW_POS) for r in rows]
     df = pl.from_dicts(rows)
@@ -763,7 +794,9 @@ class Estimate:
         if not (self.param == PopParam.PROP or self.as_factor):
             return None
         resolve = use_labels if use_labels is not None else self._resolve_use_labels()
-        return self._get_var_label(self.estimates[0].y, use_labels=resolve)
+        names = label_vars(self.estimates, param=self.param, as_factor=self.as_factor)
+        numbers = _number_columns(self.estimates, param=self.param)
+        return _shown_names(names, self._labels() if resolve else {}, numbers)[names[-1]]
 
     def _estimand_line(self, *, use_labels: bool | None = None) -> tuple[str, str] | None:
         """The header line naming the estimated variable, or None when the table does.
