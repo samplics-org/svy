@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence, cast
 
 import numpy as np
 import polars as pl
@@ -108,7 +108,7 @@ def _draw_groups(plt: Any, test: TTest, *, ax: Any, where: str) -> Any:
         layout = Layout(_GROUP, OUTCOME, None)
         d.nested = True  # each panel lists its own rows
     axis = ValueAxis(title=with_level(test.y, d), shared=False)
-    axes: Any = draw_intervals(plt, d, layout, axis, ax=ax, where=where)
+    axes = cast(np.ndarray, draw_intervals(plt, d, layout, axis, ax=ax, where=where))
     axes[1].axvline(0, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
     return axes
 
