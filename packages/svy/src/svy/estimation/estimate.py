@@ -1216,6 +1216,12 @@ class Estimate:
             self, rows=rows, facet=facet, group=group, ax=ax, where="Estimate.plot"
         )
 
+    @staticmethod
+    def _plot_all(members: Sequence[Estimate], **options: Any) -> Axes | np.ndarray:
+        from svy.viz._estimates import draw_estimates
+
+        return draw_estimates(members, where="ResultList.plot", **options)
+
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         self.findings = list(merge_findings(self.findings, found))
         return self
