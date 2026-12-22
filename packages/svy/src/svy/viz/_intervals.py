@@ -42,13 +42,7 @@ def draw_intervals(
     curve: bool = False,
 ) -> Axes | np.ndarray:
     """A panel per ``layout.facet``; with ``curve``, ``layout.rows`` is numeric and goes across."""
-    everything = list(range(len(d.numbers["est"])))
-    panels: list[tuple[Level | None, list[int]]] = [(None, everything)]
-    if layout.facet is not None:
-        column = d.columns[layout.facet]
-        panels = [
-            (lev, [i for i in everything if column[i] == lev]) for lev in d.levels(layout.facet)
-        ]
+    panels = split_panels(d, layout.facet)
 
     # Each outcome has its own categories, so its panel lists only those.
     def own_levels(name: str | None) -> bool:
@@ -92,12 +86,23 @@ def draw_intervals(
             else:
                 _draw_panel(a, d, layout, at, rs, gs)
             if level is not None:
-                named = layout.facet == OUTCOME
-                text = level.text if named else f"{d.title(str(layout.facet))}: {level.text}"
-                a.set_title(_wrapped(text))
+                a.set_title(panel_title(d, layout.facet, level))
         _finish_axes(axes, d, layout, axis, created=created, curve=curve)
-        _add_legend(axes, d, layout, created=created, own=own_levels(layout.group))
+        add_legend(axes, d, layout, created=created, own=own_levels(layout.group))
     return axes[0] if layout.facet is None else axes
+
+
+def split_panels(d: PlotData, facet: str | None) -> list[tuple[Level | None, list[int]]]:
+    """Each panel's level and its rows; one panel of every row without ``facet``."""
+    everything = list(range(len(d.numbers["est"])))
+    if facet is None:
+        return [(None, everything)]
+    column = d.columns[facet]
+    return [(lev, [i for i in everything if column[i] == lev]) for lev in d.levels(facet)]
+
+
+def panel_title(d: PlotData, facet: str | None, level: Level) -> str:
+    return wrapped(level.text if facet == OUTCOME else f"{d.title(str(facet))}: {level.text}")
 
 
 def _draw_panel(
@@ -133,7 +138,7 @@ def _draw_panel(
                     size="small",
                     color=REFERENCE,
                 )
-    ax.set_yticks(range(len(rows)), [_wrapped(r.text) if r else "" for r in rows])
+    ax.set_yticks(range(len(rows)), [wrapped(r.text) if r else "" for r in rows])
     ax.set_ylim(len(rows) - 0.5, -0.5)
 
 
@@ -185,11 +190,11 @@ def _finish_axes(
             _log_scale(a, at_least=3 if len(axes) > 1 else 4)
         elif created:
             values.set_major_locator(
-                MaxNLocator(3 if len(axes) > 1 and not curve else 6, steps=_STEPS)
+                MaxNLocator(3 if len(axes) > 1 and not curve else 6, steps=TICK_STEPS)
             )
-        values.set_major_formatter(_percent if axis.percent else _number)
+        values.set_major_formatter(as_percent if axis.percent else as_number)
         if curve and created:
-            a.xaxis.set_major_locator(MaxNLocator(4 if len(axes) > 1 else 8, steps=_STEPS))
+            a.xaxis.set_major_locator(MaxNLocator(4 if len(axes) > 1 else 8, steps=TICK_STEPS))
             a.grid(visible=False, axis="x")
             a.grid(visible=True, axis="y")
     if axis.percent and created:
@@ -202,7 +207,7 @@ def _finish_axes(
             put(max(low, lowest), min(high, highest))
 
 
-_STEPS = [1, 2, 2.5, 5, 10]
+TICK_STEPS = [1, 2, 2.5, 5, 10]
 # Tick marks within each power of ten, sparsest first.
 _LOG_SUBS = ((1,), (1, 3), (1, 2, 5), (1, 1.5, 2, 3, 5, 7))
 
@@ -220,23 +225,21 @@ def _log_scale(ax: Axes, *, at_least: int) -> None:
             for o in options
             if sum(low <= v <= high for v in o.tick_values(low, high)) >= at_least
         ),
-        MaxNLocator(at_least + 1, steps=_STEPS),
+        MaxNLocator(at_least + 1, steps=TICK_STEPS),
     )
     ax.xaxis.set_major_locator(ticks)
     ax.xaxis.set_minor_locator(NullLocator())
 
 
-def _percent(value: float, _pos: int | None = None) -> str:
+def as_percent(value: float, _pos: int | None = None) -> str:
     return f"{100 * value:.10g}%"
 
 
-def _number(value: float, _pos: int | None = None) -> str:
+def as_number(value: float, _pos: int | None = None) -> str:
     return f"{value:,.10g}"
 
 
-def _add_legend(
-    axes: np.ndarray, d: PlotData, layout: Layout, *, created: bool, own: bool
-) -> None:
+def add_legend(axes: np.ndarray, d: PlotData, layout: Layout, *, created: bool, own: bool) -> None:
     if layout.group is None:
         return
     title = d.title(layout.group)
@@ -259,5 +262,5 @@ def with_level(text: str, d: PlotData) -> str:
     return text if alpha is None else f"{text} ({100 * (1 - alpha):g}% CI)"
 
 
-def _wrapped(text: str) -> str:
+def wrapped(text: str) -> str:
     return textwrap.fill(text, 32, break_long_words=False)

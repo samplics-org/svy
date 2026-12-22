@@ -1216,6 +1216,50 @@ class Estimate:
             self, rows=rows, facet=facet, group=group, ax=ax, where="Estimate.plot"
         )
 
+    @experimental
+    def reliability(
+        self,
+        *,
+        caution: float | None = None,
+        suppress: float | None = None,
+        facet: str | None = None,
+        group: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw each estimate's coefficient of variation (CV) against its size.
+
+        ``svy.viz.reliability()`` draws several results, or a frame, the same
+        way. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        caution, suppress : float | None
+            Your publication rule: the CV, as a fraction, above which an
+            estimate needs a caution, and above which it is not published.
+            svy sets none.
+        facet, group : str | None
+            The variable across panels, and by color.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per panel, with ``facet``.
+        """
+        from svy.viz._reliability import draw_reliability
+
+        return draw_reliability(
+            self,
+            caution=caution,
+            suppress=suppress,
+            facet=facet,
+            group=group,
+            ax=ax,
+            where="Estimate.reliability",
+        )
+
     @staticmethod
     def _plot_all(members: Sequence[Estimate], **options: Any) -> Axes | np.ndarray:
         from svy.viz._estimates import draw_estimates

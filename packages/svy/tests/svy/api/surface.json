@@ -195,7 +195,8 @@
    "load": "svy.datasets.load"
   },
   "svy.viz": {
-   "estimates": "svy.viz.estimates"
+   "estimates": "svy.viz.estimates",
+   "reliability": "svy.viz.reliability"
   },
   "svy.errors": {
    "Code": "svy.errors.Code",
@@ -22641,6 +22642,43 @@
     "quantile_rule": {
      "kind": "field"
     },
+    "reliability": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "caution",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      },
+      {
+       "name": "suppress",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "float | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
+    },
     "singletons": {
      "kind": "field"
     },
@@ -32585,6 +32623,48 @@
      "kind": "keyword_only",
      "default": "None",
      "annotation": "str | None"
+    },
+    {
+     "name": "facet",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ax",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+    }
+   ],
+   "returns": "Axes | np.ndarray",
+   "experimental": true
+  },
+  "svy.viz.reliability": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "data",
+     "kind": "positional_or_keyword",
+     "annotation": "Estimate | Sequence[Estimate] | pl.DataFrame"
+    },
+    {
+     "name": "caution",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "float | None"
+    },
+    {
+     "name": "suppress",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "float | None"
     },
     {
      "name": "facet",

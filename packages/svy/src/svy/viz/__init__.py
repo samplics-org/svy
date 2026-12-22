@@ -4,7 +4,7 @@
 A chart draws the numbers a result holds and computes none of its own.
 """
 
-from .functions import estimates
+from .functions import estimates, reliability
 
 
-__all__ = ["estimates"]
+__all__ = ["estimates", "reliability"]

@@ -30,22 +30,7 @@ def assign(
 ) -> Layout:
     """Fill the slots the caller left out; every dimension must end up in one."""
     given = {"rows": rows, "facet": facet, "group": group}
-    for param, name in given.items():
-        if name is None:
-            continue
-        if name not in data.columns:
-            raise VizError.invalid_choice(
-                where=where, param=param, got=name, allowed=list(data.columns)
-            )
-        twin = next(p for p, other in given.items() if other == name)
-        if twin != param:
-            raise VizError.invalid_value(
-                where=where,
-                param=param,
-                got=name,
-                detail=f"{twin}= and {param}= both name '{name}'; a variable goes in one place.",
-            )
-
+    check_places(data, given, where=where)
     left = [d for d in data.dimensions if d not in given.values()]
 
     def take(*names: str | None) -> str | None:
@@ -71,6 +56,25 @@ def assign(
     layout = Layout(rows, facet, group)
     _reject_overlap(data, layout, where=where)
     return layout
+
+
+def check_places(data: PlotData, given: dict[str, str | None], *, where: str) -> None:
+    """Every variable the caller placed exists, and is placed once."""
+    for param, name in given.items():
+        if name is None:
+            continue
+        if name not in data.columns:
+            raise VizError.invalid_choice(
+                where=where, param=param, got=name, allowed=list(data.columns)
+            )
+        twin = next(p for p, other in given.items() if other == name)
+        if twin != param:
+            raise VizError.invalid_value(
+                where=where,
+                param=param,
+                got=name,
+                detail=f"{twin}= and {param}= both name '{name}'; a variable goes in one place.",
+            )
 
 
 def _reject_overlap(data: PlotData, layout: Layout, *, where: str) -> None:
