@@ -107,7 +107,7 @@ def fit_lmm_reml_newton_batched(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum,
     return final_betas, sigma_e, sigma_u
 
 
-@partial(jax.jit, static_argnames=("p", "has_intercept"))
+@partial(jax.jit, static_argnames=("p", "has_intercept", "exact"))
 def _run_bootstrap_bhf_batch(
     keys,
     X_smp_padded,
@@ -124,6 +124,7 @@ def _run_bootstrap_bhf_batch(
     p,
     infinite_pop,
     has_intercept=True,
+    exact=False,
 ):
     batch_size = keys.shape[0]
     n_pop_areas = X_pop_means.shape[0]
@@ -211,8 +212,17 @@ def _run_bootstrap_bhf_batch(
         gamma_i = i_su**2 / (i_su**2 + i_se**2 / n_safe)
         u_hat_s = gamma_i * resid_s
         u_hat_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(u_hat_s, mode="drop")
-        eblup = (X_pop_means @ i_beta) + u_hat_pop
-        return eblup
+        if not exact:
+            return (X_pop_means @ i_beta) + u_hat_pop
+        to_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop]
+        f_i = to_pop.set(n_i_const, mode="drop") / jnp.maximum(N_i, 1.0)
+        y_bar_pop = to_pop.set(y_bar_s, mode="drop")
+        X_bar_pop = jnp.zeros_like(X_pop_means).at[smp_area_idx_in_pop].set(X_bar_s, mode="drop")
+        return (
+            f_i * y_bar_pop
+            + (X_pop_means - f_i[:, None] * X_bar_pop) @ i_beta
+            + (1.0 - f_i) * u_hat_pop
+        )
 
     batch_eblups = jax.vmap(calc_eblup)(batch_y_smp, beta_boot, sig_u_boot, sig_e_boot)
     return (batch_eblups - batch_true_means) ** 2
@@ -406,6 +416,7 @@ def mse_bootstrap_bhf(
     batch_size=None,
     progress_bar=True,
     has_intercept=True,
+    exact=False,
 ) -> jnp.ndarray:
     p = X_smp_padded.shape[-1]
     if batch_size is None:
@@ -459,6 +470,7 @@ def mse_bootstrap_bhf(
             p,
             infinite_pop=infinite_pop,
             has_intercept=has_intercept,
+            exact=exact,
         )
         batch_res = batch_res.block_until_ready()
 
