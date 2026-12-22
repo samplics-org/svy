@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class Viz:
-    """Charts of a sample's weights and waves. Results draw themselves, e.g. ``estimate.plot()``."""
+    """Charts of a sample's selection, weights and waves. Results draw themselves, e.g. ``estimate.plot()``."""
 
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
@@ -124,3 +124,22 @@ class Viz:
         from svy.viz._panel import draw_retention
 
         return draw_retention(self._sample, ax=ax, where="Sample.viz.retention")
+
+    @experimental
+    def selection(self, *, ax: Axes | None = None) -> Axes:
+        """
+        Draw each unit's selection probability against its measure of size.
+
+        A thin line joins the units of a stratum drawn by chance, and another
+        those taken with certainty. The first is straight and points at zero
+        when the probability follows the size. Needs matplotlib:
+        ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._selection import draw_selection
+
+        return draw_selection(self._sample, ax=ax, where="Sample.viz.selection")

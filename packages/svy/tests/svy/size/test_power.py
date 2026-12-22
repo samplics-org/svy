@@ -483,7 +483,10 @@ class TestStable:
             warnings.simplefilter("always")
             Power().test_mean(0, 0.5, 1, 32)
         assert not [x for x in w if issubclass(x.category, ExperimentalWarning)]
-        assert not any(hasattr(getattr(Power, m), "__svy_experimental__") for m in dir(Power))
+        experimental = [
+            m for m in dir(Power) if hasattr(getattr(Power, m), "__svy_experimental__")
+        ]
+        assert experimental == ["plot"]
 
     def test_sample_size_goals_are_stable(self):
         assert not hasattr(SampleSize.test_mean, "__svy_experimental__")

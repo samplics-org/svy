@@ -7,7 +7,7 @@ import copy
 import logging
 
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import msgspec
 import polars as pl
@@ -36,6 +36,11 @@ from svy.size.types import (
     TargetTwoProps,
 )
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
+from svy.utils.experimental import experimental
+
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 log = logging.getLogger(__name__)
@@ -166,6 +171,25 @@ class SampleSize:
         if self._allocation is not None:
             allocation = self._allocation_rows(with_settings=True)
         return sample_size_frame(self._size_rows(with_settings=True), allocation, component)
+
+    @experimental
+    def plot(self, *, ax: Axes | None = None) -> Axes:
+        """
+        Draw what other sample sizes would give, or the allocation.
+
+        After ``estimate_*``, the margin of error against the sample size; after
+        a test or comparison, the power against it, with the target dashed. The
+        marker is this result, and a color is a stratum. After ``allocate()``, a
+        bar per stratum. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._size import draw_sample_size
+
+        return draw_sample_size(self, ax=ax, where="SampleSize.plot")
 
     # ---------------- printing -------------------
 

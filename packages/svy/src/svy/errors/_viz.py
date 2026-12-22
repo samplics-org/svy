@@ -81,15 +81,35 @@ class VizError(SvyError):
         )
 
     @classmethod
-    def too_many_groups(cls, *, where: str, column: str, n: int, limit: int) -> VizError:
+    def too_many_groups(
+        cls,
+        *,
+        where: str,
+        column: str,
+        n: int,
+        limit: int,
+        param: str = "group",
+        hint: str | None = None,
+    ) -> VizError:
         return cls.ValueError(
             title="Too many groups to tell apart",
             detail=f"'{column}' has {n} levels; colors and markers separate at most {limit}.",
             code=Code.PLOT_TOO_MANY_GROUPS,
             where=where,
-            param="group",
+            param=param,
             got=n,
-            hint=f"Put it elsewhere: rows={column!r} or facet={column!r}.",
+            hint=hint or f"Put it elsewhere: rows={column!r} or facet={column!r}.",
+        )
+
+    @classmethod
+    def selection_missing(cls, *, where: str, role: str) -> VizError:
+        return cls.ValueError(
+            title="No selection to chart",
+            detail=f"The design names no {role} column in the data.",
+            code=Code.PLOT_SELECTION_MISSING,
+            where=where,
+            hint="Chart a sample drawn with a pps_* method of sample.sampling, "
+            "or set mos= and prob= on the Design.",
         )
 
     @classmethod

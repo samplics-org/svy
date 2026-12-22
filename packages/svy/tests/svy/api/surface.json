@@ -196,6 +196,7 @@
   },
   "svy.viz": {
    "Viz": "svy.viz.Viz",
+   "allocations": "svy.viz.allocations",
    "estimates": "svy.viz.estimates",
    "likert": "svy.viz.likert",
    "reliability": "svy.viz.reliability",
@@ -1732,6 +1733,19 @@
      "kind": "property",
      "returns": "Number | dict[object, Number] | None"
     },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
+     "experimental": true
+    },
     "power": {
      "kind": "property",
      "returns": "float | dict[object, float] | None"
@@ -2623,6 +2637,19 @@
     "param": {
      "kind": "property",
      "returns": "PopParam | None"
+    },
+    "plot": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
+     "experimental": true
     },
     "size": {
      "kind": "property",
@@ -7869,6 +7896,7 @@
     "PLOT_ESTIMATES_OVERLAP": "'PLOT_ESTIMATES_OVERLAP'",
     "PLOT_LEVEL_MISSING": "'PLOT_LEVEL_MISSING'",
     "PLOT_PANEL_MISSING": "'PLOT_PANEL_MISSING'",
+    "PLOT_SELECTION_MISSING": "'PLOT_SELECTION_MISSING'",
     "PLOT_TOO_MANY_GROUPS": "'PLOT_TOO_MANY_GROUPS'",
     "VIZ_UNAVAILABLE": "'VIZ_UNAVAILABLE'",
     "COMBINE_CATALOGS_RESOLVED": "'COMBINE_CATALOGS_RESOLVED'",
@@ -20415,6 +20443,22 @@
      ],
      "returns": "Self"
     },
+    "selection_missing": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      },
+      {
+       "name": "role",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "VizError"
+    },
     "summary": {
      "kind": "method",
      "params": [],
@@ -20465,6 +20509,18 @@
        "name": "limit",
        "kind": "keyword_only",
        "annotation": "int"
+      },
+      {
+       "name": "param",
+       "kind": "keyword_only",
+       "default": "'group'",
+       "annotation": "str"
+      },
+      {
+       "name": "hint",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
       }
      ],
      "returns": "VizError"
@@ -32821,6 +32877,19 @@
      "returns": "Axes",
      "experimental": true
     },
+    "selection": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
+     "experimental": true
+    },
     "trimming": {
      "kind": "method",
      "params": [
@@ -32866,6 +32935,24 @@
      "experimental": true
     }
    }
+  },
+  "svy.viz.allocations": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "data",
+     "kind": "positional_or_keyword",
+     "annotation": "Mapping[str, SampleSize]"
+    },
+    {
+     "name": "ax",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Axes | None"
+    }
+   ],
+   "returns": "Axes",
+   "experimental": true
   },
   "svy.viz.estimates": {
    "kind": "function",

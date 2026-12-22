@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
 import numpy as np
 import polars as pl
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
     from svy.estimation.estimate import Estimate
+    from svy.size.base import SampleSize
 
 
 @experimental
@@ -173,3 +174,20 @@ def trend(
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
     return draw_trend(data, across=across, facet=facet, group=group, ax=ax, where="viz.trend")
+
+
+@experimental
+def allocations(data: Mapping[str, SampleSize], *, ax: Axes | None = None) -> Axes:
+    """
+    The sample size of each stratum under several allocations, side by side.
+
+    Parameters
+    ----------
+    data : mapping of str to SampleSize
+        ``allocate()`` results of the same strata, by the name to show.
+    ax : Axes | None
+        Where to draw. None makes a new figure.
+    """
+    from svy.viz._size import draw_allocations
+
+    return draw_allocations(data, ax=ax, where="viz.allocations")
