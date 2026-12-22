@@ -1297,6 +1297,43 @@ class Estimate:
             self, neutral=neutral, rows=rows, facet=facet, ax=ax, where="Estimate.likert"
         )
 
+    @experimental
+    def trend(
+        self,
+        across: str | None = None,
+        *,
+        facet: str | None = None,
+        group: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw estimates by wave or year as a line, with their intervals as a band.
+
+        ``svy.viz.trend()`` draws several results, or a frame, the same way.
+        Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        across : str | None
+            The variable the line runs across, by default the first domain.
+            Numbers and dates keep their distances; other levels are evenly
+            spaced, in the order of the estimates.
+        facet, group : str | None
+            The variable across panels, and by color.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per panel, with ``facet``.
+        """
+        from svy.viz._estimates import draw_trend
+
+        return draw_trend(
+            self, across=across, facet=facet, group=group, ax=ax, where="Estimate.trend"
+        )
+
     @staticmethod
     def _plot_all(members: Sequence[Estimate], **options: Any) -> Axes | np.ndarray:
         from svy.viz._estimates import draw_estimates

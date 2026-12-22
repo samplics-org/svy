@@ -198,7 +198,8 @@
    "Viz": "svy.viz.Viz",
    "estimates": "svy.viz.estimates",
    "likert": "svy.viz.likert",
-   "reliability": "svy.viz.reliability"
+   "reliability": "svy.viz.reliability",
+   "trend": "svy.viz.trend"
   },
   "svy.errors": {
    "Code": "svy.errors.Code",
@@ -7867,6 +7868,7 @@
     "PLOT_COLUMNS_UNASSIGNED": "'PLOT_COLUMNS_UNASSIGNED'",
     "PLOT_ESTIMATES_OVERLAP": "'PLOT_ESTIMATES_OVERLAP'",
     "PLOT_LEVEL_MISSING": "'PLOT_LEVEL_MISSING'",
+    "PLOT_PANEL_MISSING": "'PLOT_PANEL_MISSING'",
     "PLOT_TOO_MANY_GROUPS": "'PLOT_TOO_MANY_GROUPS'",
     "VIZ_UNAVAILABLE": "'VIZ_UNAVAILABLE'",
     "COMBINE_CATALOGS_RESOLVED": "'COMBINE_CATALOGS_RESOLVED'",
@@ -20328,6 +20330,17 @@
      ],
      "returns": "VizError"
     },
+    "panel_missing": {
+     "kind": "classmethod",
+     "params": [
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "annotation": "str"
+      }
+     ],
+     "returns": "VizError"
+    },
     "param": {
      "kind": "value",
      "type": "NoneType",
@@ -22858,6 +22871,37 @@
       }
      ],
      "returns": "pl.DataFrame"
+    },
+    "trend": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "across",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "facet",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+      }
+     ],
+     "returns": "Axes | np.ndarray",
+     "experimental": true
     },
     "use_labels": {
      "kind": "property",
@@ -32764,6 +32808,19 @@
      "returns": "Axes",
      "experimental": true
     },
+    "retention": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "ax",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Axes | None"
+      }
+     ],
+     "returns": "Axes",
+     "experimental": true
+    },
     "trimming": {
      "kind": "method",
      "params": [
@@ -32901,6 +32958,42 @@
      "kind": "keyword_only",
      "default": "None",
      "annotation": "float | None"
+    },
+    {
+     "name": "facet",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ax",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Axes | Sequence[Axes] | np.ndarray | None"
+    }
+   ],
+   "returns": "Axes | np.ndarray",
+   "experimental": true
+  },
+  "svy.viz.trend": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "data",
+     "kind": "positional_or_keyword",
+     "annotation": "Estimate | Sequence[Estimate] | pl.DataFrame"
+    },
+    {
+     "name": "across",
+     "kind": "positional_or_keyword",
+     "default": "None",
+     "annotation": "str | None"
     },
     {
      "name": "facet",

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class Viz:
-    """Charts of a sample's weights. Results draw themselves, e.g. ``estimate.plot()``."""
+    """Charts of a sample's weights and waves. Results draw themselves, e.g. ``estimate.plot()``."""
 
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
@@ -106,3 +106,21 @@ class Viz:
         from svy.viz._weights import draw_trimming
 
         return draw_trimming(self._sample, wgt=wgt, ax=ax, where="Sample.viz.trimming")
+
+    @experimental
+    def retention(self, *, ax: Axes | None = None) -> Axes:
+        """
+        Draw the share of a panel's cases that are still there at each wave.
+
+        A case is there when it has a row in the wave, whatever its weight.
+        Cases that joined at different waves are separate lines. Shares are of
+        cases, unweighted. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        ax : Axes | None
+            Where to draw. None makes a new figure.
+        """
+        from svy.viz._panel import draw_retention
+
+        return draw_retention(self._sample, ax=ax, where="Sample.viz.retention")

@@ -93,6 +93,16 @@ class VizError(SvyError):
         )
 
     @classmethod
+    def panel_missing(cls, *, where: str) -> VizError:
+        return cls.ValueError(
+            title="No panel to chart",
+            detail="The design does not say which rows are one case, or their wave.",
+            code=Code.PLOT_PANEL_MISSING,
+            where=where,
+            hint="Set case_id= and wave= on the Design.",
+        )
+
+    @classmethod
     def adjustment_missing(cls, *, where: str, detail: str, hint: str) -> VizError:
         return cls.ValueError(
             title="No weight adjustment to chart",

@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 
 from svy.utils.experimental import experimental
-from svy.viz._estimates import draw_estimates
+from svy.viz._estimates import draw_estimates, draw_trend
 from svy.viz._likert import draw_likert
 from svy.viz._reliability import draw_reliability
 
@@ -138,3 +138,38 @@ def likert(
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
     return draw_likert(data, neutral=neutral, rows=rows, facet=facet, ax=ax, where="viz.likert")
+
+
+@experimental
+def trend(
+    data: Estimate | Sequence[Estimate] | pl.DataFrame,
+    across: str | None = None,
+    *,
+    facet: str | None = None,
+    group: str | None = None,
+    ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+) -> Axes | np.ndarray:
+    """
+    Estimates by wave or year as a line, with their intervals as a band.
+
+    Parameters
+    ----------
+    data : Estimate | sequence of Estimate | pl.DataFrame
+        One result, several by the same variables, or a frame with the columns
+        of ``Estimate.to_polars()``: ``est``, ``lci``, ``uci``, and a column
+        per variable.
+    across : str | None
+        The variable the line runs across, by default the first domain.
+        Numbers and dates keep their distances; other levels are evenly
+        spaced, in the order of the estimates.
+    facet, group : str | None
+        The variable across panels, and by color.
+    ax : Axes | sequence of Axes | None
+        Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+    Returns
+    -------
+    Axes | np.ndarray
+        The ``Axes``, or an array of them, one per panel, with ``facet``.
+    """
+    return draw_trend(data, across=across, facet=facet, group=group, ax=ax, where="viz.trend")
