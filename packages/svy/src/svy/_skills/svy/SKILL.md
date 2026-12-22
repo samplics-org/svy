@@ -78,7 +78,9 @@ Every result has `.to_polars()` with full-precision columns:
 experimental), and so does `plot()` on the list a call with several `y` returns;
 `svy.viz.estimates([est1, est2])` draws results of several calls.
 `estimate.reliability(caution=0.166, suppress=0.333)` draws CVs against the user's own
-cut-offs, as fractions; svy has no default, so ask for the publication rule. A `glm` fit's
+cut-offs, as fractions; svy has no default, so ask for the publication rule.
+`svy.viz.likert(sample.estimation.prop(["q1", "q2"]))` stacks answers around the neutral one
+(one question: `estimate.likert()`); leave "don't know" out of the estimates first. A `glm` fit's
 `plot(exponentiate=True)` draws its odds or rate ratios, and
 `fit.margins(at={"age": [20, 40, 60]}).plot()` its predictions.
 

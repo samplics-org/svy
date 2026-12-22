@@ -99,6 +99,7 @@ _ALIASES: dict[str, dict[str, str]] = {
     },
     "ResultList": {
         "reliability": "svy.viz.reliability(results)",
+        "likert": "svy.viz.likert(results)",
         "contrast": "result[i].contrast(...): a list's members are estimated apart, "
         "with no covariance between them",
     },

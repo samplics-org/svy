@@ -25,26 +25,41 @@ class VizError(SvyError):
         )
 
     @classmethod
-    def unassigned(cls, *, where: str, columns: Sequence[str], assigned: str) -> VizError:
+    def unassigned(
+        cls,
+        *,
+        where: str,
+        columns: Sequence[str],
+        assigned: str,
+        places: str = "three variables: rows=, facet= and group=",
+        function: str = "estimates",
+    ) -> VizError:
         return cls.ValueError(
             title="Too many variables for one chart",
             detail=f"No place is left for {', '.join(map(repr, columns))}; the chart has {assigned}.",
             code=Code.PLOT_COLUMNS_UNASSIGNED,
             where=where,
             got=list(columns),
-            hint="A chart shows three variables: rows=, facet= and group=. Estimate by fewer, "
+            hint=f"A chart shows {places}. Estimate by fewer, "
             "or filter result.to_polars() to one level, drop its column, and pass the frame "
-            "to svy.viz.estimates().",
+            f"to svy.viz.{function}().",
         )
 
     @classmethod
-    def overlapping(cls, *, where: str, differ: Sequence[str]) -> VizError:
+    def overlapping(
+        cls,
+        *,
+        where: str,
+        differ: Sequence[str],
+        places: Sequence[str] = ("rows", "facet", "group"),
+    ) -> VizError:
+        *others, last = [f"{p}=" for p in places]
         if differ:
             detail = f"Some estimates would be drawn in one place; they differ in {', '.join(map(repr, differ))}."
-            hint = f"Tell them apart with rows=, facet= or group=, e.g. group={differ[0]!r}."
+            hint = f"Tell them apart with {', '.join(others)} or {last}, e.g. {last}{differ[0]!r}."
         else:
             detail = "Some estimates would be drawn in one place, and no column tells them apart."
-            hint = "Add a column that names each source and pass it as group=."
+            hint = f"Add a column that names each source and pass it as {last}."
         return cls.ValueError(
             title="Estimates would overlap",
             detail=detail,

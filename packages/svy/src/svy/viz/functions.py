@@ -10,6 +10,7 @@ import polars as pl
 
 from svy.utils.experimental import experimental
 from svy.viz._estimates import draw_estimates
+from svy.viz._likert import draw_likert
 from svy.viz._reliability import draw_reliability
 
 
@@ -98,3 +99,42 @@ def reliability(
         ax=ax,
         where="viz.reliability",
     )
+
+
+@experimental
+def likert(
+    data: Estimate | Sequence[Estimate] | pl.DataFrame,
+    *,
+    neutral: str | float | None = "auto",
+    rows: str | None = None,
+    facet: str | None = None,
+    ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+) -> Axes | np.ndarray:
+    """
+    The answers to questions of one scale, as stacked bars around its center.
+
+    The axis title names the center. "Don't know" and the like count as part
+    of the scale: leave them out of the estimates if they are not.
+
+    Parameters
+    ----------
+    data : Estimate | sequence of Estimate | pl.DataFrame
+        The proportions of one question, of several with the same answers, or
+        a frame with the columns of ``Estimate.to_polars()``, its rows in the
+        order of the scale.
+    neutral : str | float | None
+        The code or label of the category the bars are centered on. By default
+        the middle one of an odd number; an even number is split in half. None
+        says that no category is neutral.
+    rows, facet : str | None
+        The variable down the axis, and across panels. By default several
+        questions (``y_var``) or the first domain are the rows.
+    ax : Axes | sequence of Axes | None
+        Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+    Returns
+    -------
+    Axes | np.ndarray
+        The ``Axes``, or an array of them, one per panel, with ``facet``.
+    """
+    return draw_likert(data, neutral=neutral, rows=rows, facet=facet, ax=ax, where="viz.likert")

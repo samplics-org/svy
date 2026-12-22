@@ -1260,6 +1260,43 @@ class Estimate:
             where="Estimate.reliability",
         )
 
+    @experimental
+    def likert(
+        self,
+        *,
+        neutral: str | float | None = "auto",
+        rows: str | None = None,
+        facet: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
+        """
+        Draw the proportions of a question as stacked bars around its center.
+
+        ``svy.viz.likert()`` draws several questions of one scale, or a frame,
+        the same way. Needs matplotlib: ``pip install "svy[viz]"``.
+
+        Parameters
+        ----------
+        neutral : str | float | None
+            The code or label of the category the bars are centered on. By
+            default the middle one of an odd number; an even number is split
+            in half. None says that no category is neutral.
+        rows, facet : str | None
+            The domain down the axis, and across panels.
+        ax : Axes | sequence of Axes | None
+            Where to draw: one ``Axes`` per panel. None makes a new figure.
+
+        Returns
+        -------
+        Axes | np.ndarray
+            The ``Axes``, or an array of them, one per panel, with ``facet``.
+        """
+        from svy.viz._likert import draw_likert
+
+        return draw_likert(
+            self, neutral=neutral, rows=rows, facet=facet, ax=ax, where="Estimate.likert"
+        )
+
     @staticmethod
     def _plot_all(members: Sequence[Estimate], **options: Any) -> Axes | np.ndarray:
         from svy.viz._estimates import draw_estimates
