@@ -37,6 +37,7 @@ class _Report(msgspec.Struct, frozen=True, kw_only=True):
 
     def __rich_console__(self, console, options):
         from rich.table import Table as RTable
+        from rich.text import Text
 
         from svy.ui.printing import make_panel
 
@@ -44,7 +45,8 @@ class _Report(msgspec.Struct, frozen=True, kw_only=True):
         t.add_column("Field", justify="left", no_wrap=True, style="bold")
         t.add_column("Value", justify="left", overflow="fold", max_width=70)
         for label, value in self._rows():
-            t.add_row(label, value)
+            # Text, not str: a value holding "[x]" would be read as markup and dropped.
+            t.add_row(Text(label), Text(value))
         yield make_panel([t], title=self._title(), obj=self, kind="panel")
 
     def __plain_str__(self) -> str:

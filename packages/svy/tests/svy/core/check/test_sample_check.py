@@ -83,3 +83,9 @@ def test_report_serializes_and_prints():
     ):
         assert title in text
     assert "Weight check" in str(r)
+
+
+def test_print_keeps_bracketed_text():
+    df = _frame().with_columns(reg=pl.col("reg").replace({"W": "[west]"}))
+    r = svy.Sample(df, svy.Design(stratum="reg", psu="psu", wgt="w")).check()
+    assert "'[west]'" in str(r)
