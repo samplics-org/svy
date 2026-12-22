@@ -72,7 +72,8 @@ class PlotData:
 def _merged_order(runs: Sequence[Sequence[Level]]) -> list[Level]:
     """The levels of all ``runs``; one absent from the first run still lands in its place."""
     order: list[Level] = []
-    for run in runs:
+    for repeated in runs:
+        run = list(dict.fromkeys(repeated))
         for i, level in enumerate(run):
             if level in order:
                 continue

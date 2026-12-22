@@ -437,6 +437,14 @@ def test_a_domain_named_like_a_result_column_raises(sample):
     assert exc.value.code == "RESULT_COLUMN_CLASH"
 
 
+@pytest.mark.parametrize("place", ["group", "facet"])
+def test_levels_keep_their_order_when_a_setting_tells_results_apart(sample, place):
+    mean = sample.estimation.mean("income", by="region")
+    median = sample.estimation.median("income", by="region")
+    axes = np.atleast_1d(svy.viz.estimates([mean, median], **{place: "param"}))
+    assert row_names(axes[0]) == ["North", "South", "East"]
+
+
 def test_a_list_of_results_points_to_the_function(sample):
     ests = sample.estimation.mean(["income", "hours"])
     with pytest.raises(AttributeError, match=r"svy\.viz\.estimates"):
