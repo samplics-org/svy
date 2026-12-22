@@ -678,8 +678,9 @@ class UnitLevel:
         simulated populations. The MSE is a parametric bootstrap.
 
         The census EB ("ceb") simulates every unit of `pop_data` and uses the sample
-        only to fit the model, so the survey need not belong to the census. The EB
-        ("eb") keeps the observed outcomes of sampled units and simulates the rest.
+        only to fit the model, so its estimates do not need the survey to belong to
+        the census; its bootstrap MSE does (see `n_reps`). The EB ("eb") keeps the
+        observed outcomes of sampled units and simulates the rest.
 
         Parameters
         ----------
@@ -721,7 +722,10 @@ class UnitLevel:
             Simulated populations the indicators are averaged over.
         n_reps
             Bootstrap replicates for the MSE; each reruns the simulation. 0 skips
-            the bootstrap.
+            the bootstrap. The bootstrap takes the sample to be part of `pop_data`,
+            as when the survey was drawn from the census; for a survey drawn apart
+            from it, the MSE is too small by a margin that grows with the sampling
+            fraction.
         weights
             Column of survey weights for the pseudo-EBP of Guadarrama, Molina and
             Rao (2018), which guards against informative sampling; the variance
