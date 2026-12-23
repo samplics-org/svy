@@ -49,7 +49,15 @@ from svy_sae.results import (
     Selection,
     VarianceComponent,
 )
-from svy_sae.specs import AR1, SAR, Benchmark, FHTransform, Independent, resolve_fh_transform
+from svy_sae.specs import (
+    AR1,
+    SAR,
+    Benchmark,
+    Dynamic,
+    FHTransform,
+    Independent,
+    resolve_fh_transform,
+)
 
 
 log = logging.getLogger(__name__)
@@ -87,7 +95,7 @@ class AreaLevel:
         x: str | Feature | Sequence[str | Feature],
         area: str | Feature | RE,
         variance: str,
-        random: Independent | SAR | AR1 = Independent(),
+        random: Independent | SAR | AR1 | Dynamic = Independent(),
         time: str | None = None,
         pop_data: pl.DataFrame | pl.LazyFrame | None = None,
         transformation: Literal["none", "log", "arcsin", "logit"] | FHTransform = "none",
@@ -119,10 +127,11 @@ class AreaLevel:
             Column of the direct estimates' sampling variances, on the original scale.
         random
             Structure of the area effects: `Independent`, `SAR` for spatial
-            correlation, or `AR1` for the Rao-Yu panel model.
+            correlation, `AR1` for the Rao-Yu panel model, or `Dynamic` for the dynamic
+            panel model, which includes the random walk (experimental).
         time
             Period column for panel data, one row per area and period; needs
-            ``random=AR1()``.
+            ``random=AR1()`` or ``Dynamic()``.
         pop_data
             One row per area to predict, with its covariates. Areas absent from
             `data` get the regression prediction; covariate columns missing from
@@ -141,7 +150,7 @@ class AreaLevel:
             second-order counterpart for the "bc" back-transformation (Slud-Maiti for
             the log). It warns for areas where the approximation is poor. "bootstrap"
             is a parametric bootstrap, which the "naive" back-transformation needs.
-            AR1 fits have only the analytical MSE.
+            AR1 and Dynamic fits have only the analytical MSE.
         n_reps
             Bootstrap replicates; used with ``mse="bootstrap"``.
         drop_nulls
@@ -175,22 +184,23 @@ class AreaLevel:
                 hint="Pass mse='bootstrap'.",
             )
 
-        if isinstance(random, AR1):
-            _temporal.check_options(time, spec, benchmark, mse)
+        if isinstance(random, (AR1, Dynamic)):
+            _temporal.check_options(random, time, spec, benchmark, mse)
         elif time is not None:
             raise UsageError(
                 title="time= needs a temporal model",
-                detail="A period column is only used by random=AR1().",
+                detail="A period column is only used by random=AR1() and Dynamic().",
                 param="time",
                 hint="Pass random=AR1(), or drop time= to fit the areas cross-sectionally.",
             )
         if isinstance(random, SAR):
             _spatial.check_options(spec, mse)
-        elif not isinstance(random, (Independent, AR1)):
+        elif not isinstance(random, (Independent, AR1, Dynamic)):
             raise UsageError(
                 title="Unknown area-effect structure",
                 detail=(
-                    f"random= takes Independent(), SAR(...) or AR1(), got {type(random).__name__}."
+                    "random= takes Independent(), SAR(...), AR1() or Dynamic(), got "
+                    f"{type(random).__name__}."
                 ),
                 param="random",
             )
@@ -424,8 +434,9 @@ class AreaLevel:
         row_keys = list(zip(area_ids, df_clean[time].to_list())) if time else area_ids
         key = data_key(row_keys, y_vec, D_vec)
 
-        if isinstance(random, AR1):
+        if isinstance(random, (AR1, Dynamic)):
             results = _temporal.fit(
+                random,
                 y=y,
                 area_ids=area_ids,
                 periods=df_clean[time].to_list(),
