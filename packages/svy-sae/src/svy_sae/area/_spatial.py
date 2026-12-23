@@ -9,6 +9,7 @@ import polars as pl
 from svy.errors import UsageError
 from svy.utils import seed_from_rng
 from svy_sae._common.benchmark import resolve_benchmark
+from svy_sae._common.boundary import warn_rho_at_limit, warn_zero_area_variance
 from svy_sae._common.utils import optimization_failed, sort_predictions
 from svy_sae.area import _results
 from svy_sae.area._scale import (
@@ -177,6 +178,13 @@ def fit(
         if spec is None and resolved is None:
             mse = mse * y_scale**2
         _warn_unconverged_refits(n_failed, B)
+        at_zero = warn_zero_area_variance(
+            sigma_u2 / np.median(D_vec),
+            "sigma_u^2 over the median sampling variance",
+            hint="Check the covariates and the sampling variances.",
+        )
+        if not at_zero:  # rho means nothing without area effects
+            warn_rho_at_limit(rho)
         mse_label = "Bootstrap"
     else:
         mse_label = "Singh-Shukla-Kundu" + (", delta method" if spec is not None else "")

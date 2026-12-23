@@ -16,6 +16,7 @@ from svy.typing import Feature, RNGLike
 from svy.utils import seed_from_rng
 from svy_sae._common import options
 from svy_sae._common.benchmark import resolve_benchmark
+from svy_sae._common.boundary import USE_ANALYTICAL, warn_zero_area_variance
 from svy_sae._common.refit import Call
 from svy_sae._common.utils import (
     check_identified,
@@ -594,6 +595,14 @@ class AreaLevel:
             on_model_scale = spec is None and resolved is None
             mse_boot = np.array(mse_boot_scaled) * (y_scale**2 if on_model_scale else 1.0)
             _warn_unconverged_refits(n_failed, B)
+            warn_zero_area_variance(
+                sigma_u**2 / np.median(D_vec),
+                "sigma_u^2 over the median sampling variance",
+                # Transformed, the analytical MSE is unreliable here too and points back.
+                hint=USE_ANALYTICAL
+                if spec is None and benchmark is None
+                else "Check the covariates and the sampling variances.",
+            )
             mse_final, mse_out = mse_boot[: len(y_vec)], mse_boot[len(y_vec) :]
             log.info(f"Computed MSE using Parametric Bootstrap (B={B})")
 

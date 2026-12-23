@@ -16,6 +16,9 @@ from rich.text import Text
 # runtime binding because msgspec resolves field annotations when decoding.
 Number = int | float
 
+#: An area variance below this share of the sampling (unit level: total) variance counts as 0.
+BOUNDARY_TOL = 1e-3
+
 
 class FixedEffect(msgspec.Struct, frozen=True):
     """A single row in the fixed effects table."""
@@ -229,7 +232,7 @@ class Diagnostics(msgspec.Struct):
         *,
         alpha: float = 0.05,
         cv_max: float = 0.3,
-        boundary_tol: float = 1e-3,
+        boundary_tol: float = BOUNDARY_TOL,
         cooks_max: float | None = None,  # None: 4 / number of sampled areas
         shift_max: float = 0.1,
         vif_max: float = 10.0,
@@ -339,7 +342,7 @@ class SAEResults(msgspec.Struct, dict=True):
         *,
         alpha: float = 0.05,
         cv_max: float = 0.3,
-        boundary_tol: float = 1e-3,
+        boundary_tol: float = BOUNDARY_TOL,
         cooks_max: float | None = None,
         shift_max: float = 0.1,
         vif_max: float = 10.0,
