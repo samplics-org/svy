@@ -20,6 +20,18 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
   `"ceb"` is unchanged. The two differ by the order of the sampling fraction.
+- **Analytical MSE for arcsin and logit in `fh`**, so `transformation="arcsin"` and
+  `"logit"` work with the default `mse="analytical"`. It is second-order, as the
+  Prasad–Rao MSE is without a transformation, for the default `"bc"`
+  back-transformation: closed form for arcsin, numerical integration for logit. In
+  simulation with 100 areas it averages within 0.5% of the true MSE.
+- **The log's analytical MSE takes REML and areas without a direct estimate.** It
+  needed `method="ml"` and sampled areas only, so `transformation="log"` raised with
+  the defaults.
+- **A warning names the areas where these MSEs are unreliable**: the area variance is
+  within a standard error of zero, or the correction for estimating the model is over
+  a quarter of the MSE. An estimate that would be zero or negative is replaced by the
+  one without that correction. `mse="bootstrap"` is the alternative.
 
 ### Fixed
 

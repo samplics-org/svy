@@ -14,7 +14,7 @@ from svy_sae.area import _results
 from svy_sae.area._scale import (
     _benchmark_points,
     _bootstrap_benchmark,
-    _is_slud_maiti,
+    _has_second_order_mse,
     _to_original_scale,
     _warn_unconverged_refits,
 )
@@ -27,14 +27,20 @@ log = logging.getLogger(__name__)
 
 
 def check_options(spec, mse_method) -> None:
-    if _is_slud_maiti(spec, mse_method):
+    if _has_second_order_mse(spec, mse_method):
         raise UsageError(
-            title="No analytical MSE for the log back-transform with random=SAR(...)",
-            detail="The Slud-Maiti MSE is derived for independent area effects.",
+            title="No analytical MSE for the bias-corrected back-transform with random=SAR(...)",
+            detail=(
+                "The second-order MSE, Slud-Maiti for the log, is derived for independent "
+                "area effects."
+            ),
             param="mse",
             got="analytical",
             expected="bootstrap",
-            hint="Pass mse='bootstrap', or LogTransform(backtransform='crude').",
+            hint=(
+                "Pass mse='bootstrap'"
+                + (", or LogTransform(backtransform='crude')." if spec.kind == "log" else ".")
+            ),
         )
 
 

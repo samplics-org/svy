@@ -368,6 +368,9 @@ def test_transformed_bootstrap_mse_matches_an_r_bootstrap(sim, sar, benchmarked,
     assert np.abs(z).max() < 5
 
 
-def test_log_back_transform_has_no_analytical_mse_with_sar(sim, sar):
-    with pytest.raises(UsageError, match="Slud-Maiti"):
-        _fit_sim(sim, sar, "log", mse="analytical")
+@pytest.mark.parametrize("transformation", ["log", "arcsin", "logit"])
+def test_bias_corrected_back_transform_has_no_analytical_mse_with_sar(sim, sar, transformation):
+    with pytest.raises(UsageError, match="independent area effects") as e:
+        _fit_sim(sim, sar, transformation, mse="analytical")
+    assert (e.value.param, e.value.expected) == ("mse", "bootstrap")
+    assert ("crude" in e.value.hint) == (transformation == "log")

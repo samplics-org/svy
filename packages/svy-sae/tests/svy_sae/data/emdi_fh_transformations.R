@@ -14,9 +14,9 @@
 # theta = gamma * g(y) + (1 - gamma) * x'beta in sample, x'beta out of sample;
 # s2 = gamma * D_t in sample, sigma_u^2 out of sample.
 #
-# The log bc MSE is not emdi's either: slud_maiti_mse() derives it from the model,
-# because emdi follows the paper's final formula, which doubles the ML bias of
-# sigma_u^2 given earlier in the same paper.
+# The bc MSEs are not emdi's either: second_order_mse() derives them from the model.
+# emdi has none for arcsin and logit, and for the log it follows the paper's final
+# formula, which doubles the ML bias of sigma_u^2 given earlier in the same paper.
 suppressMessages(library(emdi))
 dir <- "tests/svy_sae/data"
 smp <- read.csv(file.path(dir, "eusilcA_smpAgg.csv"))
@@ -103,30 +103,52 @@ expect_inv <- function(g_inv, post) {
   }, post$theta, post$s2)
 }
 
-# MSE of exp(theta + s2 / 2) under ML to second order, with derivatives by D():
-# M1 + E[(d pred)^2] - bias of the plug-in M1. `v` is the sampling variance.
-slud_maiti_mse <- function(fit, data, fixed, scale) {
+# Second-order MSE of E[g^-1(theta) | y]: M1 + E[(d pred)^2] - bias of the plug-in M1,
+# with every derivative by Richardson differences and every mean by a trapezoid rule.
+second_order_mse <- function(fit, data, fixed, scale, g_inv, method) {
   X <- model.matrix(delete.response(terms(fixed)), data)
   nu <- drop(X %*% fit$model$coefficients$coefficients)
   A <- fit$model$variance
-  v <- scale$d(data)
-  V <- A + v
-  h <- rowSums((X %*% solve(t(X / V) %*% X)) * X)
+  ins <- !is.na(data[[all.vars(fixed)[1]]])
+  v <- ifelse(ins, scale$d(data), Inf)
+  V <- (A + v)[ins]
+  Q <- solve(t(X[ins, ] / V) %*% X[ins, ])
+  h <- rowSums((X %*% Q) * X)
   var_A <- 2 / sum(1 / V^2)
-  bias_A <- -sum(h / V^2) / sum(1 / V^2)
+  bias_A <- if (method == "ml") -sum(h[ins] / V^2) / sum(1 / V^2) else 0
 
-  m1 <- quote(exp(2 * nu + 2 * A) * (1 - exp(-A * v / (A + v))))
-  pred <- quote(exp(nu + A / (A + v) * (y - nu) + A * v / (2 * (A + v))))
-  m2 <- mapply(function(nu, v, h) {
-    sd <- sqrt(A + v)
-    f <- function(y) {
-      (eval(D(pred, "nu"))^2 * h + eval(D(pred, "A"))^2 * var_A) * dnorm(y, nu, sd)
-    }
-    integrate(f, nu - 12 * sd, nu + 12 * sd, rel.tol = 1e-10)$value
+  z <- seq(-9, 9, by = 0.1)
+  w <- dnorm(z) / sum(dnorm(z))
+  # Mean and variance of theta given y, for y at nu0 + sqrt(A0 + v) z.
+  given_y <- function(nu, A, v, e) {
+    if (is.infinite(v)) return(list(m = rep(nu, length(z)), s = A))
+    list(m = nu + A / (A + v) * (e - nu), s = A * v / (A + v))
+  }
+  draws <- function(p) g_inv(outer(p$m, sqrt(p$s) * z, "+"))
+  m1 <- function(nu, A, v) {
+    g <- draws(given_y(nu, A, v, nu + sqrt(A + v) * z))
+    sum(((g - drop(g %*% w))^2 %*% w) * w)
+  }
+  d1 <- function(f, x, step) {
+    cd <- function(k) (f(x + k) - f(x - k)) / (2 * k)
+    (4 * cd(step / 2) - cd(step)) / 3
+  }
+  d2 <- function(f, x, step) {
+    cd <- function(k) (f(x + k) - 2 * f(x) + f(x - k)) / k^2
+    (4 * cd(step / 2) - cd(step)) / 3
+  }
+  mapply(function(nu, v, h) {
+    y <- nu + sqrt(A + v) * z
+    pred <- function(nu, A) drop(draws(given_y(nu, A, v, y)) %*% w)
+    first <- m1(nu, A, v)
+    second <- sum(w * (h * d1(function(x) pred(x, A), nu, 0.01)^2 +
+                         var_A * d1(function(x) pred(nu, x), A, 0.01 * A)^2))
+    bias <- h / 2 * d2(function(x) m1(x, A, v), nu, 0.01) +
+      bias_A * d1(function(x) m1(nu, x, v), A, 0.01 * A) +
+      var_A / 2 * d2(function(x) m1(nu, x, v), A, 0.01 * A)
+    total <- first + second - bias
+    if (total > 0) total else first + second
   }, nu, v, h)
-  bias <- eval(D(D(m1, "nu"), "nu")) * h / 2 + eval(D(m1, "A")) * bias_A +
-    eval(D(D(m1, "A"), "A")) * var_A / 2
-  eval(m1) + m2 - bias
 }
 
 same <- function(a, b) {
@@ -148,19 +170,32 @@ fit_logit <- fit_fh(part_logit, rate_f, "Var_MTMED", "logit", "naive", FALSE, "r
 post_logit <- posterior(fit_logit, part_logit, rate_f, scales$logit)
 same(plogis(post_logit$theta), fit_logit$ind$FH)
 
-# The MSE is derived under ML; emdi allows bc_sm only with method = "ml".
-fit_sm <- fit_fh(full, mean_f, "Var_Mean", "log", "bc_sm", TRUE, "ml")
+# emdi allows bc_sm only with method = "ml".
+fit_sm <- fit_fh(full, mean_f, "Var_Mean", "log", "bc_sm", FALSE, "ml")
+
+square_sine <- function(t) sin(t)^2
+bc_ml <- function(case, data, transformation, g_inv, ...) {
+  fit <- fit_fh(data, rate_f, "Var_MTMED", transformation, "naive", FALSE, "ml", ...)
+  scale <- scales[[transformation]]
+  frame(case, "ml", fit, expect_inv(g_inv, posterior(fit, data, rate_f, scale)),
+        second_order_mse(fit, data, rate_f, scale, g_inv, "ml"))
+}
 
 out <- rbind(
   frame("log_bc_ml", "ml", fit_sm, fit_sm$ind$FH,
-        slud_maiti_mse(fit_sm, full, mean_f, scales$log)),
-  frame("log_bc", "reml", fit_log, log_bc),
+        second_order_mse(fit_sm, full, mean_f, scales$log, exp, "ml")),
+  frame("log_bc", "reml", fit_log, log_bc,
+        second_order_mse(fit_log, part, mean_f, scales$log, exp, "reml")),
   from_emdi("log_crude", part, mean_f, "Var_Mean", "log", "bc_crude", TRUE),
   frame("arcsin_naive", "reml", fit_asin, fit_asin$ind$FH),
-  frame("arcsin_bc", "reml", fit_asin, expect_inv(function(t) sin(t)^2, post_asin)),
+  frame("arcsin_bc", "reml", fit_asin, expect_inv(square_sine, post_asin),
+        second_order_mse(fit_asin, part, rate_f, scales$arcsin, square_sine, "reml")),
+  bc_ml("arcsin_bc_ml", part, "arcsin", square_sine, eff_smpsize = "n"),
   from_emdi("arcsin_bc_emdi", part, rate_f, "Var_MTMED", "arcsin", "bc", FALSE,
             eff_smpsize = "n"),
   frame("logit_naive", "reml", fit_logit, fit_logit$ind$FH),
-  frame("logit_bc", "reml", fit_logit, expect_inv(plogis, post_logit))
+  frame("logit_bc", "reml", fit_logit, expect_inv(plogis, post_logit),
+        second_order_mse(fit_logit, part_logit, rate_f, scales$logit, plogis, "reml")),
+  bc_ml("logit_bc_ml", part_logit, "logit", plogis)
 )
 write.csv(out, file.path(dir, "eusilcA_fh_transformations_emdi.csv"), row.names = FALSE)

@@ -32,17 +32,15 @@ from svy_sae.area._scale import (
     _benchmark_points,
     _bootstrap_benchmark,
     _check_transform_mse,
-    _is_slud_maiti,
+    _has_second_order_mse,
     _to_model_scale,
     _to_original_scale,
     _warn_unconverged_refits,
+    _warn_unreliable_mse,
 )
 from svy_sae.kernels.area.fit import fit_fay_herriot_ml, fit_fay_herriot_reml
-from svy_sae.kernels.area.mse import (
-    estimate_mse_prasad_rao,
-    estimate_mse_slud_maiti,
-    estimate_mse_synthetic,
-)
+from svy_sae.kernels.area.mse import estimate_mse_prasad_rao, estimate_mse_synthetic
+from svy_sae.kernels.area.mse_transformed import estimate_mse_transformed
 from svy_sae.results import (
     AreaMatch,
     FitSettings,
@@ -139,10 +137,11 @@ class AreaLevel:
         method
             Estimation of the area-effect variance: REML or ML.
         mse
-            "analytical" is the Prasad-Rao MSE without a transformation and, under
-            the log, Slud-Maiti for the "bc" back-transformation (needs ML) or the
-            "crude" one. Other transformations need "bootstrap", a parametric
-            bootstrap. AR1 fits have only the analytical MSE.
+            "analytical" is the Prasad-Rao MSE and, with a transformation, its
+            second-order counterpart for the "bc" back-transformation (Slud-Maiti for
+            the log). It warns for areas where the approximation is poor. "bootstrap"
+            is a parametric bootstrap, which the "naive" back-transformation needs.
+            AR1 fits have only the analytical MSE.
         n_reps
             Bootstrap replicates; used with ``mse="bootstrap"``.
         drop_nulls
@@ -161,7 +160,7 @@ class AreaLevel:
         method = options.normalize(method, options.METHOD, "method")
         mse = options.normalize(mse, options.MSE, "mse")
         spec = resolve_fh_transform(transformation)
-        _check_transform_mse(spec, method.upper(), mse)
+        _check_transform_mse(spec, mse)
         if benchmark is not None and mse == "analytical":
             raise UsageError(
                 title="No analytical MSE for benchmarked estimates",
@@ -392,21 +391,6 @@ class AreaLevel:
 
         if df_clean.height == 0:
             raise ModelError(title="Empty dataset", detail="Dataset empty.")
-        if _is_slud_maiti(spec, mse_method) and df_oos.height:
-            raise UsageError(
-                title="No analytical MSE for out-of-sample areas",
-                detail=(
-                    "The Slud-Maiti MSE of the log back-transform covers sampled areas "
-                    f"only, and pop_data adds {df_oos.height} out-of-sample areas."
-                ),
-                param="mse",
-                got="analytical",
-                expected="bootstrap",
-                hint=(
-                    "Pass mse='bootstrap', or transformation=LogTransform(backtransform="
-                    "'crude') to keep an analytical MSE."
-                ),
-            )
 
         y_vec = df_clean[y].to_numpy()
         D_vec = df_clean[variance].to_numpy()
@@ -547,8 +531,19 @@ class AreaLevel:
                 sigma_u**2 * D_vec / (sigma_u**2 + D_vec),
                 np.full(len(est_out), sigma_u**2),
             )
-            if _is_slud_maiti(spec, mse_method):
-                mse_final = estimate_mse_slud_maiti(X_mat, D_vec, beta_hat, sigma_u**2, beta_cov)
+            if _has_second_order_mse(spec, mse_method):
+                mse_all, reliable = estimate_mse_transformed(
+                    spec.kind,
+                    X_mat,
+                    D_vec,
+                    beta_hat,
+                    sigma_u**2,
+                    beta_cov,
+                    method_upper,
+                    X_out_mat,
+                )
+                mse_final, mse_out = np.split(mse_all, [len(area_ids)])
+                _warn_unreliable_mse(area_ids + df_oos[area_id_col].to_list(), ~reliable)
 
         resolved, bench_report, pred_unbenchmarked = None, None, None
         if benchmark is not None:
@@ -618,8 +613,8 @@ class AreaLevel:
 
         # Name the estimator that ran: analytical is Prasad-Rao here.
         mse_label = "Prasad-Rao" if mse_method == "analytical" else mse_method.title()
-        if _is_slud_maiti(spec, mse_method):
-            mse_label = "Slud-Maiti"
+        if _has_second_order_mse(spec, mse_method):
+            mse_label = "Slud-Maiti" if spec.kind == "log" else "second-order"
         elif spec is not None and mse_method == "analytical":
             mse_label = "Prasad-Rao, delta method"
         transform_str = f", {spec.kind} ({spec.backtransform})" if spec is not None else ""
