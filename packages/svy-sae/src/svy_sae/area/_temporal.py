@@ -7,7 +7,7 @@ import numpy as np
 from svy.errors import ModelError, UsageError
 from svy_sae._common.utils import optimization_failed
 from svy_sae.area import _results
-from svy_sae.kernels.area.temporal import area_covariance, fit_temporal, mse_temporal
+from svy_sae.kernels.area.temporal import effects, fit_temporal, mse_temporal
 from svy_sae.results import SAEResults, SAEStats, VarianceComponent
 from svy_sae.specs import Dynamic
 
@@ -147,8 +147,9 @@ def fit(
             VarianceComponent(name="rho_time", kind="correlation", est=rho, se=float(se[2]))
         )
 
-    V = area_covariance(T, s2u, s2v, rho, dynamic) + D[:, :, None] * np.eye(T)
-    r = y_p - X @ beta
+    C, S = effects(T, s2u, s2v, rho, dynamic)
+    V = S + (C * D[:, None, :]) @ C.T
+    r = (y_p - X @ beta) @ C.T
     loglik = -0.5 * (
         m * T * np.log(2 * np.pi)
         + np.linalg.slogdet(V)[1].sum()
