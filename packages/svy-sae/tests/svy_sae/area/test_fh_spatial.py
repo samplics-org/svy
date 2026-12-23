@@ -376,6 +376,9 @@ def test_crude_has_no_bootstrap_with_sar(sim, sar):
     assert (e.value.param, e.value.got, e.value.expected) == ("mse", "bootstrap", "analytical")
 
 
-def test_log_back_transform_has_no_analytical_mse_with_sar(sim, sar):
-    with pytest.raises(UsageError, match="Slud-Maiti"):
-        _fit_sim(sim, sar, "log", mse="analytical")
+@pytest.mark.parametrize("transformation", ["log", "arcsin", "logit"])
+def test_bias_corrected_back_transform_has_no_analytical_mse_with_sar(sim, sar, transformation):
+    with pytest.raises(UsageError, match="independent area effects") as e:
+        _fit_sim(sim, sar, transformation, mse="analytical")
+    assert (e.value.param, e.value.expected) == ("mse", "bootstrap")
+    assert ("crude" in e.value.hint) == (transformation == "log")

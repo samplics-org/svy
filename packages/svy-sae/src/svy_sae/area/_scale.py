@@ -18,16 +18,11 @@ from svy_sae.results import BenchmarkReport
 _PACKAGE_DIR = str(Path(__file__).parents[1])
 
 
-def _is_slud_maiti(spec, mse_method: str) -> bool:
-    return (
-        spec is not None
-        and spec.kind == "log"
-        and spec.backtransform == "bc"
-        and mse_method == "analytical"
-    )
+def _has_second_order_mse(spec, mse_method: str) -> bool:
+    return spec is not None and spec.backtransform == "bc" and mse_method == "analytical"
 
 
-def _check_transform_mse(spec, method: str, mse_method: str, spatial: bool) -> None:
+def _check_transform_mse(spec, mse_method: str, spatial: bool) -> None:
     """Reject combinations with no MSE estimator before any data is read."""
     if spec is None:
         return
@@ -50,30 +45,21 @@ def _check_transform_mse(spec, method: str, mse_method: str, spatial: bool) -> N
                 ),
             )
         return
-    if spec.kind == "log" and spec.backtransform == "crude":
-        return
-    if _is_slud_maiti(spec, mse_method):
-        if method != "ML":
-            raise UsageError(
-                title="The analytical MSE for the log transformation needs ML",
-                detail=f"The Slud-Maiti MSE for {name} is derived under ML estimation.",
-                param="method",
-                got=method.lower(),
-                expected="ml",
-                hint="Pass method='ml', or mse='bootstrap' to keep REML.",
-            )
-        return
-    raise UsageError(
-        title="No analytical MSE for this transformation",
-        detail=(
-            f"{name} has no closed-form MSE; its MSE comes from the parametric "
-            "bootstrap on the original scale."
-        ),
-        param="mse",
-        got="analytical",
-        expected="bootstrap",
-        hint="Pass mse='bootstrap' (n_reps=1000 by default; set rng= to reproduce).",
-    )
+    if spec.backtransform == "naive":
+        raise UsageError(
+            title="No analytical MSE for the naive back-transform",
+            detail=(
+                f"{name} leaves the bias of the back-transformation in the estimate, and "
+                "the analytical MSE is for the bias-corrected one."
+            ),
+            param="mse",
+            got="analytical",
+            expected="bootstrap",
+            hint=(
+                "Pass mse='bootstrap' (n_reps=1000 by default; set rng= to reproduce), or "
+                "backtransform='bc' to keep the analytical MSE."
+            ),
+        )
 
 
 def _bad_areas(area_ids, mask, limit: int = 5) -> str:
@@ -147,7 +133,7 @@ def _to_original_scale(spec, est, est_out, mse, mse_out, s2, s2_out):
         return point, point_out, point**2 * mse, point_out**2 * mse_out
     point = np.asarray(_backtransform(spec.kind, spec.backtransform, est, s2))
     point_out = np.asarray(_backtransform(spec.kind, spec.backtransform, est_out, s2_out))
-    # Replaced by Slud-Maiti or the bootstrap; the checks above allow nothing else.
+    # Replaced by the second-order MSE or the bootstrap; the checks above allow nothing else.
     return point, point_out, mse, mse_out
 
 
@@ -162,6 +148,23 @@ def _bootstrap_benchmark(resolved, y_direct):
         minlength=len(resolved.targets),
     )
     return dataclasses.replace(resolved, targets=resolved.targets - observed)
+
+
+def _warn_unreliable_mse(area_ids, unreliable) -> None:
+    if not unreliable.any():
+        return
+    warnings.warn(
+        ModelWarning(
+            title="Analytical MSE unreliable for some areas",
+            detail=(
+                f"For areas {_bad_areas(area_ids, unreliable)}, the area variance is within "
+                "a standard error of zero, or the correction for estimating the model is "
+                "over a quarter of the MSE."
+            ),
+            hint="Pass mse='bootstrap'.",
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
 
 
 def _warn_unconverged_refits(n_failed: int, n_reps: int) -> None:

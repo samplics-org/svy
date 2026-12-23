@@ -2,8 +2,10 @@
 
 References: tests/svy_sae/data/emdi_fh_transformations*.R (emdi 2.2.3 at the exact
 sigma_u^2; where emdi is unusable or differs on purpose, the bias-corrected
-back-transform and the log's analytical MSE computed in R from emdi's fit).
+back-transform and its analytical MSE computed in R from emdi's fit).
 """
+
+import warnings
 
 from pathlib import Path
 
@@ -13,9 +15,9 @@ import pytest
 
 from scipy import integrate, special, stats
 
-from svy.errors import ModelError, UsageError
+from svy.errors import ModelError, ModelWarning, UsageError
 from svy_sae import ArcsinTransform, AreaLevel, LogitTransform, LogTransform
-from svy_sae.kernels.area.mse import estimate_mse_slud_maiti
+from svy_sae.kernels.area.mse_transformed import _logit_terms, estimate_mse_transformed
 from svy_sae.kernels.area.scale import expected_inverse
 
 
@@ -28,20 +30,22 @@ RTOL = 5e-5
 
 CASES = {
     "log_bc_ml": (MEAN, "log", dict(method="ml")),
-    "log_bc": (MEAN, "log", dict(mse="bootstrap", n_reps=2)),
+    "log_bc": (MEAN, "log", {}),
     "log_crude": (MEAN, LogTransform(backtransform="crude"), {}),
     "arcsin_naive": (
         RATE,
         ArcsinTransform(eff_size="n", backtransform="naive"),
         dict(mse="bootstrap", n_reps=2),
     ),
-    "arcsin_bc": (RATE, ArcsinTransform(eff_size="n"), dict(mse="bootstrap", n_reps=2)),
+    "arcsin_bc": (RATE, ArcsinTransform(eff_size="n"), {}),
+    "arcsin_bc_ml": (RATE, ArcsinTransform(eff_size="n"), dict(method="ml")),
     "logit_naive": (
         RATE,
         LogitTransform(backtransform="naive"),
         dict(mse="bootstrap", n_reps=2),
     ),
-    "logit_bc": (RATE, "logit", dict(mse="bootstrap", n_reps=2)),
+    "logit_bc": (RATE, "logit", {}),
+    "logit_bc_ml": (RATE, "logit", dict(method="ml")),
 }
 
 
@@ -144,40 +148,69 @@ def test_log_bootstrap_mse_tracks_slud_maiti(smp, pop):
     assert 0.9 < ratio.mean() < 1.0
 
 
-def _ml_fits(X, D, Y, start):
-    """ML sigma_u^2, beta and Cov(beta) of each row of Y, by Fisher scoring."""
+def _fits(X, D, Y, start, method):
+    """sigma_u^2, beta and Cov(beta) of each row of Y, by Fisher scoring."""
     s2 = np.full(len(Y), start)
     for _ in range(100):
         w = 1 / (s2[:, None] + D)
         cov = np.linalg.inv(np.einsum("rm,mi,mj->rij", w, X, X))
         beta = np.einsum("rij,mj,rm->ri", cov, X, w * Y)
         score = np.sum(w**2 * (Y - beta @ X.T) ** 2 - w, axis=1)
+        if method == "REML":
+            score += np.einsum("rm,mi,rij,mj->r", w**2, X, cov, X, optimize=True)
         s2 = np.maximum(s2 + score / np.sum(w**2, axis=1), 0)
     return s2, beta, cov
 
 
-def test_slud_maiti_is_unbiased_under_ml():
+INVERSE = {"log": np.exp, "arcsin": lambda t: np.sin(t) ** 2, "logit": special.expit}
+# center of x'beta, sigma_u^2, sampling variances
+DESIGNS = {
+    "log": (0.5, 0.3, [0.1, 0.2, 0.3, 0.4, 0.5]),
+    "arcsin": (0.6, 0.01, [0.001, 0.002, 0.004, 0.006, 0.008]),
+    "logit": (-0.8, 0.2, [0.05, 0.1, 0.15, 0.2, 0.3]),
+}
+
+
+@pytest.mark.parametrize("method", ["ML", "REML"])
+@pytest.mark.parametrize("kind", list(DESIGNS))
+def test_analytical_mse_is_unbiased(kind, method):
     rng = np.random.default_rng(20261223)
-    m, s2_true, reps = 60, 0.3, 4000
-    X = np.column_stack([np.ones(m), rng.normal(size=(m, 3))])
-    D = np.resize([0.1, 0.2, 0.3, 0.4, 0.5], m)
-    mu = X @ [0.5, 0.2, 0.2, 0.2]
-    Y = mu + rng.normal(size=(reps, m)) * np.sqrt(s2_true + D)
+    center, s2_true, variances = DESIGNS[kind]
+    m, m_out, reps = 100, 3, 1500
+    X = np.column_stack([np.ones(m + m_out), rng.normal(size=(m + m_out, 2))])
+    # Infinite sampling variance: no direct estimate.
+    D = np.concatenate([np.resize(variances, m), np.full(m_out, np.inf)])
+    mu = X @ [center, *[0.4 * np.sqrt(s2_true)] * 2]
+    Y = np.tile(mu, (reps, 1))
+    Y[:, :m] += rng.normal(size=(reps, m)) * np.sqrt(s2_true + D[:m])
+
+    def given_y(mu, s2):
+        gamma = s2 / (s2 + D)
+        return mu + gamma * (Y - mu), s2 * (1 - gamma)
 
     def predict(mu, s2):
-        gamma = s2 / (s2 + D)
-        return np.exp(mu + gamma * (Y - mu) + gamma * D / 2)
+        return np.asarray(expected_inverse(kind, *np.broadcast_arrays(*given_y(mu, s2))))
 
-    s2, beta, cov = _ml_fits(X, D, Y, s2_true)
-    # MSE = E Var(exp(theta) | y) + E(predictor - best predictor)^2, the first exactly.
+    s2, beta, cov = _fits(X[:m], D[:m], Y[:, :m], s2_true, method)
+    # MSE = E Var(g^-1(theta) | y) + E(predictor - best predictor)^2, the first by quadrature.
+    z, w = np.polynomial.hermite_e.hermegauss(60)
+    w = w / w.sum()
     gamma = s2_true / (s2_true + D)
-    floor = np.exp(2 * (mu + s2_true)) * (1 - np.exp(-gamma * D))
-    excess = (predict(beta @ X.T, s2[:, None]) - predict(mu, s2_true)) ** 2
-    truth = floor + excess.mean(axis=0)
+    means = mu[:, None] + np.sqrt(gamma * s2_true)[:, None] * z
+    draws = INVERSE[kind](means[..., None] + np.sqrt(s2_true * (1 - gamma))[:, None, None] * z)
+    floor = ((draws - (draws @ w)[..., None]) ** 2 @ w) @ w
+    truth = floor + ((predict(beta @ X.T, s2[:, None]) - predict(mu, s2_true)) ** 2).mean(axis=0)
 
-    got = np.mean([estimate_mse_slud_maiti(X, D, b, s, c) for b, s, c in zip(beta, s2, cov)], 0)
-    # Doubling the bias of sigma_u^2 gives +11%; the Monte Carlo error is 0.7%.
-    assert abs((got / truth).mean() - 1) < 0.02
+    got = np.mean(
+        [
+            estimate_mse_transformed(kind, X[:m], D[:m], b, s, c, method, X[m:])[0]
+            for b, s, c in zip(beta, s2, cov)
+        ],
+        axis=0,
+    )
+    # Four Monte Carlo standard errors under the log, the noisiest.
+    assert abs((got[:m] / truth[:m]).mean() - 1) < 0.02
+    assert abs((got[m:] / truth[m:]).mean() - 1) < 0.03
 
 
 @pytest.fixture(scope="module")
@@ -349,32 +382,111 @@ def _usage(err, param, got, expected):
     assert err.hint
 
 
+@pytest.mark.parametrize("spec", [LogTransform, ArcsinTransform, LogitTransform])
+def test_naive_has_no_analytical_mse(smp, pop, spec):
+    with pytest.raises(UsageError, match="is for the bias-corrected one") as e:
+        _fit(smp, pop, MEAN if spec is LogTransform else RATE, spec(backtransform="naive"))
+    _usage(e.value, "mse", "analytical", "bootstrap")
+
+
 @pytest.mark.parametrize(
-    "transformation",
-    [ArcsinTransform(eff_size="n"), "logit", LogTransform(backtransform="naive")],
+    "model, transformation, expected",
+    [
+        (MEAN, "log", "Fay-Herriot, log (bc) (MSE: Slud-Maiti)"),
+        (RATE, ArcsinTransform(eff_size="n"), "Fay-Herriot, arcsin (bc) (MSE: second-order)"),
+    ],
 )
-def test_analytical_mse_unavailable_raises(smp, pop, transformation):
-    model = MEAN if isinstance(transformation, LogTransform) else RATE
-    with pytest.raises(UsageError, match="no closed-form MSE") as e:
-        _fit(smp, pop, model, transformation, ["Eisenstadt (Stadt)", "Rust (Stadt)"])
-    _usage(e.value, "mse", "analytical", "bootstrap")
+def test_model_type_names_the_transformation(smp, pop, model, transformation, expected):
+    assert _fit(smp, pop, model, transformation).model_type == expected
 
 
-def test_slud_maiti_requires_ml(smp, pop):
-    with pytest.raises(UsageError, match="derived under ML") as e:
-        _fit(smp, pop, MEAN, "log", method="reml")
-    _usage(e.value, "method", "reml", "ml")
+# --- Analytical MSE at the edges --------------------------------------------------
 
 
-def test_slud_maiti_rejects_out_of_sample_areas(smp, pop):
-    with pytest.raises(UsageError, match="covers sampled areas only") as e:
-        _fit(smp, pop, MEAN, "log", ["Amstetten"], method="ml")
-    _usage(e.value, "mse", "analytical", "bootstrap")
+@pytest.fixture(scope="module")
+def few():
+    """Covariates, sampling variances and Cov(beta) as a function of sigma_u^2, for 12 areas."""
+    rng = np.random.default_rng(11)
+    X = np.column_stack([np.ones(12), rng.normal(size=12)])
+    D = np.linspace(0.002, 0.02, 12)
+    return X, D, lambda s2: np.linalg.inv((X.T / (s2 + D)) @ X)
 
 
-def test_model_type_names_the_transformation(smp, pop):
-    res = _fit(smp, pop, MEAN, "log", method="ml")
-    assert res.model_type == "Fay-Herriot, log (bc) (MSE: Slud-Maiti)"
+@pytest.mark.parametrize("kind", ["log", "arcsin", "logit"])
+@pytest.mark.parametrize("method", ["ML", "REML"])
+def test_unsampled_area_is_the_limit_of_a_large_sampling_variance(few, kind, method):
+    X, D, cov = few
+    # The thirteenth area carries no information, sampled or not.
+    x_new = np.array([[1.0, 0.7]])
+    args = ([0.4, 0.1], 0.05, cov(0.05), method)
+    out, _ = estimate_mse_transformed(kind, X, D, *args, x_new)
+    sampled, _ = estimate_mse_transformed(kind, np.vstack([X, x_new]), np.append(D, 1e9), *args)
+    np.testing.assert_allclose(sampled, out, rtol=1e-6)
+
+
+@pytest.mark.parametrize("kind, reflect", [("logit", 0.0), ("arcsin", np.pi / 2)])
+def test_mse_of_a_proportion_and_its_complement_agree(few, kind, reflect):
+    X, D, cov = few
+    beta = np.array([0.3, 0.2])
+    mirrored = np.array([reflect, 0.0]) - beta
+    mse, _ = estimate_mse_transformed(kind, X, D, beta, 0.05, cov(0.05))
+    other, _ = estimate_mse_transformed(kind, X, D, mirrored, 0.05, cov(0.05))
+    np.testing.assert_allclose(other, mse, rtol=1e-12)
+
+
+@pytest.mark.parametrize("nu", [20.0, -20.0])
+def test_logit_mse_keeps_its_digits_near_zero_and_one(few, nu):
+    X, D, cov = few
+    # So far out, expit is exp(-|x'beta|) to 1e-9.
+    logit, _ = estimate_mse_transformed("logit", X, D, [nu, 0.0], 0.05, cov(0.05))
+    log, _ = estimate_mse_transformed("log", X, D, [-20.0, 0.0], 0.05, cov(0.05))
+    np.testing.assert_allclose(logit, log, rtol=1e-7)
+
+
+@pytest.mark.parametrize("s2", [1e-6, 0.3, 4.0, 50.0])
+def test_logit_leading_term_matches_quadrature(s2):
+    # Without a direct estimate the best predictor is E[p], and its MSE Var(p).
+    got = _logit_terms(np.array([-1.0]), s2, np.array([np.inf])).m1[0]
+    sd = np.sqrt(s2)
+
+    def mean(f):
+        return integrate.quad(
+            lambda t: f(special.expit(t)) * stats.norm.pdf(t, -1.0, sd),
+            -1.0 - 40 * sd,
+            -1.0 + 40 * sd,
+            epsabs=0,
+            epsrel=1e-12,
+            limit=1000,
+        )[0]
+
+    center = mean(lambda p: p)
+    np.testing.assert_allclose(got, mean(lambda p: (p - center) ** 2), rtol=1e-9)
+
+
+@pytest.mark.parametrize("kind", ["log", "arcsin", "logit"])
+@pytest.mark.parametrize("method", ["ML", "REML"])
+@pytest.mark.parametrize("s2", [0.0, 1e-8, 1e-4])
+def test_mse_stays_positive_and_is_flagged_at_the_boundary(few, kind, method, s2):
+    X, D, cov = few
+    # Near zero is where the arcsin correction exceeds what it corrects.
+    beta = {"log": [0.5, 0.1], "arcsin": [0.03, 0.01], "logit": [-5.0, 0.3]}[kind]
+    mse, reliable = estimate_mse_transformed(
+        kind, X, D, beta, s2, cov(s2), method, np.array([[1.0, 2.0]])
+    )
+    assert np.isfinite(mse).all() and (mse > 0).all()
+    assert not reliable.any()
+
+
+def test_unreliable_mse_warns_and_names_the_areas(smp, pop):
+    # Eisenstadt's covariates put its predicted rate past 0.999.
+    unsampled = ["Eisenstadt (Stadt)", "Rust (Stadt)"]
+    with pytest.warns(ModelWarning, match="Eisenstadt") as record:
+        _fit(smp, pop, RATE, "logit", unsampled)
+    assert [w.message.hint for w in record] == ["Pass mse='bootstrap'."]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ModelWarning)
+        _fit(smp, pop, RATE, "logit", unsampled, mse="bootstrap", n_reps=2)
+        _fit(smp, pop, RATE, ArcsinTransform(eff_size="n"), unsampled)
 
 
 # --- Domains ----------------------------------------------------------------------
