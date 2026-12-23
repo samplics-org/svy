@@ -170,7 +170,7 @@ class AreaLevel:
         method = options.normalize(method, options.METHOD, "method")
         mse = options.normalize(mse, options.MSE, "mse")
         spec = resolve_fh_transform(transformation)
-        _check_transform_mse(spec, method.upper(), mse)
+        _check_transform_mse(spec, method.upper(), mse, spatial=isinstance(random, SAR))
         if benchmark is not None and mse == "analytical":
             raise UsageError(
                 title="No analytical MSE for benchmarked estimates",
