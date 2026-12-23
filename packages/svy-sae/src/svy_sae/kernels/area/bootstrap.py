@@ -62,9 +62,7 @@ def _run_bootstrap_fh_batch(
     rows = jnp.concatenate([w, w_out]) > 0
 
     def bootstrap_step(key):
-        k1, k2 = jax.random.split(key)
-        # Separate stream so a seed reproduces the same in-sample draws with or without OOS areas.
-        k3 = jax.random.fold_in(key, 1)
+        k1, k2, k3 = jax.random.split(key, 3)
 
         u_star = jax.random.normal(k1, (N,)) * sigma_u
         e_star = jax.random.normal(k2, (N,)) * sqrt_D
