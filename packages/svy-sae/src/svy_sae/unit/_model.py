@@ -14,6 +14,7 @@ from svy.errors import ModelError, UsageError
 from svy.typing import Feature, RNGLike
 from svy.utils import seed_from_rng
 from svy_sae._common import options
+from svy_sae._common.boundary import USE_ANALYTICAL, warn_zero_area_variance
 from svy_sae._common.refit import Call
 from svy_sae._common.utils import (
     check_identified,
@@ -545,6 +546,11 @@ class UnitLevel:
                 w_smp=None if w_smp is None else jnp.array(w_smp),
             )
             mse_est = np.array(mse_vals)
+            warn_zero_area_variance(
+                sigma_u_raw**2 / (sigma_u_raw**2 + sigma_e_raw**2),
+                "The intra-area correlation",
+                hint=USE_ANALYTICAL,
+            )
 
         else:
             log.info("Computing Analytical MSE (Prasad-Rao)...")
@@ -1275,6 +1281,11 @@ class UnitLevel:
             for name in resolved_names:
                 if name in boot_mse_map:
                     mse_results[name] = np.array(boot_mse_map[name])
+            warn_zero_area_variance(
+                sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2),
+                "The intra-area correlation",
+                hint="Check the covariates.",
+            )
 
         area_label = _label_map(labels, area_col)
         sampled = set(unique_sample_areas.tolist())

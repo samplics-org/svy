@@ -39,6 +39,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   within a standard error of zero, or the correction for estimating the model is over
   a quarter of the MSE. An estimate that would be zero or negative is replaced by the
   one without that correction. `mse="bootstrap"` is the alternative.
+- **A warning when a bootstrap MSE is likely too small** because the area variance is
+  estimated at zero, in `fh`, `eblup` and `ebp`. The bootstrap then simulates areas
+  without effects: in simulation with 15 to 40 areas it gave 20% to 40% of the true MSE
+  of `eblup`. The hint names `mse="analytical"` where that is closer. With
+  `random=SAR(...)`, a correlation estimated at its limit warns as well. The MSE itself
+  is unchanged.
 - **`fh` gives a bootstrap MSE for `LogTransform(backtransform="crude")`**, which had
   only the analytical one. Crude estimates can now be benchmarked too, since that
   needs the bootstrap. With `random=SAR(...)` the analytical MSE remains the only one.
