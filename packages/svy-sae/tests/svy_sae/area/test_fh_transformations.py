@@ -2,7 +2,7 @@
 
 References: tests/svy_sae/data/emdi_fh_transformations*.R (emdi 2.2.3 at the exact
 sigma_u^2; where emdi is unusable or differs on purpose, the bias-corrected
-back-transform integrated in R from emdi's fit).
+back-transform and the log's analytical MSE computed in R from emdi's fit).
 """
 
 from pathlib import Path
@@ -15,6 +15,7 @@ from scipy import integrate, special, stats
 
 from svy.errors import ModelError, UsageError
 from svy_sae import ArcsinTransform, AreaLevel, LogitTransform, LogTransform
+from svy_sae.kernels.area.mse import estimate_mse_slud_maiti
 from svy_sae.kernels.area.scale import expected_inverse
 
 
@@ -138,9 +139,45 @@ def test_log_bootstrap_mse_tracks_slud_maiti(smp, pop):
     boot = _preds(_fit(smp, pop, MEAN, "log", mse="bootstrap", n_reps=4000, rng=2, **kw))
     ratio = (boot["mse"] / analytical).to_numpy()
     # A brute-force Monte Carlo of the true MSE here puts the bootstrap at 0.997 of it
-    # and Slud-Maiti, a second-order approximation, 5% above it. On the log scale the
-    # ratio would be ~1e-9.
+    # and Slud-Maiti 3% above, as it also corrects for plugging in the estimates. On the
+    # log scale the ratio would be ~1e-9.
     assert 0.9 < ratio.mean() < 1.0
+
+
+def _ml_fits(X, D, Y, start):
+    """ML sigma_u^2, beta and Cov(beta) of each row of Y, by Fisher scoring."""
+    s2 = np.full(len(Y), start)
+    for _ in range(100):
+        w = 1 / (s2[:, None] + D)
+        cov = np.linalg.inv(np.einsum("rm,mi,mj->rij", w, X, X))
+        beta = np.einsum("rij,mj,rm->ri", cov, X, w * Y)
+        score = np.sum(w**2 * (Y - beta @ X.T) ** 2 - w, axis=1)
+        s2 = np.maximum(s2 + score / np.sum(w**2, axis=1), 0)
+    return s2, beta, cov
+
+
+def test_slud_maiti_is_unbiased_under_ml():
+    rng = np.random.default_rng(20261223)
+    m, s2_true, reps = 60, 0.3, 4000
+    X = np.column_stack([np.ones(m), rng.normal(size=(m, 3))])
+    D = np.resize([0.1, 0.2, 0.3, 0.4, 0.5], m)
+    mu = X @ [0.5, 0.2, 0.2, 0.2]
+    Y = mu + rng.normal(size=(reps, m)) * np.sqrt(s2_true + D)
+
+    def predict(mu, s2):
+        gamma = s2 / (s2 + D)
+        return np.exp(mu + gamma * (Y - mu) + gamma * D / 2)
+
+    s2, beta, cov = _ml_fits(X, D, Y, s2_true)
+    # MSE = E Var(exp(theta) | y) + E(predictor - best predictor)^2, the first exactly.
+    gamma = s2_true / (s2_true + D)
+    floor = np.exp(2 * (mu + s2_true)) * (1 - np.exp(-gamma * D))
+    excess = (predict(beta @ X.T, s2[:, None]) - predict(mu, s2_true)) ** 2
+    truth = floor + excess.mean(axis=0)
+
+    got = np.mean([estimate_mse_slud_maiti(X, D, b, s, c) for b, s, c in zip(beta, s2, cov)], 0)
+    # Doubling the bias of sigma_u^2 gives +11%; the Monte Carlo error is 0.7%.
+    assert abs((got / truth).mean() - 1) < 0.02
 
 
 @pytest.fixture(scope="module")
