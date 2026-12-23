@@ -28,6 +28,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   errors and the share of them in the sample, an error of the order of the
   sampling fraction: under 0.5% on cornsoybean, but 54% too high on average at
   sampling fractions of 18% to 62%. Without sizes it still targets the area mean.
+- **`fh`'s bootstrap MSE is right for out-of-sample areas.** Their simulated true
+  values reused the random numbers of the sampled areas' sampling errors, so the
+  MSE came out too low or too high depending on the covariates: from 9% too low to
+  15% too high over ten districts left out of emdi's eusilcA example, and further
+  off with fewer sampled areas. MSEs of sampled areas do not change for a given
+  seed, nor do any estimates.
 - **`ebp` estimates the Box–Cox λ by REML of the transform scaled by the geometric
   mean**, the criterion of the data-driven transformations literature and of R's
   `emdi::ebp`, and to a tolerance of 1e-7 instead of 1e-3. Its own criterion
