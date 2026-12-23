@@ -368,6 +368,14 @@ def test_transformed_bootstrap_mse_matches_an_r_bootstrap(sim, sar, benchmarked,
     assert np.abs(z).max() < 5
 
 
+def test_crude_has_no_bootstrap_with_sar(sim, sar):
+    with pytest.raises(UsageError, match="no upper bound") as e:
+        AreaLevel(sim).fh(
+            **SIM, random=sar, transformation=LogTransform(backtransform="crude"), mse="bootstrap"
+        )
+    assert (e.value.param, e.value.got, e.value.expected) == ("mse", "bootstrap", "analytical")
+
+
 def test_log_back_transform_has_no_analytical_mse_with_sar(sim, sar):
     with pytest.raises(UsageError, match="Slud-Maiti"):
         _fit_sim(sim, sar, "log", mse="analytical")

@@ -11,7 +11,7 @@ import pytest
 from scipy.optimize import minimize_scalar
 
 from svy.errors import ModelWarning, UsageError
-from svy_sae import ArcsinTransform, AreaLevel, Benchmark
+from svy_sae import ArcsinTransform, AreaLevel, Benchmark, LogTransform
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -244,6 +244,15 @@ def test_transformed_estimates_are_benchmarked_on_the_original_scale(pop, sizes)
     got = _preds(res).join(sizes, left_on="area", right_on="Domain")
     mean = (got["pred"] * got["ratio_n"]).sum() / got["ratio_n"].sum()
     np.testing.assert_allclose(mean, target, rtol=1e-12)
+
+
+@pytest.mark.parametrize("method", ["ratio", "raking"])
+def test_crude_log_estimates_meet_the_targets(smp, pop, targets, sizes, method):
+    bm = _bm(method, targets, sizes, group="group")
+    preds = _preds(_fit(smp, pop, bm, transformation=LogTransform(backtransform="crude")))
+    got = _group_means(preds, sizes).join(targets, on="group")
+    np.testing.assert_allclose(got["mean"], got["target"], rtol=1e-12)
+    assert (preds["mse"] > 0).all()
 
 
 def test_raking_proportions_below_zero_warns(pop, sizes):

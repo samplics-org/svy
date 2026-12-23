@@ -13,6 +13,7 @@ from svy_sae.kernels.area.fit import (
     _ml_loss,
     _reml_loss,
 )
+from svy_sae.kernels.area.mse import estimate_mse_prasad_rao, estimate_mse_synthetic
 from svy_sae.kernels.area.scale import backtransform as _backtransform
 from svy_sae.kernels.area.scale import inverse as _inverse
 from svy_sae.kernels.area.scale import naive as _naive
@@ -97,9 +98,12 @@ def _run_bootstrap_fh_batch(
             def point(m, s2):
                 return _backtransform(kind, bt, m * y_scale, s2 * y_scale**2)
 
-            pred = jnp.concatenate(
-                [point(pred_star, gamma_star * D), point(pred_out, jnp.full(M, var_u_star))]
-            )
+            s2, s2_out = gamma_star * D, jnp.full(M, var_u_star)
+            if bt == "crude":
+                fit = (var_u_star, opt.hessian_inv[:-1, :-1], method, w, jnp)
+                _, s2 = estimate_mse_prasad_rao(X, y_star, D, beta_star, *fit)
+                s2_out = estimate_mse_synthetic(X_out, X, D, *fit)
+            pred = jnp.concatenate([point(pred_star, s2), point(pred_out, s2_out)])
             truth = _inverse(kind, jnp.concatenate([theta_star, theta_out]) * y_scale)
         # Padded rows carry weight 0, but a non-finite value would still poison the group sums.
         pred, truth = jnp.where(rows, pred, 0.0), jnp.where(rows, truth, 0.0)
