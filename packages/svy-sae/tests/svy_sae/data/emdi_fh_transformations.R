@@ -13,6 +13,10 @@
 #   - logit bc (emdi's integrand overflows on this data).
 # theta = gamma * g(y) + (1 - gamma) * x'beta in sample, x'beta out of sample;
 # s2 = gamma * D_t in sample, sigma_u^2 out of sample.
+#
+# The log bc MSE is not emdi's either: slud_maiti_mse() derives it from the model,
+# because emdi follows the paper's final formula, which doubles the ML bias of
+# sigma_u^2 given earlier in the same paper.
 suppressMessages(library(emdi))
 dir <- "tests/svy_sae/data"
 smp <- read.csv(file.path(dir, "eusilcA_smpAgg.csv"))
@@ -99,6 +103,32 @@ expect_inv <- function(g_inv, post) {
   }, post$theta, post$s2)
 }
 
+# MSE of exp(theta + s2 / 2) under ML to second order, with derivatives by D():
+# M1 + E[(d pred)^2] - bias of the plug-in M1. `v` is the sampling variance.
+slud_maiti_mse <- function(fit, data, fixed, scale) {
+  X <- model.matrix(delete.response(terms(fixed)), data)
+  nu <- drop(X %*% fit$model$coefficients$coefficients)
+  A <- fit$model$variance
+  v <- scale$d(data)
+  V <- A + v
+  h <- rowSums((X %*% solve(t(X / V) %*% X)) * X)
+  var_A <- 2 / sum(1 / V^2)
+  bias_A <- -sum(h / V^2) / sum(1 / V^2)
+
+  m1 <- quote(exp(2 * nu + 2 * A) * (1 - exp(-A * v / (A + v))))
+  pred <- quote(exp(nu + A / (A + v) * (y - nu) + A * v / (2 * (A + v))))
+  m2 <- mapply(function(nu, v, h) {
+    sd <- sqrt(A + v)
+    f <- function(y) {
+      (eval(D(pred, "nu"))^2 * h + eval(D(pred, "A"))^2 * var_A) * dnorm(y, nu, sd)
+    }
+    integrate(f, nu - 12 * sd, nu + 12 * sd, rel.tol = 1e-10)$value
+  }, nu, v, h)
+  bias <- eval(D(D(m1, "nu"), "nu")) * h / 2 + eval(D(m1, "A")) * bias_A +
+    eval(D(D(m1, "A"), "A")) * var_A / 2
+  eval(m1) + m2 - bias
+}
+
 same <- function(a, b) {
   stopifnot(isTRUE(all.equal(a, b, tolerance = 1e-10, check.attributes = FALSE)))
 }
@@ -118,9 +148,12 @@ fit_logit <- fit_fh(part_logit, rate_f, "Var_MTMED", "logit", "naive", FALSE, "r
 post_logit <- posterior(fit_logit, part_logit, rate_f, scales$logit)
 same(plogis(post_logit$theta), fit_logit$ind$FH)
 
+# The MSE is derived under ML; emdi allows bc_sm only with method = "ml".
+fit_sm <- fit_fh(full, mean_f, "Var_Mean", "log", "bc_sm", TRUE, "ml")
+
 out <- rbind(
-  # Slud-Maiti MSE is derived under ML; emdi allows bc_sm only with method = "ml".
-  from_emdi("log_bc_ml", full, mean_f, "Var_Mean", "log", "bc_sm", TRUE, method = "ml"),
+  frame("log_bc_ml", "ml", fit_sm, fit_sm$ind$FH,
+        slud_maiti_mse(fit_sm, full, mean_f, scales$log)),
   frame("log_bc", "reml", fit_log, log_bc),
   from_emdi("log_crude", part, mean_f, "Var_Mean", "log", "bc_crude", TRUE),
   frame("arcsin_naive", "reml", fit_asin, fit_asin$ind$FH),

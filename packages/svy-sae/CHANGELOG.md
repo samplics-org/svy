@@ -38,6 +38,11 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   that of the bottom one.** It divided totals over groups that often differ by a
   unit, which raised the ratio by the size difference: 2.6% on average over emdi's
   eusilcA districts, and more in small areas.
+- **The analytical MSE of `fh` under the log (`"bc"`, ML) no longer doubles the
+  correction for the ML bias of σ²ᵤ.** It followed the final formula of Slud and
+  Maiti (2006), as R's `emdi::fh` does, which drops a factor 2 that the paper's own
+  derivation has. In simulation it was 10% too high with 50 areas and 3% with 200;
+  it is now within 1%. On emdi's eusilcA it falls by 2% on average.
 
 ## [0.9.0] — 2026-12-11
 

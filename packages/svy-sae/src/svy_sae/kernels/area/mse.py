@@ -67,7 +67,9 @@ def estimate_mse_slud_maiti(
     nu = X @ beta_hat
     h = np.sum((X @ beta_cov) * X, axis=1)
     var_sigma = 2.0 / np.sum(1.0 / tau**2)
-    s = np.sum(h / tau**2)
+    # Slud and Maiti's Corollary 1 and eq. 22 have this 2; their final eq. 23, which emdi
+    # follows, drops it and so doubles the ML bias of sigma_u^2.
+    s = np.sum(h / (2 * tau**2))
     b2 = (D / tau) ** 2
     decay = np.exp(-gamma * D)
     e_nu = np.exp(2 * (nu + sigma_u2))
