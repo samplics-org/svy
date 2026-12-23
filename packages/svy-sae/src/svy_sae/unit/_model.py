@@ -575,6 +575,17 @@ class UnitLevel:
                     where=unsampled[:, None] > 0,
                 )
             finite = not exact and np.max(N_i_for_boot) > 1.0
+            var_bias = None
+            if method == "ML":
+                var_bias = variance_components_bias_ml(
+                    X_mat_raw,
+                    area_indices,
+                    n_areas,
+                    sigma_e_raw**2,
+                    sigma_u_raw**2,
+                    beta_cov,
+                    var_cov_params,
+                )
             if w_vec is None:
                 mse_vals = analytical_mse_bhf(
                     sigma_u_raw**2,
@@ -584,19 +595,9 @@ class UnitLevel:
                     jnp.array(n_i),
                     var_cov_params=var_cov_params,
                     X_smp_means=jnp.array(X_smp_means),
+                    var_bias=var_bias,
                 )
             else:
-                var_bias = None
-                if method == "ML":
-                    var_bias = variance_components_bias_ml(
-                        X_mat_raw,
-                        area_indices,
-                        n_areas,
-                        sigma_e_raw**2,
-                        sigma_u_raw**2,
-                        beta_cov,
-                        var_cov_params,
-                    )
                 mse_vals = analytical_mse_pseudo(
                     moments,
                     sigma_e_raw**2,

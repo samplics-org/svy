@@ -173,6 +173,22 @@ def test_estimates_and_mse_match_dense_matrices(sample, pop, method, predictor, 
     np.testing.assert_allclose([pred[a].mse for a in areas], ref.mse(method), rtol=1e-7)
 
 
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize(
+    "predictor, sizes", [("ceb", True), ("ceb", False), ("eb", True)], ids=["ceb", "no-N", "eb"]
+)
+@pytest.mark.parametrize("method", ["REML", "ML"])
+def test_unweighted_mse_matches_dense_matrices(sample, pop, method, predictor, sizes, intercept):
+    args = dict(intercept=intercept, predictor=predictor)
+    fit = {**FIT, "pop_size": "N" if sizes else None}
+    data = pop if sizes else pop.drop("N")
+    result = UnitLevel(sample).eblup(**fit, **args, pop_data=data, method=method)
+    ref = _dense(result, sample.with_columns(w=pl.lit(1.0)), pop, finite=sizes, **args)
+
+    pred = _by_area(result)
+    np.testing.assert_allclose([pred[a].mse for a in pop["area"]], ref.mse(method), rtol=1e-7)
+
+
 def test_mse_without_sizes_targets_the_area_mean(sample, pop):
     args = {**FIT, "pop_size": None}
     result = UnitLevel(sample).eblup(**args, pop_data=pop.drop("N"), weights="w")
@@ -244,6 +260,14 @@ def test_equal_weights_reproduce_the_unweighted_eblup(sample, pop, mse, predicto
     _assert_same(equal, plain, rel=1e-9 if mse == "analytical" else 1e-5, fields=["mse"])
     for got, expected in zip(equal.fixed_effects, plain.fixed_effects, strict=True):
         assert (got.est, got.se) == pytest.approx((expected.est, expected.se), rel=1e-9)
+
+
+@pytest.mark.parametrize("predictor", ["ceb", "eb"])
+def test_equal_weights_reproduce_the_unweighted_ml_mse(sample, pop, predictor):
+    args = dict(pop_data=pop, method="ML", predictor=predictor)
+    plain = UnitLevel(sample).eblup(**FIT, **args)
+    equal = UnitLevel(sample.with_columns(w=pl.lit(3))).eblup(**FIT, **args, weights="w")
+    _assert_same(equal, plain, rel=1e-9)
 
 
 @pytest.mark.parametrize("mse", ["analytical", "bootstrap"])

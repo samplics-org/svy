@@ -47,10 +47,12 @@ def analytical_mse_bhf(
     n_i_sample: Array,
     var_cov_params: Array | None = None,
     X_smp_means: Array | None = None,
+    var_bias: np.ndarray | None = None,
 ) -> Array:
     """Prasad-Rao MSE (g1 + g2 + 2*g3) of the BHF EBLUP.
 
     Without `X_smp_means`, g2 uses the population means; without `var_cov_params`, g3 is 0.
+    `var_bias` is the bias of [sigma_e^2, sigma_u^2], which g1 carries into the MSE.
     """
     n_i = jnp.array(n_i_sample)
 
@@ -92,5 +94,10 @@ def analytical_mse_bhf(
     else:
         # Without the variance-parameter covariance the MSE is underestimated.
         mse = g1 + g2
+
+    if var_bias is not None:
+        dg1_dse2 = gamma**2 / jnp.maximum(n_i, 1e-6)
+        dg1_dsu2 = (1.0 - gamma) ** 2
+        mse = mse - (dg1_dse2 * var_bias[0] + dg1_dsu2 * var_bias[1])
 
     return mse
