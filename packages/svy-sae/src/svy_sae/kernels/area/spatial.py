@@ -4,9 +4,6 @@
 - log|I - rho W| from the eigenvalues of W (Ord 1975), which are complex when W is not.
 """
 
-import os
-
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
 import jax
@@ -18,10 +15,13 @@ from jax import hessian
 
 from svy_sae.kernels._shapes import pad
 from svy_sae.kernels.area._bfgs import minimize_restarted
-from svy_sae.kernels.area.scale import backtransform as _backtransform
-from svy_sae.kernels.area.scale import inverse as _inverse
-from svy_sae.kernels.area.scale import naive as _naive
-from svy_sae.kernels.benchmark import apply_benchmark
+from svy_sae.kernels.area._reporting import (
+    AreaOptions,
+    benchmark_arrays,
+    reported_estimate,
+    reported_truth,
+)
+from svy_sae.kernels.bootstrap import BootstrapModel, bootstrap_mse
 
 
 #: Dense O(m^3) algebra makes power-of-two padding cost up to 8x; multiples of 32 cap it near 1.3x.
@@ -207,75 +207,26 @@ def mse_sar(X, D, W, sigma_u2, rho, method="REML"):
     return mse
 
 
-@partial(jax.jit, static_argnames=("reml", "kind", "bt", "bench", "direct"))
-def _bootstrap_batch(
-    keys,
-    valid,
-    X,
-    D,
-    WW,
-    S,
-    lam_re,
-    lam_im,
-    w,
-    cmask,
-    B_inv,
-    beta,
-    sigma_u2,
-    tol,
-    max_iter,
-    reml,
-    y_scale,
-    kind,
-    bt,
-    bench,
-    group_index,
-    weights,
-    targets,
-    direct,
-    direct_weights,
-):
-    mu = X @ beta
-    rows = w > 0
+def _simulate(params, key, data, options):
+    beta, sigma_u2, B_inv = params
+    w = data["w"]
+    k1, k2 = jax.random.split(key)
+    theta = data["X"] @ beta + B_inv @ (jax.random.normal(k1, w.shape) * jnp.sqrt(sigma_u2))
+    # Padded areas must carry y = 0, or they would add to the quadratic form.
+    y = (theta + jax.random.normal(k2, w.shape) * jnp.sqrt(data["D"])) * w
+    return reported_truth(theta, data, options), y
 
-    def replicate(key):
-        k1, k2 = jax.random.split(key)
-        theta = mu + B_inv @ (jax.random.normal(k1, w.shape) * jnp.sqrt(sigma_u2))
-        # Padded areas must carry y = 0, or they would add to the quadratic form.
-        y = (theta + jax.random.normal(k2, w.shape) * jnp.sqrt(D)) * w
-        x, converged = _fit_core(X, y, D, WW, S, lam_re, lam_im, w, cmask, tol, max_iter, reml)
-        _, _, pred = _gls(x, X, y, D, WW, S, cmask)
-        if kind == "none" and bench == "none":
-            return jnp.where(rows, (pred - theta) ** 2, 0.0), converged
 
-        # Truth and estimate both on the original scale, as in the independent bootstrap.
-        if kind == "none":
-            est, truth = pred * y_scale, theta * y_scale
-        else:
-            s2 = _posterior_var(x, D, WW, S) * y_scale**2
-            est = _backtransform(kind, bt, pred * y_scale, s2)
-            truth = _inverse(kind, theta * y_scale)
-        est, truth = jnp.where(rows, est, 0.0), jnp.where(rows, truth, 0.0)
-        if bench != "none":
-            t = targets
-            if direct:
-                y_direct = y * y_scale if kind == "none" else _naive(kind, y * y_scale)
-                t = targets + jax.ops.segment_sum(
-                    direct_weights * jnp.where(rows, y_direct, 0.0),
-                    group_index,
-                    num_segments=targets.shape[0],
-                )
-            est = apply_benchmark(est, group_index, weights, t, bench)
-        return jnp.where(rows, (est - truth) ** 2, 0.0), converged
+def _refit(y, data, options):
+    X, D, WW, S, cmask = (data[k] for k in ("X", "D", "WW", "S", "cmask"))
+    structure = (D, WW, S, data["lam_re"], data["lam_im"], data["w"], cmask)
+    x, converged = _fit_core(X, y, *structure, data["tol"], data["max_iter"], options.reml)
+    _, _, pred = _gls(x, X, y, D, WW, S, cmask)
+    s2 = None if options.kind == "none" else _posterior_var(x, D, WW, S)
+    return reported_estimate(pred, s2, y, data, options), converged
 
-    def replicate_or_skip(key_valid):
-        key, real = key_valid
-        # Padding slots skip the refit: under lax.map only the taken branch runs.
-        return jax.lax.cond(real, replicate, lambda _: (jnp.zeros_like(w), jnp.array(True)), key)
 
-    # Sequential, not vmapped: a vmapped BFGS runs every replicate to the slowest one.
-    errors, converged = jax.lax.map(replicate_or_skip, (keys, valid))
-    return jnp.sum(errors, axis=0), jnp.sum(~converged)
+_MODEL = BootstrapModel(_simulate, _refit, vectorize=False)
 
 
 def mse_bootstrap_sar(
@@ -300,57 +251,19 @@ def mse_bootstrap_sar(
     otherwise on the model scale divided by `y_scale`. Also returns the number of refits
     that did not converge.
     """
-    arrs, m, p = _padded(X, np.zeros(len(D)), D, W)
-    arrs.pop("y")
-    mb = arrs["w"].shape[0]
-    direct = benchmark is not None and benchmark.direct_weights is not None
-    if benchmark is None:
-        bench = "none"
-        group_index, weights, targets = np.zeros(mb, dtype=int), np.zeros(mb), np.zeros(1)
-    else:
-        bench = benchmark.method
-        group_index = pad(np.asarray(benchmark.group_index), (mb,))
-        weights = pad(np.asarray(benchmark.weights), (mb,))
-        targets = np.asarray(benchmark.targets)
-    direct_weights = pad(np.asarray(benchmark.direct_weights), (mb,)) if direct else np.zeros(mb)
+    data, m, _ = _padded(X, np.zeros(len(D)), D, W)
+    data.pop("y")
+    mb = data["w"].shape[0]
+    bench, direct, arrays = benchmark_arrays(benchmark, mb, lambda a: pad(np.asarray(a), (mb,)))
+    data |= dict(rows=data["w"] > 0, y_scale=y_scale, tol=tol, max_iter=max_iter, **arrays)
+    beta = pad(fit["beta"], (data["X"].shape[1],))
     B_inv = pad(np.linalg.inv(np.eye(m) - fit["rho"] * W), (mb, mb))
-    beta = pad(fit["beta"], (arrs["X"].shape[1],))
-    keys = jax.random.split(rng_key, n_reps)
-    n_batches = -(-n_reps // batch_size)
-    keys = jnp.concatenate([keys, jnp.zeros((n_batches * batch_size - n_reps, 2), keys.dtype)])
-    valid = np.arange(n_batches * batch_size) < n_reps
-
-    def run(batch):
-        batch_sum, batch_failed = _bootstrap_batch(
-            *batch,
-            B_inv=B_inv,
-            beta=beta,
-            sigma_u2=fit["sigma_u2"],
-            tol=tol,
-            max_iter=max_iter,
-            reml=method.upper() == "REML",
-            y_scale=y_scale,
-            kind=kind,
-            bt=bt,
-            bench=bench,
-            group_index=group_index,
-            weights=weights,
-            targets=targets,
-            direct=direct,
-            direct_weights=direct_weights,
-            **arrs,
-        )
-        return np.asarray(batch_sum), int(batch_failed)
-
-    slices = [slice(b * batch_size, (b + 1) * batch_size) for b in range(n_batches)]
-    # process_cpu_count honours CPU affinity, but only exists from Python 3.13.
-    n_cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    # A refit is a serial optimizer run, so replicates scale across threads, not within one.
-    with ThreadPoolExecutor(max(1, min(n_cpus, n_batches))) as pool:
-        results = list(pool.map(run, [(keys[s], valid[s]) for s in slices]))
-    # Summed in batch order, so the result does not depend on which thread finishes first.
-    total, n_failed = np.zeros(mb), 0
-    for batch_sum, batch_failed in results:
-        total += batch_sum
-        n_failed += batch_failed
-    return total[:m] / n_reps, n_failed
+    mse, n_failed = bootstrap_mse(
+        _MODEL,
+        (beta, fit["sigma_u2"], B_inv),
+        data,
+        AreaOptions(method.upper() == "REML", kind, bt, bench, direct),
+        jax.random.split(rng_key, n_reps),
+        batch_size=batch_size,
+    )
+    return mse[:m], n_failed

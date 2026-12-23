@@ -1,0 +1,93 @@
+"""Parametric bootstrap MSE: simulate from the fitted model, refit, compare with the truth."""
+
+import os
+
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from typing import Callable, NamedTuple
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from svy_sae.kernels._progress import progress_iterator
+
+
+class BootstrapModel(NamedTuple):
+    """What a model supplies: module-level functions, as one built per call would recompile."""
+
+    simulate: Callable  # (params, key, data, options) -> (truth, y)
+    refit: Callable  # (y, data, options) -> (estimate, converged)
+    # A vmapped optimizer runs every replicate to the slowest one: False runs them one by
+    # one, on threads, for refits too costly for that.
+    vectorize: bool
+
+
+@partial(jax.jit, static_argnames=("model", "options"))
+def _run_batch(keys, valid, params, data, model, options):
+    """Summed squared errors of the `valid` replicates, and how many did not converge."""
+
+    def replicate(key):
+        truth, y = model.simulate(params, key, data, options)
+        estimate, converged = model.refit(y, data, options)
+        return (estimate - truth) ** 2, converged
+
+    if model.vectorize:
+        errors, converged = jax.vmap(replicate)(keys)
+    else:
+        shapes = jax.eval_shape(replicate, keys[0])
+        skipped = jax.tree.map(lambda a: jnp.zeros(a.shape, a.dtype), shapes)
+        # Padding skips the refit: under lax.map only the taken branch runs.
+        errors, converged = jax.lax.map(
+            lambda slot: jax.lax.cond(slot[1], replicate, lambda _: skipped, slot[0]),
+            (keys, valid),
+        )
+    sum_sq = jnp.sum(jnp.where(valid[:, None], errors, 0.0), axis=0)
+    return sum_sq, jnp.sum(valid & ~converged)
+
+
+def _in_order(run, n_batches, threads):
+    if threads == 1:
+        yield from map(run, range(n_batches))
+        return
+    with ThreadPoolExecutor(threads) as pool:
+        yield from pool.map(run, range(n_batches))
+
+
+def bootstrap_mse(
+    model: BootstrapModel, params, data, options, keys, *, batch_size: int, progress=None
+) -> tuple[np.ndarray, int]:
+    """MSE over one replicate per row of `keys`, and the number of refits that failed.
+
+    `params` and `data` are pytrees of arrays, `options` the hashable choices that select
+    code. Failed refits are averaged in. `progress` names the bar; None shows none.
+    """
+    n_reps = len(keys)
+    # At least one, all padding, so that no replicates gives NaN rather than an error.
+    n_batches = max(1, -(-n_reps // batch_size))
+    # A fixed batch shape compiles once for any number of replicates.
+    n_padding = n_batches * batch_size - n_reps
+    keys = np.concatenate([keys, np.zeros((n_padding, *keys.shape[1:]), keys.dtype)])
+    valid = np.arange(len(keys)) < n_reps
+
+    def run(i):
+        batch = slice(i * batch_size, (i + 1) * batch_size)
+        sum_sq, failed = _run_batch(keys[batch], valid[batch], params, data, model, options)
+        return np.asarray(sum_sq), int(failed)
+
+    # process_cpu_count honours CPU affinity, but only exists from Python 3.13.
+    n_cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    threads = 1 if model.vectorize else max(1, min(n_cpus, n_batches))
+    batches = progress_iterator(
+        n_batches=n_batches,
+        batch_size=batch_size,
+        n_reps=n_reps,
+        enabled=progress is not None,
+        desc=progress,
+    )
+    total, n_failed = 0.0, 0
+    # Summed in batch order, so the result does not depend on which thread finishes first.
+    for _, (sum_sq, failed) in zip(batches, _in_order(run, n_batches, threads)):
+        total = total + sum_sq
+        n_failed += failed
+    return total / n_reps, n_failed
