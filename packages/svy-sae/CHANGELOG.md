@@ -20,6 +20,9 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
   `"ceb"` is unchanged. The two differ by the order of the sampling fraction.
+- **`fh` gives a bootstrap MSE for `LogTransform(backtransform="crude")`**, which had
+  only the analytical one. Crude estimates can now be benchmarked too, since that
+  needs the bootstrap. With `random=SAR(...)` the analytical MSE remains the only one.
 
 ### Fixed
 
