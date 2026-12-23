@@ -20,6 +20,14 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
   `"ceb"` is unchanged. The two differ by the order of the sampling fraction.
+- **`random=Dynamic()` in `fh`: the dynamic panel model, random walk included
+  (experimental).** The area effect is multiplied by ρ each period and the time
+  effect starts at zero, so ρ has no bound, while `AR1()` (Rao–Yu) needs it below 1.
+  `Dynamic(rho=1)` fixes it: a constant area effect plus a random walk. On such data
+  `AR1()` tends to put the area variance at zero. Two periods are enough. As with
+  `AR1()`, only the analytical MSE is available, without transformations or
+  benchmarking. Estimates match R's `sae2::eblupDyn`; with ρ fixed the MSE is about
+  1% lower, since `sae2` still counts ρ as estimated.
 
 ### Fixed
 

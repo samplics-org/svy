@@ -1,4 +1,4 @@
-"""Rao-Yu Fay-Herriot (AR(1) area-by-time effects) on top of the shared area-level assembly."""
+"""Rao-Yu and dynamic Fay-Herriot (AR(1) area-by-time effects) on the shared assembly."""
 
 import logging
 
@@ -7,51 +7,61 @@ import numpy as np
 from svy.errors import ModelError, UsageError
 from svy_sae._common.utils import optimization_failed
 from svy_sae.area import _results
-from svy_sae.kernels.area.temporal import fit_rao_yu, mse_rao_yu
+from svy_sae.kernels.area.temporal import area_covariance, fit_temporal, mse_temporal
 from svy_sae.results import SAEResults, SAEStats, VarianceComponent
+from svy_sae.specs import Dynamic
 
 
 log = logging.getLogger(__name__)
 
 
-def check_options(time, spec, benchmark, mse) -> None:
+def _names(random) -> tuple[str, str]:
+    return ("Dynamic", "dynamic") if isinstance(random, Dynamic) else ("AR1", "Rao-Yu")
+
+
+def check_options(random, time, spec, benchmark, mse) -> None:
+    cls, model = _names(random)
     if time is None:
         raise UsageError(
-            title="random=AR1() needs time=",
-            detail="The Rao-Yu model is fitted on a panel; name the period column.",
+            title=f"random={cls}() needs time=",
+            detail=f"The {model} model is fitted on a panel; name the period column.",
             param="time",
             hint="Pass time='year' (one row per area and period).",
         )
     for given, name in ((spec, "transformation"), (benchmark, "benchmark")):
         if given is not None:
             raise UsageError(
-                title=f"{name} is not available with random=AR1() yet",
-                detail=f"The Rao-Yu model is built without {name}.",
+                title=f"{name} is not available with random={cls}() yet",
+                detail=f"The {model} model is built without {name}.",
                 param=name,
             )
     if mse != "analytical":
         raise UsageError(
-            title="No bootstrap MSE with random=AR1() yet",
-            detail="The Rao-Yu MSE is the Prasad-Rao approximation.",
+            title=f"No bootstrap MSE with random={cls}() yet",
+            detail=f"The {model} MSE is the Prasad-Rao approximation.",
             param="mse",
             got=mse,
             expected="analytical",
         )
 
 
-def _layout(area_ids, periods):
+def _layout(area_ids, periods, random):
     """Area and period index of each row; the panel must be balanced."""
+    cls, model = _names(random)
+    # The dynamic model's covariance is not stationary, so two periods already have three
+    # distinct moments for its three parameters.
+    needed = 2 if cls == "Dynamic" else 3
     areas = sorted(set(area_ids), key=_order)
     times = sorted(set(periods), key=_order)
-    if len(times) < 3:
+    if len(times) < needed:
         raise ModelError(
             title="Too few periods",
             detail=(
                 f"The panel has {len(times)} period{'s' if len(times) > 1 else ''}; the "
-                "Rao-Yu model needs at least 3 to tell the area variance, the AR(1) "
+                f"{model} model needs at least {needed} to tell the area variance, the AR(1) "
                 "variance and rho apart."
             ),
-            hint="Fit each period with the standard model: drop time= and random=AR1().",
+            hint=f"Fit each period with the standard model: drop time= and random={cls}().",
         )
     a_index = {a: i for i, a in enumerate(areas)}
     t_index = {t: i for i, t in enumerate(times)}
@@ -71,7 +81,7 @@ def _layout(area_ids, periods):
             title="Unbalanced panel",
             detail=(
                 f"Areas {gaps[:5]}{' ...' if len(gaps) > 5 else ''} lack some of the "
-                f"{len(times)} periods; the Rao-Yu model needs every area in every period."
+                f"{len(times)} periods; the {model} model needs every area in every period."
             ),
         )
     return areas, times, ia, it
@@ -82,6 +92,7 @@ def _order(v):
 
 
 def fit(
+    random,
     *,
     y,
     area_ids,
@@ -99,11 +110,13 @@ def fit(
 ) -> SAEResults:
     if n_out_of_sample:
         raise UsageError(
-            title="No out-of-sample areas with random=AR1() yet",
+            title=f"No out-of-sample areas with random={_names(random)[0]}() yet",
             detail=f"pop_data adds {n_out_of_sample} area-periods without direct estimates.",
             param="pop_data",
         )
-    areas, times, ia, it = _layout(area_ids, periods)
+    dynamic = isinstance(random, Dynamic)
+    fixed_rho = float(random.rho) if dynamic and random.rho is not None else None
+    areas, times, ia, it = _layout(area_ids, periods, random)
     m, T, p = len(areas), len(times), X_mat.shape[1]
     X, y_p, D = np.zeros((m, T, p)), np.zeros((m, T)), np.zeros((m, T))
     X[ia, it], y_p[ia, it], D[ia, it] = X_mat, y_vec, D_vec
@@ -112,37 +125,46 @@ def fit(
     y_scale = float(np.std(y_vec)) or 1.0
     X_scales = np.ones(p)
     X_scales[1:] = np.where(X_mat[:, 1:].std(axis=0) > 1e-8, X_mat[:, 1:].std(axis=0), 1.0)
-    fit_s = fit_rao_yu(X / X_scales, y_p / y_scale, D / y_scale**2, method, tol, max_iter)
+    fit_s = fit_temporal(
+        X / X_scales, y_p / y_scale, D / y_scale**2, method, tol, max_iter, dynamic, fixed_rho
+    )
     if not fit_s["converged"]:
         raise optimization_failed()
     s2u, s2v, rho = fit_s["sigma_u2"] * y_scale**2, fit_s["sigma_v2"] * y_scale**2, fit_s["rho"]
     beta = y_scale * fit_s["beta"] / X_scales
     pred = fit_s["pred"] * y_scale
 
-    mse, beta_cov, info_inv = mse_rao_yu(X, D, s2u, s2v, rho, method)
+    mse, beta_cov, info_inv = mse_temporal(
+        X, D, s2u, s2v, rho, method, dynamic, rho_fixed=fixed_rho is not None
+    )
     se = np.sqrt(np.clip(np.diag(info_inv), 0, None))
     components = [
         VarianceComponent(name="area", kind="variance", est=s2v, se=float(se[1])),
         VarianceComponent(name="area_time", kind="variance", est=s2u, se=float(se[0])),
-        VarianceComponent(name="rho_time", kind="correlation", est=rho, se=float(se[2])),
     ]
+    if fixed_rho is None:
+        components.append(
+            VarianceComponent(name="rho_time", kind="correlation", est=rho, se=float(se[2]))
+        )
 
-    lag = np.abs(np.arange(T)[:, None] - np.arange(T)[None, :])
-    V = s2u * rho**lag / (1 - rho**2) + s2v + D[:, :, None] * np.eye(T)
+    V = area_covariance(T, s2u, s2v, rho, dynamic) + D[:, :, None] * np.eye(T)
     r = y_p - X @ beta
     loglik = -0.5 * (
         m * T * np.log(2 * np.pi)
         + np.linalg.slogdet(V)[1].sum()
         + np.einsum("dt,dt->", r, np.linalg.solve(V, r[:, :, None])[:, :, 0])
     )
-    n, k = m * T, p + 3
+    n, k = m * T, p + len(components)
 
+    label = "Dynamic Fay-Herriot" if dynamic else "Rao-Yu Fay-Herriot, AR(1)"
+    if fixed_rho is not None:
+        label += f", rho={fixed_rho:g}"
     rows = [(areas[i], pred[i, j], mse[i, j], True, times[j]) for i in range(m) for j in range(T)]
-    log.info(f"Rao-Yu: rho={rho:.3f}, sigma_v^2={s2v:.4g}, sigma_u^2={s2u:.4g}")
+    log.info(f"{_names(random)[1]}: rho={rho:.3f}, sigma_v^2={s2v:.4g}, sigma_u^2={s2u:.4g}")
     return SAEResults(
         level="Area Level",
         y=y,
-        model_type="Rao-Yu Fay-Herriot, AR(1) (MSE: Prasad-Rao)",
+        model_type=f"{label} (MSE: Prasad-Rao)",
         stats=SAEStats(
             method=method,
             n_obs=n,

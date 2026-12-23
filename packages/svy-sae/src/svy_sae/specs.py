@@ -6,9 +6,13 @@
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, ClassVar, Literal
+
+from svy.utils import experimental
 
 
 if TYPE_CHECKING:
@@ -211,6 +215,39 @@ class AR1:
 
     Periods are taken in sorted order and treated as equally spaced.
     """
+
+
+@experimental
+@dataclass(frozen=True)
+class Dynamic:
+    """Area effect multiplied by rho each period, plus an AR(1) effect that starts at zero.
+
+    Needs fh(time=...). Unlike in `AR1`, rho has no bound: at 1 the area effect is
+    constant and the time effect is a random walk. Periods are taken in sorted order and
+    treated as equally spaced.
+
+    Parameters
+    ----------
+    rho
+        Value to fix rho at, such as 1 for the random walk. None estimates it.
+    """
+
+    rho: float | None = None
+
+    def __post_init__(self):
+        if self.rho is None:
+            return
+        from svy.errors import UsageError
+
+        number = isinstance(self.rho, (int, float)) and not isinstance(self.rho, bool)
+        if not number or not math.isfinite(self.rho):
+            raise UsageError(
+                title="rho must be a finite number",
+                detail=f"Got {self.rho!r}.",
+                param="rho",
+                got=self.rho,
+                expected="a finite number, or None to estimate it",
+            )
 
 
 @dataclass(frozen=True)
