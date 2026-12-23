@@ -6,6 +6,7 @@ MSEs the reference is emdi's value with the sign of the sigma_u^2 bias term
 corrected (emdi adds +b; the correction is -b), computed in R.
 """
 
+from math import comb
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ import pytest
 import svy
 
 from svy.errors import ModelError
-from svy_sae import AreaLevel
+from svy_sae import AreaLevel, LogTransform
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -166,6 +167,47 @@ def test_bootstrap_covers_out_of_sample_areas(direct, pop):
     # the mean ratio over 10 independent areas has sd ~1%.
     ratio = (boot["mse"] / analytical["mse"]).to_numpy()
     assert abs(ratio.mean() - 1) < 0.05
+
+
+def _squared_error(mu, var_pred, var_true, log):
+    """Exact mean and sd of (P - T)^2, P and T independent normals or, with `log`, lognormals."""
+    if not log:
+        v = var_pred + var_true
+        return v, np.sqrt(2) * v
+
+    def moment(r):
+        return sum(
+            comb(r, k)
+            * (-1) ** k
+            * np.exp(r * mu + (k**2 * var_pred + (r - k) ** 2 * var_true) / 2)
+            for k in range(r + 1)
+        )
+
+    return moment(2), np.sqrt(moment(4) - moment(2) ** 2)
+
+
+@pytest.mark.parametrize("log", [False, True])
+def test_bootstrap_mse_out_of_sample_is_exact_with_equal_variances(log):
+    # Equal variances make every refit's beta the OLS one, whatever its sigma_u^2, so the MSE
+    # has a closed form. The residuals are orthogonal to x, with RSS / (m - p) = 0.08.
+    D, sigma_u2, n_reps = 0.04, 0.04, 4000
+    x = np.array([-1.0, 0.0, 1.0, -1.0, 0.0, 1.0])
+    y = 1 + 0.5 * x + np.sqrt(0.16 / 3) * np.array([1, 1, 1, -1, -1, -1])
+    x_out = np.array([2.0, 0.0, 1.0])
+    leverage = 1 / 6 + x_out**2 / 4
+
+    y, variance = (np.exp(y), D * np.exp(2 * y)) if log else (y, np.full(6, D))
+    res = AreaLevel(pl.DataFrame({"area": range(6), "x": x, "y": y, "variance": variance})).fh(
+        y="y", x="x", area="area", variance="variance",
+        pop_data=pl.DataFrame({"area": range(6, 9), "x": x_out}),
+        transformation=LogTransform(backtransform="naive") if log else None,
+        mse="bootstrap", n_reps=n_reps, rng=1,
+    )  # fmt: skip
+    got = _preds(res).filter(~pl.col("in_sample"))["mse"].to_numpy()
+
+    mse, sd = _squared_error(1 + 0.5 * x_out, leverage * (sigma_u2 + D), sigma_u2, log)
+    assert res.component("area").est == pytest.approx(sigma_u2, rel=1e-3)
+    assert (np.abs(got - mse) < 4 * sd / np.sqrt(n_reps)).all()
 
 
 def test_bootstrap_in_sample_draws_unchanged_by_pop_data(direct, pop):

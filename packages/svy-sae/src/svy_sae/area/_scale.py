@@ -22,18 +22,19 @@ def _has_second_order_mse(spec, mse_method: str) -> bool:
     return spec is not None and spec.backtransform == "bc" and mse_method == "analytical"
 
 
-def _check_transform_mse(spec, mse_method: str) -> None:
+def _check_transform_mse(spec, mse_method: str, spatial: bool) -> None:
     """Reject combinations with no MSE estimator before any data is read."""
     if spec is None:
         return
     name = f"{type(spec).__name__}(backtransform={spec.backtransform!r})"
     if mse_method == "bootstrap":
-        if spec.backtransform == "crude":
+        if spatial and spec.backtransform == "crude":
             raise UsageError(
-                title="No bootstrap MSE for the crude back-transform",
+                title="No bootstrap MSE for the crude back-transform with SAR effects",
                 detail=(
-                    f"{name} adds half the analytical MSE to the estimate, so it is "
-                    "defined only with that MSE."
+                    f"{name} adds half the analytical MSE to each refit's estimate. With "
+                    "SAR effects that MSE has no upper bound as the area variance nears "
+                    "zero, so one such refit makes the bootstrap MSE infinite."
                 ),
                 param="mse",
                 got="bootstrap",
@@ -123,7 +124,7 @@ def _to_model_scale(spec, y, D, eff, area_ids):
 
 
 def _to_original_scale(spec, est, est_out, mse, mse_out, s2, s2_out):
-    """Back-transform point estimates; the analytical MSE follows only for `crude`.
+    """Back-transform point estimates; the analytical MSE follows only for `crude`, which needs it.
 
     s2 and s2_out are the variances of the true values given the data, on the model scale.
     """
