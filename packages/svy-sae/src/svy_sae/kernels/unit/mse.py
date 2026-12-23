@@ -1,4 +1,5 @@
 import jax.numpy as jnp
+import numpy as np
 
 from jax import Array
 
@@ -16,6 +17,26 @@ def variance_components_cov_bhf(sigma_u2: float, sigma_e2: float, n_i_sample: Ar
     info_eu = 0.5 * jnp.sum(1.0 / (n_i * Vi**2))
 
     return jnp.linalg.inv(jnp.array([[info_ee, info_eu], [info_eu, info_uu]]))
+
+
+def variance_components_bias_ml(
+    X: np.ndarray,
+    area_index: np.ndarray,
+    n_areas: int,
+    sigma_e2: float,
+    sigma_u2: float,
+    beta_cov: np.ndarray,
+    var_cov_params: Array,
+) -> np.ndarray:
+    """Second-order bias of the ML estimates of [sigma_e^2, sigma_u^2]; REML has none."""
+    n_i = np.bincount(area_index, minlength=n_areas)
+    X_sum = np.zeros((n_areas, X.shape[1]))
+    np.add.at(X_sum, area_index, X)
+    Vi_X_sum = X_sum / (sigma_e2 + n_i * sigma_u2)[:, None]
+    Vi_X = (X - sigma_u2 * Vi_X_sum[area_index]) / sigma_e2
+    # ML's score has mean -tr((X'V^-1 X)^-1 X'V^-1 V_k V^-1 X) / 2, not zero.
+    score = [-0.5 * np.sum((a @ beta_cov) * a) for a in (Vi_X, Vi_X_sum)]
+    return np.asarray(var_cov_params) @ np.array(score)
 
 
 def analytical_mse_bhf(

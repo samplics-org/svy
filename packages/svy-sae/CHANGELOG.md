@@ -20,6 +20,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
   `"ceb"` is unchanged. The two differ by the order of the sampling fraction.
+- **`weights=` on `eblup`: the pseudo-EBLUP of You and Rao (2002)**, which guards
+  against informative sampling, as in `ebp`. The variance components stay
+  unweighted. When the weights add up to each area's size, the default estimates add
+  up to a survey regression total. The analytical MSE includes two covariances the
+  2002 formula leaves out, zero with equal weights, and the bias of the variance
+  estimates under `method="ml"`; the bootstrap MSE works too. Estimates match the
+  model fitted by R's `emdi`.
 - **Analytical MSE for arcsin and logit in `fh`**, so `transformation="arcsin"` and
   `"logit"` work with the default `mse="analytical"`. It is second-order, as the
   Prasad–Rao MSE is without a transformation, for the default `"bc"`

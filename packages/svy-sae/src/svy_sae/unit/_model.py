@@ -29,8 +29,12 @@ from svy_sae.kernels.unit.boxcox import boxcox_transform
 from svy_sae.kernels.unit.boxcox_lambda import estimate_boxcox_lambda
 from svy_sae.kernels.unit.ebp import INDICATOR_REGISTRY, simulate_ebp_padded
 from svy_sae.kernels.unit.lmm import evaluate_lmm_stats, fit_lmm_ml, fit_lmm_reml
-from svy_sae.kernels.unit.mse import analytical_mse_bhf, variance_components_cov_bhf
-from svy_sae.kernels.unit.pseudo import pseudo_eblup
+from svy_sae.kernels.unit.mse import (
+    analytical_mse_bhf,
+    variance_components_bias_ml,
+    variance_components_cov_bhf,
+)
+from svy_sae.kernels.unit.pseudo import analytical_mse_pseudo, pseudo_eblup, pseudo_moments
 from svy_sae.results import (
     DiagTest,
     FitSettings,
@@ -52,6 +56,7 @@ _POP_BUCKETS = 4
 
 _LABEL = "_svy_sae_area_label"
 _ROW = "_svy_sae_row"
+_WEIGHT = "_svy_sae_weight"
 
 
 def _standardize_area_col(lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
@@ -120,6 +125,7 @@ class UnitLevel:
         progress_bar: bool = True,
         predictor: Literal["ceb", "eb"] = "ceb",
         unit_id: str | None = None,
+        weights: str | None = None,
     ) -> SAEResults:
         """Fit the Battese-Harter-Fuller nested-error model and predict area means.
 
@@ -165,6 +171,11 @@ class UnitLevel:
         unit_id
             Under "eb" with unit-level `pop_data`, a column identifying units in both
             `data` and `pop_data`; the census rows of sampled units are dropped.
+        weights
+            Column of survey weights for the pseudo-EBLUP of You and Rao (2002), which
+            guards against informative sampling; the variance components stay
+            unweighted. Under "ceb" with an intercept, weights that add up to each
+            area's size make the estimates add up to a survey regression total.
         """
         call = Call("eblup", locals())
         from scipy import stats
@@ -217,6 +228,7 @@ class UnitLevel:
                 [pl.col(area_col), pl.col(y), pl.col(_ROW)]
                 + feature_exprs
                 + ([pl.col(unit_id)] if unit_id else [])
+                + ([pl.col(weights).alias(_WEIGHT)] if weights else [])
             )
             df_sample_lazy = _standardize_area_col(df_sample_lazy, area_col)
 
@@ -231,6 +243,12 @@ class UnitLevel:
         if df_sample.height == 0:
             raise ModelError(title="Empty dataset", detail="Dataset empty after dropping nulls.")
 
+        w_vec = df_sample[_WEIGHT].to_numpy().astype(float) if weights else None
+        if w_vec is not None and not (np.isfinite(w_vec) & (w_vec > 0)).all():
+            raise ModelError(
+                title="Invalid survey weights",
+                detail=f"{weights!r} must be positive and finite for every sampled unit.",
+            )
         y_vec = df_sample[y].to_numpy()
         area_vec = df_sample[area_col].to_numpy()
         X_raw = covariate_matrix(df_sample, feature_names)
@@ -315,7 +333,25 @@ class UnitLevel:
         )
 
         beta_hat, beta_cov = np.array(beta_hat), np.array(beta_cov)
-        beta_se = np.sqrt(np.diag(beta_cov))
+
+        # Predictions use the weighted beta; diagnostics stay on the unweighted model.
+        beta_pred, beta_pred_cov = beta_hat, beta_cov
+        if w_vec is not None:
+            beta_pred, u_smp, _ = _pseudo(
+                y_vec,
+                X_mat_raw,
+                w_vec,
+                area_indices,
+                n_areas,
+                bucket(X_mat_raw.shape[1], 4),
+                sigma_e_raw**2,
+                sigma_u_raw**2,
+            )
+            moments = pseudo_moments(
+                X_mat_raw, w_vec, area_indices, n_areas, sigma_e_raw**2, sigma_u_raw**2
+            )
+            beta_pred_cov = moments.beta_cov
+        beta_se = np.sqrt(np.diag(beta_pred_cov))
 
         try:
             lf_pop = pop_data.lazy().select(
@@ -417,8 +453,12 @@ class UnitLevel:
         gamma_i = sigma_u_raw**2 / (sigma_u_raw**2 + sigma_e_raw**2 / np.maximum(n_i, 1.0))
         gamma_i[n_i == 0] = 0.0
 
-        resid_s = y_bar_s - X_smp_means @ beta_hat
-        u_hat = gamma_i * resid_s
+        if w_vec is None:
+            u_hat = gamma_i * (y_bar_s - X_smp_means @ beta_hat)
+        else:
+            position = {a: i for i, a in enumerate(unique_areas)}
+            area_of = np.array([position.get(a, -1) for a in pop_areas])
+            u_hat = np.append(u_smp, 0.0)[area_of]
         if exact:
             if np.any(n_i > N_i):
                 raise ModelError(
@@ -431,11 +471,11 @@ class UnitLevel:
             f_i = n_i / N_i
             eblup_est = (
                 f_i * y_bar_s
-                + (X_pop_means - f_i[:, None] * X_smp_means) @ beta_hat
+                + (X_pop_means - f_i[:, None] * X_smp_means) @ beta_pred
                 + (1.0 - f_i) * u_hat
             )
         else:
-            eblup_est = X_pop_means @ beta_hat + u_hat
+            eblup_est = X_pop_means @ beta_pred + u_hat
 
         mse_est = np.zeros(n_pop_areas)
 
@@ -476,6 +516,7 @@ class UnitLevel:
             n_cols_smp = len(feature_names) + (1 if intercept else 0)
             X_smp_padded = np.zeros((n_smp, max_n_smp, n_cols_smp))
             mask_smp = np.zeros((n_smp, max_n_smp))
+            w_smp = np.zeros((n_smp, max_n_smp)) if weights else None
 
             for i, mat in enumerate(smp_matrices):
                 ct = smp_counts[i]
@@ -484,6 +525,8 @@ class UnitLevel:
                         np.column_stack((np.ones(ct), mat)) if intercept else mat
                     )
                     mask_smp[i, :ct] = 1.0
+                    if weights:
+                        w_smp[i, :ct] = sample_groups[(unique_areas[i],)][_WEIGHT].to_numpy()
 
             mse_vals = mse_bootstrap_bhf(
                 rng_key,
@@ -493,12 +536,13 @@ class UnitLevel:
                 jnp.array(X_pop_means),
                 jnp.array(N_i_for_boot),
                 jnp.array(smp_area_idx_in_pop),
-                jnp.array(beta_hat),
+                jnp.array(beta_pred),
                 sigma_u_raw,
                 sigma_e_raw,
                 progress_bar=progress_bar,
                 has_intercept=intercept,
                 exact=exact,
+                w_smp=None if w_smp is None else jnp.array(w_smp),
             )
             mse_est = np.array(mse_vals)
 
@@ -524,19 +568,43 @@ class UnitLevel:
                     out=np.zeros_like(X_pop_means),
                     where=unsampled[:, None] > 0,
                 )
-            mse_vals = analytical_mse_bhf(
-                sigma_u_raw**2,
-                sigma_e_raw**2,
-                jnp.array(beta_cov),
-                jnp.array(X_target),
-                jnp.array(n_i),
-                var_cov_params=var_cov_params,
-                X_smp_means=jnp.array(X_smp_means),
-            )
+            finite = not exact and np.max(N_i_for_boot) > 1.0
+            if w_vec is None:
+                mse_vals = analytical_mse_bhf(
+                    sigma_u_raw**2,
+                    sigma_e_raw**2,
+                    jnp.array(beta_cov),
+                    jnp.array(X_target),
+                    jnp.array(n_i),
+                    var_cov_params=var_cov_params,
+                    X_smp_means=jnp.array(X_smp_means),
+                )
+            else:
+                var_bias = None
+                if method == "ML":
+                    var_bias = variance_components_bias_ml(
+                        X_mat_raw,
+                        area_indices,
+                        n_areas,
+                        sigma_e_raw**2,
+                        sigma_u_raw**2,
+                        beta_cov,
+                        var_cov_params,
+                    )
+                mse_vals = analytical_mse_pseudo(
+                    moments,
+                    sigma_e_raw**2,
+                    sigma_u_raw**2,
+                    var_cov_params,
+                    X_target,
+                    area_of,
+                    N=N_i if finite else None,
+                    var_bias=var_bias,
+                )
             mse_est = unsampled**2 * np.array(mse_vals)
             if exact:
                 mse_est = mse_est + (N_i - n_i) * sigma_e_raw**2 / N_i**2
-            elif np.max(N_i_for_boot) > 1.0:
+            elif finite and w_vec is None:
                 # With known sizes the target is the finite population mean, as in the
                 # bootstrap: its unit errors add sigma_e^2 / N, less what the sample shares.
                 f_i = n_i / N_i
@@ -587,14 +655,14 @@ class UnitLevel:
         fe = [
             FixedEffect(
                 term=name,
-                est=float(beta_hat[i]),
+                est=float(beta_pred[i]),
                 se=float(beta_se[i]),
-                t_score=float(beta_hat[i] / beta_se[i]) if beta_se[i] > 0 else 0.0,
-                p_value=float(2 * (1 - stats.norm.cdf(abs(beta_hat[i] / beta_se[i]))))
+                t_score=float(beta_pred[i] / beta_se[i]) if beta_se[i] > 0 else 0.0,
+                p_value=float(2 * (1 - stats.norm.cdf(abs(beta_pred[i] / beta_se[i]))))
                 if beta_se[i] > 0
                 else 1.0,
-                lci=float(beta_hat[i] - 1.96 * beta_se[i]),
-                uci=float(beta_hat[i] + 1.96 * beta_se[i]),
+                lci=float(beta_pred[i] - 1.96 * beta_se[i]),
+                uci=float(beta_pred[i] + 1.96 * beta_se[i]),
             )
             for i, name in enumerate(final_feature_names)
         ]
@@ -602,7 +670,7 @@ class UnitLevel:
         results = SAEResults(
             level="Unit Level",
             y=y,
-            model_type=f"BHF (EBLUP) - MSE: {mse_type.title()}",
+            model_type=f"BHF (EBLUP{', weighted' if weights else ''}) - MSE: {mse_type.title()}",
             stats=SAEStats(
                 method=method,
                 n_obs=n_obs,
