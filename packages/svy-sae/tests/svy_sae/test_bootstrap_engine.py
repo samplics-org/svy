@@ -1,0 +1,75 @@
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+
+from svy_sae.kernels.bootstrap import BootstrapModel, _run_batch, bootstrap_mse
+
+
+# Replicate i has key (i, 0) and errors (i + 1, -2 (i + 1)); every third one fails.
+def _simulate(params, key, data, options):
+    return jnp.array([-1.0, 2.0]), key[0] * params
+
+
+def _refit(y, data, options):
+    return data["slope"] * y, y % 3 != 0
+
+
+VECTORIZED = BootstrapModel(_simulate, _refit, vectorize=True)
+ONE_BY_ONE = BootstrapModel(_simulate, _refit, vectorize=False)
+MODELS = pytest.mark.parametrize("model", [VECTORIZED, ONE_BY_ONE], ids=["vmap", "threads"])
+
+
+def _run(model, n_reps, batch_size, **kwargs):
+    keys = np.zeros((n_reps, 2), dtype=np.uint32)
+    keys[:, 0] = np.arange(1, n_reps + 1)
+    data = {"slope": np.array([1.0, -2.0])}
+    return bootstrap_mse(model, 1.0, data, None, keys, batch_size=batch_size, **kwargs)
+
+
+@MODELS
+@pytest.mark.parametrize("batch_size", [1, 4, 100])
+@pytest.mark.parametrize("n_reps", [1, 3, 4, 5, 12])
+def test_mean_squared_error_and_failures_match_the_hand_calculation(model, n_reps, batch_size):
+    mse, n_failed = _run(model, n_reps, batch_size)
+    mean_sq = sum((i + 1) ** 2 for i in range(1, n_reps + 1)) / n_reps
+    np.testing.assert_allclose(mse, [mean_sq, 4 * mean_sq], rtol=1e-14)
+    assert n_failed == n_reps // 3
+
+
+@MODELS
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
+def test_no_replicates_gives_nan_not_zero(model):
+    mse, n_failed = _run(model, 0, 4)
+    np.testing.assert_array_equal(mse, [np.nan, np.nan])
+    assert n_failed == 0
+
+
+@MODELS
+def test_any_number_of_replicates_shares_one_compilation(model):
+    _run(model, 4, 4)
+    compiled = _run_batch._cache_size()
+    for n_reps in (1, 5, 11):
+        _run(model, n_reps, 4)
+    assert _run_batch._cache_size() == compiled
+
+
+def test_padding_is_not_refitted_when_replicates_run_one_by_one():
+    refits = []
+
+    def refit(y, data, options):
+        jax.debug.callback(lambda value: refits.append(float(value)), y)
+        return _refit(y, data, options)
+
+    _run(BootstrapModel(_simulate, refit, vectorize=False), 5, 4)
+    jax.effects_barrier()
+    assert sorted(refits) == [1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+@MODELS
+def test_progress_counts_replicates_not_padding(model, monkeypatch, capsys):
+    monkeypatch.setattr("svy_sae.kernels._progress._DELAY", 0.0)
+    _run(model, 5, 4, progress="toy bootstrap")
+    err = capsys.readouterr().err
+    assert "toy bootstrap" in err
+    assert "5/5" in err
