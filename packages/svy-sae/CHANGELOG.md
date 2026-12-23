@@ -59,6 +59,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   errors and the share of them in the sample, an error of the order of the
   sampling fraction: under 0.5% on cornsoybean, but 54% too high on average at
   sampling fractions of 18% to 62%. Without sizes it still targets the area mean.
+- **`eblup`'s analytical MSE with `method="ml"` corrects for the bias of the ML
+  variance estimates**, as `fh` does. It was too low: it rises by 10% on average for
+  corn and 7% for soybeans over the 12 counties of cornsoybean. REML fits, the
+  default, and all estimates are unchanged.
 - **`fh`'s bootstrap MSE is right for out-of-sample areas.** Their simulated true
   values reused the random numbers of the sampled areas' sampling errors, so the
   MSE came out too low or too high depending on the covariates: from 9% too low to
