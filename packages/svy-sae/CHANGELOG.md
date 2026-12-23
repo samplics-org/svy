@@ -46,6 +46,11 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   15% too high over ten districts left out of emdi's eusilcA example, and further
   off with fewer sampled areas. MSEs of sampled areas do not change for a given
   seed, nor do any estimates.
+- **`fh`'s MSE with `random=AR1()` or `Dynamic()` and `method="ml"` corrects for the
+  bias of the ML variance estimates**, as it already did without time effects. It
+  rises by about 1% with 40 to 60 areas, and by 4% on average on the 11 areas and 3
+  periods of R's `spacetime` data. R's `sae2` leaves the term out. REML fits and
+  all estimates are unchanged.
 - **`ebp` estimates the Box–Cox λ by REML of the transform scaled by the geometric
   mean**, the criterion of the data-driven transformations literature and of R's
   `emdi::ebp`, and to a tolerance of 1e-7 instead of 1e-3. Its own criterion

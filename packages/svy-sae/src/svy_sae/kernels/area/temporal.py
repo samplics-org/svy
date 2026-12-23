@@ -135,7 +135,7 @@ def _derivatives(T, sigma_u2, sigma_v2, rho, dynamic):
 
 
 def mse_temporal(X, D, sigma_u2, sigma_v2, rho, method="REML", dynamic=False, rho_fixed=False):
-    """Prasad-Rao MSE g1 + g2 + 2 g3 with the expected information.
+    """Prasad-Rao MSE g1 + g2 + 2 g3 with the expected information, less the bias of g1 under ML.
 
     Returns the MSE (m, T), the covariance of beta, and the inverse information for
     (sigma_u^2, sigma_v^2, rho), without rho when it is fixed.
@@ -177,4 +177,9 @@ def mse_temporal(X, D, sigma_u2, sigma_v2, rho, method="REML", dynamic=False, rh
         for i in range(q)
         for j in range(q)
     )
-    return g1 + g2 + 2 * g3, Q, info_inv
+    mse = g1 + g2 + 2 * g3
+    if method.upper() == "ML":
+        # Second-order bias of the ML estimates, times the gradient of g1; REML has none.
+        bias = -0.5 * info_inv @ [np.trace(Q @ M) for M in XAX]
+        mse = mse - sum(b * np.einsum("dta,ab,dtb->dt", DVi, A, DVi) for b, A in zip(bias, dV))
+    return mse, Q, info_inv
