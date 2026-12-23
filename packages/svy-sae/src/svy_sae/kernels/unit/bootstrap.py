@@ -125,6 +125,7 @@ def _run_bootstrap_bhf_batch(
     infinite_pop,
     has_intercept=True,
     exact=False,
+    w_smp=None,
 ):
     batch_size = keys.shape[0]
     n_pop_areas = X_pop_means.shape[0]
@@ -208,9 +209,13 @@ def _run_bootstrap_bhf_batch(
         n_safe = jnp.maximum(n_i_const, 1.0)
         y_bar_s = jnp.sum(i_y_smp * mask_smp, axis=1) / n_safe
         X_bar_s = sum_X_const / n_safe[:, None]
-        resid_s = y_bar_s - X_bar_s @ i_beta
-        gamma_i = i_su**2 / (i_su**2 + i_se**2 / n_safe)
-        u_hat_s = gamma_i * resid_s
+        if w_smp is None:
+            gamma_i = i_su**2 / (i_su**2 + i_se**2 / n_safe)
+            u_hat_s = gamma_i * (y_bar_s - X_bar_s @ i_beta)
+        else:
+            i_beta, u_hat_s, _ = pseudo_eblup(
+                i_y_smp, X_smp_padded, mask_smp, w_smp, i_se**2, i_su**2
+            )
         u_hat_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(u_hat_s, mode="drop")
         if not exact:
             return (X_pop_means @ i_beta) + u_hat_pop
@@ -417,6 +422,7 @@ def mse_bootstrap_bhf(
     progress_bar=True,
     has_intercept=True,
     exact=False,
+    w_smp=None,  # survey weights in the sample layout: the pseudo-EBLUP
 ) -> jnp.ndarray:
     p = X_smp_padded.shape[-1]
     if batch_size is None:
@@ -471,6 +477,7 @@ def mse_bootstrap_bhf(
             infinite_pop=infinite_pop,
             has_intercept=has_intercept,
             exact=exact,
+            w_smp=w_smp,
         )
         batch_res = batch_res.block_until_ready()
 
