@@ -6,8 +6,10 @@
 # rho is estimated, or fixed at 1. PRECISION is tightened so the references sit at the optimum.
 # With rho fixed, sae2's MSE and standard errors still count it as estimated, so those come
 # from the full covariance matrix of all areas and periods below.
+# Under ML, sae2's MSE lacks the term for the bias of the variance estimates, added here.
 suppressMessages(library(sae2))
 dir <- "tests/svy_sae/data"
+source(file.path(dir, "temporal_ml_bias.R"))
 
 set.seed(20261223)
 D <- 40; nt <- 6
@@ -63,6 +65,16 @@ for (name in names(panels)) for (method in c("REML", "ML")) for (fixed in c(FALS
     known <- known_rho(df, vc["sig2_u", "estimate"], vc["sig2_v", "estimate"], method)
     mse <- known$mse
     se <- c(known$se, NA)
+  }
+  if (method == "ML") {
+    T <- length(unique(df$time))
+    G <- function(d) {
+      rho <- if (fixed) 1 else d[3]
+      L <- outer(seq_len(T), seq_len(T), function(s, t) (t > 1 & s >= t) * rho^pmax(s - t, 0))
+      d[1] * L %*% t(L) + d[2] * outer(rho^(seq_len(T) - 1), rho^(seq_len(T) - 1))
+    }
+    delta <- vc[c("sig2_u", "sig2_v", if (!fixed) "rho"), "estimate"]
+    mse <- mse + ml_bias_term(cbind(1, df$x1, df$x2), df$vardir, T, G, delta)
   }
   rows[[length(rows) + 1]] <- data.frame(
     dataset = name, method = method, rho_fixed = fixed, row = seq_len(nrow(df)),

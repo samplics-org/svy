@@ -3,8 +3,10 @@
 #
 # Two panels: sae's spacetime (11 areas x 3 periods) and one simulated from the
 # Rao-Yu model (60 x 5). PRECISION is tightened so the references sit at the optimum.
+# Under ML, sae2's MSE lacks the term for the bias of the variance estimates, added here.
 suppressMessages({library(sae2); library(sae)})
 dir <- "tests/svy_sae/data"
+source(file.path(dir, "temporal_ml_bias.R"))
 
 data(spacetime)
 spacetime <- spacetime[order(spacetime$Area, spacetime$Time), ]
@@ -32,9 +34,18 @@ add <- function(name, df, f, var, n_area, n_time) {
                  MAXITER = 1000, PRECISION = 1e-10, data = df)
     vc <- r$fit$estvarcomp
     co <- r$fit$estcoef
+    mse <- r$eblup.mse
+    if (method == "ML") {
+      G <- function(d) {
+        lag <- abs(outer(seq_len(n_time), seq_len(n_time), "-"))
+        d[1] * d[3]^lag / (1 - d[3]^2) + d[2]
+      }
+      delta <- vc[c("sig2_u", "sig2_v", "rho"), "estimate"]
+      mse <- mse + ml_bias_term(model.matrix(f, df), df[[var]], n_time, G, delta)
+    }
     fits[[paste(name, method)]] <<- data.frame(
       dataset = name, method = method, row = seq_len(nrow(df)),
-      eblup = r$eblup, mse = r$eblup.mse,
+      eblup = r$eblup, mse = mse,
       sig_u = vc["sig2_u", "estimate"], sig_v = vc["sig2_v", "estimate"], rho = vc["rho", "estimate"],
       se_sig_u = vc["sig2_u", "std.error"], se_sig_v = vc["sig2_v", "std.error"],
       se_rho = vc["rho", "std.error"],
