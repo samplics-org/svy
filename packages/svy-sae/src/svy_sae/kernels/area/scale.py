@@ -53,7 +53,7 @@ def expected_inverse(kind: str, m, s2):
 
 
 def backtransform(kind: str, method: str, m, s2):
-    """Point estimate on the original scale; `crude` is applied by the caller."""
+    """Point estimate on the original scale; for `crude`, `s2` is the analytical MSE."""
     if method == "naive":
         return naive(kind, m)
     return expected_inverse(kind, m, s2)

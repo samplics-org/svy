@@ -35,8 +35,8 @@ class LogTransform:
     ----------
     backtransform
         "bc", the Slud-Maiti correction, is the mean of the exponentiated area value
-        given the data; "crude" adds half the log-scale MSE before exponentiating,
-        and needs the analytical MSE; "naive" exponentiates the estimate.
+        given the data; "crude" adds half the analytical log-scale MSE before
+        exponentiating; "naive" exponentiates the estimate.
     """
 
     backtransform: Literal["bc", "crude", "naive"] = "bc"

@@ -180,6 +180,59 @@ def test_slud_maiti_is_unbiased_under_ml():
     assert abs((got / truth).mean() - 1) < 0.02
 
 
+@pytest.fixture(scope="module")
+def few_areas():
+    # Twelve sampled areas and three without a direct estimate; crude_bootstrap_reference.R.
+    return pl.read_csv(DATA_DIR / "crude_sim.csv")
+
+
+def _fit_few(few_areas, backtransform="crude", **kw):
+    return AreaLevel(few_areas.drop_nulls()).fh(
+        y="y", x="x", area="area", variance="v", pop_data=few_areas.select("area", "x"),
+        transformation=LogTransform(backtransform=backtransform), **kw,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("method", ["reml", "ml"])
+def test_crude_bootstrap_mse_matches_an_r_bootstrap(few_areas, method):
+    ref = pl.read_csv(DATA_DIR / "crude_bootstrap_reference.csv").filter(
+        pl.col("method") == method
+    )
+    n_reps = 4000
+    mse = {}
+    for bt in ("crude", "bc"):
+        res = _fit_few(few_areas, bt, method=method, mse="bootstrap", n_reps=n_reps, rng=4)
+        preds = res.to_polars("predictions").filter(pl.col("area").is_in(ref["area"].implode()))
+        mse[bt] = preds.sort("area")["mse"]
+    # Two independent Monte Carlo means: R's standard error, and ours scaled to n_reps.
+    scale = np.sqrt(1 + ref["reps"][0] / n_reps)
+    z = (mse["crude"] - ref["mse"]) / (ref["mse_se"] * scale)
+    assert z.abs().max() < 5
+    # Same draws for both, so the excess over bc is measured far more precisely than the MSE.
+    z = (mse["crude"] - mse["bc"] - ref["excess"]) / (ref["excess_se"] * scale)
+    assert z.abs().max() < 5
+
+
+@pytest.mark.parametrize("method", ["reml", "ml"])
+def test_crude_estimates_do_not_depend_on_the_mse(few_areas, method):
+    analytical = _fit_few(few_areas, method=method)
+    boot = _fit_few(few_areas, method=method, mse="bootstrap", n_reps=2, rng=1)
+    assert boot.model_type == "Fay-Herriot, log (crude) (MSE: Bootstrap)"
+    a, b = (r.to_polars("predictions").sort("area")["pred"] for r in (analytical, boot))
+    assert len(b) == 15
+    np.testing.assert_array_equal(a, b)
+
+
+def test_crude_bootstrap_mse_is_finite_with_no_area_variance(few_areas):
+    flat = few_areas.with_columns(
+        y=pl.when(pl.col("y").is_not_null()).then((1 + 0.5 * pl.col("x")).exp())
+    )
+    res = _fit_few(flat, mse="bootstrap", n_reps=200, rng=1)
+    assert res.component("area").est < 1e-6
+    mse = res.to_polars("predictions")["mse"]
+    assert mse.is_finite().all() and (mse > 0).all()
+
+
 @pytest.mark.parametrize("kind", ["log", "arcsin", "logit"])
 @pytest.mark.parametrize("m, s2", [(-0.4, 0.3), (0.2, 1e-4), (0.7, 0.05), (1.4, 0.8), (2.5, 4.0)])
 def test_expected_inverse_matches_quadrature(kind, m, s2):
@@ -317,12 +370,6 @@ def test_slud_maiti_rejects_out_of_sample_areas(smp, pop):
     with pytest.raises(UsageError, match="covers sampled areas only") as e:
         _fit(smp, pop, MEAN, "log", ["Amstetten"], method="ml")
     _usage(e.value, "mse", "analytical", "bootstrap")
-
-
-def test_crude_has_no_bootstrap(smp, pop):
-    with pytest.raises(UsageError, match="defined only with that MSE") as e:
-        _fit(smp, pop, MEAN, LogTransform(backtransform="crude"), mse="bootstrap")
-    _usage(e.value, "mse", "bootstrap", "analytical")
 
 
 def test_model_type_names_the_transformation(smp, pop):
