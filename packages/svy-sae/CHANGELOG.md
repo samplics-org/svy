@@ -62,6 +62,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the level gives this too, and fitting `log(y)` removes it. The estimates and their
   MSE are unchanged.
 
+### Changed
+
+- **svy-sae needs svy 2026.2 or later.**
+
 ### Fixed
 
 - **`eblup`'s analytical MSE targets the finite population mean when area sizes
