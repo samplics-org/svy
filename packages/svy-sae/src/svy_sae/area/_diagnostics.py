@@ -180,19 +180,38 @@ def _corr_test(name: str, resid: np.ndarray, other: np.ndarray) -> DiagTest:
 
 def _vif(X: np.ndarray, covariates: list[tuple[int, str]]) -> list[DiagTest]:
     """Variance inflation factor 1 / (1 - R^2) of each covariate on the others."""
-    columns = [j for j, _ in covariates]
-    tests = []
-    for j, name in covariates:
-        x = X[:, j]
-        if np.ptp(x) == 0:
-            tests.append(DiagTest(f"vif_{name}", "covariates", None))
-            continue
-        others = np.column_stack([np.ones(len(x))] + [X[:, k] for k in columns if k != j])
-        resid = x - others @ np.linalg.lstsq(others, x, rcond=None)[0]
-        unexplained = (resid @ resid) / ((x - x.mean()) ** 2).sum()
-        vif = 1 / unexplained if unexplained > 1e-12 else float("inf")
-        tests.append(DiagTest(f"vif_{name}", "covariates", float(vif)))
-    return tests
+    if not covariates:
+        return []
+    cols = [j for j, _ in covariates]
+    sub = X[:, cols]
+    varying = np.ptp(sub, axis=0) > 0
+    k = int(varying.sum())
+    vifs = np.full(len(covariates), np.nan)
+    if k == 1:
+        vifs[varying] = 1.0
+    elif k > 1:
+        Xc = sub[:, varying]
+        Xc = Xc - Xc.mean(axis=0)
+        norms = np.linalg.norm(Xc, axis=0)
+        corr = (Xc / norms).T @ (Xc / norms)
+        # Inverse correlation matrix gives all VIFs in O(N p^2 + p^3); fall back to
+        # per-column lstsq only when near-singular so collinearity reports exact inf.
+        if np.linalg.cond(corr) < 1e10:
+            vifs[varying] = np.diag(np.linalg.inv(corr))
+        else:
+            var_idx = np.flatnonzero(varying)
+            ones = np.ones((X.shape[0], 1))
+            for idx in var_idx:
+                j = cols[idx]
+                x = X[:, j]
+                others = np.hstack([ones, X[:, [c for c in cols if c != j]]])
+                resid = x - others @ np.linalg.lstsq(others, x, rcond=None)[0]
+                unexplained = (resid @ resid) / ((x - x.mean()) ** 2).sum()
+                vifs[idx] = 1 / unexplained if unexplained > 1e-12 else float("inf")
+    return [
+        DiagTest(f"vif_{name}", "covariates", None if not varying[i] else float(vifs[i]))
+        for i, (_, name) in enumerate(covariates)
+    ]
 
 
 def _collinearity(d: Diagnostics, vif_max: float) -> list[Finding]:

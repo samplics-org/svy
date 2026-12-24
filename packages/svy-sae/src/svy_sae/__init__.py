@@ -7,11 +7,18 @@ from typing import TYPE_CHECKING
 
 # Set through the environment rather than `jax.config` so that importing svy_sae does not
 # import JAX (public names resolve lazily); JAX reads them when it is first imported.
-_CACHE_DIR = Path.home() / ".cache" / "svy_sae" / "jax_cache"
-_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-
 os.environ.setdefault("JAX_ENABLE_X64", "1")
-os.environ.setdefault("JAX_COMPILATION_CACHE_DIR", str(_CACHE_DIR))
+
+if "JAX_COMPILATION_CACHE_DIR" not in os.environ:
+    try:
+        _cache_root = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+        _cache_dir = _cache_root / "svy_sae" / "jax_cache"
+        if not _cache_dir.is_symlink():
+            _cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not _cache_dir.is_symlink():
+                os.environ["JAX_COMPILATION_CACHE_DIR"] = str(_cache_dir)
+    except (OSError, RuntimeError):
+        pass
 
 # JAX caches only computations slower to compile than this (default 1 s); our kernels
 # are many and small, so the default would cache none of them.

@@ -1,10 +1,13 @@
+import math
+
 from typing import List, Sequence, Tuple, Union
 
 import numpy as np
 import polars as pl
 
 from svy.core.terms import Cat, Feature
-from svy.errors import ModelError
+from svy.errors import ModelError, UsageError
+from svy.utils import seed_from_rng
 
 
 def resolve_model_features(
@@ -87,6 +90,63 @@ def optimization_failed() -> ModelError:
         detail="The optimizer did not converge, so the variance components are unreliable.",
         hint="Raise max_iter, rescale the outcome, or drop collinear covariates.",
     )
+
+
+def check_control_params(
+    *,
+    tol: float,
+    max_iter: int,
+    n_reps: int | None = None,
+    min_reps: int = 1,
+    n_mc: int | None = None,
+) -> None:
+    """Validate optimizer and simulation counts before entering compiled kernels."""
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not (math.isfinite(tol) and tol > 0):
+        raise UsageError(
+            title="Invalid tolerance",
+            detail=f"tol must be positive and finite, got {tol!r}.",
+            param="tol",
+        )
+    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 0:
+        raise UsageError(
+            title="Invalid max_iter",
+            detail=f"max_iter must be a non-negative integer, got {max_iter!r}.",
+            param="max_iter",
+        )
+    if n_reps is not None and (
+        isinstance(n_reps, bool) or not isinstance(n_reps, int) or n_reps < min_reps
+    ):
+        raise UsageError(
+            title="Invalid n_reps",
+            detail=f"n_reps must be an integer >= {min_reps}, got {n_reps!r}.",
+            param="n_reps",
+        )
+    if n_mc is not None and (isinstance(n_mc, bool) or not isinstance(n_mc, int) or n_mc < 1):
+        raise UsageError(
+            title="Invalid n_mc",
+            detail=f"n_mc must be a positive integer, got {n_mc!r}.",
+            param="n_mc",
+        )
+
+
+def resolve_seed(rng) -> int:
+    """Return a 32-bit unsigned seed for JAX, avoiding legacy global NumPy RNG state."""
+    if rng is None:
+        return int(np.random.default_rng().integers(0, 2**31))
+    if isinstance(rng, bool):
+        raise UsageError(
+            title="Invalid rng",
+            detail=f"rng cannot be a bool, got {rng!r}.",
+            param="rng",
+        )
+    seed = seed_from_rng(rng)
+    if seed is None or not (0 <= seed < 2**32):
+        raise UsageError(
+            title="Invalid rng seed",
+            detail=f"rng seed must be in [0, 2**32 - 1], got {seed!r}.",
+            param="rng",
+        )
+    return int(seed)
 
 
 def sort_predictions(predictions):

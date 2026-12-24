@@ -60,7 +60,15 @@ def coordinate_pairs(frame, area, x, y, k, distance, by, power, lonlat):
         i_idx = np.repeat(np.arange(n), k)
         j_idx = np.concatenate(rows)
     else:
-        r = 2 * np.sin(distance / (2 * EARTH_RADIUS_KM)) if lonlat else distance
+        if lonlat:
+            # Past pi * R every pair on the sphere is within the antipodal chord of 2.
+            r = (
+                2.0
+                if distance >= np.pi * EARTH_RADIUS_KM
+                else 2 * np.sin(distance / (2 * EARTH_RADIUS_KM))
+            )
+        else:
+            r = distance
         pairs = np.array(sorted(tree.query_pairs(r)), dtype=int).reshape(-1, 2)
         i_idx = np.concatenate([pairs[:, 0], pairs[:, 1]])
         j_idx = np.concatenate([pairs[:, 1], pairs[:, 0]])

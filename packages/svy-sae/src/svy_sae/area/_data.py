@@ -135,7 +135,7 @@ def _assemble_frames(data_lf, pop_data, keys, value_cols, raw_cols, drop_nulls):
     sources = dict(
         n_data=df_data.height,
         n_pop=df_pop.height,
-        n_both=df_pop.height - df_pop.join(df_data.select(keys), on=keys, how="anti").height,
+        n_both=df_pop.height - df_out.height,
         from_data=from_data,
         from_pop=from_pop,
         shadowed=[c for c in from_data if c in pop_schema],

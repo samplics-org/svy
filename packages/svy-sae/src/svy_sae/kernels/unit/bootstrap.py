@@ -10,8 +10,8 @@ import numpy as np
 
 from svy_sae.kernels._progress import progress_iterator
 from svy_sae.kernels.unit.boxcox import inverse_transform
-from svy_sae.kernels.unit.ebp import simulate_ebp_padded
-from svy_sae.kernels.unit.pseudo import pseudo_eblup
+from svy_sae.kernels.unit.ebp import eval_indicators, simulate_ebp_padded
+from svy_sae.kernels.unit.pseudo import pseudo_design_stats, pseudo_eblup_from_stats
 
 
 log = logging.getLogger(__name__)
@@ -25,7 +25,10 @@ _BOOTSTRAP_BYTES_BUDGET = 64 * 1024 * 1024
 
 def _bootstrap_batch_size(n_areas: int, max_n: int, n_reps: int, n_mc: int = 1) -> int:
     """Replicates to hold at once; `n_mc` is the EBP's inner draws per replicate (1 for BHF)."""
-    per_rep = max(n_areas * max_n * 8 * max(n_mc, 1), 1)
+    cells = max(n_areas * max_n, 1)
+    # EBP's inner simulation already chunks n_mc in float32; cap the per-rep multiplier
+    # so large n_mc does not collapse batch_size to 1 on modest censuses.
+    per_rep = max(cells * 4 * min(max(n_mc, 1), 8), cells * 8)
     fits = max(1, _BOOTSTRAP_BYTES_BUDGET // per_rep)
     # n_reps can be 0 when the caller wants point estimates without a bootstrap
     # MSE; the batch size still divides into a batch count, so it must not be.
@@ -42,13 +45,9 @@ def precompute_design_stats(X_smp_padded, mask_smp):
 
 
 def fit_lmm_reml_newton_batched(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, max_iter=8):
-    batch_size = init_params.shape[0]
     # Padded covariates are all-zero columns: a unit diagonal there keeps the
     # Cholesky defined, their beta 0 and the log-determinant unchanged.
     pad_diag = jnp.diag(jnp.where(jnp.diag(Xt_X) > 0, 0.0, 1.0))
-    Xt_X_b = jnp.repeat(Xt_X[None, ...], batch_size, axis=0)
-    sum_X_b = jnp.repeat(sum_X[None, ...], batch_size, axis=0)
-    n_i_b = jnp.repeat(n_i[None, :], batch_size, axis=0)
 
     def gls(theta, Xt_y_i, Xt_X_i, sum_X_i, sum_y_i, n_i_counts):
         sigma_e = jnp.exp(jnp.clip(theta[0], -10, 10))
@@ -57,10 +56,9 @@ def fit_lmm_reml_newton_batched(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum,
         denom = var_e + n_i_counts * var_u
         factor = var_u / (var_e * denom + 1e-10)
 
-        term_y = jnp.einsum("i,ij,i->j", factor, sum_X_i, sum_y_i)
-        Xt_Vinv_y = (Xt_y_i / var_e) - term_y
-        term_X = jnp.einsum("i,ij,ik->jk", factor, sum_X_i, sum_X_i)
-        Xt_Vinv_X = (Xt_X_i / var_e) - term_X + pad_diag
+        scaled_sum_X = sum_X_i * factor[:, None]
+        Xt_Vinv_y = (Xt_y_i / var_e) - (scaled_sum_X.T @ sum_y_i)
+        Xt_Vinv_X = (Xt_X_i / var_e) - (scaled_sum_X.T @ sum_X_i) + pad_diag
         return var_e, denom, factor, Xt_Vinv_y, jla.cho_factor(Xt_Vinv_X)
 
     def single_nll(theta, Xt_y_i, Xt_X_i, sum_X_i, sum_y_i, n_i_counts, y_sq_sum_i):
@@ -81,13 +79,20 @@ def fit_lmm_reml_newton_batched(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum,
         return 0.5 * (log_det_V + log_det_XtVinvX + rss)
 
     grad_fn = jax.grad(single_nll)
-    hess_fn = jax.hessian(single_nll)
-    batch_grad = jax.vmap(grad_fn)
-    batch_hess = jax.vmap(hess_fn)
+    e0, e1 = jnp.array([1.0, 0.0]), jnp.array([0.0, 1.0])
+
+    def grad_and_hess(theta, Xt_y_i, Xt_X_i, sum_X_i, sum_y_i, n_i_counts, y_sq_sum_i):
+        # Single linearized pass gives both g and H without computing grad twice.
+        g, jvp_fn = jax.linearize(
+            lambda t: grad_fn(t, Xt_y_i, Xt_X_i, sum_X_i, sum_y_i, n_i_counts, y_sq_sum_i),
+            theta,
+        )
+        return g, jnp.stack([jvp_fn(e0), jvp_fn(e1)], axis=0)
+
+    batch_gh = jax.vmap(grad_and_hess, in_axes=(0, 0, None, None, 0, None, 0))
 
     def step(curr_params, _):
-        g = batch_grad(curr_params, Xt_y, Xt_X_b, sum_X_b, sum_y, n_i_b, y_sq_sum)
-        H = batch_hess(curr_params, Xt_y, Xt_X_b, sum_X_b, sum_y, n_i_b, y_sq_sum)
+        g, H = batch_gh(curr_params, Xt_y, Xt_X, sum_X, sum_y, n_i, y_sq_sum)
         H_damped = H + 1e-3 * jnp.eye(2)[None, :, :]
         delta = jnp.linalg.solve(H_damped, g[..., None]).squeeze(-1)
         # Damp per replicate: a batch-wide max lets one ill-conditioned replicate
@@ -103,11 +108,13 @@ def fit_lmm_reml_newton_batched(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum,
         *_, Xt_Vinv_y, L = gls(*args)
         return jla.cho_solve(L, Xt_Vinv_y)
 
-    final_betas = jax.vmap(get_beta)(final_params, Xt_y, Xt_X_b, sum_X_b, sum_y, n_i_b)
+    final_betas = jax.vmap(get_beta, in_axes=(0, 0, None, None, 0, None))(
+        final_params, Xt_y, Xt_X, sum_X, sum_y, n_i
+    )
     return final_betas, sigma_e, sigma_u
 
 
-@partial(jax.jit, static_argnames=("p", "has_intercept", "exact"))
+@partial(jax.jit, static_argnames=("has_intercept", "exact"))
 def _run_bootstrap_bhf_batch(
     keys,
     X_smp_padded,
@@ -121,7 +128,6 @@ def _run_bootstrap_bhf_batch(
     Xt_X_const,
     sum_X_const,
     n_i_const,
-    p,
     infinite_pop,
     has_intercept=True,
     exact=False,
@@ -130,6 +136,22 @@ def _run_bootstrap_bhf_batch(
     batch_size = keys.shape[0]
     n_pop_areas = X_pop_means.shape[0]
     n_smp_areas, max_n_smp, _ = X_smp_padded.shape
+
+    # Hoist replicate-invariant design quantities outside vmap.
+    pred_smp = jnp.einsum("ijk,k->ij", X_smp_padded, beta_hat)
+    fixed_part = jnp.einsum("ij,j->i", X_pop_means, beta_hat)
+    n_safe = jnp.maximum(n_i_const, 1.0)
+    X_bar_s = sum_X_const / n_safe[:, None]
+    n_i_pop_aligned = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(n_i_const, mode="drop")
+    N_minus_n = jnp.maximum(N_i - n_i_pop_aligned, 0.0)
+    sigma_rest = sigma_e / jnp.sqrt(jnp.maximum(N_minus_n, 1e-6))
+    f_i = n_i_pop_aligned / jnp.maximum(N_i, 1.0)
+    X_bar_pop = (
+        jnp.zeros_like(X_pop_means).at[smp_area_idx_in_pop].set(X_bar_s, mode="drop")
+        if exact
+        else None
+    )
+    p_stats = None if w_smp is None else pseudo_design_stats(X_smp_padded, mask_smp, w_smp)
 
     def gen_data_bhf(key_tuple):
         k_gen_u, k_gen_e, _ = key_tuple
@@ -142,23 +164,13 @@ def _run_bootstrap_bhf_batch(
         u_smp_star = jnp.where(
             smp_area_idx_in_pop < n_pop_areas, u_star[smp_area_idx_in_pop], u_own
         )
-        pred_smp = jnp.einsum("ijk,k->ij", X_smp_padded, beta_hat)
         y_smp = pred_smp + u_smp_star[:, None] + e_smp
 
-        fixed_part = jnp.einsum("ij,j->i", X_pop_means, beta_hat)
-
-        n_i_pop_aligned = (
-            jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(n_i_const, mode="drop")
-        )
-        e_bar_smp = jnp.sum(e_smp * mask_smp, axis=1) / jnp.maximum(n_i_const, 1.0)
+        e_bar_smp = jnp.sum(e_smp * mask_smp, axis=1) / n_safe
         e_bar_smp_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(e_bar_smp, mode="drop")
 
-        N_minus_n = jnp.maximum(N_i - n_i_pop_aligned, 0.0)
-        sigma_rest = sigma_e / jnp.sqrt(jnp.maximum(N_minus_n, 1e-6))
         e_bar_rest = jax.random.normal(k_e_rest, (n_pop_areas,)) * sigma_rest
         e_bar_rest = jnp.where(N_minus_n > 0, e_bar_rest, 0.0)
-
-        f_i = n_i_pop_aligned / jnp.maximum(N_i, 1.0)
 
         finite_mean = fixed_part + u_star + (f_i * e_bar_smp_pop + (1.0 - f_i) * e_bar_rest)
         infinite_mean = fixed_part + u_star
@@ -206,23 +218,16 @@ def _run_bootstrap_bhf_batch(
         beta_boot = beta_boot.at[:, 0].add(y_means)
 
     def calc_eblup(i_y_smp, i_beta, i_su, i_se):
-        n_safe = jnp.maximum(n_i_const, 1.0)
         y_bar_s = jnp.sum(i_y_smp * mask_smp, axis=1) / n_safe
-        X_bar_s = sum_X_const / n_safe[:, None]
-        if w_smp is None:
+        if p_stats is None:
             gamma_i = i_su**2 / (i_su**2 + i_se**2 / n_safe)
             u_hat_s = gamma_i * (y_bar_s - X_bar_s @ i_beta)
         else:
-            i_beta, u_hat_s, _ = pseudo_eblup(
-                i_y_smp, X_smp_padded, mask_smp, w_smp, i_se**2, i_su**2
-            )
+            i_beta, u_hat_s, _ = pseudo_eblup_from_stats(i_y_smp, p_stats, i_se**2, i_su**2)
         u_hat_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(u_hat_s, mode="drop")
         if not exact:
             return (X_pop_means @ i_beta) + u_hat_pop
-        to_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop]
-        f_i = to_pop.set(n_i_const, mode="drop") / jnp.maximum(N_i, 1.0)
-        y_bar_pop = to_pop.set(y_bar_s, mode="drop")
-        X_bar_pop = jnp.zeros_like(X_pop_means).at[smp_area_idx_in_pop].set(X_bar_s, mode="drop")
+        y_bar_pop = jnp.zeros(n_pop_areas).at[smp_area_idx_in_pop].set(y_bar_s, mode="drop")
         return (
             f_i * y_bar_pop
             + (X_pop_means - f_i[:, None] * X_bar_pop) @ i_beta
@@ -233,7 +238,7 @@ def _run_bootstrap_bhf_batch(
     return (batch_eblups - batch_true_means) ** 2
 
 
-@partial(jax.jit, static_argnames=("n_mc", "p", "indicator_fns", "transformation"))
+@partial(jax.jit, static_argnames=("n_mc", "indicator_fns", "transformation"))
 def _run_bootstrap_ebp_batch(
     keys,
     n_mc,
@@ -252,46 +257,44 @@ def _run_bootstrap_ebp_batch(
     Xt_X_const,
     sum_X_const,
     n_i_const,
-    p,
     indicator_fns,
     transformation: str = "boxcox",
     pop_buckets=None,
     w_smp=None,
     obs_pop=None,
+    obs_buckets=None,
 ):
     batch_size = keys.shape[0]
-    n_pop, max_N, _ = X_pop_padded.shape
+    n_pop = N_i.shape[0]
     n_smp, max_n, _ = X_smp_padded.shape
-
-    pred_pop = jnp.einsum("ijk,k->ij", X_pop_padded, beta_hat)
     pred_smp = jnp.einsum("ijk,k->ij", X_smp_padded, beta_hat)
+    in_pop = smp_area_idx_in_pop < n_pop
 
-    def gen_data(key_tuple):
-        k_gen_u, k_gen_e, k_sim = key_tuple
+    if pop_buckets is None:
+        max_N = X_pop_padded.shape[1]
+        pred_pop = jnp.einsum("ijk,k->ij", X_pop_padded, beta_hat)
+        bucket_preds = None
+    else:
+        bucket_preds = tuple(jnp.einsum("ijk,k->ij", b_X, beta_hat) for _, b_X, _ in pop_buckets)
+
+    def gen_sample(key_tuple):
+        k_gen_u, k_gen_e, _ = key_tuple
         u_star = jax.random.normal(k_gen_u, (n_pop,)) * sigma_u
-        e_pop = jax.random.normal(k_gen_e, (n_pop, max_N)) * sigma_e
-        y_pop = pred_pop + u_star[:, None] + e_pop
-
+        # Per-area error keys: normal(k, (max_n,)) is an exact prefix of normal(k, (b_max,)),
+        # so sample errors match the population draws without building an unbucketed tensor.
+        e_keys = jax.random.split(k_gen_e, n_pop)
         u_smp = u_star[smp_area_idx_in_pop]
-        # Sample errors are the population's own draws (Molina-Rao): independent draws
-        # overstate the MSE where sampling fractions are not negligible.
-        if obs_pop is not None:
-            # Under the EB the sampled units lead each area of the population.
-            return y_pop, y_pop[smp_area_idx_in_pop, :max_n]
-        if max_N >= max_n:
-            e_smp = e_pop[smp_area_idx_in_pop, :max_n]
-        else:
-            e_smp = jax.random.normal(jax.random.fold_in(k_gen_e, 1), (n_smp, max_n)) * sigma_e
-        # Sample areas missing from the census have no draws there, yet the refit needs them.
-        in_pop = smp_area_idx_in_pop < n_pop
+        e_smp = jax.vmap(lambda k: jax.random.normal(k, (max_n,)) * sigma_e)(
+            e_keys[smp_area_idx_in_pop]
+        )
         u_own = jax.random.normal(jax.random.fold_in(k_gen_u, 1), (n_smp,)) * sigma_u
         e_own = jax.random.normal(jax.random.fold_in(k_gen_e, 2), (n_smp, max_n)) * sigma_e
         u_smp = jnp.where(in_pop, u_smp, u_own)
         e_smp = jnp.where(in_pop[:, None], e_smp, e_own)
         y_smp = pred_smp + u_smp[:, None] + e_smp
-        return y_pop, y_smp
+        return u_star, e_keys, y_smp
 
-    batch_y_pop, batch_y_smp = jax.vmap(gen_data)(keys)
+    batch_u_star, batch_e_keys, batch_y_smp = jax.vmap(gen_sample)(keys)
 
     n_total = jnp.sum(mask_smp)
     y_sums = jnp.sum(batch_y_smp * mask_smp[None, ...], axis=(1, 2))
@@ -324,10 +327,10 @@ def _run_bootstrap_ebp_batch(
     beta_boot = beta_boot.at[:, 0].add(y_means)
 
     sim_keys = keys[:, 2]
+    n_safe = jnp.maximum(n_i_const, 1.0)
 
     def unweighted(i_y_smp, i_beta, i_su, i_se):
         resid = (i_y_smp - jnp.einsum("ijk,k->ij", X_smp_padded, i_beta)) * mask_smp
-        n_safe = jnp.maximum(n_i_const, 1.0)
         gam = i_su**2 / (i_su**2 + i_se**2 / n_safe)
         return i_beta, gam * (jnp.sum(resid, axis=1) / n_safe), gam
 
@@ -336,23 +339,21 @@ def _run_bootstrap_ebp_batch(
             batch_y_smp, beta_boot, sig_u_boot, sig_e_boot
         )
     else:
-        # Each replicate's weighted beta and area effects, as in the point estimate.
-        beta_pred, u_boot, gam_boot = jax.vmap(pseudo_eblup, in_axes=(0, None, None, None, 0, 0))(
-            batch_y_smp, X_smp_padded, mask_smp, w_smp, sig_e_boot**2, sig_u_boot**2
-        )
+        p_stats = pseudo_design_stats(X_smp_padded, mask_smp, w_smp)
+        beta_pred, u_boot, gam_boot = jax.vmap(
+            lambda y, se2, su2: pseudo_eblup_from_stats(y, p_stats, se2, su2)
+        )(batch_y_smp, sig_e_boot**2, sig_u_boot**2)
 
-    def run_sim(i_k, i_y_pop, i_beta, i_su, i_se, u_hat, gam):
+    def run_sim(i_k, i_u_star, i_e_keys, i_beta, i_su, i_se, u_hat, gam):
         # Padded sample areas index past the population; "drop" discards them.
         u_pop = jnp.zeros(n_pop).at[smp_area_idx_in_pop].set(u_hat, mode="drop")
         g_pop = jnp.zeros(n_pop).at[smp_area_idx_in_pop].set(gam, mode="drop")
-        # Same back-transform and non-finite-to-0 rule as the simulated populations, or
-        # truth and estimates differ (a NaN survives masking and poisons the area).
-        y_true_orig = inverse_transform(i_y_pop, lambda_param, transformation) - shift
-        y_true_orig = jnp.where(jnp.isfinite(y_true_orig), y_true_orig, 0.0)
 
-        # Bucketing is bit-identical: keys are split over all areas and indexed. The truth
-        # stays one tensor, as reshaping its single 2-D draw would change its values.
         if pop_buckets is None:
+            e_pop = jax.vmap(lambda k: jax.random.normal(k, (max_N,)) * sigma_e)(i_e_keys)
+            i_y_pop = pred_pop + i_u_star[:, None] + e_pop
+            y_true_orig = inverse_transform(i_y_pop, lambda_param, transformation) - shift
+            y_true_orig = jnp.where(jnp.isfinite(y_true_orig), y_true_orig, 0.0)
             estimates = simulate_ebp_padded(
                 i_k,
                 n_mc,
@@ -371,10 +372,18 @@ def _run_bootstrap_ebp_batch(
                 y_obs=None if obs_pop is None else y_true_orig,
                 obs_mask=obs_pop,
             )
+            truths = eval_indicators(y_true_orig, mask_pop, N_i, z, indicator_fns)
         else:
-            acc = [jnp.zeros(n_pop) for _ in indicator_fns]
-            for b_idx, b_X, b_mask in pop_buckets:
-                b_res = simulate_ebp_padded(
+            est_acc = [jnp.zeros(n_pop) for _ in indicator_fns]
+            truth_acc = [jnp.zeros(n_pop) for _ in indicator_fns]
+            for b_i, ((b_idx, b_X, b_mask), b_pred) in enumerate(zip(pop_buckets, bucket_preds)):
+                b_max = b_X.shape[1]
+                e_b = jax.vmap(lambda k: jax.random.normal(k, (b_max,)) * sigma_e)(i_e_keys[b_idx])
+                y_b = b_pred + i_u_star[b_idx, None] + e_b
+                y_true_b = inverse_transform(y_b, lambda_param, transformation) - shift
+                y_true_b = jnp.where(jnp.isfinite(y_true_b), y_true_b, 0.0)
+                b_obs = None if obs_buckets is None else obs_buckets[b_i]
+                b_est = simulate_ebp_padded(
                     i_k,
                     n_mc,
                     b_X,
@@ -391,19 +400,18 @@ def _run_bootstrap_ebp_batch(
                     transformation=transformation,
                     area_idx=b_idx,
                     n_areas_total=n_pop,
-                    y_obs=None if obs_pop is None else y_true_orig[b_idx, : b_X.shape[1]],
-                    obs_mask=None if obs_pop is None else obs_pop[b_idx, : b_X.shape[1]],
+                    y_obs=None if b_obs is None else y_true_b,
+                    obs_mask=b_obs,
                 )
-                acc = [a.at[b_idx].set(r) for a, r in zip(acc, b_res)]
-            estimates = tuple(acc)
-        squared_errors = []
-        for i, fn in enumerate(indicator_fns):
-            truth = fn(y_true_orig, mask_pop, N_i, z)
-            squared_errors.append((estimates[i] - truth) ** 2)
-        return jnp.stack(squared_errors)
+                b_truth = eval_indicators(y_true_b, b_mask, N_i[b_idx], z, indicator_fns)
+                est_acc = [a.at[b_idx].set(r) for a, r in zip(est_acc, b_est)]
+                truth_acc = [a.at[b_idx].set(t) for a, t in zip(truth_acc, b_truth)]
+            estimates, truths = tuple(est_acc), tuple(truth_acc)
+
+        return jnp.stack([(e - t) ** 2 for e, t in zip(estimates, truths)])
 
     return jax.vmap(run_sim)(
-        sim_keys, batch_y_pop, beta_pred, sig_u_boot, sig_e_boot, u_boot, gam_boot
+        sim_keys, batch_u_star, batch_e_keys, beta_pred, sig_u_boot, sig_e_boot, u_boot, gam_boot
     )
 
 
@@ -424,7 +432,6 @@ def mse_bootstrap_bhf(
     exact=False,
     w_smp=None,  # survey weights in the sample layout: the pseudo-EBLUP
 ) -> jnp.ndarray:
-    p = X_smp_padded.shape[-1]
     if batch_size is None:
         batch_size = _bootstrap_batch_size(*mask_smp.shape, n_reps)
     n_pop_areas = X_pop_means.shape[0]
@@ -473,13 +480,13 @@ def mse_bootstrap_bhf(
             Xt_X_const,
             sum_X_const,
             n_i_const,
-            p,
             infinite_pop=infinite_pop,
             has_intercept=has_intercept,
             exact=exact,
             w_smp=w_smp,
         )
-        batch_res = batch_res.block_until_ready()
+        if progress_bar:
+            batch_res = batch_res.block_until_ready()
 
         if i == n_batches - 1 and pad_len > 0:
             valid_count = batch_size - pad_len
@@ -514,11 +521,17 @@ def mse_bootstrap_ebp(
     pop_buckets=None,
     w_smp=None,  # survey weights in the sample layout: the pseudo-EB bootstrap
     obs_pop=None,  # 1 on sampled units, which lead each area: the EB
+    N_i=None,
+    obs_buckets=None,
 ) -> Dict[str, jnp.ndarray]:
-    p = X_smp_padded.shape[-1]
+    if N_i is None:
+        N_i = jnp.sum(mask_pop, axis=1)
     if batch_size is None:
-        batch_size = _bootstrap_batch_size(*mask_pop.shape, n_reps, n_mc)
-    N_i = jnp.sum(mask_pop, axis=1)
+        if pop_buckets is not None:
+            total_cells = sum(int(b_mask.size) for _, _, b_mask in pop_buckets)
+            batch_size = _bootstrap_batch_size(1, total_cells, n_reps, n_mc)
+        else:
+            batch_size = _bootstrap_batch_size(*mask_pop.shape, n_reps, n_mc)
 
     resolved_names = [name for name, _ in indicators]
     resolved_fns = [fn for _, fn in indicators]
@@ -536,7 +549,7 @@ def mse_bootstrap_ebp(
     if pad_len > 0:
         keys = jnp.concatenate([keys, jnp.zeros((pad_len, 3, 2), dtype=keys.dtype)])
 
-    n_pop_areas = X_pop_padded.shape[0]
+    n_pop_areas = int(N_i.shape[0])
     n_inds = len(resolved_fns)
     sum_sq_errors = jnp.zeros((n_inds, n_pop_areas))
 
@@ -569,14 +582,15 @@ def mse_bootstrap_ebp(
             Xt_X_const,
             sum_X_const,
             n_i_const,
-            p,
             indicator_fns=indicator_fns_tuple,
             transformation=transformation,
             pop_buckets=pop_buckets,
             w_smp=w_smp,
             obs_pop=obs_pop,
+            obs_buckets=obs_buckets,
         )
-        batch_res = batch_res.block_until_ready()
+        if progress_bar:
+            batch_res = batch_res.block_until_ready()
 
         if i == n_batches - 1 and pad_len > 0:
             valid_count = batch_size - pad_len

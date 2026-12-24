@@ -13,17 +13,18 @@ from polars.exceptions import ColumnNotFoundError
 from svy import RE
 from svy.errors import ModelError, UsageError
 from svy.typing import Feature, RNGLike
-from svy.utils import seed_from_rng
 from svy_sae._common import options
 from svy_sae._common.benchmark import resolve_benchmark
 from svy_sae._common.boundary import USE_ANALYTICAL, warn_zero_area_variance
 from svy_sae._common.refit import Call
 from svy_sae._common.utils import (
+    check_control_params,
     check_identified,
     covariate_matrix,
     data_key,
     optimization_failed,
     resolve_model_features,
+    resolve_seed,
     sort_predictions,
 )
 from svy_sae.area import _results, _spatial, _temporal
@@ -171,6 +172,9 @@ class AreaLevel:
         area_col = area.name if hasattr(area, "name") else str(area)
         method = options.normalize(method, options.METHOD, "method")
         mse = options.normalize(mse, options.MSE, "mse")
+        check_control_params(
+            tol=tol, max_iter=max_iter, n_reps=n_reps if mse == "bootstrap" else None
+        )
         spec = resolve_fh_transform(transformation)
         _check_transform_mse(spec, mse, spatial=isinstance(random, SAR))
         if benchmark is not None and mse == "analytical":
@@ -387,15 +391,22 @@ class AreaLevel:
         if drop_nulls:
             df_clean = df_clean.drop_nulls()
             df_oos = df_oos.drop_nulls()
-        elif df_oos.select(pl.any_horizontal(pl.all().is_null()).any()).item():
-            bad = df_oos.filter(pl.any_horizontal(pl.all().is_null()))
-            raise ModelError(
-                title="Null covariates in pop_data",
-                detail=(
-                    f"Out-of-sample areas {_format_keys(bad, keys)} have null covariates. "
-                    "Fill them, or pass drop_nulls=True to leave those areas out."
-                ),
-            )
+        else:
+            if df_clean.select(pl.any_horizontal(pl.all().is_null()).any()).item():
+                raise ModelError(
+                    title="Nulls in the model columns",
+                    detail="Some sampled areas have a null outcome, variance or covariate.",
+                    hint="Fill them, or pass drop_nulls=True to leave those areas out.",
+                )
+            if df_oos.select(pl.any_horizontal(pl.all().is_null()).any()).item():
+                bad = df_oos.filter(pl.any_horizontal(pl.all().is_null()))
+                raise ModelError(
+                    title="Null covariates in pop_data",
+                    detail=(
+                        f"Out-of-sample areas {_format_keys(bad, keys)} have null covariates. "
+                        "Fill them, or pass drop_nulls=True to leave those areas out."
+                    ),
+                )
 
         area_match = None
         if sources is not None:
@@ -405,8 +416,18 @@ class AreaLevel:
         if df_clean.height == 0:
             raise ModelError(title="Empty dataset", detail="Dataset empty.")
 
-        y_vec = df_clean[y].to_numpy()
-        D_vec = df_clean[variance].to_numpy()
+        y_vec = df_clean[y].to_numpy().astype(float, copy=False)
+        D_vec = df_clean[variance].to_numpy().astype(float, copy=False)
+        if not (np.isfinite(y_vec).all() and np.isfinite(D_vec).all()):
+            raise ModelError(
+                title="Non-finite outcome or variance",
+                detail=f"{y!r} and {variance!r} must be finite for every sampled area.",
+            )
+        if (D_vec < 0).any():
+            raise ModelError(
+                title="Negative sampling variance",
+                detail=f"{variance!r} must be non-negative for every sampled area.",
+            )
         area_ids = df_clean[area_id_col].to_list()
         y_orig, D_orig = y_vec, D_vec
         if spec is not None:
@@ -416,6 +437,11 @@ class AreaLevel:
         X_out_mat = np.column_stack(
             (np.ones(df_oos.height), covariate_matrix(df_oos, feature_names))
         )
+        if not (np.isfinite(X_mat).all() and np.isfinite(X_out_mat).all()):
+            raise ModelError(
+                title="Non-finite covariates",
+                detail="Covariates must be finite for every area.",
+            )
         # A column that is zero over the sample has no estimable coefficient, so
         # out-of-sample areas that need it would silently get the reference level.
         unestimable = [
@@ -572,8 +598,7 @@ class AreaLevel:
         if mse_method.lower() == "bootstrap":
             from svy_sae.kernels.area.bootstrap import mse_bootstrap_area_fh
 
-            # Not `or`: rng=0 is a valid seed.
-            seed_val = seed_from_rng(rng) if rng is not None else np.random.randint(0, 2**30)
+            seed_val = resolve_seed(rng)
             rng_key = jax.random.PRNGKey(seed_val)
 
             mse_boot_scaled, n_failed = mse_bootstrap_area_fh(

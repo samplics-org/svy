@@ -2,6 +2,7 @@
 
 import jax
 import jax.numpy as jnp
+import jax.scipy.linalg as jsl
 import numpy as np
 
 from jax import grad, hessian, lax
@@ -33,12 +34,13 @@ def _reml_loss(log_sigma_vec, X, y, D, w, cmask):
     Xt_Vinv_y = X_weighted @ y
 
     Xt_Vinv_X_stable = _stabilise(Xt_Vinv_X, cmask)
-    beta_hat = jnp.linalg.solve(Xt_Vinv_X_stable, Xt_Vinv_y)
+    L = jnp.linalg.cholesky(Xt_Vinv_X_stable)
+    beta_hat = jsl.cho_solve((L, True), Xt_Vinv_y)
 
     residuals = y - X @ beta_hat
 
     log_det_V = jnp.sum(w * jnp.log(jnp.maximum(V_diag, 1e-10)))
-    sign, log_det_XtVinvX = jnp.linalg.slogdet(Xt_Vinv_X_stable)
+    log_det_XtVinvX = 2.0 * jnp.sum(jnp.log(jnp.diag(L)))
     rss_weighted = jnp.sum(residuals**2 * V_inv_diag)
     constant_term = (N - p) * jnp.log(2 * jnp.pi)
 

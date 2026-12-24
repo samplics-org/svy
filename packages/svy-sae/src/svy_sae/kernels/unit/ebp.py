@@ -14,14 +14,17 @@ def calc_mean(y, mask, N_i, threshold=None):
     return jnp.sum(y * mask, axis=1) / jnp.maximum(N_i, 1.0)
 
 
-def calc_median(y, mask, N_i, threshold=None):
-    """Median of the valid units; even counts average the two middle values."""
-    y_safe = jnp.where(mask > 0, y, jnp.inf)
-    y_sorted = jnp.sort(y_safe, axis=1)
+def _median_sorted(y_sorted, N_i):
     n = jnp.maximum(N_i, 1.0).astype(jnp.int32)
     lo = jnp.take_along_axis(y_sorted, ((n - 1) // 2)[:, None], axis=1)[:, 0]
     hi = jnp.take_along_axis(y_sorted, (n // 2)[:, None], axis=1)[:, 0]
     return jnp.where(N_i > 0, 0.5 * (lo + hi), 0.0)
+
+
+def calc_median(y, mask, N_i, threshold=None):
+    """Median of the valid units; even counts average the two middle values."""
+    y_safe = jnp.where(mask > 0, y, jnp.inf)
+    return _median_sorted(jnp.sort(y_safe, axis=1), N_i)
 
 
 def calc_headcount(y, mask, N_i, threshold):
@@ -43,36 +46,27 @@ def calc_poverty_severity(y, mask, N_i, threshold):
     return jnp.sum(gap_sq, axis=1) / jnp.maximum(N_i, 1.0)
 
 
-def calc_gini(y, mask, N_i, threshold=None):
-    """Gini coefficient of each area's units."""
-    y_safe = jnp.where(mask > 0, y, jnp.inf)
-    y_sorted = jnp.sort(y_safe, axis=1)
-
-    max_N = y.shape[1]
-
+def _gini_sorted(y_sorted, N_i):
+    max_N = y_sorted.shape[1]
     ranks = jnp.arange(1, max_N + 1, dtype=jnp.float32)
     valid_rank_mask = ranks[None, :] <= N_i[:, None]
-
     y_s = jnp.where(valid_rank_mask, y_sorted, 0.0)
 
     weighted_sum = jnp.sum(ranks[None, :] * y_s, axis=1)
     total_sum = jnp.sum(y_s, axis=1)
-
-    numerator = 2.0 * weighted_sum
     denominator = N_i * total_sum
-
-    gini = jnp.where(denominator > 1e-10, numerator / denominator - (N_i + 1.0) / N_i, 0.0)
-
-    return gini
+    return jnp.where(denominator > 1e-10, 2.0 * weighted_sum / denominator - (N_i + 1.0) / N_i, 0.0)
 
 
-def calc_qsr(y, mask, N_i, threshold=None):
-    """Quintile share ratio (S80/S20) of each area's units."""
+def calc_gini(y, mask, N_i, threshold=None):
+    """Gini coefficient of each area's units."""
     y_safe = jnp.where(mask > 0, y, jnp.inf)
-    y_sorted = jnp.sort(y_safe, axis=1)
+    return _gini_sorted(jnp.sort(y_safe, axis=1), N_i)
 
-    max_N = y.shape[1]
-    ranks = jnp.arange(1, max_N + 1, dtype=y.dtype)[None, :]
+
+def _qsr_sorted(y_sorted, N_i):
+    max_N = y_sorted.shape[1]
+    ranks = jnp.arange(1, max_N + 1, dtype=y_sorted.dtype)[None, :]
     valid = ranks <= N_i[:, None]
     y_s = jnp.where(valid, y_sorted, 0.0)
 
@@ -85,15 +79,39 @@ def calc_qsr(y, mask, N_i, threshold=None):
 
     mean_bot = jnp.sum(y_s * (ranks <= n_bot[:, None]), axis=1) / n_bot
     mean_top = jnp.sum(y_s * ((ranks > q_80[:, None]) & valid), axis=1) / jnp.maximum(n_top, 1.0)
-
     return jnp.where((mean_bot > 1e-6) & (n_top > 0), mean_top / mean_bot, 0.0)
+
+
+def calc_qsr(y, mask, N_i, threshold=None):
+    """Quintile share ratio (S80/S20) of each area's units."""
+    y_safe = jnp.where(mask > 0, y, jnp.inf)
+    return _qsr_sorted(jnp.sort(y_safe, axis=1), N_i)
+
+
+_SORTED_INDICATORS = {
+    calc_median: _median_sorted,
+    calc_gini: _gini_sorted,
+    calc_qsr: _qsr_sorted,
+}
+
+
+def eval_indicators(y, mask, N_i, threshold, indicator_fns):
+    """Evaluate all indicators, sorting `y` at most once when rank indicators are present."""
+    y_sorted = None
+    if any(fn in _SORTED_INDICATORS for fn in indicator_fns):
+        y_sorted = jnp.sort(jnp.where(mask > 0, y, jnp.inf), axis=1)
+    return tuple(
+        _SORTED_INDICATORS[fn](y_sorted, N_i)
+        if fn in _SORTED_INDICATORS
+        else fn(y, mask, N_i, threshold)
+        for fn in indicator_fns
+    )
 
 
 def _generate_synthetic_population(
     k1_areas,
     k2_areas,
-    X_pop_padded,
-    beta,
+    xb_padded,
     u_eblup,
     sigma_u_cond,
     sigma_e,
@@ -107,13 +125,11 @@ def _generate_synthetic_population(
     `max_N` may differ between buckets: `normal(k, (n,))` is a prefix of `normal(k, (m,))`.
     """
 
-    def generate_area(k_u, k_e, X_i, u_i, u_cond_scale):
+    def generate_area(k_u, k_e, xb_i, u_i, u_cond_scale):
         # Draw in the design's dtype (float32; see simulate_ebp_padded).
-        u_sim = u_i + jax.random.normal(k_u, dtype=X_i.dtype) * u_cond_scale
-        e_sim = jax.random.normal(k_e, (max_N,), dtype=X_i.dtype) * sigma_e
-
-        term_fixed = X_i @ beta
-        y_star = term_fixed + u_sim + e_sim
+        u_sim = u_i + jax.random.normal(k_u, dtype=xb_i.dtype) * u_cond_scale
+        e_sim = jax.random.normal(k_e, (max_N,), dtype=xb_i.dtype) * sigma_e
+        y_star = xb_i + u_sim + e_sim
 
         y_trans = inverse_transform(y_star, lmbda, transformation)
         y_out = y_trans - shift
@@ -121,7 +137,7 @@ def _generate_synthetic_population(
         # indicator non-finite. Never fires for lambda >= 0, log or none.
         return jnp.where(jnp.isfinite(y_out), y_out, 0.0)
 
-    return jax.vmap(generate_area)(k1_areas, k2_areas, X_pop_padded, u_eblup, sigma_u_cond)
+    return jax.vmap(generate_area)(k1_areas, k2_areas, xb_padded, u_eblup, sigma_u_cond)
 
 
 #: Bytes per batch of simulated draws. Batch size barely affects speed, while peak
@@ -189,6 +205,8 @@ def simulate_ebp_padded(
 
     N_i = jnp.sum(mask_pop, axis=1)
     sigma_u_cond = jnp.sqrt(sigma_u**2 * (1.0 - gamma))
+    # Fixed part does not change across MC draws; hoist out of vmap/scan.
+    xb_padded = jnp.einsum("ijk,k->ij", X_pop_padded, beta)
 
     keys = jax.random.split(rng_key, n_mc)
 
@@ -204,8 +222,7 @@ def simulate_ebp_padded(
         y_sim = _generate_synthetic_population(
             _area_keys(k1),
             _area_keys(k2),
-            X_pop_padded,
-            beta,
+            xb_padded,
             u_eblup,
             sigma_u_cond,
             sigma_e,
@@ -218,7 +235,7 @@ def simulate_ebp_padded(
             # Sampled units keep their draws but discard them, so every other unit
             # draws the same numbers as when the whole census is simulated.
             y_sim = jnp.where(obs_mask > 0, y_obs, y_sim)
-        return tuple(fn(y_sim, mask_pop, N_i, threshold) for fn in indicator_fns)
+        return eval_indicators(y_sim, mask_pop, N_i, threshold, indicator_fns)
 
     batch = _mc_batch_size(n_areas, max_N, n_mc)
     if batch >= n_mc:
