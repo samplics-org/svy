@@ -6,8 +6,7 @@ import jax
 import numpy as np
 import polars as pl
 
-from svy.errors import UsageError
-from svy.utils import seed_from_rng
+from svy.errors import ModelError, UsageError
 from svy_sae._common.benchmark import resolve_benchmark
 from svy_sae._common.boundary import (
     RHO_LIMIT,
@@ -16,7 +15,7 @@ from svy_sae._common.boundary import (
     warn_sar_near_limits,
     warn_zero_area_variance,
 )
-from svy_sae._common.utils import optimization_failed, sort_predictions
+from svy_sae._common.utils import optimization_failed, resolve_seed, sort_predictions
 from svy_sae.area import _results
 from svy_sae.area._scale import (
     _benchmark_points,
@@ -30,6 +29,7 @@ from svy_sae.kernels.area.spatial import (
     mse_bootstrap_sar,
     mse_sar,
     mse_sar_at_limits,
+    prepare_sar_W,
 )
 from svy_sae.proximity import PairsProx
 from svy_sae.results import BOUNDARY_TOL, SAEResults, SAEStats, VarianceComponent
@@ -153,8 +153,14 @@ def fit(
             detail=f"pop_data adds {n_out_of_sample} areas without direct estimates.",
             param="pop_data",
         )
+    if (D_vec <= 0).any():
+        raise ModelError(
+            title="Non-positive sampling variance",
+            detail="Spatial Fay-Herriot requires strictly positive sampling variances.",
+        )
     pairs = neighbour_pairs(sar.proximity, data, area)
     W = neighbour_matrix(pairs, area_ids, area_dtype)
+    prepared_W = prepare_sar_W(W)
 
     # Scaled for the optimizer as in the independent model; W is scale-free.
     y_scale = float(np.std(y_vec)) or 1.0
@@ -162,7 +168,7 @@ def fit(
     X_scales[1:] = np.where(X_mat[:, 1:].std(axis=0) > 1e-8, X_mat[:, 1:].std(axis=0), 1.0)
     X_s, y_s, D_s = X_mat / X_scales, y_vec / y_scale, D_vec / y_scale**2
 
-    fit_s = fit_sar(X_s, y_s, D_s, W, method, tol=tol, max_iter=max_iter)
+    fit_s = fit_sar(X_s, y_s, D_s, W, method, tol=tol, max_iter=max_iter, prepared_W=prepared_W)
     if not fit_s["converged"]:
         raise optimization_failed()
     sigma_u2, rho = fit_s["sigma_u2"] * y_scale**2, fit_s["rho"]
@@ -187,7 +193,7 @@ def fit(
 
     seed = None
     if mse_method == "bootstrap":
-        seed = seed_from_rng(rng) if rng is not None else np.random.randint(0, 2**30)
+        seed = resolve_seed(rng)
         mse, n_failed = mse_bootstrap_sar(
             X_s,
             D_s,
@@ -202,6 +208,7 @@ def fit(
             benchmark=_bootstrap_benchmark(resolved, y_orig),
             tol=tol,
             max_iter=max_iter,
+            prepared_W=prepared_W,
         )
         # Transformed or benchmarked, the kernel already reports the original scale.
         if spec is None and resolved is None:
@@ -239,13 +246,9 @@ def fit(
         ),
     ]
 
-    B_mat = np.eye(len(y_vec)) - rho * W
-    V = sigma_u2 * np.linalg.inv(B_mat.T @ B_mat) + np.diag(D_vec)
-    r = y_vec - X_mat @ beta
-    loglik = -0.5 * (
-        len(y_vec) * np.log(2 * np.pi) + np.linalg.slogdet(V)[1] + r @ np.linalg.solve(V, r)
-    )
     m, k = len(y_vec), len(beta) + 2
+    # Rescale the Woodbury ML log-likelihood from y_s = y / y_scale back to y.
+    loglik = fit_s["ml_loglik"] - m * np.log(y_scale)
 
     preds = _results.predictions((a, e, s, True) for a, e, s in zip(area_ids, pred, mse))
     log.info(f"Spatial Fay-Herriot: rho={rho:.3f}, sigma_u^2={sigma_u2:.4g}")

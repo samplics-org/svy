@@ -44,18 +44,20 @@ def _gls(params, X, y, D, w, cmask, dynamic, rho):
     CX, Cy = jnp.einsum("st,dtp->dsp", C, X), y @ C.T
     Vi_X, Vi_y = solve(L, CX), solve(L, Cy)
     A = jnp.einsum("dtp,dtq->pq", CX, Vi_X) + jnp.diag(jnp.where(cmask, 0.0, 1.0))
-    beta = jnp.linalg.solve(A, jnp.einsum("dtp,dt->p", CX, Vi_y))
+    L_a = jnp.linalg.cholesky(A)
+    beta = jsl.cho_solve((L_a, True), jnp.einsum("dtp,dt->p", CX, Vi_y))
     r = Cy - CX @ beta
-    return rho, C, S, L, A, beta, r, solve(L, r)
+    return rho, C, S, L, L_a, beta, r, solve(L, r)
 
 
 def _loss(params, X, y, D, w, cmask, reml, dynamic, rho):
-    *_, L, A, _, r, Vi_r = _gls(params, X, y, D, w, cmask, dynamic, rho)
+    *_, L, L_a, _, r, Vi_r = _gls(params, X, y, D, w, cmask, dynamic, rho)
     log_det_V = 2 * jnp.sum(jnp.log(jnp.diagonal(L, axis1=1, axis2=2)))
     quad = jnp.sum(r * Vi_r)
     n, p = jnp.sum(w) * D.shape[1], jnp.sum(cmask)
     if reml:
-        return 0.5 * ((n - p) * jnp.log(2 * jnp.pi) + log_det_V + jnp.linalg.slogdet(A)[1] + quad)
+        log_det_A = 2.0 * jnp.sum(jnp.log(jnp.diag(L_a)))
+        return 0.5 * ((n - p) * jnp.log(2 * jnp.pi) + log_det_V + log_det_A + quad)
     return 0.5 * (n * jnp.log(2 * jnp.pi) + log_det_V + quad)
 
 
@@ -156,14 +158,16 @@ def mse_temporal(X, D, sigma_u2, sigma_v2, rho, method="REML", dynamic=False, rh
     ViA = [Vi @ A for A in dV]
     AW = [A @ W for A in dV]
     XAX = [np.einsum("dtp,dtq->pq", W, AWi) for AWi in AW]
+    is_reml = method.upper() == "REML"
     info = np.zeros((q, q))
     for i in range(q):
-        for j, B in enumerate(dV):
+        Vi_AWi = Vi @ AW[i] if is_reml else None
+        for j in range(i, q):
             t1 = np.einsum("dab,dba->", ViA[i], ViA[j])
-            if method.upper() == "REML":
-                cross = np.einsum("dsp,dsq->pq", B.T @ W, Vi @ AW[i])
+            if is_reml:
+                cross = np.einsum("dsp,dsq->pq", dV[j].T @ W, Vi_AWi)
                 t1 = t1 - 2 * np.trace(Q @ cross) + np.trace(Q @ XAX[i] @ Q @ XAX[j])
-            info[i, j] = 0.5 * t1
+            info[i, j] = info[j, i] = 0.5 * t1
     info_inv = np.linalg.inv(info)
 
     # D V^-1, and G V^-1 D for G - G V^-1 G: differences of large terms would lose the MSE.
@@ -173,9 +177,9 @@ def mse_temporal(X, D, sigma_u2, sigma_v2, rho, method="REML", dynamic=False, rh
     g2 = np.einsum("dtp,pq,dtq->dt", resid_X, Q, resid_X)
     Bs = [DVi @ A for A in dV]
     g3 = sum(
-        info_inv[i, j] * np.einsum("dta,dab,dtb->dt", Bs[i], Vi, Bs[j])
+        (1.0 if i == j else 2.0) * info_inv[i, j] * np.einsum("dta,dab,dtb->dt", Bs[i], Vi, Bs[j])
         for i in range(q)
-        for j in range(q)
+        for j in range(i, q)
     )
     mse = g1 + g2 + 2 * g3
     if method.upper() == "ML":

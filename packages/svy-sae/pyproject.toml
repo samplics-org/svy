@@ -20,6 +20,7 @@ classifiers = [
 
 requires-python = ">=3.12,<3.16"
 dependencies = [
+    "filelock>=4.3.2",
     "jax>=0.11.1",
     "jaxlib>=0.11.1",
     "matplotlib>=3.9",
@@ -45,7 +46,6 @@ dev = [
     "polars-st>=0.11.0",
     "pytest-xdist>=3.8.0",
     "psutil>=7.0.0",  # lets -n auto count physical cores, not hyperthreads
-    "filelock>=4.3.2",
 ]
 
 [tool.uv.sources]

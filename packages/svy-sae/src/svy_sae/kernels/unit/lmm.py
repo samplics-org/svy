@@ -22,6 +22,34 @@ _MAX_RESTARTS = 5
 _MIN_AREAS, _MIN_COVARIATES = 16, 4
 
 
+def _padded_design_stats(X, area_indices, n_areas):
+    """Design-only sufficient statistics (independent of `y`), padded to bucket sizes."""
+    X = np.asarray(X, dtype=np.float64)
+    area_indices = np.asarray(area_indices)
+    p = X.shape[1]
+    mb, pb = bucket(n_areas, _MIN_AREAS), bucket(p, _MIN_COVARIATES)
+    Xi_sum = np.column_stack(
+        [np.bincount(area_indices, weights=X[:, j], minlength=n_areas) for j in range(p)]
+    )
+    design = dict(
+        ni=pad(np.bincount(area_indices, minlength=n_areas).astype(np.float64), (mb,)),
+        Xi_sum=pad(Xi_sum, (mb, pb)),
+        XtX=pad(X.T @ X, (pb, pb)),
+        cmask=np.arange(pb) < p,
+    )
+    return design, p, pb, mb
+
+
+def _padded_response_stats(X, y, area_indices, n_areas, mb, pb):
+    """Response-only sufficient statistics for a given `y`, padded to `(mb, pb)`."""
+    y = np.asarray(y, dtype=np.float64)
+    return dict(
+        yi_sum=pad(np.bincount(area_indices, weights=y, minlength=n_areas), (mb,)),
+        Xty=pad(X.T @ y, (pb,)),
+        y_sq_sum=float(np.dot(y, y)),
+    )
+
+
 def _padded_stats(X, y, area_indices, n_areas):
     """Sufficient statistics, padded to bucket sizes, and the covariate mask.
 
@@ -29,21 +57,10 @@ def _padded_stats(X, y, area_indices, n_areas):
     bucket whatever the sample size. Padded areas have no units, which drops them
     out of every sum; padded covariates are zero and masked in `_xtvinvx`.
     """
-    X, y = np.asarray(X, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    X = np.asarray(X, dtype=np.float64)
     area_indices = np.asarray(area_indices)
-    p = X.shape[1]
-    mb, pb = bucket(n_areas, _MIN_AREAS), bucket(p, _MIN_COVARIATES)
-    Xi_sum = np.zeros((n_areas, p))
-    np.add.at(Xi_sum, area_indices, X)
-    stats = dict(
-        ni=pad(np.bincount(area_indices, minlength=n_areas).astype(np.float64), (mb,)),
-        yi_sum=pad(np.bincount(area_indices, weights=y, minlength=n_areas), (mb,)),
-        Xi_sum=pad(Xi_sum, (mb, pb)),
-        XtX=pad(X.T @ X, (pb, pb)),
-        Xty=pad(X.T @ y, (pb,)),
-        y_sq_sum=np.sum(y**2),
-        cmask=np.arange(pb) < p,
-    )
+    design, p, pb, mb = _padded_design_stats(X, area_indices, n_areas)
+    stats = design | _padded_response_stats(X, y, area_indices, n_areas, mb, pb)
     return stats, p, pb
 
 
@@ -55,8 +72,8 @@ def _xtvinvx(XtX, Xi_sum, sqrt_wi, sigma_e2, cmask):
     return XtVinvX + jnp.diag(jnp.where(cmask, 0.0, 1.0)), scaled_Xi_sum
 
 
-def lmm_core_calc(params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method="REML"):
-    """-2 log-likelihood and GLS beta of the BHF model, from sufficient statistics."""
+def _lmm_core_with_chol(params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method="REML"):
+    """-2 log-likelihood, GLS beta, and Cholesky factor of X'V^-1X."""
     log_sigma_e = params[0]
     log_sigma_u = params[1]
 
@@ -84,7 +101,7 @@ def lmm_core_calc(params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method=
 
     beta_hat = jsl.cho_solve((L, True), XtVinvy)
 
-    rss = yPy - 2.0 * (beta_hat @ XtVinvy) + (beta_hat.T @ XtVinvX @ beta_hat)
+    rss = yPy - (beta_hat @ XtVinvy)
 
     N = jnp.sum(ni)
     log_det_V = N * jnp.log(sigma_e2) + jnp.sum(jnp.log(denom))
@@ -99,6 +116,14 @@ def lmm_core_calc(params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method=
     else:
         raise ValueError(f"method must be 'ML' or 'REML', got {method!r}.")
 
+    return neg_2_ll, beta_hat, L
+
+
+def lmm_core_calc(params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method="REML"):
+    """-2 log-likelihood and GLS beta of the BHF model, from sufficient statistics."""
+    neg_2_ll, beta_hat, _ = _lmm_core_with_chol(
+        params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method=method
+    )
     return neg_2_ll, beta_hat
 
 
@@ -127,20 +152,43 @@ def evaluate_lmm_stats(params, X, y, area_indices, n_areas, method="REML"):
 
 @partial(jax.jit, static_argnames=("method",))
 def _evaluate_jit(params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method):
-    neg_2_ll, beta_hat = lmm_core_calc(
+    neg_2_ll, beta_hat, L = _lmm_core_with_chol(
         params, ni, yi_sum, Xi_sum, XtX, Xty, y_sq_sum, cmask, method=method
     )
-
-    # Covariance of beta: (X' V^-1 X)^-1, rebuilt as in lmm_core_calc.
-    sigma_e2 = jnp.exp(2 * params[0])
-    lam = jnp.exp(2 * params[1]) / sigma_e2
-    wi = lam / (1.0 + ni * lam)
-    XtVinvX, _ = _xtvinvx(XtX, Xi_sum, jnp.sqrt(wi), sigma_e2, cmask)
-
-    L = jnp.linalg.cholesky(XtVinvX)
-    beta_cov = jsl.cho_solve((L, True), jnp.eye(XtVinvX.shape[0]))
-
+    beta_cov = jsl.cho_solve((L, True), jnp.eye(L.shape[0]))
     return neg_2_ll, beta_hat, beta_cov
+
+
+def _fit_from_stats(
+    init_params,
+    stats,
+    n_obs,
+    p,
+    pb,
+    loss_fn,
+    tol,
+    max_iter,
+    method_str,
+    compute_hessian=True,
+):
+    res = _fit_jit(
+        jnp.asarray(init_params),
+        tuple(stats[k] for k in _STATS),
+        float(n_obs),
+        tol,
+        max_iter,
+        loss_fn=loss_fn,
+        method_str=method_str,
+        compute_hessian=compute_hessian,
+    )
+    keep = np.r_[np.arange(p), pb, pb + 1]
+    return OptimizationResult(
+        params=np.asarray(res.params)[keep],
+        hessian_inv=np.asarray(res.hessian_inv)[np.ix_(keep, keep)],
+        fun=res.fun,
+        success=res.success,
+        message=res.message,
+    )
 
 
 def _fit_lmm_base(
@@ -156,23 +204,17 @@ def _fit_lmm_base(
     compute_hessian=True,
 ):
     stats, p, pb = _padded_stats(X, y, area_indices, n_areas)
-    res = _fit_jit(
-        jnp.asarray(init_params),
-        tuple(stats[k] for k in _STATS),
-        float(np.shape(y)[0]),
+    return _fit_from_stats(
+        init_params,
+        stats,
+        np.shape(y)[0],
+        p,
+        pb,
+        loss_fn,
         tol,
         max_iter,
-        loss_fn=loss_fn,
-        method_str=method_str,
+        method_str,
         compute_hessian=compute_hessian,
-    )
-    keep = np.r_[np.arange(p), pb, pb + 1]
-    return OptimizationResult(
-        params=np.asarray(res.params)[keep],
-        hessian_inv=np.asarray(res.hessian_inv)[np.ix_(keep, keep)],
-        fun=res.fun,
-        success=res.success,
-        message=res.message,
     )
 
 

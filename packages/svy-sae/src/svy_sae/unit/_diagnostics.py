@@ -36,12 +36,12 @@ def unit_diagnostics(
     w = sigma_u2 / (sigma_e2 + n * sigma_u2)
     wu = w[area_index]
 
-    r = y - X @ beta
+    xb = X @ beta
+    r = y - xb
     r_sum = np.bincount(area_index, weights=r, minlength=m)
     u_hat = w * r_sum  # = gamma_i * mean residual
     Qr = (r - wu * r_sum[area_index]) / sigma_e2
-    S = np.zeros((m, p))
-    np.add.at(S, area_index, X)
+    S = np.column_stack([np.bincount(area_index, weights=X[:, j], minlength=m) for j in range(p)])
     QX = (X - wu[:, None] * S[area_index]) / sigma_e2
     A = (X.T @ X - (S.T * w) @ S) / sigma_e2
     A_inv = np.linalg.inv(A)
@@ -55,14 +55,16 @@ def unit_diagnostics(
     # A whole area by its information, X_i' V_i^-1 X_i: P_ss above would be n_i x n_i.
     cooks_area = np.full(m, np.nan)
     if m > 1:
-        order = np.argsort(area_index, kind="stable")
-        stops = np.cumsum(n).astype(int)
-        for i, (lo, hi) in enumerate(zip(stops - n.astype(int), stops)):
-            s = order[lo:hi]
+        is_sorted = bool(np.all(area_index[:-1] <= area_index[1:]))
+        order = None if is_sorted else np.argsort(area_index, kind="stable")
+        n_int = n.astype(int)
+        stops = np.cumsum(n_int)
+        for i, (lo, hi) in enumerate(zip(stops - n_int, stops)):
+            s = slice(lo, hi) if is_sorted else order[lo:hi]
             shift = np.linalg.solve(A - X[s].T @ QX[s], X[s].T @ Qr[s])
             cooks_area[i] = shift @ A @ shift / p
 
-    fitted = X @ beta + u_hat[area_index]
+    fitted = xb + u_hat[area_index]
     resid = r - u_hat[area_index]
     # The checks use conditional residuals, as sae does: marginal ones still carry u_i.
     resid_std = resid / np.sqrt(sigma_e2)
@@ -70,7 +72,7 @@ def unit_diagnostics(
         "row": [int(v) for v in rows],
         "area": list(unit_areas),
         "y": _floats(y),
-        "fitted_marginal": _floats(X @ beta),
+        "fitted_marginal": _floats(xb),
         "fitted_conditional": _floats(fitted),
         "resid_marginal": _floats(r),
         "resid_conditional": _floats(resid),
@@ -96,7 +98,7 @@ def unit_diagnostics(
         "cooks_d": take(cooks_area),
     }
 
-    var_fixed = float(np.var(X @ beta, ddof=1))
+    var_fixed = float(np.var(xb, ddof=1))
     total = var_fixed + sigma_u2 + sigma_e2
     tests = _normality("residuals", resid_std) + _normality("area_effects", u_hat)
     tests += [

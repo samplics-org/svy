@@ -11,6 +11,7 @@ from polars.exceptions import ColumnNotFoundError
 from svy.errors import ModelError, UsageError
 from svy_sae._common import options
 from svy_sae._common.utils import (
+    check_control_params,
     check_identified,
     optimization_failed,
     resolve_model_features,
@@ -39,6 +40,7 @@ def influence(
     max_iter,
 ) -> pl.DataFrame:
     method = options.normalize(method, options.METHOD, "method")
+    check_control_params(tol=tol, max_iter=max_iter)
     area_col = area.name if hasattr(area, "name") else str(area)
     spec = resolve_fh_transform(transformation)
     eff_cols = [spec.eff_size] if getattr(spec, "eff_size", None) else []
@@ -61,11 +63,24 @@ def influence(
         )
 
     area_ids = frame[area_col].to_list()
-    y_t, D_t = frame[y].to_numpy(), frame[variance].to_numpy()
+    y_t = frame[y].to_numpy().astype(float, copy=False)
+    D_t = frame[variance].to_numpy().astype(float, copy=False)
+    if not (np.isfinite(y_t).all() and np.isfinite(D_t).all()):
+        raise ModelError(
+            title="Non-finite outcome or variance",
+            detail=f"{y!r} and {variance!r} must be finite for every sampled area.",
+        )
+    if (D_t < 0).any():
+        raise ModelError(
+            title="Negative sampling variance",
+            detail=f"{variance!r} must be non-negative for every sampled area.",
+        )
     if spec is not None:
         eff = frame[eff_cols[0]].to_numpy() if eff_cols else None
         y_t, D_t = _to_model_scale(spec, y_t, D_t, eff, area_ids)
     X = np.column_stack([np.ones(frame.height), *(frame[c].to_numpy() for c in names)])
+    if not np.isfinite(X).all():
+        raise ModelError(title="Non-finite covariates", detail="Covariates must be finite.")
     terms = ["Intercept"] + names
     check_identified(X, terms)
     m, p = X.shape

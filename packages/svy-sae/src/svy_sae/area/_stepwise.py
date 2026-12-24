@@ -9,13 +9,17 @@ import polars as pl
 from polars.exceptions import ColumnNotFoundError
 
 from svy.errors import ModelError, UsageError
-from svy_sae._common.utils import optimization_failed, resolve_model_features
+from svy_sae._common.utils import (
+    check_control_params,
+    optimization_failed,
+    resolve_model_features,
+)
 from svy_sae.area._data import _assemble_frames, _raw_columns
 from svy_sae.area._diagnostics import _vif
 from svy_sae.area._scale import _to_model_scale
 from svy_sae.area._spatial import neighbour_matrix, neighbour_pairs
 from svy_sae.kernels.area.fit import fit_fay_herriot_ml
-from svy_sae.kernels.area.spatial import fit_sar
+from svy_sae.kernels.area.spatial import fit_sar, prepare_sar_W
 from svy_sae.results import Selection, SelectionStep
 from svy_sae.specs import SAR, Independent, resolve_fh_transform
 
@@ -45,6 +49,7 @@ def stepwise(
 ) -> Selection:
     direction = _choice(direction, _DIRECTIONS, "direction")
     criterion = _choice(criterion, _CRITERIA, "criterion")
+    check_control_params(tol=tol, max_iter=max_iter)
     if not isinstance(random, (Independent, SAR)):
         raise UsageError(
             title="Stepwise selection takes independent or SAR area effects",
@@ -100,15 +105,32 @@ def stepwise(
             detail="Some areas have a null outcome, variance or candidate covariate.",
             hint="Fill them, or pass drop_nulls=True to leave those areas out of every model.",
         )
-    y_vec, D_vec = frame[y].to_numpy(), frame[variance].to_numpy()
+    y_vec = frame[y].to_numpy().astype(float, copy=False)
+    D_vec = frame[variance].to_numpy().astype(float, copy=False)
+    if not (np.isfinite(y_vec).all() and np.isfinite(D_vec).all()):
+        raise ModelError(
+            title="Non-finite outcome or variance",
+            detail=f"{y!r} and {variance!r} must be finite for every sampled area.",
+        )
+    if (D_vec < 0).any():
+        raise ModelError(
+            title="Negative sampling variance",
+            detail=f"{variance!r} must be non-negative for every sampled area.",
+        )
     if spec is not None:
         eff_vec = frame[eff_cols[0]].to_numpy() if eff_cols else None
         y_vec, D_vec = _to_model_scale(spec, y_vec, D_vec, eff_vec, frame[area_col].to_list())
-    W = None
+    W = prepared_W = None
     if isinstance(random, SAR):
+        if (D_vec <= 0).any():
+            raise ModelError(
+                title="Non-positive sampling variance",
+                detail="Spatial Fay-Herriot requires strictly positive sampling variances.",
+            )
         fitted = df_lazy.join(frame.lazy().select(area_col), on=area_col, how="semi")
         pairs = neighbour_pairs(random.proximity, fitted, area_col)
         W = neighbour_matrix(pairs, frame[area_col].to_list(), frame.schema[area_col])
+        prepared_W = prepare_sar_W(W)
 
     def design(selected: list[str]) -> np.ndarray:
         cols = [c for label in labels if label in selected for c in columns[label]]
@@ -126,7 +148,7 @@ def stepwise(
         if W is None:
             loglik, k = _ml_loglik(X, y_vec, D_vec, tol, max_iter), X.shape[1] + 1
         else:
-            loglik, k = _sar_ml_loglik(X, y_vec, D_vec, W, tol, max_iter), X.shape[1] + 2
+            loglik, k = _sar_ml_loglik(X, y_vec, D_vec, W, prepared_W, tol, max_iter), X.shape[1] + 2
         m = frame.height
         penalty = {"aic": 2 * k, "bic": k * np.log(m), "kic": 3 * k}[criterion]
         return float(-2 * loglik + penalty)
@@ -190,21 +212,24 @@ def _ml_loglik(X, y, D, tol, max_iter) -> float:
     return float(-0.5 * np.sum(np.log(2 * np.pi * V) + r**2 / V))
 
 
-def _sar_ml_loglik(X, y, D, W, tol, max_iter) -> float:
+def _sar_ml_loglik(X, y, D, W, prepared_W, tol, max_iter) -> float:
     """ML log-likelihood with SAR area effects, scaled for the optimizer as in fh."""
     y_scale = float(np.std(y)) or 1.0
     X_scales = np.ones(X.shape[1])
     X_scales[1:] = np.where(X[:, 1:].std(axis=0) > 1e-8, X[:, 1:].std(axis=0), 1.0)
-    fit = fit_sar(X / X_scales, y / y_scale, D / y_scale**2, W, "ML", tol=tol, max_iter=max_iter)
+    fit = fit_sar(
+        X / X_scales,
+        y / y_scale,
+        D / y_scale**2,
+        W,
+        "ML",
+        tol=tol,
+        max_iter=max_iter,
+        prepared_W=prepared_W,
+    )
     if not fit["converged"]:
         raise optimization_failed()
-    beta = fit["beta"] / X_scales * y_scale
-    B = np.eye(len(y)) - fit["rho"] * W
-    V = fit["sigma_u2"] * y_scale**2 * np.linalg.inv(B.T @ B) + np.diag(D)
-    r = y - X @ beta
-    return float(
-        -0.5 * (len(y) * np.log(2 * np.pi) + np.linalg.slogdet(V)[1] + r @ np.linalg.solve(V, r))
-    )
+    return float(fit["ml_loglik"] - len(y) * np.log(y_scale))
 
 
 def _label(term) -> str:

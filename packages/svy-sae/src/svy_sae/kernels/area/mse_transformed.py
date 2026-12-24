@@ -93,8 +93,8 @@ def _logit_terms(nu, A, D):
     # The MSE is even in nu, and p near 0 keeps the digits that p near 1 loses.
     nu = -np.abs(nu)
     # expit's poles at +-i*pi set the error of the trapezoid rule: this step keeps it
-    # near rounding at any sigma_u^2.
-    half = int(np.ceil(8.0 / min(0.5, 0.4 / np.sqrt(max(A, 1e-300)))))
+    # near rounding up to sd = 20 while capping memory for extreme variance estimates.
+    half = min(400, int(np.ceil(8.0 / min(0.5, 0.4 / np.sqrt(max(A, 1e-300))))))
     z = np.linspace(-8.0, 8.0, 2 * half + 1)
     w = np.exp(-0.5 * z**2)
     w /= w.sum()
@@ -142,7 +142,9 @@ def _logit_chunk(nu, A, D, z, w):
 
 def _expit_derivatives(t):
     """expit and its first four derivatives."""
-    p = 1 / (1 + np.exp(-t))
+    from scipy.special import expit
+
+    p = expit(t)
     q = p * (1 - p)
     r = 1 - 2 * p
     return p, q, q * r, q * (1 - 6 * q), q * r * (1 - 12 * q)

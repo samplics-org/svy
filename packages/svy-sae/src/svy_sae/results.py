@@ -596,7 +596,7 @@ class SAEResults(msgspec.Struct, dict=True):
         for fe in self.fixed_effects:
             p_style = "bold red" if fe.p_value < 0.05 else ""
             fe_table.add_row(
-                fe.term,
+                Text(str(fe.term)),
                 _cell(fe.est, ".4f"),
                 _cell(fe.se, ".4f"),
                 _cell(fe.t_score, ".2f"),
@@ -629,8 +629,10 @@ class SAEResults(msgspec.Struct, dict=True):
                 else "No findings under the default rules."
             )
             parts += [Text(""), Text(text)]
+        from rich.markup import escape
+
         content = Group(*parts)
-        title = f"SAE: [bold]{self.model_type}[/bold] - {self.level}"
+        title = f"SAE: [bold]{escape(self.model_type)}[/bold] - {escape(self.level)}"
         from svy.ui.printing import make_panel
 
         yield make_panel([content], title=title, obj=self, kind="estimate")

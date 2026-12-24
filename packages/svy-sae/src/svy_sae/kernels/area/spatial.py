@@ -35,8 +35,11 @@ def _bucket(m: int) -> int:
 def _factor(params, D, WW, S):
     """Cholesky of M; (I - rho W)'(I - rho W) = I - rho (W + W') + rho^2 W'W."""
     sigma_u2, rho = jnp.exp(2 * params[0]), jnp.tanh(params[1])
-    BtB = jnp.eye(D.shape[0]) - rho * S + rho**2 * WW
-    return jnp.linalg.cholesky(BtB / sigma_u2 + jnp.diag(1 / D))
+    inv_s2 = 1.0 / sigma_u2
+    idx = jnp.arange(D.shape[0])
+    M = (rho**2 * WW - rho * S) * inv_s2
+    M = M.at[idx, idx].add(inv_s2 + 1.0 / D)
+    return jnp.linalg.cholesky(M)
 
 
 def _vi(L, D, Z):
@@ -63,17 +66,18 @@ def _solve(params, X, y, D, WW, S, cmask):
     Vi_Xy = _vi(L, D, jnp.column_stack([X, y]))
     Vi_X, Vi_y = Vi_Xy[:, :-1], Vi_Xy[:, -1]
     XtViX = X.T @ Vi_X + jnp.diag(jnp.where(cmask, 0.0, 1.0))
-    beta = jnp.linalg.solve(XtViX, X.T @ Vi_y)
-    return L, XtViX, beta, Vi_y - Vi_X @ beta
+    L_x = jnp.linalg.cholesky(XtViX)
+    beta = jsl.cho_solve((L_x, True), X.T @ Vi_y)
+    return L, L_x, beta, Vi_y - Vi_X @ beta
 
 
 def _loss(params, X, y, D, WW, S, lam_re, lam_im, w, cmask, reml):
-    L, XtViX, beta, Vi_r = _solve(params, X, y, D, WW, S, cmask)
+    L, L_x, beta, Vi_r = _solve(params, X, y, D, WW, S, cmask)
     quad = (y - X @ beta) @ Vi_r
     log_det_V = _log_det_V(params, L, D, lam_re, lam_im, w)
     n, p = jnp.sum(w), jnp.sum(cmask)
     if reml:
-        _, log_det_A = jnp.linalg.slogdet(XtViX)
+        log_det_A = 2.0 * jnp.sum(jnp.log(jnp.diag(L_x)))
         return 0.5 * ((n - p) * jnp.log(2 * jnp.pi) + log_det_V + log_det_A + quad)
     return 0.5 * (n * jnp.log(2 * jnp.pi) + log_det_V + quad)
 
@@ -85,10 +89,11 @@ def _posterior_var(params, D, WW, S):
 
 
 def _gls(params, X, y, D, WW, S, cmask):
-    _, XtViX, beta, Vi_r = _solve(params, X, y, D, WW, S, cmask)
+    _, L_x, beta, Vi_r = _solve(params, X, y, D, WW, S, cmask)
     # G V^-1 = I - D V^-1, so the area effects need no G.
     pred = y - D * Vi_r
-    return beta, jnp.linalg.inv(XtViX), pred
+    beta_cov = jsl.cho_solve((L_x, True), jnp.eye(L_x.shape[0]))
+    return beta, beta_cov, pred
 
 
 #: log sigma_u = 0 with rho spread over (-0.999, 0.999). From one start BFGS can stop on the
@@ -117,22 +122,37 @@ def _fit_jit(X, y, D, WW, S, lam_re, lam_im, w, cmask, tol, max_iter, reml):
     # Covariance of (log sigma_u, atanh rho) from the observed information.
     cov_params = jnp.linalg.inv(hessian(_loss)(x, X, y, *structure, reml))
     pred_var = _posterior_var(x, D, WW, S)
-    return x, converged, beta, beta_cov, pred, pred_var, cov_params
+    ml_loglik = -_loss(x, X, y, *structure, False)
+    return x, converged, beta, beta_cov, pred, pred_var, cov_params, ml_loglik
 
 
-def _padded(X, y, D, W):
-    m, p = np.shape(X)
-    mb, pb = _bucket(m), max(4, 1 << (p - 1).bit_length())
+def prepare_sar_W(W) -> dict:
+    """Precompute W'W, W + W' and eigenvalues of W once so fits/bootstraps reuse them."""
+    m = W.shape[0]
+    mb = _bucket(m)
     lam = np.linalg.eigvals(W)
+    return dict(
+        WW=pad(W.T @ W, (mb, mb)),
+        S=pad(W + W.T, (mb, mb)),
+        lam_re=pad(lam.real, (mb,)),
+        lam_im=pad(lam.imag, (mb,)),
+        mb=mb,
+    )
+
+
+def _padded(X, y, D, W, prepared_W=None):
+    m, p = np.shape(X)
+    w_info = prepare_sar_W(W) if prepared_W is None else prepared_W
+    mb, pb = w_info["mb"], max(4, 1 << (p - 1).bit_length())
     return (
         dict(
             X=pad(X, (mb, pb)),
             y=pad(y, (mb,)),
             D=pad(D, (mb,), fill=1.0),
-            WW=pad(W.T @ W, (mb, mb)),
-            S=pad(W + W.T, (mb, mb)),
-            lam_re=pad(lam.real, (mb,)),
-            lam_im=pad(lam.imag, (mb,)),
+            WW=w_info["WW"],
+            S=w_info["S"],
+            lam_re=w_info["lam_re"],
+            lam_im=w_info["lam_im"],
             w=pad(np.ones(m), (mb,)),
             cmask=np.arange(pb) < p,
         ),
@@ -141,10 +161,10 @@ def _padded(X, y, D, W):
     )
 
 
-def fit_sar(X, y, D, W, method="REML", tol=1e-5, max_iter=100):
+def fit_sar(X, y, D, W, method="REML", tol=1e-5, max_iter=100, prepared_W=None):
     """REML/ML fit; returns a dict of NumPy results on the inputs' scale."""
-    arrs, m, p = _padded(X, y, D, W)
-    x, converged, beta, beta_cov, pred, pred_var, cov_params = _fit_jit(
+    arrs, m, p = _padded(X, y, D, W, prepared_W=prepared_W)
+    x, converged, beta, beta_cov, pred, pred_var, cov_params, ml_loglik = _fit_jit(
         **arrs, tol=tol, max_iter=max_iter, reml=method.upper() == "REML"
     )
     return dict(
@@ -157,6 +177,7 @@ def fit_sar(X, y, D, W, method="REML", tol=1e-5, max_iter=100):
         beta_cov=np.asarray(beta_cov)[:p, :p],
         pred=np.asarray(pred)[:m],
         pred_var=np.asarray(pred_var)[:m],
+        ml_loglik=float(ml_loglik),
     )
 
 
@@ -191,16 +212,15 @@ def mse_sar(X, D, W, sigma_u2, rho, method="REML"):
     D2 = D**2
     g1 = D - D2 * np.diag(Vi)
     g2 = D2 * np.sum((Vi_X @ Q) * Vi_X, axis=1)
-    g3 = D2 * sum(
-        info_inv[d, e] * np.sum((ViAVi[d] @ dV[e]) * Vi, axis=1)
-        for d in range(2)
-        for e in range(2)
+    g3 = D2 * (
+        info_inv[0, 0] * np.sum((ViAVi[0] @ dV[0]) * Vi, axis=1)
+        + info_inv[1, 1] * np.sum((ViAVi[1] @ dV[1]) * Vi, axis=1)
+        + 2 * info_inv[0, 1] * np.sum((ViAVi[0] @ dV[1]) * Vi, axis=1)
     )
-    # Second derivative of V in E[g1(psi_hat)]; zero when V is linear in psi.
-    g4 = D2 * sum(
-        0.5 * info_inv[d, e] * np.sum((Vi @ d2V[d][e]) * Vi, axis=1)
-        for d in range(2)
-        for e in range(2)
+    # Second derivative of V in E[g1(psi_hat)]; zero when V is linear in psi (d2V[0][0] == 0).
+    g4 = D2 * (
+        info_inv[0, 1] * np.sum((Vi @ d2V[0][1]) * Vi, axis=1)
+        + 0.5 * info_inv[1, 1] * np.sum((Vi @ d2V[1][1]) * Vi, axis=1)
     )
     mse = g1 + g2 + 2 * g3 - g4
     if method.upper() == "ML":
@@ -282,6 +302,7 @@ def mse_bootstrap_sar(
     benchmark=None,
     tol=1e-5,
     max_iter=100,
+    prepared_W=None,
 ):
     """Parametric bootstrap MSE (Molina, Salvati and Pratesi 2009).
 
@@ -289,7 +310,7 @@ def mse_bootstrap_sar(
     otherwise on the model scale divided by `y_scale`. Also returns the number of refits
     that did not converge.
     """
-    data, m, _ = _padded(X, np.zeros(len(D)), D, W)
+    data, m, _ = _padded(X, np.zeros(len(D)), D, W, prepared_W=prepared_W)
     data.pop("y")
     mb = data["w"].shape[0]
     bench, direct, arrays = benchmark_arrays(benchmark, mb, lambda a: pad(np.asarray(a), (mb,)))

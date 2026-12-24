@@ -12,15 +12,16 @@ from polars.exceptions import ColumnNotFoundError
 from svy import RE
 from svy.errors import ModelError, UsageError
 from svy.typing import Feature, RNGLike
-from svy.utils import seed_from_rng
 from svy_sae._common import options
 from svy_sae._common.boundary import USE_ANALYTICAL, warn_zero_area_variance
 from svy_sae._common.refit import Call
 from svy_sae._common.utils import (
+    check_control_params,
     check_identified,
     covariate_matrix,
     data_key,
     resolve_model_features,
+    resolve_seed,
     size_buckets,
     sort_predictions,
 )
@@ -197,6 +198,9 @@ class UnitLevel:
         mse_type = options.normalize(mse, options.MSE, "mse")
         if mse_type not in ("analytical", "bootstrap"):
             raise ValueError(f"Invalid mse option: '{mse}'. Must be 'Analytical' or 'Bootstrap'.")
+        check_control_params(
+            tol=tol, max_iter=max_iter, n_reps=n_reps if mse_type == "bootstrap" else None
+        )
         predictor = options.normalize(predictor, options.PREDICTOR, "predictor")
         if unit_id is not None and predictor == "ceb":
             raise UsageError(
@@ -254,11 +258,11 @@ class UnitLevel:
         area_vec = df_sample[area_col].to_numpy()
         X_raw = covariate_matrix(df_sample, feature_names)
 
-        if np.isnan(y_vec).any() or np.isnan(X_raw).any():
+        if not (np.isfinite(y_vec).all() and np.isfinite(X_raw).all()):
             raise ModelError(
-                title="Input data contains NaNs",
+                title="Input data contains non-finite values",
                 detail=(
-                    "Missing values found in 'y' or predictor variables. "
+                    "Missing or non-finite values found in 'y' or predictor variables. "
                     "Ensure 'drop_nulls=True' or clean your data manually."
                 ),
             )
@@ -370,6 +374,18 @@ class UnitLevel:
 
         except ColumnNotFoundError as e:
             raise ModelError(title="Missing Population Columns", detail=str(e))
+
+        if not drop_nulls and df_pop.select(pl.any_horizontal(pl.all().is_null()).any()).item():
+            raise ModelError(
+                title="Null values in pop_data",
+                detail="Population data contains nulls. Clean it or pass drop_nulls=True.",
+            )
+        num_pop_cols = feature_names + ([pop_size] if pop_size else [])
+        if num_pop_cols and not np.isfinite(covariate_matrix(df_pop, num_pop_cols)).all():
+            raise ModelError(
+                title="Non-finite values in pop_data",
+                detail="Population covariates and pop_size must be finite.",
+            )
 
         if unit_id is not None:
             df_pop = _drop_sampled(df_pop, df_sample, unit_id, area_col)
@@ -483,61 +499,47 @@ class UnitLevel:
         if mse_type == "bootstrap":
             log.info(f"Computing Parametric Bootstrap MSE (BHF) with {n_reps} reps...")
 
-            if rng is None:
-                seed_val = np.random.randint(0, 2**30)
-            elif isinstance(rng, int):
-                seed_val = rng
-            else:
-                seed_val = seed_from_rng(rng)
+            seed_val = resolve_seed(rng)
             rng_key = jax.random.PRNGKey(seed_val)
 
             pop_area_map = {a: i for i, a in enumerate(pop_areas)}
-            # Areas missing from the census index past it: refit on, never predicted.
-            smp_area_idx_in_pop = np.array(
-                [pop_area_map.get(a, n_pop_areas) for a in unique_areas]
-            )
-
-            sample_groups = df_sample.partition_by(area_col, as_dict=True)
-            smp_matrices, smp_counts = [], []
-            for area_val in unique_areas:
-                group_key = (area_val,)
-                if group_key in sample_groups:
-                    mat = covariate_matrix(sample_groups[group_key], feature_names)
-                    smp_matrices.append(mat)
-                    smp_counts.append(len(mat))
-                else:
-                    smp_matrices.append(np.zeros((0, len(feature_names))))
-                    smp_counts.append(0)
-
-            max_n_smp = max(smp_counts) if smp_counts else 0
             n_smp = len(unique_areas)
+            n_smp_b = bucket(n_smp, 16)
+            n_pop_b = bucket(n_pop_areas, 16)
+            # Areas missing from the census (and padded areas) index past the population.
+            smp_area_idx_in_pop = np.array(
+                [pop_area_map.get(a, n_pop_b) for a in unique_areas]
+            )
+            smp_area_idx_in_pop = pad(smp_area_idx_in_pop, (n_smp_b,), fill=n_pop_b)
 
-            # The padded design must match beta_hat's columns, so the intercept
-            # column is only present when the model has one.
-            n_cols_smp = len(feature_names) + (1 if intercept else 0)
-            X_smp_padded = np.zeros((n_smp, max_n_smp, n_cols_smp))
-            mask_smp = np.zeros((n_smp, max_n_smp))
-            w_smp = np.zeros((n_smp, max_n_smp)) if weights else None
+            smp_counts = np.bincount(area_indices, minlength=n_smp)
+            max_n_smp = int(smp_counts.max()) if n_smp else 0
+            width = bucket(max_n_smp, 8) if max_n_smp else 0
 
-            for i, mat in enumerate(smp_matrices):
-                ct = smp_counts[i]
-                if ct > 0:
-                    X_smp_padded[i, :ct, :] = (
-                        np.column_stack((np.ones(ct), mat)) if intercept else mat
-                    )
-                    mask_smp[i, :ct] = 1.0
-                    if weights:
-                        w_smp[i, :ct] = sample_groups[(unique_areas[i],)][_WEIGHT].to_numpy()
+            # Vectorized scatter into bucketed padded tensors to reuse compiled executables.
+            n_cols_smp = X_mat_raw.shape[1]
+            n_cols_b = bucket(n_cols_smp, 4)
+            X_smp_padded = np.zeros((n_smp_b, width, n_cols_b))
+            mask_smp = np.zeros((n_smp_b, width))
+            w_smp = np.zeros((n_smp_b, width)) if weights else None
+            if len(area_indices):
+                pos = np.arange(len(area_indices)) - np.r_[0, np.cumsum(smp_counts)[:-1]][
+                    area_indices
+                ]
+                X_smp_padded[area_indices, pos, :n_cols_smp] = X_mat_raw
+                mask_smp[area_indices, pos] = 1.0
+                if w_smp is not None:
+                    w_smp[area_indices, pos] = w_vec
 
             mse_vals = mse_bootstrap_bhf(
                 rng_key,
                 n_reps,
                 jnp.array(X_smp_padded),
                 jnp.array(mask_smp),
-                jnp.array(X_pop_means),
-                jnp.array(N_i_for_boot),
+                jnp.array(pad(X_pop_means, (n_pop_b, n_cols_b))),
+                jnp.array(pad(N_i_for_boot, (n_pop_b,), fill=1.0)),
                 jnp.array(smp_area_idx_in_pop),
-                jnp.array(beta_pred),
+                jnp.array(pad(beta_pred, (n_cols_b,))),
                 sigma_u_raw,
                 sigma_e_raw,
                 progress_bar=progress_bar,
@@ -545,7 +547,7 @@ class UnitLevel:
                 exact=exact,
                 w_smp=None if w_smp is None else jnp.array(w_smp),
             )
-            mse_est = np.array(mse_vals)
+            mse_est = np.array(mse_vals)[:n_pop_areas]
             warn_zero_area_variance(
                 sigma_u_raw**2 / (sigma_u_raw**2 + sigma_e_raw**2),
                 "The intra-area correlation",
@@ -820,6 +822,9 @@ class UnitLevel:
         from scipy import stats
 
         area_col = area.name if hasattr(area, "name") else str(area)
+        check_control_params(
+            tol=tol, max_iter=max_iter, n_reps=n_reps, min_reps=0, n_mc=n_mc
+        )
         transformation = options.normalize(
             transformation, options.TRANSFORMATION, "transformation"
         )
@@ -912,11 +917,11 @@ class UnitLevel:
         area_vec = df_sample[area_col].to_numpy()
         X_raw = covariate_matrix(df_sample, feature_names)
 
-        if np.isnan(y_vec).any() or np.isnan(X_raw).any():
+        if not (np.isfinite(y_vec).all() and np.isfinite(X_raw).all()):
             raise ModelError(
-                title="Input data contains NaNs",
+                title="Input data contains non-finite values",
                 detail=(
-                    "Missing values found in 'y' or predictor variables. "
+                    "Missing or non-finite values found in 'y' or predictor variables. "
                     "Ensure 'drop_nulls=True' or clean your data manually."
                 ),
             )
@@ -1045,6 +1050,17 @@ class UnitLevel:
                 detail=f"Population data is missing columns required by the model formula.\nDetails: {str(e)}",
             )
 
+        if not drop_nulls and df_pop.select(pl.any_horizontal(pl.all().is_null()).any()).item():
+            raise ModelError(
+                title="Null values in pop_data",
+                detail="Population data contains nulls. Clean it or pass drop_nulls=True.",
+            )
+        if feature_names and not np.isfinite(covariate_matrix(df_pop, feature_names)).all():
+            raise ModelError(
+                title="Non-finite values in pop_data",
+                detail="Population covariates must be finite.",
+            )
+
         if unit_id is not None:
             df_pop = _drop_sampled(df_pop, df_sample, unit_id, area_col)
         pop_area_col = df_pop[area_col]
@@ -1117,27 +1133,23 @@ class UnitLevel:
         resid = y_trans - X_model_trans @ beta_hat
         u_eblup_pop, gamma_pop = np.zeros(n_pop_areas), np.zeros(n_pop_areas)
 
-        sample_u_dict = {}
-        for i, a_val in enumerate(unique_sample_areas):
-            if u_smp is not None:
-                sample_u_dict[a_val] = (gamma_smp[i], u_smp[i])
-                continue
-            mask = area_indices == i
-            n_s = np.sum(mask)
-            g = sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2 / n_s)
-            sample_u_dict[a_val] = (g, g * np.mean(resid[mask]))
+        if u_smp is not None:
+            g_smp, u_smp_vals = np.asarray(gamma_smp), np.asarray(u_smp)
+        else:
+            n_s_arr = np.bincount(area_indices, minlength=n_sample_areas).astype(float)
+            r_sum_arr = np.bincount(area_indices, weights=resid, minlength=n_sample_areas)
+            g_smp = sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2 / np.maximum(n_s_arr, 1.0))
+            u_smp_vals = g_smp * (r_sum_arr / np.maximum(n_s_arr, 1.0))
+
+        sample_u_dict = {
+            a_val: (g_smp[i], u_smp_vals[i]) for i, a_val in enumerate(unique_sample_areas)
+        }
 
         for i, a_val in enumerate(pop_areas):
             if a_val in sample_u_dict:
                 gamma_pop[i], u_eblup_pop[i] = sample_u_dict[a_val]
 
-        if rng is None:
-            seed_val = np.random.randint(0, 2**30)
-        elif isinstance(rng, int):
-            seed_val = rng
-        else:
-            seed_val = seed_from_rng(rng)
-
+        seed_val = resolve_seed(rng)
         rng_key = jax.random.PRNGKey(seed_val)
 
         sim_key, mse_key = jax.random.split(rng_key)
@@ -1194,21 +1206,9 @@ class UnitLevel:
         mse_results = {name: np.zeros(n_pop_areas) for name in resolved_names}
 
         # Skip the bootstrap entirely when no MSE was asked for: it is the
-        # expensive half of an EBP fit, and it also needs the whole population
-        # as one padded tensor, which the bucketed point estimate does not.
+        # expensive half of an EBP fit.
         if n_reps > 0:
             log.info(f"Running bootstrap with {n_reps} reps...")
-
-            max_N = max(counts_list) if counts_list else 0
-            X_pop_padded = np.zeros((n_pop_areas, max_N, n_cols_b))
-            mask_pop = np.zeros((n_pop_areas, max_N))
-            obs_pop = np.zeros((n_pop_areas, max_N))
-            for i, mat in enumerate(ordered_pop_matrices):
-                n_i = counts_list[i]
-                if n_i > 0:
-                    X_pop_padded[i, :n_i, :n_cols] = np.column_stack((np.ones(n_i), mat))
-                    mask_pop[i, :n_i] = 1.0
-                obs_pop[i, : len(observed[i])] = 1.0
 
             pop_area_map = {a: i for i, a in enumerate(pop_areas)}
             # Areas missing from the census index past it: refit on, never predicted.
@@ -1216,43 +1216,27 @@ class UnitLevel:
                 [pop_area_map.get(a, n_pop_areas) for a in unique_sample_areas]
             )
 
-            sample_groups = df_sample.partition_by(area_col, as_dict=True)
-            smp_matrices, smp_counts, smp_weights = [], [], []
-
-            for area_val in unique_sample_areas:
-                group_key = (area_val,)
-                if group_key in sample_groups:
-                    mat = covariate_matrix(sample_groups[group_key], feature_names)
-                    smp_matrices.append(mat)
-                    smp_counts.append(len(mat))
-                    if weights:
-                        smp_weights.append(sample_groups[group_key][weights].to_numpy())
-                else:
-                    smp_matrices.append(np.zeros((0, len(feature_names))))
-                    smp_counts.append(0)
-                    smp_weights.append(np.zeros(0))
-
-            max_n_smp = max(smp_counts) if smp_counts else 0
             n_smp = len(unique_sample_areas)
+            smp_counts = np.bincount(area_indices, minlength=n_smp)
+            max_n_smp = int(smp_counts.max()) if n_smp else 0
 
             # Padded so refits reuse the compiled bootstrap; padded areas index past the
-            # population, where JAX drops their updates. Width grows only while sample errors
-            # are prefix slices of it.
+            # population, where JAX drops their updates.
             n_smp_b = bucket(n_smp, 16)
-            width = max_n_smp if max_n_smp > max_N else min(bucket(max_n_smp, 8), max_N)
+            width = bucket(max_n_smp, 8) if max_n_smp else 0
             smp_area_idx_in_pop = pad(smp_area_idx_in_pop, (n_smp_b,), fill=n_pop_areas)
 
             X_smp_padded = np.zeros((n_smp_b, width, n_cols_b))
             mask_smp = np.zeros((n_smp_b, width))
-
             w_smp = np.zeros((n_smp_b, width)) if weights else None
-            for i, mat in enumerate(smp_matrices):
-                n_i = smp_counts[i]
-                if n_i > 0:
-                    X_smp_padded[i, :n_i, :n_cols] = np.column_stack((np.ones(n_i), mat))
-                    mask_smp[i, :n_i] = 1.0
-                    if weights:
-                        w_smp[i, :n_i] = smp_weights[i]
+            if len(area_indices):
+                pos = np.arange(len(area_indices)) - np.r_[0, np.cumsum(smp_counts)[:-1]][
+                    area_indices
+                ]
+                X_smp_padded[area_indices, pos, :n_cols] = X_model_trans
+                mask_smp[area_indices, pos] = 1.0
+                if w_smp is not None:
+                    w_smp[area_indices, pos] = w_vec
 
             boot_mse_map = mse_bootstrap_ebp(
                 mse_key,
@@ -1260,8 +1244,8 @@ class UnitLevel:
                 n_mc,
                 jnp.array(X_smp_padded),
                 jnp.array(mask_smp),
-                jnp.array(X_pop_padded),
-                jnp.array(mask_pop),
+                None,
+                None,
                 jnp.array(smp_area_idx_in_pop),
                 beta_sim,
                 sigma_u_trans,
@@ -1276,7 +1260,8 @@ class UnitLevel:
                     (jnp.array(i), jnp.array(X), jnp.array(m)) for i, X, m in pop_buckets
                 ),
                 w_smp=None if w_smp is None else jnp.array(w_smp),
-                obs_pop=jnp.array(obs_pop) if exact else None,
+                N_i=jnp.array(counts_list, dtype=jnp.float64),
+                obs_buckets=tuple(ob for _, ob in obs_buckets) if exact else None,
             )
 
             for name in resolved_names:
@@ -1461,7 +1446,7 @@ def _drop_sampled(
             title="Sampled units in another area",
             detail=f"{n_moved} sampled units have a different {area_col!r} in pop_data.",
         )
-    return df_pop.filter(~pl.col(unit_id).is_in(df_sample[unit_id].implode()))
+    return df_pop.join(df_sample.select(unit_id), on=unit_id, how="anti")
 
 
 def _pseudo(y, X, w, area_index, m, n_cols_b, sigma_e2, sigma_u2):

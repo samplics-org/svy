@@ -1,6 +1,6 @@
 # Security
 
-This page covers the three packages built from this repository: `svy`, `svy-rs` and `svy-io`.
+This page covers the four packages built from this repository: `svy`, `svy-rs`, `svy-io` and `svy-sae`.
 
 ## Reporting a vulnerability
 
@@ -15,11 +15,11 @@ svy runs entirely on your machine. Your survey data is never sent anywhere.
 - **No telemetry.** svy collects no usage data, crash reports or analytics.
 - **No network access in a base install.** `pip install svy` installs no HTTP client, and the analysis, weighting and estimation code opens no network connections. The readers open what you give them: `read_csv` and `read_parquet` hand the path to polars, which also reads a URL or cloud path if you pass one.
 - **One optional exception: example datasets.** The `remote` extra (`pip install "svy[remote]"`) lets `svy.datasets` download the full example datasets from the svyLab catalog at `svylab.com`. It connects only when `svy.datasets` is called, and requests only the public catalog and dataset files. Under the default `source="auto"`, a dataset already in the local cache (`~/.svy/datasets`, or `SVYLAB_CACHE_DIR`) is read without connecting, and `SVYLAB_OFFLINE=1` stops it connecting at all; only an explicit `source="remote"` or `force_download=True` always connects.
-- **No files written** except the files you ask svy to write, and that dataset cache.
+- **No files written** except the files you ask svy to write, that dataset cache, and `svy-sae`'s persistent JAX compilation cache (`~/.cache/svy_sae/jax_cache`, or `$XDG_CACHE_HOME/svy_sae/jax_cache`, capped at 512 MiB; override with `JAX_COMPILATION_CACHE_DIR` or set it to `""` to disable).
 
 ## Supply chain
 
-- **Runtime dependencies.** `svy`: numpy, scipy, polars (with pyarrow), msgspec, `svy-rs` and `svy-io`. `svy-rs` and `svy-io` depend on polars only. Optional: rich (`report`), httpx (`remote`).
+- **Runtime dependencies.** `svy`: numpy, scipy, polars (with pyarrow), msgspec, `svy-rs` and `svy-io`. `svy-rs` and `svy-io` depend on polars only. `svy-sae`: `svy[report]`, jax, jaxlib, scipy, matplotlib, tqdm and filelock (optional: `polars-st` for `spatial`). Optional for `svy`: rich (`report`), httpx (`remote`).
 - **Compiled code.** `svy-rs` is Rust; `svy-io` is Rust around the [ReadStat](https://github.com/WizardMac/ReadStat) C library, whose source is vendored in this repository. Both are compiled into their wheels. Every Rust dependency is pinned in the `Cargo.lock` files and the Python dependencies in `uv.lock`, all in this repository.
 - **Builds.** Wheels are built from tagged commits by the GitHub Actions workflows in [`.github/workflows`](.github/workflows), with every action pinned to a commit hash.
 - **Publishing.** Releases are uploaded to PyPI through trusted publishing (OIDC), with no stored API tokens. Releases carry PyPI [attestations](https://docs.pypi.org/attestations/) linking each file to the workflow run that built it (`svy-io` from the release after 0.4.0).
