@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy.errors import Code, ExperimentalWarning, ModelError, UsageError
+from svy.errors import Code, ExperimentalWarning, ModelError, ModelWarning, UsageError
 from svy_sae import AR1, AreaLevel, Benchmark, Dynamic
 
 
@@ -177,6 +177,35 @@ def test_mse_tracks_the_error_on_explosive_panels():
         reported.append(preds["mse"].mean())
     # The Monte Carlo error of the ratio is about 1.2%.
     assert np.mean(reported) / np.mean(errors) == pytest.approx(1, abs=0.05)
+
+
+def test_rho_clearly_above_one_warns_at_the_caller():
+    df, _ = _explosive(1.2, 10, np.random.default_rng(3))
+    with pytest.warns(ModelWarning, match="rho is above 1") as rec:
+        res = _fit(df, Dynamic())
+    (w,) = [w for w in rec if isinstance(w.message, ModelWarning)]
+    assert w.filename == __file__
+    rho = res.component("rho_time")
+    low, high = rho.est - 1.96 * rho.se, rho.est + 1.96 * rho.se
+    assert low > 1
+    assert f"rho is {rho.est:.3f} (95% interval {low:.3f} to {high:.3f})" in w.message.detail
+    assert f"grows by about {100 * (rho.est - 1):.1f}% each period" in w.message.detail
+    assert "fit log(y) with variance D / y**2" in str(w.message)
+
+
+# At 1.0 the estimate is above 1 but its interval is not.
+@pytest.mark.parametrize(
+    "true_rho, model, fixed",
+    [(1.0, Dynamic, {}), (0.7, Dynamic, {}), (1.2, Dynamic, {"rho": 1.2}), (0.7, AR1, {})],
+    ids=["unclear", "below", "fixed", "rao-yu"],
+)
+def test_no_warning_unless_an_estimated_rho_is_clearly_above_one(true_rho, model, fixed):
+    df, _ = _explosive(true_rho, 10, np.random.default_rng(5))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ModelWarning)
+        res = _fit(df, model(**fixed))
+    if true_rho == 1.0:
+        assert res.component("rho_time").est > 1
 
 
 def test_row_order_and_labels_do_not_matter(walk):

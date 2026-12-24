@@ -57,6 +57,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   `AR1()`, only the analytical MSE is available, without transformations or
   benchmarking. Estimates match R's `sae2::eblupDyn`; with ρ fixed the MSE is about
   1% lower, since `sae2` still counts ρ as estimated.
+- **A warning when `random=Dynamic()` estimates ρ clearly above 1**, its 95% interval
+  included: differences between areas then grow each period. Growth in proportion to
+  the level gives this too, and fitting `log(y)` removes it. The estimates and their
+  MSE are unchanged.
 
 ### Fixed
 

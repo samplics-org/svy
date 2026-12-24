@@ -1,10 +1,13 @@
 """Rao-Yu and dynamic Fay-Herriot (AR(1) area-by-time effects) on the shared assembly."""
 
 import logging
+import warnings
+
+from pathlib import Path
 
 import numpy as np
 
-from svy.errors import ModelError, UsageError
+from svy.errors import ModelError, ModelWarning, UsageError
 from svy_sae._common.utils import optimization_failed
 from svy_sae.area import _results
 from svy_sae.kernels.area.temporal import effects, fit_temporal, mse_temporal
@@ -13,6 +16,8 @@ from svy_sae.specs import Dynamic
 
 
 log = logging.getLogger(__name__)
+
+_PACKAGE_DIR = str(Path(__file__).parents[1])
 
 
 def _names(random) -> tuple[str, str]:
@@ -91,6 +96,25 @@ def _order(v):
     return (0, v, "") if isinstance(v, (int, float)) else (1, 0, str(v))
 
 
+def _warn_rho_above_one(rho: float, se: float) -> None:
+    # Not on the estimate alone: when rho is 1, it is above 1 half of the time.
+    low, high = rho - 1.96 * se, rho + 1.96 * se
+    if low <= 1:
+        return
+    warnings.warn(
+        ModelWarning(
+            title="rho is above 1: areas move apart over time",
+            detail=(
+                f"rho is {rho:.3f} (95% interval {low:.3f} to {high:.3f}). An area's gap from "
+                f"its regression prediction grows by about {rho - 1:.1%} each period. "
+                "If y grows in proportion to its level, fit log(y) with variance D / y**2. "
+                "Otherwise look for a missing covariate."
+            ),
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
+
+
 def fit(
     random,
     *,
@@ -146,6 +170,8 @@ def fit(
         components.append(
             VarianceComponent(name="rho_time", kind="correlation", est=rho, se=float(se[2]))
         )
+        if dynamic:
+            _warn_rho_above_one(rho, float(se[2]))
 
     C, S = effects(T, s2u, s2v, rho, dynamic)
     V = S + (C * D[:, None, :]) @ C.T
