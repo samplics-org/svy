@@ -40,7 +40,7 @@ def plain():
 
 @pytest.fixture
 def sample(plain):
-    return plain.imputation.declare("pv", columns=PV).imputation.declare("hi", columns=HI)
+    return plain.imputation.declare("pv", y_imputed=PV).imputation.declare("hi", y_imputed=HI)
 
 
 def _rubin(runs):
@@ -174,7 +174,7 @@ def test_almost_no_df_gives_the_whole_range(plain, ci_method):
         a1=pl.lit("a"),
         a2=pl.when(pl.int_range(pl.len()) < 1).then(pl.lit("a")).otherwise(pl.lit("b")),
     )
-    s = svy.Sample(d, DESIGN).imputation.declare("a", columns=["a1", "a2"])
+    s = svy.Sample(d, DESIGN).imputation.declare("a", y_imputed=["a1", "a2"])
     row = s.estimation.prop("a", ci_method=ci_method).estimates[0]
     assert 0 < row.df < 0.1
     assert (row.lci, row.uci) == pytest.approx((0.0, 1.0), abs=1e-12)
@@ -212,7 +212,7 @@ def test_names_given_as_an_iterator(sample):
 
 
 def test_identical_imputations_equal_one_column(plain):
-    s = plain.wrangling.mutate({"x2": svy.col("x")}).imputation.declare("z", columns=["x", "x2"])
+    s = plain.wrangling.mutate({"x2": svy.col("x")}).imputation.declare("z", y_imputed=["x", "x2"])
     one, both = plain.estimation.mean("x", by="g"), s.estimation.mean("z", by="g")
     for a, b in zip(one.estimates, both.estimates):
         assert (b.est, b.se, b.lci, b.uci, b.df) == (a.est, a.se, a.lci, a.uci, a.df)
@@ -220,7 +220,7 @@ def test_identical_imputations_equal_one_column(plain):
 
 
 def test_the_order_of_the_imputations_does_not_matter(plain, sample):
-    reverse = plain.imputation.declare("pv", columns=PV[::-1]).estimation.mean("pv", by="g")
+    reverse = plain.imputation.declare("pv", y_imputed=PV[::-1]).estimation.mean("pv", by="g")
     for a, b in zip(sample.estimation.mean("pv", by="g").estimates, reverse.estimates):
         assert (a.est, a.se, a.df) == pytest.approx((b.est, b.se, b.df), rel=1e-12)
 
@@ -231,7 +231,7 @@ def test_the_incomplete_variable_may_carry_the_name(plain):
         s1=pl.col("pv1"),
         s2=pl.when(pl.col("g") == 1).then("pv1").otherwise("pv2"),
     )
-    s = svy.Sample(d, DESIGN).imputation.declare("score", columns=["s1", "s2"])
+    s = svy.Sample(d, DESIGN).imputation.declare("score", y_imputed=["s1", "s2"])
     observed, imputed = s.estimation.mean("score", by="g").estimates
     assert observed.fmi == 0.0
     assert observed.se == plain.estimation.mean("pv1", by="g").estimates[0].se
@@ -255,7 +255,7 @@ def uneven():
         z1=pl.when(pl.col("g") == 1).then(3).otherwise(2),
         z2=pl.when(pl.col("g") == 1).then(1).otherwise(2),
     )
-    return svy.Sample(d, DESIGN).imputation.declare("z", columns=["z1", "z2"])
+    return svy.Sample(d, DESIGN).imputation.declare("z", y_imputed=["z1", "z2"])
 
 
 def test_a_category_nobody_has_counts_as_zero(uneven, plain):
@@ -306,7 +306,7 @@ def test_design_effects_are_refused(sample):
 
 
 def test_different_numbers_of_imputations_are_refused(plain):
-    s = plain.imputation.declare("pv", columns=PV).imputation.declare("hi", columns=HI[:3])
+    s = plain.imputation.declare("pv", y_imputed=PV).imputation.declare("hi", y_imputed=HI[:3])
     with pytest.raises(EstimationError, match="'pv' has 5, 'hi' has 3") as err:
         s.estimation.mean("pv", by="hi")
     assert err.value.code == "IMPUTATION_COUNT_MISMATCH"
@@ -345,7 +345,7 @@ def test_levels_take_the_labels_of_the_first_imputation(sample):
 def test_a_finding_is_reported_once():
     # The domain keeps one PSU of stratum 1, which every imputation finds.
     d = DATA.with_columns(a=(pl.col("st") > 1) | (pl.col("psu") == 11))
-    s = svy.Sample(d, DESIGN).imputation.declare("pv", columns=PV)
+    s = svy.Sample(d, DESIGN).imputation.declare("pv", y_imputed=PV)
     result = s.estimation.mean("pv", where=svy.col("a"))
     assert [f.code for f in result.findings] == ["DOMAIN_SINGLETON_PSU"]
     assert [f.code for f in s.warnings] == ["DOMAIN_SINGLETON_PSU"]

@@ -25795,7 +25795,7 @@
        "annotation": "str"
       },
       {
-       "name": "columns",
+       "name": "y_imputed",
        "kind": "keyword_only",
        "annotation": "str | Sequence[str]"
       },
@@ -25806,7 +25806,7 @@
        "annotation": "ImputationMethod | None"
       },
       {
-       "name": "flag",
+       "name": "y_flag",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -25840,7 +25840,7 @@
       "annotation": "str"
      },
      {
-      "name": "columns",
+      "name": "y_imputed",
       "kind": "positional_or_keyword",
       "annotation": "tuple[str, ...]"
      },
@@ -25851,7 +25851,7 @@
       "annotation": "str | None"
      },
      {
-      "name": "flag",
+      "name": "y_flag",
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "str | None"
@@ -25859,14 +25859,6 @@
     ]
    },
    "attributes": {
-    "columns": {
-     "kind": "field",
-     "annotation": "tuple[str, ...]"
-    },
-    "flag": {
-     "kind": "field",
-     "annotation": "str | None"
-    },
     "method": {
      "kind": "field",
      "annotation": "str | None"
@@ -25874,6 +25866,14 @@
     "y": {
      "kind": "field",
      "annotation": "str"
+    },
+    "y_flag": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y_imputed": {
+     "kind": "field",
+     "annotation": "tuple[str, ...]"
     }
    }
   },

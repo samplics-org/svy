@@ -86,7 +86,7 @@ imputed_sample = sample.wrangling.mutate(
         "income_2": svy.col("income") * 1.02,
         "income_3": svy.col("income") * 0.99,
     }
-).imputation.declare("income_mi", columns="income_{}")  # or a list of names
+).imputation.declare("income_mi", y_imputed="income_{}")  # or a list of names
 mi_income = imputed_sample.estimation.mean("income_mi", by="sex")
 mi_income.to_polars()  # adds fmi, the fraction of missing information
 ```

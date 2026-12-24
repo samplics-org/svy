@@ -78,13 +78,13 @@ def _no_deff(used: Sequence[Imputed], where: str) -> EstimationError:
         code=Code.IMPUTATION_DEFF_UNDEFINED,
         where=where,
         param="deff",
-        hint=f"Leave deff out, or ask for it on one imputation, e.g. {used[0].columns[0]!r}.",
+        hint=f"Leave deff out, or ask for it on one imputation, e.g. {used[0].y_imputed[0]!r}.",
     )
 
 
 def _check_counts(used: Sequence[Imputed], where: str) -> None:
-    if len({len(r.columns) for r in used}) > 1:
-        shown = ", ".join(f"{r.y!r} has {len(r.columns)}" for r in used)
+    if len({len(r.y_imputed) for r in used}) > 1:
+        shown = ", ".join(f"{r.y!r} has {len(r.y_imputed)}" for r in used)
         raise EstimationError.ValueError(
             title="Different numbers of imputations",
             detail=f"Variables used together are matched imputation by imputation, but {shown}.",
@@ -113,13 +113,13 @@ def _views(sample: Sample, used: Sequence[Imputed], held: _Held) -> Iterator[Sam
     data = base._contiguous_data()
     check_records([r for r in used if r.y in data.columns], data)
     for r in used:
-        meta = base._metadata.get(r.columns[0])
+        meta = base._metadata.get(r.y_imputed[0])
         if meta is not None and base._metadata.get(r.y) is None:
             base._metadata.set(r.y, meta._clone(name=r.y, label=None))
-    for i in range(len(used[0].columns)):
+    for i in range(len(used[0].y_imputed)):
         view = copy.copy(base)
         view._internal_design = dict(base._internal_design)
-        view._data = data.with_columns(pl.col(r.columns[i]).alias(r.y) for r in used)
+        view._data = data.with_columns(pl.col(r.y_imputed[i]).alias(r.y) for r in used)
         yield view
 
 

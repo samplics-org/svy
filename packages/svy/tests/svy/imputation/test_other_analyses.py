@@ -25,8 +25,8 @@ def sample():
         y2=pl.when(pl.col("i") == 0).then(1).otherwise(pl.col("i") // 2 % 2),
     )
     s = svy.Sample(d, svy.Design(wgt="w"))
-    s = s.imputation.declare("y", columns=["y1", "y2"])
-    return s.imputation.declare("z", columns=["y1", "y2"])
+    s = s.imputation.declare("y", y_imputed=["y1", "y2"])
+    return s.imputation.declare("z", y_imputed=["y1", "y2"])
 
 
 CALLS = {

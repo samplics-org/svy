@@ -728,7 +728,7 @@ class Sample:
     def _imputed_summary(self) -> str:
         by_count: dict[int, list[str]] = {}
         for r in self._imputation:
-            by_count.setdefault(len(r.columns), []).append(r.y)
+            by_count.setdefault(len(r.y_imputed), []).append(r.y)
         return "; ".join(f"{', '.join(ys)} ({m} imputations)" for m, ys in by_count.items())
 
     # ════════════════════════════════════════════════════════════════════════
@@ -2084,8 +2084,10 @@ class Sample:
             lines += [f"        {a}," for a in args]
             lines += ["    ),", ")"]
         for r in self._imputation:
-            args = [repr(r.y), f"columns={list(r.columns)!r}"]
-            args += [f"{f}={v!r}" for f in ("method", "flag") if (v := getattr(r, f)) is not None]
+            args = [repr(r.y), f"y_imputed={list(r.y_imputed)!r}"]
+            args += [
+                f"{f}={v!r}" for f in ("method", "y_flag") if (v := getattr(r, f)) is not None
+            ]
             one_line = f"sample = sample.imputation.declare({', '.join(args)})"
             if len(one_line) <= _CODE_WIDTH:
                 lines.append(one_line)

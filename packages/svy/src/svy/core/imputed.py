@@ -32,17 +32,17 @@ class Imputed(msgspec.Struct, frozen=True):
     """How the variable ``y`` was imputed and where its imputations are."""
 
     y: str
-    columns: tuple[str, ...]  # one per imputation, in order
+    y_imputed: tuple[str, ...]  # one per imputation, in order
     # Not ImputationMethod: a file saved by a later svy may name one this version lacks.
     method: str | None = None
-    flag: str | None = None  # column true on the imputed rows
+    y_flag: str | None = None  # column true on the imputed rows
 
     def _described(self) -> tuple[str, ...]:
-        said = [f"{f}={v}" for f in ("method", "flag") if (v := getattr(self, f)) is not None]
-        return (*self.columns, *said)
+        said = [f"{f}={v}" for f in ("method", "y_flag") if (v := getattr(self, f)) is not None]
+        return (*self.y_imputed, *said)
 
 
-def _invalid(detail: str, got: Any, *, param: str = "columns") -> DataError:
+def _invalid(detail: str, got: Any, *, param: str = "y_imputed") -> DataError:
     return DataError.ValueError(
         title="Invalid imputation columns",
         detail=detail,
@@ -74,9 +74,9 @@ def _numbered(pattern: str, available: Sequence[str]) -> list[str]:
 
 
 def make_record(
-    y: Any, columns: Any, method: Any, flag: Any, *, available: Sequence[str]
+    y: Any, y_imputed: Any, method: Any, y_flag: Any, *, available: Sequence[str]
 ) -> Imputed:
-    for param, value in (("method", method), ("flag", flag)):
+    for param, value in (("method", method), ("y_flag", y_flag)):
         if value is not None and (not isinstance(value, str) or not value):
             raise DataError.invalid_type(
                 where=_DECLARE, param=param, got=value, expected="text, or None when unknown"
@@ -93,15 +93,15 @@ def make_record(
         raise DataError.invalid_type(where=_DECLARE, param="y", got=y, expected="a variable name")
     if not y:
         raise _invalid("The imputed variable needs a name.", y, param="y")
-    if isinstance(columns, str) and _NUMBER in columns:
-        columns = _numbered(columns, available)
-    listed = isinstance(columns, Iterable) and not isinstance(columns, (str, bytes))
-    cols = list(columns) if listed else []
+    if isinstance(y_imputed, str) and _NUMBER in y_imputed:
+        y_imputed = _numbered(y_imputed, available)
+    listed = isinstance(y_imputed, Iterable) and not isinstance(y_imputed, (str, bytes))
+    cols = list(y_imputed) if listed else []
     if not listed or not all(isinstance(c, str) for c in cols):
         raise DataError.invalid_type(
             where=_DECLARE,
-            param="columns",
-            got=columns,
+            param="y_imputed",
+            got=y_imputed,
             expected="a list of column names, or a pattern with {}",
             hint=_HINT,
         )
@@ -115,31 +115,33 @@ def make_record(
         raise _invalid(f"{y!r} lists a column twice.", cols)
     if y in cols:
         raise _invalid(f"{y!r} names both the variable and one of its imputations.", cols)
-    if flag is not None and flag in (y, *cols):
-        raise _invalid(f"{flag!r} is both the flag and a column of {y!r}.", flag, param="flag")
-    return Imputed(y=y, columns=tuple(cols), method=method, flag=flag)
+    if y_flag is not None and y_flag in (y, *cols):
+        raise _invalid(
+            f"{y_flag!r} is both the flag and an imputation of {y!r}.", y_flag, param="y_flag"
+        )
+    return Imputed(y=y, y_imputed=tuple(cols), method=method, y_flag=y_flag)
 
 
 def check_records(records: Sequence[Imputed], data: pl.DataFrame) -> None:
     """Raise unless ``data`` holds each record's columns, of one type, under a free name."""
     schema = data.schema
     for r in records:
-        missing = [c for c in r.columns if c not in schema]
+        missing = [c for c in r.y_imputed if c not in schema]
         if missing:
             raise DataError.missing_columns(
-                where=_DECLARE, param="columns", missing=missing, available=list(schema)
+                where=_DECLARE, param="y_imputed", missing=missing, available=list(schema)
             )
-        if r.flag is not None:
-            _check_flag(r, r.flag, data)
-        kinds = {_kind(schema[c]) for c in r.columns}
+        if r.y_flag is not None:
+            _check_flag(r, r.y_flag, data)
+        kinds = {_kind(schema[c]) for c in r.y_imputed}
         if len(kinds) > 1:
-            shown = ", ".join(f"{c} is {schema[c]}" for c in r.columns)
-            raise _invalid(f"The columns of {r.y!r} differ in type: {shown}.", list(r.columns))
+            shown = ", ".join(f"{c} is {schema[c]}" for c in r.y_imputed)
+            raise _invalid(f"The columns of {r.y!r} differ in type: {shown}.", list(r.y_imputed))
         if r.y in schema and not (_kind(schema[r.y]) in kinds and _completes(data, r)):
             raise DataError.ValueError(
                 title="Imputed variable named like a column",
-                detail=f"{r.y!r} is a column of the data, and {r.columns[0]!r} to "
-                f"{r.columns[-1]!r} are not completed versions of it.",
+                detail=f"{r.y!r} is a column of the data, and {r.y_imputed[0]!r} to "
+                f"{r.y_imputed[-1]!r} are not completed versions of it.",
                 code=Code.IMPUTATION_NAME_TAKEN,
                 where=_DECLARE,
                 param="y",
@@ -156,7 +158,7 @@ def _kind(dtype: pl.DataType) -> pl.DataType | str:
 def _check_flag(r: Imputed, flag: str, data: pl.DataFrame) -> None:
     if flag not in data.columns:
         raise DataError.missing_columns(
-            where=_DECLARE, param="flag", missing=[flag], available=data.columns
+            where=_DECLARE, param="y_flag", missing=[flag], available=data.columns
         )
     values = data.get_column(flag)
     binary = values.dtype == pl.Boolean or (
@@ -164,23 +166,23 @@ def _check_flag(r: Imputed, flag: str, data: pl.DataFrame) -> None:
     )
     if not binary or values.null_count():
         raise _invalid(
-            f"{flag!r} must be true or false (1 or 0) on every row.", flag, param="flag"
+            f"{flag!r} must be true or false (1 or 0) on every row.", flag, param="y_flag"
         )
     observed = data.filter(~pl.col(flag).cast(pl.Boolean))
-    first = pl.col(r.columns[0])
-    differ = pl.any_horizontal(pl.col(c).ne_missing(first) for c in r.columns[1:])
+    first = pl.col(r.y_imputed[0])
+    differ = pl.any_horizontal(pl.col(c).ne_missing(first) for c in r.y_imputed[1:])
     n = observed.select(differ.sum()).item()
     if n:
         raise _invalid(
             f"{flag!r} says {n} row(s) were not imputed, but their imputations of {r.y!r} differ.",
             flag,
-            param="flag",
+            param="y_flag",
         )
 
 
 def _completes(data: pl.DataFrame, record: Imputed) -> bool:
     y = pl.col(record.y)
-    same = (y.is_null() | pl.col(c).eq_missing(y) for c in record.columns)
+    same = (y.is_null() | pl.col(c).eq_missing(y) for c in record.y_imputed)
     return bool(data.select(pl.all_horizontal(*same).all()).item())
 
 
@@ -192,8 +194,8 @@ def renamed_records(
         msgspec.structs.replace(
             r,
             y=renames.get(r.y, r.y),
-            columns=tuple(renames.get(c, c) for c in r.columns),
-            flag=None if r.flag is None else renames.get(r.flag, r.flag),
+            y_imputed=tuple(renames.get(c, c) for c in r.y_imputed),
+            y_flag=None if r.y_flag is None else renames.get(r.y_flag, r.y_flag),
         )
         for r in records
     )
@@ -203,17 +205,17 @@ def renamed_records(
 
 def imputation_columns(records: Sequence[Imputed]) -> dict[str, str]:
     """Each column the records read, with what it is."""
-    held = {c: f"imputation of {r.y!r}" for r in records for c in r.columns}
-    return held | {r.flag: f"flag of {r.y!r}" for r in records if r.flag is not None}
+    held = {c: f"imputation of {r.y!r}" for r in records for c in r.y_imputed}
+    return held | {r.y_flag: f"flag of {r.y!r}" for r in records if r.y_flag is not None}
 
 
 def forget_incomplete(sample: Sample) -> None:
     """Drop the records missing an imputation, with one warning, and the flags that are gone."""
     present = set(sample._data.columns)
-    kept = [r for r in sample._imputation if present.issuperset(r.columns)]
+    kept = [r for r in sample._imputation if present.issuperset(r.y_imputed)]
     gone = [r.y for r in sample._imputation if r not in kept]
     sample._imputation = tuple(
-        r if r.flag in present else msgspec.structs.replace(r, flag=None) for r in kept
+        r if r.y_flag in present else msgspec.structs.replace(r, y_flag=None) for r in kept
     )
     if not gone:
         return

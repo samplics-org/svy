@@ -40,9 +40,9 @@ def plain():
 @pytest.fixture
 def sample(plain):
     s = plain.imputation.declare(
-        "income", columns=["inc_1", "inc_2"], method="hotdeck", flag="imputed"
+        "income", y_imputed=["inc_1", "inc_2"], method="hotdeck", y_flag="imputed"
     )
-    return s.imputation.declare("sex", columns=["sex_1", "sex_2"])
+    return s.imputation.declare("sex", y_imputed=["sex_1", "sex_2"])
 
 
 # ── The record ───────────────────────────────────────────────────────────────
@@ -54,17 +54,17 @@ def test_records_come_in_the_order_declared(plain, sample):
 
 
 def test_declaring_again_replaces_the_record(sample):
-    again = sample.imputation.declare("income", columns=["inc_2", "inc_1"])
+    again = sample.imputation.declare("income", y_imputed=["inc_2", "inc_1"])
     assert again.imputation.records == (SEX, Imputed("income", ("inc_2", "inc_1")))
 
 
 def test_inplace(plain):
-    assert plain.imputation.declare("sex", columns=["sex_1", "sex_2"], inplace=True) is plain
+    assert plain.imputation.declare("sex", y_imputed=["sex_1", "sex_2"], inplace=True) is plain
     assert plain.imputation.records == (SEX,)
 
 
 def test_columns_may_come_from_an_iterator(plain):
-    s = plain.imputation.declare("sex", columns=(f"sex_{i}" for i in (1, 2)))
+    s = plain.imputation.declare("sex", y_imputed=(f"sex_{i}" for i in (1, 2)))
     assert s.imputation.records == (SEX,)
 
 
@@ -83,7 +83,7 @@ def test_columns_may_come_from_an_iterator(plain):
 def test_a_pattern_finds_the_columns_in_number_order(pattern, names):
     others = ["PV1READ", "pv12math", "PV12MATHS", "inc_", "inc_x", "inc_1b", "incX1(k$)"]
     data = pl.DataFrame({c: [1.0, 2.0] for c in [*sorted(names, reverse=True), *others]})
-    s = svy.Sample(data).imputation.declare("y", columns=pattern)
+    s = svy.Sample(data).imputation.declare("y", y_imputed=pattern)
     assert s.imputation.records == (Imputed("y", tuple(names)),)
 
 
@@ -104,7 +104,7 @@ def test_a_pattern_finds_the_columns_in_number_order(pattern, names):
 def test_a_pattern_that_is_not_a_set_of_imputations_is_refused(names, says):
     s = svy.Sample(pl.DataFrame({c: [1.0, 2.0] for c in names}))
     with pytest.raises(DataError) as err:
-        s.imputation.declare("y", columns="inc_{}")
+        s.imputation.declare("y", y_imputed="inc_{}")
     assert err.value.code == "IMPUTATION_COLUMNS_INVALID"
     assert says in err.value.detail
 
@@ -113,7 +113,7 @@ def test_a_pattern_that_is_not_a_set_of_imputations_is_refused(names, says):
     "method", ["plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"]
 )
 def test_methods(plain, method):
-    s = plain.imputation.declare("sex", columns="sex_{}", method=method)
+    s = plain.imputation.declare("sex", y_imputed="sex_{}", method=method)
     assert s.imputation.records[0].method == method
 
 
@@ -124,7 +124,7 @@ def test_the_design_does_not_change(plain, sample):
 def test_declare_is_experimental(plain, monkeypatch):
     monkeypatch.setattr(sys.modules["svy.utils.experimental"], "_WARNED", set())
     with pytest.warns(svy.errors.ExperimentalWarning, match=r"declare\(\) is experimental"):
-        plain.imputation.declare("sex", columns=["sex_1", "sex_2"])
+        plain.imputation.declare("sex", y_imputed=["sex_1", "sex_2"])
 
 
 def test_the_sample_prints_its_imputed_variables(plain, sample):
@@ -139,32 +139,32 @@ def test_the_sample_prints_its_imputed_variables(plain, sample):
 @pytest.mark.parametrize(
     ("kwargs", "code", "says"),
     [
-        ({"columns": "inc_1"}, "INVALID_TYPE", "a list of column names"),
-        ({"columns": "inc_{i}"}, "INVALID_TYPE", "{} stands for the imputation number"),
-        ({"columns": "inc_{}_{}"}, "IMPUTATION_COLUMNS_INVALID", "more than once"),
-        ({"columns": ["inc_{}"]}, "IMPUTATION_COLUMNS_INVALID", "has 1 column"),
-        ({"columns": 3}, "INVALID_TYPE", "a list of column names"),
-        ({"columns": ["inc_1", 2]}, "INVALID_TYPE", "a list of column names"),
-        ({"columns": []}, "IMPUTATION_COLUMNS_INVALID", "has 0 column"),
-        ({"columns": ["inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "at least two"),
-        ({"columns": ["inc_1", "inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "twice"),
-        ({"columns": ["y", "inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "one of its imputations"),
-        ({"columns": ["inc_1", "inc_9"]}, "MISSING_COLUMNS", "inc_9"),
-        ({"columns": ["inc_1", "sex_1"]}, "IMPUTATION_COLUMNS_INVALID", "sex_1 is String"),
+        ({"y_imputed": "inc_1"}, "INVALID_TYPE", "a list of column names"),
+        ({"y_imputed": "inc_{i}"}, "INVALID_TYPE", "{} stands for the imputation number"),
+        ({"y_imputed": "inc_{}_{}"}, "IMPUTATION_COLUMNS_INVALID", "more than once"),
+        ({"y_imputed": ["inc_{}"]}, "IMPUTATION_COLUMNS_INVALID", "has 1 column"),
+        ({"y_imputed": 3}, "INVALID_TYPE", "a list of column names"),
+        ({"y_imputed": ["inc_1", 2]}, "INVALID_TYPE", "a list of column names"),
+        ({"y_imputed": []}, "IMPUTATION_COLUMNS_INVALID", "has 0 column"),
+        ({"y_imputed": ["inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "at least two"),
+        ({"y_imputed": ["inc_1", "inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "twice"),
+        ({"y_imputed": ["y", "inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "one of its imputations"),
+        ({"y_imputed": ["inc_1", "inc_9"]}, "MISSING_COLUMNS", "inc_9"),
+        ({"y_imputed": ["inc_1", "sex_1"]}, "IMPUTATION_COLUMNS_INVALID", "sex_1 is String"),
         ({"y": 3}, "INVALID_TYPE", "a variable name"),
         ({"y": ""}, "IMPUTATION_COLUMNS_INVALID", "needs a name"),
         ({"method": 1}, "INVALID_TYPE", "text"),
         ({"method": "hot deck"}, "INVALID_CHOICE", "'hotdeck'"),
-        ({"flag": ""}, "INVALID_TYPE", "text"),
-        ({"flag": "nope"}, "MISSING_COLUMNS", "nope"),
-        ({"flag": "inc_1"}, "IMPUTATION_COLUMNS_INVALID", "both the flag"),
-        ({"flag": "id"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
-        ({"flag": "income"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
-        ({"flag": "sex_1"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
+        ({"y_flag": ""}, "INVALID_TYPE", "text"),
+        ({"y_flag": "nope"}, "MISSING_COLUMNS", "nope"),
+        ({"y_flag": "inc_1"}, "IMPUTATION_COLUMNS_INVALID", "both the flag"),
+        ({"y_flag": "id"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
+        ({"y_flag": "income"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
+        ({"y_flag": "sex_1"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
     ],
 )
 def test_invalid_declarations(plain, kwargs, code, says):
-    args = {"y": "y", "columns": ["inc_1", "inc_2"]} | kwargs
+    args = {"y": "y", "y_imputed": ["inc_1", "inc_2"]} | kwargs
     with pytest.raises(DataError) as err:
         plain.imputation.declare(args.pop("y"), **args)
     assert err.value.code == code
@@ -175,20 +175,20 @@ def test_invalid_declarations(plain, kwargs, code, says):
 @pytest.mark.parametrize("dtype", [pl.Boolean, pl.Int8, pl.Float64])
 def test_a_flag_may_be_boolean_or_0_1(dtype):
     s = svy.Sample(DATA.with_columns(pl.col("imputed").cast(dtype)), svy.Design(wgt="w"))
-    s = s.imputation.declare("income", columns=["inc_1", "inc_2"], flag="imputed")
-    assert s.imputation.records[0].flag == "imputed"
+    s = s.imputation.declare("income", y_imputed=["inc_1", "inc_2"], y_flag="imputed")
+    assert s.imputation.records[0].y_flag == "imputed"
 
 
 def test_a_flag_with_a_null_is_refused():
     d = DATA.with_columns(imputed=pl.Series([False, True, None, True]))
     with pytest.raises(DataError, match="on every row"):
-        svy.Sample(d).imputation.declare("income", columns=["inc_1", "inc_2"], flag="imputed")
+        svy.Sample(d).imputation.declare("income", y_imputed=["inc_1", "inc_2"], y_flag="imputed")
 
 
 def test_a_flag_that_misses_an_imputed_row_is_refused():
     d = DATA.with_columns(imputed=pl.Series([False, True, False, False]))
     with pytest.raises(DataError, match=r"says 1 row\(s\) were not imputed"):
-        svy.Sample(d).imputation.declare("income", columns=["inc_1", "inc_2"], flag="imputed")
+        svy.Sample(d).imputation.declare("income", y_imputed=["inc_1", "inc_2"], y_flag="imputed")
 
 
 @pytest.mark.parametrize(
@@ -202,7 +202,7 @@ def test_a_flag_that_misses_an_imputed_row_is_refused():
 def test_a_name_taken_by_another_column_is_refused(income):
     s = svy.Sample(DATA.with_columns(income=pl.Series(income)), svy.Design(wgt="w"))
     with pytest.raises(DataError, match="not completed versions") as err:
-        s.imputation.declare("income", columns=["inc_1", "inc_2"])
+        s.imputation.declare("income", y_imputed=["inc_1", "inc_2"])
     assert err.value.code == "IMPUTATION_NAME_TAKEN"
 
 
@@ -234,7 +234,7 @@ def test_renaming_columns_renames_the_record(sample, inplace):
 
 def test_clean_names_renames_the_record():
     d = DATA.rename({"sex_1": "Sex 1", "sex_2": "Sex 2"})
-    s = svy.Sample(d).imputation.declare("sex", columns=["Sex 1", "Sex 2"])
+    s = svy.Sample(d).imputation.declare("sex", y_imputed=["Sex 1", "Sex 2"])
     assert s.wrangling.clean_names().imputation.records == (SEX,)
 
 
@@ -246,7 +246,7 @@ def test_a_rename_onto_an_imputed_variable_is_refused(sample):
 
 
 def test_a_column_written_over_the_name_is_caught_by_the_estimate(plain):
-    s = plain.imputation.declare("score", columns=["inc_1", "inc_2"])
+    s = plain.imputation.declare("score", y_imputed=["inc_1", "inc_2"])
     s = s.wrangling.mutate({"score": svy.col("w")})
     with pytest.raises(DataError) as err:
         s.estimation.mean("score")
@@ -335,7 +335,7 @@ def test_compare_reports_them(plain, sample):
             "imputation",
             "imputation_only_other",
             None,
-            "inc_1, inc_2, method=hotdeck, flag=imputed",
+            "inc_1, inc_2, method=hotdeck, y_flag=imputed",
         ),
         ("sex", "imputation", "imputation_only_other", None, "sex_1, sex_2"),
     ]
