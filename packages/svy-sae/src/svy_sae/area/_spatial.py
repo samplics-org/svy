@@ -9,7 +9,13 @@ import polars as pl
 from svy.errors import UsageError
 from svy.utils import seed_from_rng
 from svy_sae._common.benchmark import resolve_benchmark
-from svy_sae._common.boundary import warn_rho_at_limit, warn_zero_area_variance
+from svy_sae._common.boundary import (
+    RHO_LIMIT,
+    USE_ANALYTICAL,
+    warn_rho_at_limit,
+    warn_sar_near_limits,
+    warn_zero_area_variance,
+)
 from svy_sae._common.utils import optimization_failed, sort_predictions
 from svy_sae.area import _results
 from svy_sae.area._scale import (
@@ -19,12 +25,20 @@ from svy_sae.area._scale import (
     _to_original_scale,
     _warn_unconverged_refits,
 )
-from svy_sae.kernels.area.spatial import fit_sar, mse_bootstrap_sar, mse_sar
+from svy_sae.kernels.area.spatial import (
+    fit_sar,
+    mse_bootstrap_sar,
+    mse_sar,
+    mse_sar_at_limits,
+)
 from svy_sae.proximity import PairsProx
-from svy_sae.results import SAEResults, SAEStats, VarianceComponent
+from svy_sae.results import BOUNDARY_TOL, SAEResults, SAEStats, VarianceComponent
 
 
 log = logging.getLogger(__name__)
+
+#: Lower under ML, whose bias correction grows as 1 / (1 - rho).
+_RHO_LIMIT = {"REML": RHO_LIMIT, "ML": 0.95}
 
 
 def check_options(spec, mse_method) -> None:
@@ -97,6 +111,18 @@ def neighbour_matrix(pairs, area_ids, area_dtype) -> np.ndarray:
     return W / W.sum(axis=1, keepdims=True)
 
 
+def _analytical_mse(X, D, W, sigma_u2, rho, method):
+    """The second-order MSE and its name, or a simpler one, with a warning, near the limits."""
+    ratio = sigma_u2 / np.median(D)
+    if ratio >= BOUNDARY_TOL and abs(rho) <= _RHO_LIMIT[method.upper()]:
+        mse, var_rho = mse_sar(X, D, W, sigma_u2, rho, method)
+        # rho is within (-1, 1), so no estimate of it can have a variance above 1.
+        if 0 < var_rho <= 1 and (mse > 0).all():
+            return mse, "Singh-Shukla-Kundu"
+    warn_sar_near_limits(ratio, rho)
+    return mse_sar_at_limits(X, D, W, sigma_u2, rho), "Kackar-Harville"
+
+
 def fit(
     sar,
     *,
@@ -146,7 +172,10 @@ def fit(
     pred = fit_s["pred"] * y_scale
 
     none = np.empty(0)
-    mse = mse_sar(X_mat, D_vec, W, sigma_u2, rho, method) if mse_method != "bootstrap" else None
+    mse, mse_label = None, "Bootstrap"
+    if mse_method != "bootstrap":
+        mse, mse_label = _analytical_mse(X_mat, D_vec, W, sigma_u2, rho, method)
+        mse_label += ", delta method" if spec is not None else ""
     if spec is not None:
         pred, _, mse, _ = _to_original_scale(
             spec, pred, none, mse, none, fit_s["pred_var"] * y_scale**2, none
@@ -178,16 +207,20 @@ def fit(
         if spec is None and resolved is None:
             mse = mse * y_scale**2
         _warn_unconverged_refits(n_failed, B)
+        # Transformed or benchmarked, there is no analytical MSE to point to.
+        plain = spec is None and benchmark is None
         at_zero = warn_zero_area_variance(
             sigma_u2 / np.median(D_vec),
             "sigma_u^2 over the median sampling variance",
-            hint="Check the covariates and the sampling variances.",
+            hint=USE_ANALYTICAL if plain else "Check the covariates and the sampling variances.",
         )
         if not at_zero:  # rho means nothing without area effects
-            warn_rho_at_limit(rho)
-        mse_label = "Bootstrap"
-    else:
-        mse_label = "Singh-Shukla-Kundu" + (", delta method" if spec is not None else "")
+            warn_rho_at_limit(
+                rho,
+                hint=USE_ANALYTICAL
+                if plain
+                else "Check the proximity, or compare with random=Independent().",
+            )
 
     # The fit is in (log sigma_u, atanh rho): d sigma_u^2 = 2 sigma_u^2, d rho = 1 - rho^2.
     cov = fit_s["cov_params"]

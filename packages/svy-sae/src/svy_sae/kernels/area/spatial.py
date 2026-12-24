@@ -161,7 +161,10 @@ def fit_sar(X, y, D, W, method="REML", tol=1e-5, max_iter=100):
 
 
 def mse_sar(X, D, W, sigma_u2, rho, method="REML"):
-    """Second-order MSE of the spatial EBLUP (Singh, Shukla and Kundu 2005)."""
+    """Second-order MSE of the spatial EBLUP (Singh, Shukla and Kundu 2005), and Var(rho).
+
+    It diverges as sigma_u^2 -> 0, |rho| -> 1 or Var(rho) grows; `mse_sar_at_limits` does not.
+    """
     m = len(D)
     B = np.eye(m) - rho * W
     A_inv = np.linalg.inv(B.T @ B)
@@ -204,7 +207,42 @@ def mse_sar(X, D, W, sigma_u2, rho, method="REML"):
         # First-order ML bias of psi: the inverse information times the expected ML score.
         bias = -0.5 * info_inv @ np.array([np.trace(Q @ X.T @ M @ X) for M in ViAVi])
         mse = mse - D2 * sum(bias[d] * np.diag(ViAVi[d]) for d in range(2))
-    return mse
+    return mse, info_inv[1, 1]
+
+
+#: Closer to 1, I - rho W has too few correct digits left; the MSE is off by about this much.
+_RHO_GAP = 1e-5
+
+
+def mse_sar_at_limits(X, D, W, sigma_u2, rho):
+    """MSE of the spatial EBLUP that stays finite as sigma_u^2 -> 0 and |rho| -> 1.
+
+    - g1 + g2 + 2 g3 with beta estimated in g3 (Kackar and Harville 1984).
+    - No curvature or ML bias term: both expand around estimates inside their range.
+    """
+    m, p = X.shape
+    rho = np.clip(rho, -1 + _RHO_GAP, 1 - _RHO_GAP)
+    B = np.eye(m) - rho * W
+    # P = U Pc U' on contrasts U'X = 0, which drop the intercept: V diverges along it at rho = 1.
+    U = np.linalg.qr(X, mode="complete")[0][:, p:]
+    Z = np.linalg.solve(B.T, U)
+    dA = Z.T @ W @ np.linalg.solve(B, Z)
+    # U'(dV)U in sigma_u^2 and rho, the latter over sigma_u^2: g3 does not depend on the scale.
+    # One residual degree of freedom identifies sigma_u^2 alone.
+    dV = [Z.T @ Z, dA + dA.T][: m - p]
+    DU = D[:, None] * U
+    Pc = np.linalg.inv(U.T @ DU + sigma_u2 * dV[0])
+    PdV = [Pc @ Vd for Vd in dV]
+    info_inv = np.linalg.inv(0.5 * np.array([[np.sum(Pi * Pj.T) for Pj in PdV] for Pi in PdV]))
+
+    g12 = D - np.sum((DU @ Pc) * DU, axis=1)
+    DPdV = [DU @ Pc @ Vd for Vd in dV]
+    g3 = sum(
+        info_inv[d, e] * np.sum((DPdV[d] @ Pc) * DPdV[e], axis=1)
+        for d in range(len(dV))
+        for e in range(len(dV))
+    )
+    return g12 + 2 * g3
 
 
 def _simulate(params, key, data, options):

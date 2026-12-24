@@ -69,6 +69,15 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   variance estimates**, as `fh` does. It was too low: it rises by 10% on average for
   corn and 7% for soybeans over the 12 counties of cornsoybean. REML fits, the
   default, and all estimates are unchanged.
+- **`fh`'s analytical MSE with `random=SAR(...)` no longer diverges when σ²ᵤ or ρ is
+  estimated near its limit.** That MSE is the default, and there it came out in the
+  thousands or negative, without a warning. A simpler one (Kackar–Harville) now takes
+  over, with a warning: in simulation with 16 to 49 areas it averaged 0.3 to 1.6 times
+  the true MSE, and was never negative. It applies when σ²ᵤ is below 0.1% of the median
+  sampling variance, the standard error of ρ is above 1, |ρ| is above 0.99 (0.95 with
+  `method="ml"`), or the usual MSE is not positive. Estimates from
+  `LogTransform(backtransform="crude")`, which use the MSE, are fixed with it. Other
+  fits are unchanged.
 - **`fh`'s bootstrap MSE is right for out-of-sample areas.** Their simulated true
   values reused the random numbers of the sampled areas' sampling errors, so the
   MSE came out too low or too high depending on the covariates: from 9% too low to
