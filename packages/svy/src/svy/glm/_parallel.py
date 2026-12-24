@@ -6,7 +6,7 @@ from __future__ import annotations
 import weakref
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import numpy as np
 import polars as pl
@@ -14,8 +14,10 @@ import polars as pl
 from svy.core.containers import FDist
 from svy.errors import Code, ModelError, ModelWarning
 from svy.errors._findings import emit_finding, findings_to, reports_findings
+from svy.glm._imputed import wald_tests
 from svy.glm.base import _as_model_error, _not_identified, _replicate_spread, _wald_tests, rs
 from svy.glm.parallel import ALL_TERMS, ParallelTest, ParallelTestRow
+from svy.imputation._rubin import pool
 
 
 if TYPE_CHECKING:
@@ -72,6 +74,13 @@ class ParallelInputs:
         for exprs in rest:
             data = data.with_columns(exprs)
         return data
+
+
+class _Splits(NamedTuple):
+    params: np.ndarray
+    cov: np.ndarray
+    n_cuts: int
+    m: int  # coefficients per cut
 
 
 def _term_columns(names: list[str], term_info: dict[str, Any]) -> dict[str, list[int]]:
@@ -139,12 +148,13 @@ def parallel_test(fit: OrdinalFit) -> ParallelTest:
         )
     # Outside a fit, findings go to the sample only while something else keeps it.
     with findings_to(inputs.sample()):
-        return _test(fit, inputs, caller)
+        return _test(fit, caller)
 
 
-def _test(fit: OrdinalFit, inputs: ParallelInputs, caller: str) -> ParallelTest:
+def _split_fits(fit: OrdinalFit, terms: dict[str, list[int]], caller: str) -> _Splits:
+    """The binary fits at each cut: their coefficients and covariance."""
+    inputs = cast(ParallelInputs, fit._parallel)
     data = inputs.frame(fit._rows.frame)  # type: ignore[union-attr]
-    term_info = fit._term_info or {}
     names = inputs.names
     k, n_levels = len(names), len(fit.levels)
     n_cuts, m = n_levels - 1, k + 1
@@ -218,14 +228,6 @@ def _test(fit: OrdinalFit, inputs: ParallelInputs, caller: str) -> ParallelTest:
         cov[bad, :] = np.nan
         cov[:, bad] = np.nan
 
-    d = inputs.design_df
-    terms = {ALL_TERMS: list(range(k))} | _term_columns(names, term_info)
-    tests = []
-    for term, cols in terms.items():
-        diff, v = _slope_differences(cols, params_arr, cov, n_cuts, m)
-        wald, _ = _wald_tests(diff, v, d)
-        tests.append(ParallelTestRow(term=term, wald=wald, wald_adj=_adjusted(wald, d)))
-
     stuck = [j for j, ok in enumerate(converged) if not ok and not unidentified[j]]
     if stuck:
         emit_finding(
@@ -254,6 +256,25 @@ def _test(fit: OrdinalFit, inputs: ParallelInputs, caller: str) -> ParallelTest:
         _warn_not_identified(
             fit, nan_terms, terms, unidentified, rep_unidentified, cut_names, caller
         )
+    return _Splits(params_arr, cov, n_cuts, m)
+
+
+def _test(fit: OrdinalFit, caller: str) -> ParallelTest:
+    names = cast(ParallelInputs, fit._parallel).names
+    terms = {ALL_TERMS: list(range(len(names)))} | _term_columns(names, fit._term_info or {})
+    fits = fit._fits or (fit,)
+    splits = [_split_fits(f, terms, caller) for f in fits]
+    d = min(cast(ParallelInputs, f._parallel).design_df for f in fits)
+    tests = []
+    for term, cols in terms.items():
+        found = [_slope_differences(cols, *s) for s in splits]
+        if fit._fits:
+            pooled = pool(*map(np.array, zip(*found)))
+            wald, wald_adj = wald_tests(pooled, range(len(pooled.est)), d)
+        else:
+            wald, _ = _wald_tests(*found[0], d)
+            wald_adj = _adjusted(wald, d)
+        tests.append(ParallelTestRow(term=term, wald=wald, wald_adj=wald_adj))
 
     unstable = [t for t in tests if t.wald.df_num > d / 2]
     if unstable:

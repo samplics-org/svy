@@ -258,6 +258,8 @@ class GLMCoefData(msgspec.Struct, kw_only=True, frozen=True):
     #: The term's factors, two or more for an interaction; None for the
     #: intercept, or decoded from an older payload.
     parts: list[CoefPartData] | None = None
+    #: Fraction of missing information, when imputations are combined.
+    fmi: float | msgspec.UnsetType = msgspec.UNSET
 
 
 class GLMStatsData(msgspec.Struct, kw_only=True, frozen=True):
@@ -266,8 +268,9 @@ class GLMStatsData(msgspec.Struct, kw_only=True, frozen=True):
     n: int
     wald: FDistData
     wald_adj: FDistData
-    scale: float
-    deviance: float
+    #: None, as the deviance, when imputations are combined.
+    scale: float | None
+    deviance: float | None
     aic: float | None = None
     bic: float | None = None
     r_squared: float | None = None
@@ -285,8 +288,9 @@ class OrdinalStatsData(msgspec.Struct, kw_only=True, frozen=True):
     n: int
     wald: FDistData
     wald_adj: FDistData
-    deviance: float
-    iterations: int
+    #: None, as the iterations, when imputations are combined.
+    deviance: float | None
+    iterations: int | None
     converged: bool
 
 
@@ -296,8 +300,9 @@ class MultinomialStatsData(msgspec.Struct, kw_only=True, frozen=True):
     n: int
     wald: FDistData
     wald_adj: FDistData
-    deviance: float
-    iterations: int
+    #: None, as the iterations, when imputations are combined.
+    deviance: float | None
+    iterations: int | None
     converged: bool
 
 
@@ -577,7 +582,9 @@ class GLMPredData(msgspec.Struct, kw_only=True, frozen=True):
 
     kind: Literal["glm_pred"] = "glm_pred"
     schema_version: str = SCHEMA_VERSION
-    df: float
+    #: One per row, with the FMI, when imputations are combined.
+    df: float | list[float]
+    fmi: list[float] | msgspec.UnsetType = msgspec.UNSET
     alpha: float
     variance: str | None = None  # "Taylor" or the replicate method; None from older payloads
     #: The fit's response; None from older payloads.
@@ -631,7 +638,9 @@ class GLMMarginsData(msgspec.Struct, kw_only=True, frozen=True):
     se: list[float]
     lci: list[float]
     uci: list[float]
-    df: float
+    #: One per row, with the FMI, when imputations are combined.
+    df: float | list[float]
+    fmi: list[float] | msgspec.UnsetType = msgspec.UNSET
     alpha: float
     margin_type: str
     variance: str = "Taylor"

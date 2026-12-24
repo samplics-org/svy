@@ -281,7 +281,14 @@ def _glm_coef_to_data(c: Any, dummies: dict[str, tuple[str, Any]] | None = None)
         wald=_tdist_to_data(c.wald) if c.wald is not None else None,
         label=c.label,
         parts=_coef_parts(c.term, dummies) if dummies is not None else None,
+        fmi=msgspec.UNSET if c.fmi is None else _f(c.fmi),
     )
+
+
+def _row_dfs(result: GLMPred | GLMMargins) -> dict[str, Any]:
+    if result.fmi is None:
+        return {"df": _f(result.df)}
+    return {"df": _arr(result.df), "fmi": _arr(result.fmi)}
 
 
 def _coef_parts(term: str, dummies: dict[str, tuple[str, Any]]) -> list[CoefPartData] | None:
@@ -323,8 +330,8 @@ def _glm_stats_to_data(s: Any) -> GLMStatsData:
         n=_i(s.n),
         wald=_fdist_to_data(s.wald),
         wald_adj=_fdist_to_data(s.wald_adj),
-        scale=_f(s.scale),
-        deviance=_f(s.deviance),
+        scale=_f(s.scale) if s.scale is not None else None,
+        deviance=_f(s.deviance) if s.deviance is not None else None,
         aic=_f(s.aic) if s.aic is not None else None,
         bic=_f(s.bic) if s.bic is not None else None,
         r_squared=_f(s.r_squared) if s.r_squared is not None else None,
@@ -427,7 +434,7 @@ def _serialize_glm_margins(result: GLMMargins) -> GLMMarginsData:
         se=_list_or_none(result.se),
         lci=_list_or_none(result.lci),
         uci=_list_or_none(result.uci),
-        df=_f(result.df),
+        **_row_dfs(result),
         alpha=_f(result.alpha),
         margin_type=result.margin_type,
         variance=result.variance,
@@ -570,8 +577,8 @@ def _serialize_ordinal_fit(result: OrdinalFit) -> OrdinalFitData:
             n=_i(st.n),
             wald=_fdist_to_data(st.wald),
             wald_adj=_fdist_to_data(st.wald_adj),
-            deviance=_f(st.deviance),
-            iterations=_i(st.iterations),
+            deviance=_f(st.deviance) if st.deviance is not None else None,
+            iterations=_i(st.iterations) if st.iterations is not None else None,
             converged=bool(st.converged),
         ),
         coefs=[_glm_coef_to_data(c, dummies) for c in result.coefs],
@@ -625,8 +632,8 @@ def _serialize_multinomial_fit(result: MultinomialFit) -> MultinomialFitData:
             n=_i(st.n),
             wald=_fdist_to_data(st.wald),
             wald_adj=_fdist_to_data(st.wald_adj),
-            deviance=_f(st.deviance),
-            iterations=_i(st.iterations),
+            deviance=_f(st.deviance) if st.deviance is not None else None,
+            iterations=_i(st.iterations) if st.iterations is not None else None,
             converged=bool(st.converged),
         ),
         coefs=[
@@ -647,7 +654,7 @@ def _serialize_multinomial_fit(result: MultinomialFit) -> MultinomialFitData:
 def _serialize_glm_pred(result: GLMPred) -> GLMPredData:
     """Serialize ``svy.glm.prediction.GLMPred``."""
     return GLMPredData(
-        df=_f(result.df),
+        **_row_dfs(result),
         alpha=_f(result.alpha),
         variance=result.variance,
         y=result.y,
