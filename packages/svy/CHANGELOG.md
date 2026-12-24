@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`sample.imputation.declare()`: estimates from imputed data (experimental).** For data that arrive with several imputations, such as plausible values, `sample.imputation.declare("math", y_imputed="PV{}MATH")` names the columns once: `{}` stands for the imputation number, and a list of names works too. Every `sample.estimation` method then takes `"math"` as any variable, in `y`, `by=` or `where=`: it runs once per imputation, with Taylor or replicate weights, and combines the results with Rubin's rules and the degrees of freedom of Barnard and Rubin (1999). `variance` reads `Taylor + MI`, and `to_polars()` adds `fmi`, the fraction of missing information. `contrast()` on such a result gives each contrast its own degrees of freedom. `method=` records how the values were imputed (`"plausible_values"`, `"regression"`, `"hotdeck"`, `"pmm"`, `"chained_equations"` or `"other"`) and `y_flag=` names the column that marks the imputed rows; `sample.imputation.records` shows it all, and `to_code()`, Parquet files, `compare()` and `combine_samples()` keep it. Design effects are refused for an imputed variable, and so are `sample.categorical` and `sample.glm` for now (`IMPUTATION_NOT_COMBINED`). A domain nobody is in for one of the imputations raises.
+
 ### Fixed
 
 - **The error for the removed `sample.singleton` gives a `recode()` call that runs.** To merge PSUs it advised `replace=True`, which `recode()` no longer takes; it now says `into=psu_column`.

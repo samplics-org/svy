@@ -27,6 +27,7 @@ import polars as pl
 from svy.errors import Code, EstimationError
 from svy.errors._api import guided_getattr
 from svy.estimation.estimate import with_settings
+from svy.imputation._rubin import Pooled, pooled_df
 from svy.ui.printing import (
     make_panel,
     render_plain_table,
@@ -409,11 +410,20 @@ class Contrast:
     def _rows(self) -> tuple[list[str], list[list[str]]]:
         headers = ["contrast", "est", "se", "cv (%)", "t", "p_value", "lci", "uci"]
         cols = ["contrast", "est", "se", "cv", "t", "p_value", "lci", "uci"]
+        if self._row_dfs():
+            headers.insert(4, "df")
+            cols.insert(4, "df")
         rows = [[self._fmt(c, getattr(e, c)) for c in cols] for e in self.estimates]
         return headers, rows
 
+    def _row_dfs(self) -> bool:
+        return any(e.df != self.df for e in self.estimates)
+
+    def _settings(self) -> str:
+        return "" if self._row_dfs() else f", df={self.df:g}"
+
     def _title(self) -> str:
-        return f"Contrast ({self.variance.upper()}, df={self.df:g})"
+        return f"Contrast ({self.variance.upper()}{self._settings()})"
 
     def __plain_str__(self) -> str:
         if not self.estimates:
@@ -456,7 +466,7 @@ class Contrast:
         for r in rows:
             table.add_row(*r)
 
-        title = f"Contrast ([bold]{self.variance.upper()}[/bold], df={self.df:g})"
+        title = f"Contrast ([bold]{self.variance.upper()}[/bold]{self._settings()})"
         yield make_panel([table], title=title, obj=self, kind="estimate")
 
 
@@ -577,6 +587,7 @@ def linear_contrast(
     alpha: float,
     variance: str,
     aliases: Mapping[Any, int] | Iterable[tuple[Any, int]] | None = None,
+    pooled: Pooled | None = None,
 ) -> Contrast:
     """``f(θ̂)`` with variance ``gᵀ V g`` over named estimates.
 
@@ -662,8 +673,15 @@ def linear_contrast(
     with np.errstate(divide="ignore", invalid="ignore"):
         cv = np.where(c_est != 0, se / c_est, np.inf)
         t_vals = np.where(se > 0, c_est / se, np.nan)
-    t_crit = float(stats.t.ppf(1 - alpha / 2, df)) if df > 0 else float("nan")
-    p_vals = 2.0 * stats.t.sf(np.abs(t_vals), df)
+    dfs = np.full(m, float(df))
+    if pooled is not None:
+        within, between = (
+            np.einsum("ij,jk,ik->i", G, np.nan_to_num(v), G)
+            for v in (pooled.within, pooled.between)
+        )
+        dfs, _ = pooled_df(within, between, pooled.n_imputations, dfs)
+    t_crit = np.where(dfs > 0, stats.t.ppf(1 - alpha / 2, np.where(dfs > 0, dfs, 1.0)), np.nan)
+    p_vals = 2.0 * stats.t.sf(np.abs(t_vals), dfs)
     lci = c_est - t_crit * se
     uci = c_est + t_crit * se
 
@@ -677,11 +695,11 @@ def linear_contrast(
             uci=float(uci[i]),
             t=float(t_vals[i]),
             p_value=float(p_vals[i]),
-            df=float(df),
+            df=float(dfs[i]),
         )
         for i, name in enumerate(named)
     ]
-    return Contrast(rows, c_cov, alpha=alpha, df=float(df), variance=variance)
+    return Contrast(rows, c_cov, alpha=alpha, df=float(dfs.min()), variance=variance)
 
 
 _CONTRAST_KEYS = ("est", "se", "lci", "uci", "cv", "t", "df", "p_value")

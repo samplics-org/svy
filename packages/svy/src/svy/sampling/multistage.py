@@ -195,6 +195,7 @@ def add_stage(
     combined._data = result.data
     combined._design = combined_design
     combined._design_history = ()
+    combined._imputation = ()
     combined._fpc = 1
     combined._metadata = copy.deepcopy(
         next_stage._metadata if isinstance(next_stage, _Sample) else s1._metadata

@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Mapping, Sequence, cast
 import polars as pl
 
 from svy.core.constants import SVY_OWN_PREFIX, key_col
+from svy.core.imputed import refuse_imputed
 from svy.core.singleton import taylor_singleton_method
 from svy.core.types import WhereArg
 from svy.errors import Code, DataError, DesignWarning
@@ -410,6 +411,7 @@ def prepare_data(
     domain_mask_for_replication: bool = False,
     factor_y: bool = False,
     apply_where: bool = True,
+    caller: str = "core.data_prep",
 ) -> PreparedData:
     """
     Unified data preparation for all Rust backend calls.
@@ -446,6 +448,8 @@ def prepare_data(
         False when the caller builds its own domain from ``where`` (GLM):
         ``where`` then only scopes the null check, and its predicate comes
         back as ``where_col``, evaluated on the uncast columns.
+    caller : str
+        The method an error on an imputed variable names.
 
     Returns
     -------
@@ -499,6 +503,7 @@ def prepare_data(
         needed.extend(extra_cols)
     where_cols = extract_where_cols(where)
     needed.extend(where_cols)
+    refuse_imputed(sample, needed, where=caller)
     check_columns(
         local_data.columns,
         y=[y],

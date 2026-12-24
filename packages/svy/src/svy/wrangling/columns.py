@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal, Mapping, Sequence
 import polars as pl
 
 from svy.core.constants import BOOKKEEPING_COLUMNS, SVY_HIT, SVY_PROB, SVY_WEIGHT
+from svy.core.imputed import forget_incomplete, imputation_columns, renamed_records
 from svy.core.repwgts import RepWgts
 from svy.engine.wrangling.cleaning import _clean_names, _rename
 from svy.errors import Code, DataError
@@ -61,9 +62,11 @@ def clean_names(
         if design is None or not renames
         else _design_with_renamed_columns(design, renames, _df_data.columns)
     )
+    imputation = renamed_records(sample._imputation, renames, cleaned_data)
     target = _resolve_target(sample, cleaned_data, inplace=inplace)
     if renames:
         _update_metadata_keys(target, renames)
+        target._imputation = imputation
         if new_design is not None:
             target._design = new_design
             _history_with_renamed_columns(target, renames, _df_data.columns)
@@ -114,16 +117,18 @@ def rename_columns(
             where="wrangling.rename_columns",
         ) from ex
 
-    # The design is renamed before anything is rebound, so a rename it cannot
-    # represent (a partial replicate rename) leaves an inplace sample untouched.
+    # The design and the imputation records are renamed before anything is rebound,
+    # so a rename they cannot represent leaves an inplace sample untouched.
     design = getattr(sample, "_design", None)
     new_design = (
         None if design is None else _design_with_renamed_columns(design, renames, _df2.columns)
     )
+    imputation = renamed_records(sample._imputation, renames, renamed_data)
     touches_sources = bool(set(renames.keys()) & _design_source_columns(sample))
 
     target = _resolve_target(sample, renamed_data, inplace=inplace)
     _update_metadata_keys(target, renames)
+    target._imputation = imputation
 
     if new_design is not None:
         target._design = new_design
@@ -207,6 +212,11 @@ def rename_rep_wgts(
     return rename_columns(sample, renames, inplace=inplace)
 
 
+def _with_use(sample: "Sample", cols: Sequence[str]) -> str:
+    use = imputation_columns(sample._imputation)
+    return ", ".join(f"{c} ({use[c]})" if c in use else c for c in cols)
+
+
 def remove_columns(
     sample: "Sample",
     cols: str | Sequence[str],
@@ -228,17 +238,19 @@ def remove_columns(
     blocked = [c for c in cols if c in protected]
     if blocked and not force:
         raise DataError.ValueError(
-            title="Cannot remove design-referenced columns",
-            detail=", ".join(blocked),
+            title="Cannot remove design-referenced or imputation columns",
+            detail=_with_use(sample, blocked),
             code=Code.DROP_PROTECTED_COLUMNS,
             where="wrangling.remove_columns",
-            hint="Pass force=True to drop them and automatically clean the design.",
+            hint="Pass force=True to drop them; the design and the imputed variables are then "
+            "updated automatically.",
         )
 
     new_data = sample._data.drop(cols)
     target = _resolve_target(sample, new_data, inplace=inplace)
     if blocked:
         _auto_clean_design(target)
+        forget_incomplete(target)
     return target
 
 
@@ -260,15 +272,17 @@ def keep_columns(
     to_drop = [c for c in protected if c not in cols]
     if to_drop and not force:
         raise DataError.ValueError(
-            title="Keeping these columns would remove design-referenced columns",
-            detail=", ".join(to_drop),
+            title="Keeping these columns would remove design-referenced or imputation columns",
+            detail=_with_use(sample, to_drop),
             code=Code.KEEP_DROPS_PROTECTED,
             where="wrangling.keep_columns",
-            hint="Pass force=True to proceed; the design will be cleaned automatically.",
+            hint="Pass force=True to proceed; the design and the imputed variables are then "
+            "updated automatically.",
         )
 
     new_data = sample._data.select(cols_with_internal)
     target = _resolve_target(sample, new_data, inplace=inplace)
     if to_drop:
         _auto_clean_design(target)
+        forget_incomplete(target)
     return target

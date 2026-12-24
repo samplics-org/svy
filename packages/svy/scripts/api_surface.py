@@ -32,6 +32,7 @@ NAMESPACES = (
     "svy.categorical",
     "svy.glm",
     "svy.weighting",
+    "svy.imputation",
     "svy.wrangling",
     "svy.sampling",
     "svy.size",

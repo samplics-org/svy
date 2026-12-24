@@ -20,6 +20,7 @@ from svy.core.describe import DescribeResult
 from svy.core.describe_runtime import run_describe
 from svy.core.design import Design, PopSize, RepWeights
 from svy.core.expr import to_polars_expr
+from svy.core.imputed import Imputed, check_records
 from svy.core.panel import (
     case_id_cols,
     design_varies_within_case,
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
     from svy.core.compare import SampleCompare
     from svy.estimation import Estimation
     from svy.glm import GLM
+    from svy.imputation import Imputation
     from svy.metadata import LabellingCatalog
     from svy.sampling import Sampling
     from svy.viz import Viz
@@ -71,6 +73,7 @@ _CODE_WIDTH = 88
 # The state a call run on a fork may change; `_data` and `_design` go last so the
 # adopting sample gets a fresh data version.
 _ADOPTED_STATE = (
+    "_imputation",
     "_metadata",
     "_schema",
     "_singletons",
@@ -145,6 +148,7 @@ class Sample:
         "_design_history",
         "_fpc",
         "_design",
+        "_imputation",
         "_metadata",
         "_schema",
         "_singletons",
@@ -186,6 +190,7 @@ class Sample:
         # Rust-backed estimation path.
         self._fpc = 1
         self._design = local_design
+        self._imputation: tuple[Imputed, ...] = ()
         if local_design.psu is None and local_design.variance_psu is not None:
             log.info("no PSU declared; using case_id %r as the variance PSU", local_design.case_id)
 
@@ -720,6 +725,12 @@ class Sample:
                 rows.append(("Waves", str(ov)))
         return rows
 
+    def _imputed_summary(self) -> str:
+        by_count: dict[int, list[str]] = {}
+        for r in self._imputation:
+            by_count.setdefault(len(r.y_imputed), []).append(r.y)
+        return "; ".join(f"{', '.join(ys)} ({m} imputations)" for m, ys in by_count.items())
+
     # ════════════════════════════════════════════════════════════════════════
     # PRETTY STRING REPRESENTATION
     # ════════════════════════════════════════════════════════════════════════
@@ -777,6 +788,7 @@ class Sample:
                 f"  Columns  : {n_cols}\n"
                 f"  Strata   : {n_strata if n_strata is not None else 'None'}\n"
                 f"  PSUs     : {n_psus if n_psus is not None else 'None'}"
+                + (f"\n  Imputed  : {self._imputed_summary()}" if self._imputation else "")
             ),
             Text(""),
             Text("Survey Design", style="bold"),
@@ -814,6 +826,7 @@ class Sample:
             f"  Columns  : {n_cols}",
             f"  Strata   : {n_strata if n_strata is not None else 'None'}",
             f"  PSUs     : {n_psus if n_psus is not None else 'None'}",
+            *([f"  Imputed  : {self._imputed_summary()}"] if self._imputation else []),
             "",
             "Survey Design",
         ]
@@ -1528,6 +1541,12 @@ class Sample:
         return est
 
     @property
+    def imputation(self) -> Imputation:
+        from svy.imputation import Imputation
+
+        return Imputation(self)
+
+    @property
     def categorical(self) -> Categorical:
         from svy.categorical import Categorical
 
@@ -1871,6 +1890,7 @@ class Sample:
         else:
             self._internal_design = self._key_names()
         self._validate_design()
+        check_records(self._imputation, self._data)
         self._sync_parts(force=True)
 
     def update_data(self, data: pl.DataFrame, *, inplace: bool = False) -> Sample:
@@ -2022,7 +2042,7 @@ class Sample:
         """
         Python source that rebuilds this sample: its design, with every setting
         that changes the estimates (replicate weights, the weight-adjustment
-        record, singleton handling).
+        record, singleton handling), and its imputed variables.
 
         The data is the caller's: ``data`` only points to it. A ``.parquet`` path
         adds ``data = svy.io.read_parquet(path).data``, the pair of
@@ -2063,6 +2083,18 @@ class Sample:
             lines += ["sample = svy.Sample(", "    data,", "    svy.Design("]
             lines += [f"        {a}," for a in args]
             lines += ["    ),", ")"]
+        for r in self._imputation:
+            args = [repr(r.y), f"y_imputed={list(r.y_imputed)!r}"]
+            args += [
+                f"{f}={v!r}" for f in ("method", "y_flag") if (v := getattr(r, f)) is not None
+            ]
+            one_line = f"sample = sample.imputation.declare({', '.join(args)})"
+            if len(one_line) <= _CODE_WIDTH:
+                lines.append(one_line)
+            else:
+                lines.append("sample = sample.imputation.declare(")
+                lines += [f"    {a}," for a in args]
+                lines.append(")")
         return "\n".join(lines) + "\n"
 
     def clone(self) -> Sample:

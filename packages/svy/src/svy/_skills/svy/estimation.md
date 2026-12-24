@@ -72,6 +72,32 @@ Without `drop_nulls=True`, a null in `y`, `x` or a `by` column raises. With
 it, those rows leave the estimate but stay in the design; `n` in the result
 is the number of rows used.
 
+## Imputed variables
+
+When the data hold several imputations of a variable (plausible values, or
+`income_1` to `income_5`), declare them once and use the name in any
+estimate. Do not average the columns or analyze only one: both understate the
+standard error.
+
+```python
+imputed_sample = sample.wrangling.mutate(
+    {
+        "income_1": svy.col("income"),
+        "income_2": svy.col("income") * 1.02,
+        "income_3": svy.col("income") * 0.99,
+    }
+).imputation.declare("income_mi", y_imputed="income_{}")  # or a list of names
+mi_income = imputed_sample.estimation.mean("income_mi", by="sex")
+mi_income.to_polars()  # adds fmi, the fraction of missing information
+```
+
+`{}` stands for the imputation number, which must run from 1 without a gap.
+svy runs the estimate once per imputation and combines the results with
+Rubin's rules; `method=` still chooses Taylor or replication. Variables used
+together need the same number of imputations and are matched in order.
+`sample.categorical` and `sample.glm` raise for a declared variable.
+`imputed_sample.imputation.records` lists what is declared.
+
 ## Replicate-weight variance
 
 ```python
