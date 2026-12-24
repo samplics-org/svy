@@ -167,20 +167,6 @@ def _warn_unreliable_mse(area_ids, unreliable) -> None:
     )
 
 
-def _warn_unconverged_refits(n_failed: int, n_reps: int) -> None:
-    if n_failed == 0:
-        return
-    warnings.warn(
-        ModelWarning(
-            title="Bootstrap refits did not converge",
-            detail=f"{n_failed} of {n_reps} bootstrap refits did not converge; "
-            "they are still averaged into the MSE.",
-            hint="Raise max_iter, rescale the outcome, or drop collinear covariates.",
-        ),
-        skip_file_prefixes=(_PACKAGE_DIR,),
-    )
-
-
 def _benchmark_points(resolved, est, est_out, area_all):
     """Benchmarked point estimates and a per-group report of the adjustment."""
     before = np.concatenate([est, est_out])
