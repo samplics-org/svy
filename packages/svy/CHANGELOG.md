@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+## [2026.2] — 2026-12-24
+
+Charts of the results, the weights and the design, and `sample.compare()` for what differs between two samples (all experimental). Wilson intervals are narrower when there are few degrees of freedom. `svy-rs` and `svy-io` are the ones 2026.1 needs.
+
 ### Added
 
 - **`sample.compare(other)`: what differs between two samples (experimental).** It compares the design setting by setting, the metadata (labels, value labels code by code, the catalog) and the data (columns, types, rows and values), and returns a `SampleCompare`: `.equal`, a printed report of the parts that differ, `.to_polars()` with one row per difference (`component="design" | "meta" | "data"` for one part in detail), and `.mismatches(col)` with the rows where a variable differs. Rows are matched on the designs' case id (with the wave on a panel), on `on=`, or by position when neither design has one. `abs_tol=` and `rel_tol=` follow `polars.testing.assert_frame_equal`, for integers too; `cols=` limits the variables, the design's columns always included. A variable held as codes in one sample and as labels in the other is recognised and compared as labels. Different case ids raise `COMPARE_KEY_MISMATCH` and a key that repeats raises `COMPARE_KEY_NOT_UNIQUE`.
@@ -18,12 +22,11 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Charts over waves (experimental).** `Estimate.trend()`, and `svy.viz.trend()` for several results or a frame, draws estimates by wave or year as a line with their intervals as a band. `sample.viz.retention()` draws the share of a panel's cases still there at each wave, a line per wave they joined at.
 - **Charts of a design in the making (experimental).** `Power.plot()` draws power, or after `mde_*` the smallest detectable difference, against the sample size; `SampleSize.plot()` draws the margin of error or the power other sizes would give, or the strata of an allocation. `svy.viz.allocations({"Proportional": a, "Neyman": b})` compares allocations, and `sample.viz.selection()` draws selection probabilities against the measure of size.
 - **`Table.plot()` and `TTest.plot()` (experimental).** A table draws each cell with its confidence interval: shares as percentages, or counts, with the shares of one row or column side by side. A t-test draws the group means and, beside them on its own scale, their difference against zero, with domains as rows; a one-sample or paired test draws its mean against `mean_h0`.
-- **A `viz` extra**: `pip install "svy[viz]"` adds matplotlib. svy loads it only when a chart is drawn; without it, charts raise `VIZ_UNAVAILABLE`.
+- **A `viz` extra**: `pip install "svy[viz]"` adds matplotlib, and so does `svy[all]`. svy loads it only when a chart is drawn; without it, charts raise `VIZ_UNAVAILABLE`.
 
 ### Fixed
 
 - **`sample.check()` prints text in square brackets.** An example such as `[north]` was read as print markup and left out.
-
 - **`wrangling.mutate()` adds new columns in the order they are given.** Several new columns in one call came out in an order that changed from one Python session to the next; the values were right. A column computed from another in the same call keeps its place too, and an overwritten column stays where it was.
 - **`create_jk_wgts()` documents its random draw.** With `paired=True` each replicate drops one PSU of its variance stratum at random, so the standard errors change between calls unless `rng=` is set; the help said `rng` was for `shuffle` only. The weights are unchanged.
 - **A finite population correction keeps the rows in order.** Its joins relied on a row order polars does not guarantee; they now ask for it. No result changes.
