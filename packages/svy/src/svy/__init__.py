@@ -6,7 +6,8 @@ Bind data to its design, then call a namespace of the sample::
     sample = svy.Sample(data, svy.Design(stratum="stratum", psu="cluster", wgt="weight"))
     sample.estimation.mean("income", by="sex").to_polars()
 
-Namespaces: ``wrangling``, ``estimation``, ``categorical``, ``glm``, ``weighting``, ``sampling``.
+Namespaces: ``wrangling``, ``estimation``, ``categorical``, ``glm``, ``weighting``,
+``imputation``, ``sampling``.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from svy import (  # noqa: F401  (subpackages, reached as svy.categorical, ...)
     estimation,
     extensions,
     glm,
+    imputation,
     io,
     sampling,
     serialize,

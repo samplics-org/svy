@@ -1,0 +1,289 @@
+# tests/svy/imputation/test_declare.py
+"""``sample.imputation.declare()``: what it records and refuses, and how the record follows the data."""
+
+import copy
+import sys
+
+import polars as pl
+import pytest
+
+import svy
+
+from svy.errors import DataError, DesignError
+from svy.imputation import Imputed
+
+
+pytestmark = pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
+
+DATA = pl.DataFrame(
+    {
+        "id": [1, 2, 3, 4],
+        "w": [1.0, 2.0, 1.5, 1.0],
+        "g": [1, 1, 2, 2],
+        "income": [10.0, None, 30.0, None],
+        "inc_1": [10.0, 21.0, 30.0, 44.0],
+        "inc_2": [10.0, 25.0, 30.0, 41.0],
+        "sex_1": ["f", "m", "f", "f"],
+        "sex_2": ["f", "m", "f", "m"],
+        "imputed": [False, True, False, True],
+    }
+)
+INCOME = Imputed("income", ("inc_1", "inc_2"), "hot deck", "imputed")
+SEX = Imputed("sex", ("sex_1", "sex_2"))
+
+
+@pytest.fixture
+def plain():
+    return svy.Sample(DATA, svy.Design(wgt="w", case_id="id"))
+
+
+@pytest.fixture
+def sample(plain):
+    s = plain.imputation.declare(
+        "income", columns=["inc_1", "inc_2"], method="hot deck", flag="imputed"
+    )
+    return s.imputation.declare("sex", columns=["sex_1", "sex_2"])
+
+
+# ── The record ───────────────────────────────────────────────────────────────
+
+
+def test_records_come_in_the_order_declared(plain, sample):
+    assert sample.imputation.records == (INCOME, SEX)
+    assert plain.imputation.records == ()
+
+
+def test_declaring_again_replaces_the_record(sample):
+    again = sample.imputation.declare("income", columns=["inc_2", "inc_1"])
+    assert again.imputation.records == (SEX, Imputed("income", ("inc_2", "inc_1")))
+
+
+def test_inplace(plain):
+    assert plain.imputation.declare("sex", columns=["sex_1", "sex_2"], inplace=True) is plain
+    assert plain.imputation.records == (SEX,)
+
+
+def test_columns_may_come_from_an_iterator(plain):
+    s = plain.imputation.declare("sex", columns=(f"sex_{i}" for i in (1, 2)))
+    assert s.imputation.records == (SEX,)
+
+
+def test_the_design_does_not_change(plain, sample):
+    assert sample.design == plain.design
+
+
+def test_declare_is_experimental(plain, monkeypatch):
+    monkeypatch.setattr(sys.modules["svy.utils.experimental"], "_WARNED", set())
+    with pytest.warns(svy.errors.ExperimentalWarning, match=r"declare\(\) is experimental"):
+        plain.imputation.declare("sex", columns=["sex_1", "sex_2"])
+
+
+def test_the_sample_prints_its_imputed_variables(plain, sample):
+    assert "Imputed  : income, sex (2 imputations)" in str(sample)
+    assert "Imputed  : income, sex (2 imputations)" in sample.__plain_str__()
+    assert "Imputed" not in str(plain)
+
+
+# ── Refusals ─────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "code", "says"),
+    [
+        ({"columns": "inc_1"}, "INVALID_TYPE", "a list of column names"),
+        ({"columns": 3}, "INVALID_TYPE", "a list of column names"),
+        ({"columns": ["inc_1", 2]}, "INVALID_TYPE", "a list of column names"),
+        ({"columns": []}, "IMPUTATION_COLUMNS_INVALID", "has 0 column"),
+        ({"columns": ["inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "at least two"),
+        ({"columns": ["inc_1", "inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "twice"),
+        ({"columns": ["y", "inc_1"]}, "IMPUTATION_COLUMNS_INVALID", "one of its imputations"),
+        ({"columns": ["inc_1", "inc_9"]}, "MISSING_COLUMNS", "inc_9"),
+        ({"columns": ["inc_1", "sex_1"]}, "IMPUTATION_COLUMNS_INVALID", "sex_1 is String"),
+        ({"y": 3}, "INVALID_TYPE", "a variable name"),
+        ({"y": ""}, "IMPUTATION_COLUMNS_INVALID", "needs a name"),
+        ({"method": 1}, "INVALID_TYPE", "text"),
+        ({"flag": ""}, "INVALID_TYPE", "text"),
+        ({"flag": "nope"}, "MISSING_COLUMNS", "nope"),
+        ({"flag": "inc_1"}, "IMPUTATION_COLUMNS_INVALID", "both the flag"),
+        ({"flag": "id"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
+        ({"flag": "income"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
+        ({"flag": "sex_1"}, "IMPUTATION_COLUMNS_INVALID", "true or false"),
+    ],
+)
+def test_invalid_declarations(plain, kwargs, code, says):
+    args = {"y": "y", "columns": ["inc_1", "inc_2"]} | kwargs
+    with pytest.raises(DataError) as err:
+        plain.imputation.declare(args.pop("y"), **args)
+    assert err.value.code == code
+    assert says in str(err.value)
+    assert plain.imputation.records == ()
+
+
+@pytest.mark.parametrize("dtype", [pl.Boolean, pl.Int8, pl.Float64])
+def test_a_flag_may_be_boolean_or_0_1(dtype):
+    s = svy.Sample(DATA.with_columns(pl.col("imputed").cast(dtype)), svy.Design(wgt="w"))
+    s = s.imputation.declare("income", columns=["inc_1", "inc_2"], flag="imputed")
+    assert s.imputation.records[0].flag == "imputed"
+
+
+def test_a_flag_with_a_null_is_refused():
+    d = DATA.with_columns(imputed=pl.Series([False, True, None, True]))
+    with pytest.raises(DataError, match="on every row"):
+        svy.Sample(d).imputation.declare("income", columns=["inc_1", "inc_2"], flag="imputed")
+
+
+def test_a_flag_that_misses_an_imputed_row_is_refused():
+    d = DATA.with_columns(imputed=pl.Series([False, True, False, False]))
+    with pytest.raises(DataError, match=r"says 1 row\(s\) were not imputed"):
+        svy.Sample(d).imputation.declare("income", columns=["inc_1", "inc_2"], flag="imputed")
+
+
+@pytest.mark.parametrize(
+    "income",
+    [
+        [10.0, None, 31.0, None],  # not equal to the imputations where observed
+        [1.0, 2.0, 3.0, 4.0],
+    ],
+    ids=["one value differs", "another variable"],
+)
+def test_a_name_taken_by_another_column_is_refused(income):
+    s = svy.Sample(DATA.with_columns(income=pl.Series(income)), svy.Design(wgt="w"))
+    with pytest.raises(DataError, match="not completed versions") as err:
+        s.imputation.declare("income", columns=["inc_1", "inc_2"])
+    assert err.value.code == "IMPUTATION_NAME_TAKEN"
+
+
+def test_an_unknown_method_points_to_the_accessor(plain):
+    with pytest.raises(AttributeError, match="sample.imputation"):
+        plain.imputation.impute
+
+
+# ── Following the data ───────────────────────────────────────────────────────
+
+
+def test_copies_and_filters_keep_the_records(sample):
+    for s in (
+        sample.clone(),
+        copy.deepcopy(sample),
+        sample.wrangling.filter_records(svy.col("g") == 1),
+        sample.wrangling.mutate({"twice": svy.col("inc_1") * 2}),
+        sample.update_design(wgt=None),
+    ):
+        assert s.imputation.records == (INCOME, SEX)
+
+
+@pytest.mark.parametrize("inplace", [False, True])
+def test_renaming_columns_renames_the_record(sample, inplace):
+    renames = {"inc_1": "a", "imputed": "f", "income": "y"}
+    s = sample.wrangling.rename_columns(renames, inplace=inplace)
+    assert s.imputation.records == (Imputed("y", ("a", "inc_2"), "hot deck", "f"), SEX)
+
+
+def test_clean_names_renames_the_record():
+    d = DATA.rename({"sex_1": "Sex 1", "sex_2": "Sex 2"})
+    s = svy.Sample(d).imputation.declare("sex", columns=["Sex 1", "Sex 2"])
+    assert s.wrangling.clean_names().imputation.records == (SEX,)
+
+
+def test_a_rename_onto_an_imputed_variable_is_refused(sample):
+    with pytest.raises(DataError, match="not completed versions") as err:
+        sample.wrangling.rename_columns({"g": "sex", "sex_1": "s1"}, inplace=True)
+    assert err.value.code == "IMPUTATION_NAME_TAKEN"
+    assert "g" in sample.data.columns and sample.imputation.records == (INCOME, SEX)
+
+
+def test_a_column_written_over_the_name_is_caught_by_the_estimate(plain):
+    s = plain.imputation.declare("score", columns=["inc_1", "inc_2"])
+    s = s.wrangling.mutate({"score": svy.col("w")})
+    with pytest.raises(DataError) as err:
+        s.estimation.mean("score")
+    assert err.value.code == "IMPUTATION_NAME_TAKEN"
+
+
+def test_columns_in_use_are_protected(sample):
+    with pytest.raises(DataError, match=r"inc_1 \(imputation of 'income'\)") as err:
+        sample.wrangling.remove_columns(["g", "inc_1"])
+    assert err.value.code == "DROP_PROTECTED_COLUMNS"
+    with pytest.raises(DataError, match=r"imputed \(flag of 'income'\)") as err:
+        sample.wrangling.keep_columns(["id", "w", "inc_1", "inc_2", "sex_1", "sex_2"])
+    assert err.value.code == "KEEP_DROPS_PROTECTED"
+
+
+@pytest.mark.parametrize(
+    "drop",
+    [
+        lambda w: w.remove_columns("inc_1", force=True),
+        lambda w: w.keep_columns(["id", "w", "sex_1", "sex_2"], force=True),
+    ],
+    ids=["remove", "keep"],
+)
+def test_forcing_a_column_out_forgets_its_variable(sample, drop):
+    with pytest.warns(svy.errors.DataWarning, match="'income'") as caught:
+        s = drop(sample.wrangling)
+    assert [w.message.code for w in caught] == ["IMPUTATION_FORGOTTEN"]
+    assert s.imputation.records == (SEX,)
+    assert sample.imputation.records == (INCOME, SEX)
+
+
+def test_forcing_the_flag_out_keeps_the_variable(sample):
+    s = sample.wrangling.remove_columns("imputed", force=True)
+    assert s.imputation.records == (Imputed("income", ("inc_1", "inc_2"), "hot deck"), SEX)
+
+
+def test_new_data_must_hold_the_imputations(sample):
+    with pytest.raises(DataError, match="inc_2"):
+        sample.update_data(DATA.drop("inc_2"), inplace=True)
+    assert "inc_2" in sample.data.columns
+    new = sample.update_data(DATA.with_columns(g=pl.lit(5)))
+    assert new.imputation.records == (INCOME, SEX)
+
+
+# ── Saving, code, comparing and combining ────────────────────────────────────
+
+
+def test_to_code_declares_them_again(sample):
+    names = {"data": DATA}
+    exec(sample.to_code(), names)
+    assert names["sample"].imputation.records == (INCOME, SEX)
+
+
+def test_parquet_keeps_them(sample, tmp_path):
+    svy.io.write_parquet(sample, tmp_path / "s.parquet")
+    back = svy.io.read_parquet(tmp_path / "s.parquet")
+    assert back.imputation.records == (INCOME, SEX)
+    assert sample.compare(back).equal
+
+
+def test_parquet_read_without_a_column_says_what_is_lost(sample, tmp_path):
+    svy.io.write_parquet(sample, tmp_path / "s.parquet")
+    with pytest.warns(svy.errors.IoWarning, match="'income'") as caught:
+        back = svy.io.read_parquet(tmp_path / "s.parquet", cols=["id", "w", "sex_1", "sex_2"])
+    assert [w.message.code for w in caught] == ["IO_IMPUTATION_NOT_READ"]
+    assert back.imputation.records == (SEX,)
+
+
+def test_compare_reports_them(plain, sample):
+    result = plain.compare(sample)
+    assert not result.equal
+    rows = result.to_polars("meta").select("var", "field", "kind", "base", "other").rows()
+    assert rows == [
+        (
+            "income",
+            "imputation",
+            "imputation_only_other",
+            None,
+            "inc_1, inc_2, method=hot deck, flag=imputed",
+        ),
+        ("sex", "imputation", "imputation_only_other", None, "sex_1, sex_2"),
+    ]
+    assert plain.compare(sample, cols=["g"]).equal
+
+
+def test_combined_samples_keep_shared_records(sample):
+    assert svy.combine_samples([sample, sample.clone()]).imputation.records == (INCOME, SEX)
+
+
+def test_combining_different_records_is_refused(plain, sample):
+    with pytest.raises(DesignError, match="sample 1: income, sex; sample 2: none") as err:
+        svy.combine_samples([sample, plain])
+    assert "sample.imputation.declare" in str(err.value)

@@ -81,6 +81,10 @@
    "TrimConfig": "svy.TrimConfig",
    "Weighting": "svy.weighting.Weighting"
   },
+  "svy.imputation": {
+   "Imputation": "svy.imputation.Imputation",
+   "Imputed": "svy.imputation.Imputed"
+  },
   "svy.wrangling": {
    "DtypeName": "svy.wrangling.DtypeName",
    "Wrangling": "svy.wrangling.Wrangling"
@@ -2112,6 +2116,10 @@
     "glm": {
      "kind": "property",
      "returns": "GLM"
+    },
+    "imputation": {
+     "kind": "property",
+     "returns": "Imputation"
     },
     "meta": {
      "kind": "property",
@@ -7764,6 +7772,9 @@
     "FPC_INVALID_VALUES": "'FPC_INVALID_VALUES'",
     "FPC_NOT_CONSTANT": "'FPC_NOT_CONSTANT'",
     "FPC_POP_LT_SAMPLE": "'FPC_POP_LT_SAMPLE'",
+    "IMPUTATION_COUNT_MISMATCH": "'IMPUTATION_COUNT_MISMATCH'",
+    "IMPUTATION_DEFF_UNDEFINED": "'IMPUTATION_DEFF_UNDEFINED'",
+    "IMPUTATION_DOMAIN_ABSENT": "'IMPUTATION_DOMAIN_ABSENT'",
     "LABEL_COLUMN_CLASH": "'LABEL_COLUMN_CLASH'",
     "PAIR_COLUMN_CLASH": "'PAIR_COLUMN_CLASH'",
     "PROP_CI_BOUNDARY": "'PROP_CI_BOUNDARY'",
@@ -7920,6 +7931,10 @@
     "COMPARE_KEY_NOT_UNIQUE": "'COMPARE_KEY_NOT_UNIQUE'",
     "DROP_PROTECTED_COLUMNS": "'DROP_PROTECTED_COLUMNS'",
     "FILTER_FAILED": "'FILTER_FAILED'",
+    "IMPUTATION_COLUMNS_INVALID": "'IMPUTATION_COLUMNS_INVALID'",
+    "IMPUTATION_FORGOTTEN": "'IMPUTATION_FORGOTTEN'",
+    "IMPUTATION_NAME_TAKEN": "'IMPUTATION_NAME_TAKEN'",
+    "IMPUTATION_NOT_COMBINED": "'IMPUTATION_NOT_COMBINED'",
     "JOIN_COLUMN_EXISTS": "'JOIN_COLUMN_EXISTS'",
     "OUTPUT_COLUMN_EXISTS": "'OUTPUT_COLUMN_EXISTS'",
     "JOIN_INTO_NOT_BROUGHT": "'JOIN_INTO_NOT_BROUGHT'",
@@ -7945,6 +7960,7 @@
     "IO_BLANK_ROWS_LOST": "'IO_BLANK_ROWS_LOST'",
     "IO_DESIGN_NOT_READ": "'IO_DESIGN_NOT_READ'",
     "IO_DESIGN_NOT_WRITTEN": "'IO_DESIGN_NOT_WRITTEN'",
+    "IO_IMPUTATION_NOT_READ": "'IO_IMPUTATION_NOT_READ'",
     "IO_LABELS_NOT_WRITTEN": "'IO_LABELS_NOT_WRITTEN'",
     "IO_METADATA_NOT_READ": "'IO_METADATA_NOT_READ'",
     "IO_READ_FAILED": "'IO_READ_FAILED'",
@@ -23482,6 +23498,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | float | None"
      }
     ]
    },
@@ -23509,6 +23531,10 @@
     "est": {
      "kind": "field",
      "annotation": "Number"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "Number | None"
     },
     "lci": {
      "kind": "field",
@@ -25743,6 +25769,111 @@
     "wald_adj": {
      "kind": "field",
      "annotation": "FDist"
+    }
+   }
+  },
+  "svy.imputation.Imputation": {
+   "kind": "class",
+   "bases": [],
+   "init": {
+    "params": [
+     {
+      "name": "sample",
+      "kind": "positional_or_keyword",
+      "annotation": "Sample"
+     }
+    ],
+    "returns": "None"
+   },
+   "attributes": {
+    "declare": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str"
+      },
+      {
+       "name": "columns",
+       "kind": "keyword_only",
+       "annotation": "Sequence[str]"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "flag",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "Sample",
+     "experimental": true
+    },
+    "records": {
+     "kind": "property",
+     "returns": "tuple[Imputed, ...]"
+    }
+   }
+  },
+  "svy.imputation.Imputed": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "y",
+      "kind": "positional_or_keyword",
+      "annotation": "str"
+     },
+     {
+      "name": "columns",
+      "kind": "positional_or_keyword",
+      "annotation": "tuple[str, ...]"
+     },
+     {
+      "name": "method",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     },
+     {
+      "name": "flag",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
+     }
+    ]
+   },
+   "attributes": {
+    "columns": {
+     "kind": "field",
+     "annotation": "tuple[str, ...]"
+    },
+    "flag": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "method": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
+    "y": {
+     "kind": "field",
+     "annotation": "str"
     }
    }
   },
@@ -30087,6 +30218,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "float | msgspec.UnsetType"
      }
     ]
    },
@@ -30114,6 +30251,10 @@
     "est": {
      "kind": "field",
      "annotation": "float"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | msgspec.UnsetType"
     },
     "lci": {
      "kind": "field",

@@ -38,6 +38,7 @@ from svy.core.variance_method import normalize_variance_method, resolve_variance
 from svy.errors import Code, EstimationError, EstimationWarning
 from svy.errors._api import guided_getattr
 from svy.errors._findings import Severity, SvyWarning, reports_findings
+from svy.estimation._imputed import accounts_for_imputation
 from svy.estimation.estimate import (
     Estimate,
     ParamEst,
@@ -737,8 +738,9 @@ class Estimation:
             t_crit = self._t_crit(alpha, df)
             scale = se / (p * (1.0 - p))
             logit_p = math.log(p / (1 - p))
-            lci = 1.0 / (1.0 + math.exp(-(logit_p - t_crit * scale)))
-            uci = 1.0 / (1.0 + math.exp(-(logit_p + t_crit * scale)))
+            # exp() overflows past 709, which t_crit reaches when df is close to 0.
+            lci = 1.0 / (1.0 + math.exp(min(-(logit_p - t_crit * scale), 700.0)))
+            uci = 1.0 / (1.0 + math.exp(min(-(logit_p + t_crit * scale), 700.0)))
             return (lci, uci)
 
         elif method == "korn-graubard":
@@ -774,7 +776,8 @@ class Estimation:
 
             if v3 > 0 and v4 > 0:
                 f_upper = f_dist.ppf(1 - alpha / 2, v3, v4)
-                uci = (v3 * f_upper) / (v4 + v3 * f_upper)
+                top = v3 * f_upper
+                uci = top / (v4 + top) if math.isfinite(top) else 1.0
             else:
                 uci = 1.0
 
@@ -793,6 +796,8 @@ class Estimation:
             # Wilson score interval: roots of the score-test quadratic
             z = self._t_crit(alpha, df)
             z2 = z * z
+            if not math.isfinite(z2 * z2):
+                return (0.0, 1.0)
             denom = 1 + z2 / n_eff
             center = (p + z2 / (2 * n_eff)) / denom
             half_width = (z / denom) * math.sqrt(p * (1 - p) / n_eff + z2 / (4 * n_eff * n_eff))
@@ -1510,6 +1515,7 @@ class Estimation:
         return ResultList(results)
 
     @reports_findings
+    @accounts_for_imputation
     def mean(
         self,
         y: str | Sequence[str],
@@ -1632,6 +1638,7 @@ class Estimation:
         return result
 
     @reports_findings
+    @accounts_for_imputation
     def total(
         self,
         y: str | Sequence[str],
@@ -1755,6 +1762,7 @@ class Estimation:
         return result
 
     @reports_findings
+    @accounts_for_imputation
     def prop(
         self,
         y: str | Sequence[str],
@@ -1879,6 +1887,7 @@ class Estimation:
         return result
 
     @reports_findings
+    @accounts_for_imputation
     def ratio(
         self,
         y: str | Sequence[str],
@@ -2096,6 +2105,7 @@ class Estimation:
         return result
 
     @reports_findings
+    @accounts_for_imputation
     def corr(
         self,
         cols: tuple[str, str] | Sequence[str] | Sequence[tuple[str, str]],
@@ -2161,6 +2171,7 @@ class Estimation:
         )
 
     @reports_findings
+    @accounts_for_imputation
     def cov(
         self,
         cols: tuple[str, str] | Sequence[str] | Sequence[tuple[str, str]],
@@ -2241,6 +2252,7 @@ class Estimation:
         return probs, scalar
 
     @reports_findings
+    @accounts_for_imputation
     def quantile(
         self,
         y: str | Sequence[str],
@@ -2355,6 +2367,7 @@ class Estimation:
         return results[0] if p_is_scalar else ResultList(results)
 
     @reports_findings
+    @accounts_for_imputation
     def median(
         self,
         y: str | Sequence[str],

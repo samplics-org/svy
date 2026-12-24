@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
     from svy.errors._findings import SvyWarning
     from svy.estimation.contrast import Contrast, ContrastExpr
+    from svy.imputation._rubin import Pooled
     from svy.metadata import MetadataStore
 
 
@@ -68,12 +69,12 @@ _EMPTY_SCHEMA = (
     | {"n": pl.Int64}
 )
 # What follows an estimate's levels, in order; settings come last.
-_TAIL_COLS = (*_DECIMAL_KEYS, "df", "n", "param", "variance", "alpha")
+_TAIL_COLS = (*_DECIMAL_KEYS, "df", "fmi", "n", "param", "variance", "alpha")
 
 # Carried by to_polars() but kept out of the printed table: df is a per-row
 # value that is constant for most results, so a column would repeat one number
 # down the page and widen every table. Reach for it via to_polars().
-_HIDDEN_DISPLAY_COLS = ("df", "n")
+_HIDDEN_DISPLAY_COLS = ("df", "fmi", "n")
 
 
 def _display_columns(df: pl.DataFrame) -> list[str]:
@@ -200,8 +201,9 @@ def reject_column_clash(variables: Iterable[str], columns: Iterable[str], *, whe
 
 def _number_columns(estimates: Sequence[Any], *, param: str) -> set[str]:
     """The number columns an estimate's rows fill; ``deff`` only when requested."""
-    keys = (*_DECIMAL_KEYS, "df", "n")
-    filled = {k for k in keys if any(getattr(e, k, None) is not None for e in estimates)}
+    keys = (*_DECIMAL_KEYS, "df", "fmi", "n")
+    empty = (None, msgspec.UNSET)
+    filled = {k for k in keys if any(getattr(e, k, None) not in empty for e in estimates)}
     return filled | ({"p"} if param == PopParam.QUANTILE else set())
 
 
@@ -292,9 +294,12 @@ def estimate_frame(
 
     if not tidy:
         recs = []
+        combined = "fmi" in _number_columns(estimates, param=param)
         for p in estimates:
             rec: dict[str, Any] = {}
             for f in p.__struct_fields__:
+                if f == "fmi" and not combined:
+                    continue
                 rec[f] = getattr(p, f)
                 if f == "by_level":
                     # A struct keyed by variable, since levels of several
@@ -369,13 +374,15 @@ def estimate_frame(
                 r[key] = val
         if est.df is not None:
             r["df"] = float(est.df) if not display else est.df
+        if "fmi" in numbers:
+            r["fmi"] = est.fmi
         if est.n is not None:
             r["n"] = est.n
         rows.append(r)
 
     # Labelled levels sort by code in both views, so a questionnaire's answer
     # order survives printing; other display rows sort on the text shown.
-    skip = {*_DECIMAL_KEYS, _ROW_POS, "n"}
+    skip = {*_DECIMAL_KEYS, _ROW_POS, "fmi", "n"}
     if pair:
         # Pairs keep the order they were requested in within each domain.
         skip |= {*_PAIR_COLS, *(f"{c}_label" for c in _PAIR_COLS)}
@@ -483,6 +490,8 @@ class ParamEst(msgspec.Struct, frozen=True):
     #: Records behind this row: in its domain, with a nonzero weight and the
     #: variables present (after ``where=`` and null handling).
     n: int | None = None
+    #: Fraction of missing information, set when the row combines imputations.
+    fmi: Number | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {f: getattr(self, f) for f in self.__struct_fields__}
@@ -521,6 +530,7 @@ class Estimate:
         "design_df",
         "findings",
         "_cov_filled",
+        "_pooled",
         "_decimals",
         "_layout",
         "_print_width",
@@ -572,6 +582,8 @@ class Estimate:
         #: Multi-variable convenience calls estimate each variable
         #: independently and leave them zeroed; ``contrast()`` refuses those.
         self._cov_filled: bool = False
+        #: The within- and between-imputation covariances behind the rows.
+        self._pooled: Pooled | None = None
 
         self._decimals = None
         self._layout = "auto"
@@ -631,6 +643,8 @@ class Estimate:
         `to_polars` deliberately carries no provenance at all.
         """
         parts = [self.variance.upper()]
+        if self._pooled is not None:
+            parts.append(f"imputations={self._pooled.n_imputations}")
         if self.param in _QUANTILE_PARAMS and self.quantile_rule is not None:
             parts.append(f"quantile_rule={self.quantile_rule.value.lower()}")
         if self.deff_ref:
@@ -935,7 +949,8 @@ class Estimate:
 
         Inference is t-based on the full design degrees of freedom
         (:attr:`design_df`, R's ``degf`` convention), not the per-row
-        domain-aware df.
+        domain-aware df. When the estimates combine imputations, each contrast
+        gets its own df from its within- and between-imputation variances.
         """
         from svy.errors import EstimationError
         from svy.estimation.contrast import linear_contrast
@@ -1011,6 +1026,7 @@ class Estimate:
             df=float(df),
             alpha=alpha if alpha is not None else self.alpha,
             variance=self.variance,
+            pooled=self._pooled,
             aliases=[
                 *self._string_level_aliases(),
                 *self._label_aliases().items(),
@@ -1432,6 +1448,9 @@ class _EstimateStack:
         methods = {m.variance.upper() for m in members}
         param = params.pop() if len(params) == 1 else "MIXED"
         method = methods.pop() if len(methods) == 1 else "MIXED"
+        imputations = {m._pooled.n_imputations for m in members if m._pooled is not None}
+        if len(imputations) == 1:
+            method += f", imputations={imputations.pop()}"
         quantile_rules = {
             m.quantile_rule.value.lower()
             for m in members

@@ -17,6 +17,7 @@ import polars as pl
 
 from svy.core.design import Design, PopSize, _norm_spec
 from svy.core.enumerations import MeasurementType, MetadataSource
+from svy.core.imputed import Imputed, check_records
 from svy.core.panel import (
     CaseId,
     case_id_cols,
@@ -412,6 +413,26 @@ def _resolve_singleton(samples: Sequence[Sample], kind: str):
     return rule
 
 
+def _resolve_imputation(samples: Sequence[Sample]) -> tuple[Imputed, ...]:
+    """The imputed variables of the inputs, which must all declare the same ones."""
+    records = [set(s._imputation) for s in samples]
+    if any(r != records[0] for r in records):
+        shown = "; ".join(
+            f"sample {i}: {', '.join(r.y for r in s._imputation) or 'none'}"
+            for i, s in enumerate(samples, start=1)
+        )
+        raise DesignError.not_applicable(
+            where=_CTX,
+            method="combine_samples",
+            param="samples",
+            reason=f"the samples declare different imputed variables, or other columns for "
+            f"them ({shown})",
+            hint="Combine the samples before calling sample.imputation.declare(), or declare "
+            "the same names and columns on each.",
+        )
+    return samples[0]._imputation
+
+
 def _resolve_rep_wgts(samples: Sequence[Sample], kind: str):
     """Replicate weights carried by the inputs: rejected, except producer
     longitudinal replicates identical on every wave of a panel."""
@@ -737,6 +758,7 @@ def combine_samples(
     case_id = _resolve_case_id(samples, kind, case_id)
     rep_wgts = _resolve_rep_wgts(samples, kind)
     singleton = _resolve_singleton(samples, kind)
+    imputation = _resolve_imputation(samples)
 
     wr_values = {s._design.wr for s in samples}
     if len(wr_values) > 1:
@@ -947,6 +969,8 @@ def combine_samples(
     )
 
     combined = Sample(data=stacked, design=design)
+    check_records(imputation, stacked)
+    combined._imputation = imputation
     input_names = [getattr(s, "name", None) for s in samples]
     if any(input_names):
         combined.name = " + ".join(

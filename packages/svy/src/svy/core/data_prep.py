@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Mapping, Sequence, cast
 import polars as pl
 
 from svy.core.constants import SVY_OWN_PREFIX, key_col
+from svy.core.imputed import refuse_imputed
 from svy.core.singleton import taylor_singleton_method
 from svy.core.types import WhereArg
 from svy.errors import Code, DataError, DesignWarning
@@ -499,6 +500,7 @@ def prepare_data(
         needed.extend(extra_cols)
     where_cols = extract_where_cols(where)
     needed.extend(where_cols)
+    refuse_imputed(sample, needed, where="core.data_prep")
     check_columns(
         local_data.columns,
         y=[y],

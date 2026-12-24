@@ -1,0 +1,204 @@
+# src/svy/core/imputed.py
+"""The record of a variable's imputations, and how it follows the sample's data."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
+
+import msgspec
+import polars as pl
+
+from svy.errors import Code, DataError, DataWarning
+
+
+if TYPE_CHECKING:
+    from svy.core.sample import Sample
+
+_DECLARE = "Sample.imputation.declare"
+_EXAMPLE = 'sample.imputation.declare("math", columns=["PV1MATH", "PV2MATH"])'
+
+
+class Imputed(msgspec.Struct, frozen=True):
+    """How the variable ``y`` was imputed and where its imputations are."""
+
+    y: str
+    columns: tuple[str, ...]  # one per imputation, in order
+    method: str | None = None  # None when the file does not say
+    flag: str | None = None  # column true on the imputed rows
+
+    def _described(self) -> tuple[str, ...]:
+        said = [f"{f}={v}" for f in ("method", "flag") if (v := getattr(self, f)) is not None]
+        return (*self.columns, *said)
+
+
+def _invalid(detail: str, got: Any, *, param: str = "columns") -> DataError:
+    return DataError.ValueError(
+        title="Invalid imputation columns",
+        detail=detail,
+        code=Code.IMPUTATION_COLUMNS_INVALID,
+        where=_DECLARE,
+        param=param,
+        got=got,
+        hint=f"Give one column per imputation, e.g. {_EXAMPLE}.",
+    )
+
+
+def make_record(y: Any, columns: Any, method: Any, flag: Any) -> Imputed:
+    for param, value in (("method", method), ("flag", flag)):
+        if value is not None and (not isinstance(value, str) or not value):
+            raise DataError.invalid_type(
+                where=_DECLARE, param=param, got=value, expected="text, or None when unknown"
+            )
+    if not isinstance(y, str):
+        raise DataError.invalid_type(where=_DECLARE, param="y", got=y, expected="a variable name")
+    if not y:
+        raise _invalid("The imputed variable needs a name.", y, param="y")
+    listed = isinstance(columns, Iterable) and not isinstance(columns, (str, bytes))
+    cols = list(columns) if listed else []
+    if not listed or not all(isinstance(c, str) for c in cols):
+        raise DataError.invalid_type(
+            where=_DECLARE,
+            param="columns",
+            got=columns,
+            expected="a list of column names",
+            hint=f"Give one column per imputation, e.g. {_EXAMPLE}.",
+        )
+    if len(cols) < 2:
+        raise _invalid(
+            f"{y!r} has {len(cols)} column(s); the variance due to imputation is measured "
+            "between imputations, so it takes at least two.",
+            cols,
+        )
+    if len(set(cols)) != len(cols):
+        raise _invalid(f"{y!r} lists a column twice.", cols)
+    if y in cols:
+        raise _invalid(f"{y!r} names both the variable and one of its imputations.", cols)
+    if flag is not None and flag in (y, *cols):
+        raise _invalid(f"{flag!r} is both the flag and a column of {y!r}.", flag, param="flag")
+    return Imputed(y=y, columns=tuple(cols), method=method, flag=flag)
+
+
+def check_records(records: Sequence[Imputed], data: pl.DataFrame) -> None:
+    """Raise unless ``data`` holds each record's columns, of one type, under a free name."""
+    schema = data.schema
+    for r in records:
+        missing = [c for c in r.columns if c not in schema]
+        if missing:
+            raise DataError.missing_columns(
+                where=_DECLARE, param="columns", missing=missing, available=list(schema)
+            )
+        if r.flag is not None:
+            _check_flag(r, r.flag, data)
+        kinds = {_kind(schema[c]) for c in r.columns}
+        if len(kinds) > 1:
+            shown = ", ".join(f"{c} is {schema[c]}" for c in r.columns)
+            raise _invalid(f"The columns of {r.y!r} differ in type: {shown}.", list(r.columns))
+        if r.y in schema and not (_kind(schema[r.y]) in kinds and _completes(data, r)):
+            raise DataError.ValueError(
+                title="Imputed variable named like a column",
+                detail=f"{r.y!r} is a column of the data, and {r.columns[0]!r} to "
+                f"{r.columns[-1]!r} are not completed versions of it.",
+                code=Code.IMPUTATION_NAME_TAKEN,
+                where=_DECLARE,
+                param="y",
+                got=r.y,
+                hint="Use another name. Only the incomplete variable itself may share it: null "
+                "where values were imputed, and equal to every imputation elsewhere.",
+            )
+
+
+def _kind(dtype: pl.DataType) -> pl.DataType | str:
+    return "numeric" if dtype.is_numeric() else dtype
+
+
+def _check_flag(r: Imputed, flag: str, data: pl.DataFrame) -> None:
+    if flag not in data.columns:
+        raise DataError.missing_columns(
+            where=_DECLARE, param="flag", missing=[flag], available=data.columns
+        )
+    values = data.get_column(flag)
+    binary = values.dtype == pl.Boolean or (
+        values.dtype.is_numeric() and bool(((values == 0) | (values == 1)).all())
+    )
+    if not binary or values.null_count():
+        raise _invalid(
+            f"{flag!r} must be true or false (1 or 0) on every row.", flag, param="flag"
+        )
+    observed = data.filter(~pl.col(flag).cast(pl.Boolean))
+    first = pl.col(r.columns[0])
+    differ = pl.any_horizontal(pl.col(c).ne_missing(first) for c in r.columns[1:])
+    n = observed.select(differ.sum()).item()
+    if n:
+        raise _invalid(
+            f"{flag!r} says {n} row(s) were not imputed, but their imputations of {r.y!r} differ.",
+            flag,
+            param="flag",
+        )
+
+
+def _completes(data: pl.DataFrame, record: Imputed) -> bool:
+    y = pl.col(record.y)
+    same = (y.is_null() | pl.col(c).eq_missing(y) for c in record.columns)
+    return bool(data.select(pl.all_horizontal(*same).all()).item())
+
+
+def renamed_records(
+    records: Sequence[Imputed], renames: Mapping[str, str], data: pl.DataFrame
+) -> tuple[Imputed, ...]:
+    """The records after ``renames``, checked against the renamed ``data``."""
+    out = tuple(
+        msgspec.structs.replace(
+            r,
+            y=renames.get(r.y, r.y),
+            columns=tuple(renames.get(c, c) for c in r.columns),
+            flag=None if r.flag is None else renames.get(r.flag, r.flag),
+        )
+        for r in records
+    )
+    check_records(out, data)
+    return out
+
+
+def imputation_columns(records: Sequence[Imputed]) -> dict[str, str]:
+    """Each column the records read, with what it is."""
+    held = {c: f"imputation of {r.y!r}" for r in records for c in r.columns}
+    return held | {r.flag: f"flag of {r.y!r}" for r in records if r.flag is not None}
+
+
+def forget_incomplete(sample: Sample) -> None:
+    """Drop the records missing an imputation, with one warning, and the flags that are gone."""
+    present = set(sample._data.columns)
+    kept = [r for r in sample._imputation if present.issuperset(r.columns)]
+    gone = [r.y for r in sample._imputation if r not in kept]
+    sample._imputation = tuple(
+        r if r.flag in present else msgspec.structs.replace(r, flag=None) for r in kept
+    )
+    if not gone:
+        return
+    sample.warn(
+        DataWarning(
+            code=Code.IMPUTATION_FORGOTTEN,
+            title="Imputed variable forgotten",
+            detail=f"The columns removed held imputations of {', '.join(map(repr, gone))}, "
+            "which can no longer be analyzed.",
+            where="wrangling",
+            got=gone,
+        )
+    )
+
+
+def refuse_imputed(sample: Sample, names: Iterable[str | None], *, where: str) -> None:
+    """Raise when an analysis that ignores the imputation variance uses an imputed variable."""
+    declared = {r.y for r in sample._imputation}
+    used = sorted(declared.intersection(n for n in names if n))
+    if used:
+        raise DataError.ValueError(
+            title="Analysis not available for imputed variables",
+            detail=f"{', '.join(map(repr, used))} has several imputations, and this analysis "
+            "does not combine them yet.",
+            code=Code.IMPUTATION_NOT_COMBINED,
+            where=where,
+            got=used,
+            hint="sample.estimation combines them. Elsewhere, run the analysis on each "
+            "imputation's column and combine the results yourself.",
+        )

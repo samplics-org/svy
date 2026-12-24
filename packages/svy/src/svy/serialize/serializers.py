@@ -170,6 +170,7 @@ def _param_est_to_data(p: Any) -> ParamEstData:
         df=as_df(p.df) if p.df is not None else None,
         p=_f(p.p) if p.p is not None else None,
         n=p.n,
+        fmi=msgspec.UNSET if p.fmi is None else _f(p.fmi),
     )
 
 
