@@ -166,8 +166,32 @@ def _compare_meta(
         refs = [m.scheme_ref for s in (left, right) for v in cols if (m := s.get(v)) is not None]
         concepts = {r.concept for r in refs if r is not None}
     return MetaCompare(
-        differs=differs + _catalog_diffs(left.catalog, right.catalog, concepts), limit=limit
+        differs=[
+            *differs,
+            *_imputation_diffs(base, other, cols),
+            *_catalog_diffs(left.catalog, right.catalog, concepts),
+        ],
+        limit=limit,
     )
+
+
+def _imputation_diffs(base: Sample, other: Sample, cols: Sequence[str] | None) -> list[MetaDiff]:
+    left, right = ({r.y: r._described() for r in s._imputation} for s in (base, other))
+    return [
+        MetaDiff(
+            var=y,
+            field="imputation",
+            kind="imputation_changed"
+            if y in left and y in right
+            else "imputation_only_base"
+            if y in left
+            else "imputation_only_other",
+            base=left.get(y),
+            other=right.get(y),
+        )
+        for y in dict.fromkeys([*left, *right])
+        if left.get(y) != right.get(y) and (cols is None or y in cols)
+    ]
 
 
 def _read_from_data(field: str, meta: VariableMeta, values: pl.Series) -> bool:

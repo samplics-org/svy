@@ -42,6 +42,7 @@ from svy.core.enumerations import (
 from svy.core.enumerations import (
     TableUnits as _TableUnits,
 )
+from svy.core.imputed import refuse_imputed
 from svy.core.singleton import (
     domain_singleton_findings,
     require_singleton_rule,
@@ -388,11 +389,13 @@ class Categorical:
                     got=value,
                     expected="a column name",
                 )
+        where_cols = extract_where_cols(where)
+        refuse_imputed(self._sample, [row, col, *where_cols], where="Sample.categorical.tabulate")
         check_columns(
             local_data.columns,
             row=[row],
             col=[col],
-            where=extract_where_cols(where),
+            where=where_cols,
         )
 
         # required columns
@@ -891,6 +894,7 @@ class Categorical:
             drop_nulls=drop_nulls,
             cast_y_float=True,
             select_columns=True,
+            caller="Sample.categorical.ttest",
         )
         y_name = f"svy_{y}_minus_{y_pair}" if y_pair else y
         pair = (y, y_pair) if y_pair else None
@@ -1086,6 +1090,7 @@ class Categorical:
             drop_nulls=drop_nulls,
             cast_y_float=True,
             select_columns=True,
+            caller="Sample.categorical.ranktest",
         )
         rank_df, fpc_col, fpc_ssu_col = _with_fpc(prep.df, pop_size, prep)
 
@@ -1261,6 +1266,7 @@ class Categorical:
             drop_nulls=drop_nulls,
             cast_y_float=True,
             select_columns=True,
+            caller="Sample.categorical.ranktest",
         )
         y_arr = prep.df[prep.y_col].to_numpy().astype(np.float64)
         w_arr = prep.df[prep.weight_col].to_numpy().astype(np.float64)

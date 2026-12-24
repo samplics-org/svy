@@ -19,6 +19,7 @@ import polars as pl
 
 from svy.core.constants import BOOKKEEPING_COLUMNS
 from svy.core.design import Design, PopSize
+from svy.core.imputed import imputation_columns
 from svy.errors import Code, DataError, DesignWarning
 
 
@@ -284,7 +285,7 @@ def _required_columns(sample: "Sample") -> set[str]:
     Everything ``design.columns()`` names -- design fields, replicate weights
     and their units, and the weight-adjustment record's columns (including its
     ``__svy_cells_*``/``__svy_aux_*`` snapshots) -- plus the concatenated
-    design columns. svy's bookkeeping columns (``BOOKKEEPING_COLUMNS``) are handled
+    design columns and the columns holding imputations. svy's bookkeeping columns (``BOOKKEEPING_COLUMNS``) are handled
     transparently and auto-preserved, so they are excluded.
     """
     req: set[str] = set()
@@ -293,6 +294,7 @@ def _required_columns(sample: "Sample") -> set[str]:
 
     if design is not None:
         req.update(design.columns(data_columns=sample._data.columns))
+    req.update(imputation_columns(sample._imputation))
 
     for k in ("stratum", "psu", "ssu"):
         cname = internal_design.get(k)

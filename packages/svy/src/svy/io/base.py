@@ -15,6 +15,7 @@ import msgspec
 import polars as pl
 
 from svy.core.design import Design
+from svy.core.imputed import Imputed, check_records
 from svy.core.sample import Sample
 from svy.core.types import ColumnsArg
 from svy.engine.io import (
@@ -25,7 +26,7 @@ from svy.engine.io import (
     _write_spss,
     _write_stata,
 )
-from svy.errors import Code
+from svy.errors import Code, DataError
 from svy.errors._findings import emit_finding
 from svy.errors._io import IoError, IoWarning, map_os_error
 from svy.errors._serialization import SerializationError
@@ -216,6 +217,7 @@ def read_csv(
 # Parquet key-value metadata keys; each value is the payload svy.serialize.to_json writes.
 _PARQUET_DESIGN = "svy-design"
 _PARQUET_META = "svy-meta"
+_PARQUET_IMPUTATION = "svy-imputation"
 
 
 def read_parquet(
@@ -225,7 +227,7 @@ def read_parquet(
     cols: ColumnsArg = None,
     n_rows: int | None = None,
 ) -> Sample:
-    """Read a Parquet file into a ``Sample``, with the design and metadata ``write_parquet`` saved.
+    """Read a Parquet file into a ``Sample``, with the design, metadata and imputed variables ``write_parquet`` saved.
 
     ``design`` replaces the saved design. A file written by another tool reads as its data alone.
     """
@@ -246,14 +248,44 @@ def read_parquet(
             where="io.read_parquet",
         ),
     )
-    if store is None:
-        return _sample(df, design)
-    sample = Sample(df, design, catalog=store.catalog)
-    for var in store.variables:
+    sample = Sample(df, design, catalog=None if store is None else store.catalog)
+    for var in () if store is None else store.variables:
         meta = store.get(var)
         if meta is not None and var in df.columns:
             sample.meta.set(var, meta)
+    sample._imputation = _saved_imputation(saved.get(_PARQUET_IMPUTATION), df)
     return sample
+
+
+def _saved_imputation(raw: str | None, df: pl.DataFrame) -> tuple[Imputed, ...]:
+    """The saved records, less those whose columns ``cols=`` or ``n_rows=`` leaves unusable."""
+    if raw is None:
+        return ()
+    kept: list[Imputed] = []
+    lost: list[str] = []
+    try:
+        records = msgspec.json.decode(raw, type=tuple[Imputed, ...])
+    except msgspec.MsgspecError as e:
+        records, lost = (), [f"they are malformed: {e}"]
+    for r in records:
+        try:
+            check_records([r], df)
+        except DataError as e:
+            lost.append(f"{r.y!r}: {e.detail}")
+        else:
+            kept.append(r)
+    if lost:
+        emit_finding(
+            IoWarning(
+                code=Code.IO_IMPUTATION_NOT_READ,
+                title="Saved imputed variables not read",
+                detail=" ".join(lost),
+                where="io.read_parquet",
+                hint="Read their columns too, or declare them again with "
+                "sample.imputation.declare().",
+            )
+        )
+    return tuple(kept)
 
 
 def _saved_design(raw: str | None, columns: list[str]) -> Design | None:
@@ -368,9 +400,11 @@ def write_csv(sample: Sample, path: str | Path) -> None:
 
 
 def write_parquet(sample: Sample, path: str | Path) -> None:
-    """Write the sample's data to Parquet, with its design and metadata, which ``read_parquet`` restores."""
+    """Write the sample's data to Parquet, with its design, metadata and imputed variables, which ``read_parquet`` restores."""
     df = _sample_frame(sample, where="io.write_parquet")
     saved = {_PARQUET_META: to_json(sample.meta).decode()}
+    if sample._imputation:
+        saved[_PARQUET_IMPUTATION] = msgspec.json.encode(sample._imputation).decode()
     try:
         saved[_PARQUET_DESIGN] = to_json(sample.design).decode()
     except SerializationError as e:

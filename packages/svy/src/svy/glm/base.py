@@ -28,6 +28,7 @@ except ImportError:
 from svy.core.containers import FDist, TDist
 from svy.core.data_prep import PreparedData, calib_kwargs, prepare_data
 from svy.core.enumerations import DistFamily
+from svy.core.imputed import refuse_imputed
 from svy.core.singleton import domain_singleton_findings, require_singleton_rule
 from svy.core.terms import Cat, Cross, Feature, Ord
 from svy.core.types import WhereArg
@@ -1326,6 +1327,7 @@ class GLM:
                 raise ModelError.invalid_type(
                     where=caller, param="offset", got=offset, expected="a column name"
                 )
+            refuse_imputed(self._sample, [offset], where=caller)
             if offset not in self._sample.data.columns:
                 raise ModelError.ValueError(
                     title="Column(s) not found",
@@ -1377,6 +1379,7 @@ class GLM:
             cast_y_float=y_numeric,
             factor_y=not y_numeric,
             select_columns=True,
+            caller=caller,
         )
 
         df = prep.df

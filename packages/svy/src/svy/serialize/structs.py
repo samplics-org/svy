@@ -114,6 +114,8 @@ class ParamEstData(msgspec.Struct, kw_only=True, frozen=True):
     df: int | float | None = None
     p: float | None = None
     n: int | None = None
+    #: Fraction of missing information; left out unless the row combines imputations.
+    fmi: float | msgspec.UnsetType = msgspec.UNSET
 
 
 class LevelLabelData(msgspec.Struct, kw_only=True, frozen=True):
