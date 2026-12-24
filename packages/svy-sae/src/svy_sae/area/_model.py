@@ -149,8 +149,10 @@ class AreaLevel:
         mse
             "analytical" is the Prasad-Rao MSE and, with a transformation, its
             second-order counterpart for the "bc" back-transformation (Slud-Maiti for
-            the log). It warns for areas where the approximation is poor. "bootstrap"
-            is a parametric bootstrap, which the "naive" back-transformation needs.
+            the log). It warns for areas where the approximation is poor. With SAR
+            effects estimated near their limits it warns and uses a simpler formula.
+            "bootstrap" is a parametric bootstrap, which the "naive"
+            back-transformation needs.
             AR1 and Dynamic fits have only the analytical MSE.
         n_reps
             Bootstrap replicates; used with ``mse="bootstrap"``.
