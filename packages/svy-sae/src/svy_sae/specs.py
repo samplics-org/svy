@@ -223,8 +223,8 @@ class Dynamic:
     """Area effect multiplied by rho each period, plus an AR(1) effect that starts at zero.
 
     Needs fh(time=...). Unlike in `AR1`, rho has no bound: at 1 the area effect is
-    constant and the time effect is a random walk. Periods are taken in sorted order and
-    treated as equally spaced.
+    constant and the time effect is a random walk. fh() warns when an estimated rho is
+    clearly above 1. Periods are taken in sorted order and treated as equally spaced.
 
     Parameters
     ----------
