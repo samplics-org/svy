@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+## [2026.2] — 2026-12-24
+
+Charts of the results, the weights and the design, and `sample.compare()` for what differs between two samples (all experimental). Wilson intervals are narrower when there are few degrees of freedom. `svy-rs` and `svy-io` are the ones 2026.1 needs.
+
 ### Added
 
 - **`sample.imputation.declare()`: estimates from imputed data (experimental).** For data that arrive with several imputations, such as plausible values, `sample.imputation.declare("math", y_imputed="PV{}MATH")` names the columns once: `{}` stands for the imputation number, and a list of names works too. Every `sample.estimation` method then takes `"math"` as any variable, in `y`, `by=` or `where=`: it runs once per imputation, with Taylor or replicate weights, and combines the results with Rubin's rules and the degrees of freedom of Barnard and Rubin (1999). `variance` reads `Taylor + MI`, and `to_polars()` adds `fmi`, the fraction of missing information. `contrast()` on such a result gives each contrast its own degrees of freedom. `method=` records how the values were imputed (`"plausible_values"`, `"regression"`, `"hotdeck"`, `"pmm"`, `"chained_equations"` or `"other"`) and `y_flag=` names the column that marks the imputed rows; `sample.imputation.records` shows it all, and `to_code()`, Parquet files, `compare()` and `combine_samples()` keep it. Design effects are refused for an imputed variable, and so are `sample.categorical` and `sample.glm` for now (`IMPUTATION_NOT_COMBINED`). A domain nobody is in for one of the imputations raises.
@@ -19,12 +23,11 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **Charts over waves (experimental).** `Estimate.trend()`, and `svy.viz.trend()` for several results or a frame, draws estimates by wave or year as a line with their intervals as a band. `sample.viz.retention()` draws the share of a panel's cases still there at each wave, a line per wave they joined at.
 - **Charts of a design in the making (experimental).** `Power.plot()` draws power, or after `mde_*` the smallest detectable difference, against the sample size; `SampleSize.plot()` draws the margin of error or the power other sizes would give, or the strata of an allocation. `svy.viz.allocations({"Proportional": a, "Neyman": b})` compares allocations, and `sample.viz.selection()` draws selection probabilities against the measure of size.
 - **`Table.plot()` and `TTest.plot()` (experimental).** A table draws each cell with its confidence interval: shares as percentages, or counts, with the shares of one row or column side by side. A t-test draws the group means and, beside them on its own scale, their difference against zero, with domains as rows; a one-sample or paired test draws its mean against `mean_h0`.
-- **A `viz` extra**: `pip install "svy[viz]"` adds matplotlib. svy loads it only when a chart is drawn; without it, charts raise `VIZ_UNAVAILABLE`.
+- **A `viz` extra**: `pip install "svy[viz]"` adds matplotlib, and so does `svy[all]`. svy loads it only when a chart is drawn; without it, charts raise `VIZ_UNAVAILABLE`.
 
 ### Fixed
 
 - **`sample.check()` prints text in square brackets.** An example such as `[north]` was read as print markup and left out.
-
 - **`wrangling.mutate()` adds new columns in the order they are given.** Several new columns in one call came out in an order that changed from one Python session to the next; the values were right. A column computed from another in the same call keeps its place too, and an overwritten column stays where it was.
 - **`create_jk_wgts()` documents its random draw.** With `paired=True` each replicate drops one PSU of its variance stratum at random, so the standard errors change between calls unless `rng=` is set; the help said `rng` was for `shuffle` only. The weights are unchanged.
 - **A finite population correction keeps the rows in order.** Its joins relied on a row order polars does not guarantee; they now ask for it. No result changes.
