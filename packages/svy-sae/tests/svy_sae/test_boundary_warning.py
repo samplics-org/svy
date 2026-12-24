@@ -112,12 +112,14 @@ def test_no_warning_without_a_bootstrap(model, no_bootstrap):
     [
         (MODELS["fh"][0], True),
         (MODELS["eblup"][0], True),
-        # Diverges at zero, unreliable at zero, and does not exist, in that order.
-        (MODELS["sar"][0], False),
+        (MODELS["sar"][0], True),
+        (lambda: _fh(2.0 * (ROW + COL), random=_lattice()), True),
+        # Unreliable at zero for the log; the last two have none.
         (lambda: _fh(0, transformation=LogTransform()), False),
+        (lambda: _fh(0, random=_lattice(), transformation=LogTransform()), False),
         (MODELS["ebp"][0], False),
     ],
-    ids=["fh", "eblup", "sar", "log", "ebp"],
+    ids=["fh", "eblup", "sar", "sar-rho", "log", "sar-log", "ebp"],
 )
 def test_the_hint_names_the_analytical_mse_only_where_it_helps(fit, points_to_analytical):
     (warning,) = _boundary_warnings(fit)

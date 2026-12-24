@@ -11,6 +11,7 @@ from svy.utils import seed_from_rng
 from svy_sae._common.benchmark import resolve_benchmark
 from svy_sae._common.boundary import (
     RHO_LIMIT,
+    USE_ANALYTICAL,
     warn_rho_at_limit,
     warn_sar_near_limits,
     warn_zero_area_variance,
@@ -206,13 +207,20 @@ def fit(
         if spec is None and resolved is None:
             mse = mse * y_scale**2
         _warn_unconverged_refits(n_failed, B)
+        # Transformed or benchmarked, there is no analytical MSE to point to.
+        plain = spec is None and benchmark is None
         at_zero = warn_zero_area_variance(
             sigma_u2 / np.median(D_vec),
             "sigma_u^2 over the median sampling variance",
-            hint="Check the covariates and the sampling variances.",
+            hint=USE_ANALYTICAL if plain else "Check the covariates and the sampling variances.",
         )
         if not at_zero:  # rho means nothing without area effects
-            warn_rho_at_limit(rho)
+            warn_rho_at_limit(
+                rho,
+                hint=USE_ANALYTICAL
+                if plain
+                else "Check the proximity, or compare with random=Independent().",
+            )
 
     # The fit is in (log sigma_u, atanh rho): d sigma_u^2 = 2 sigma_u^2, d rho = 1 - rho^2.
     cov = fit_s["cov_params"]

@@ -13,7 +13,7 @@ _PACKAGE_DIR = str(Path(__file__).parents[1])
 #: |rho| above this counts as the end of its range.
 RHO_LIMIT = 0.99
 
-# Only where that MSE exists and was checked at zero.
+# Only where that MSE exists and was checked at the limit.
 USE_ANALYTICAL = "mse='analytical' is usually closer to the truth here."
 
 
@@ -35,7 +35,7 @@ def warn_zero_area_variance(ratio: float, measure: str, hint: str) -> bool:
     return True
 
 
-def warn_rho_at_limit(rho: float) -> None:
+def warn_rho_at_limit(rho: float, hint: str) -> None:
     if abs(rho) <= RHO_LIMIT:
         return
     warnings.warn(
@@ -45,7 +45,7 @@ def warn_rho_at_limit(rho: float) -> None:
                 f"rho is {rho:.3f}, the end of its range. The bootstrap takes it as the "
                 "truth, so its MSE is likely too small."
             ),
-            hint="Check the proximity, or compare with random=Independent().",
+            hint=hint,
         ),
         skip_file_prefixes=(_PACKAGE_DIR,),
     )
