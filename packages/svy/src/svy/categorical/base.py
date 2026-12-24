@@ -894,6 +894,7 @@ class Categorical:
             drop_nulls=drop_nulls,
             cast_y_float=True,
             select_columns=True,
+            caller="Sample.categorical.ttest",
         )
         y_name = f"svy_{y}_minus_{y_pair}" if y_pair else y
         pair = (y, y_pair) if y_pair else None
@@ -1089,6 +1090,7 @@ class Categorical:
             drop_nulls=drop_nulls,
             cast_y_float=True,
             select_columns=True,
+            caller="Sample.categorical.ranktest",
         )
         rank_df, fpc_col, fpc_ssu_col = _with_fpc(prep.df, pop_size, prep)
 
@@ -1264,6 +1266,7 @@ class Categorical:
             drop_nulls=drop_nulls,
             cast_y_float=True,
             select_columns=True,
+            caller="Sample.categorical.ranktest",
         )
         y_arr = prep.df[prep.y_col].to_numpy().astype(np.float64)
         w_arr = prep.df[prep.weight_col].to_numpy().astype(np.float64)

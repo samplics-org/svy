@@ -1379,6 +1379,7 @@ class GLM:
             cast_y_float=y_numeric,
             factor_y=not y_numeric,
             select_columns=True,
+            caller=caller,
         )
 
         df = prep.df
