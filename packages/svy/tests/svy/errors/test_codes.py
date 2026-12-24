@@ -168,6 +168,42 @@ def test_reference_page_shows_class_and_message(render_codes, entries):
     assert "`ModelError.ValueError`" in row and "GLM cannot be fitted" in row
 
 
+@pytest.mark.parametrize(
+    "code, title, hint",
+    [
+        ("UNKNOWN_NAME", "….… does not exist", ""),
+        ("INVALID_CHOICE", "Invalid option", ""),
+        ("INVALID_RANGE", "Invalid numeric range", ""),
+        (
+            "MISSING_COLUMNS",
+            "Column(s) not found",
+            "Check spelling or inspect sample.data.columns.",
+        ),
+        (
+            "REP_WGTS_MISSING",
+            "No replicate weights",
+            "Create replicate weights with sample.weighting.create_*_wgts, or use method='taylor'.",
+        ),
+    ],
+)
+def test_reference_page_shows_the_general_message(entries, code, title, hint):
+    assert (entries[code].title, entries[code].hint) == (title, hint)
+
+
+@pytest.mark.parametrize("special", ["a.py", "z.py"])
+def test_general_message_does_not_depend_on_file_order(render_codes, tmp_path, special):
+    (tmp_path / special).write_text(
+        'raise UnknownNameError(title="No chart", hint="Plot one", code=Code.UNKNOWN_NAME)'
+    )
+    (tmp_path / "m.py").write_text(
+        "class UnknownNameError:\n"
+        "    def unknown(cls):\n"
+        '        return cls(title="No such name", code=Code.UNKNOWN_NAME)\n'
+    )
+    entry = render_codes.collect(tmp_path)["UNKNOWN_NAME"]
+    assert (entry.title, entry.hint) == ("No such name", "")
+
+
 def test_render_check_mode(render_codes, tmp_path, monkeypatch):
     out = tmp_path / "codes.qmd"
     out.write_text(render_codes.render(render_codes.collect()), encoding="utf-8")
