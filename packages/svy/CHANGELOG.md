@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Fixed
+
+- **The error for the removed `sample.singleton` gives a `recode()` call that runs.** To merge PSUs it advised `replace=True`, which `recode()` no longer takes; it now says `into=psu_column`.
+
 ## [2026.2] — 2026-12-24
 
 Charts of the results, the weights and the design, and `sample.compare()` for what differs between two samples (all experimental). Wilson intervals are narrower when there are few degrees of freedom. `svy-rs` and `svy-io` are the ones 2026.1 needs.

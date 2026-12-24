@@ -194,6 +194,17 @@ class TestRemovedNamespace:
         assert "sample.wrangling.recode(psu_column" in e.detail
         assert '"self_representing"' in e.hint
 
+    def test_the_recode_it_advises_merges_psus(self):
+        s = sample()
+        with pytest.raises(SingletonAPIRemoved) as err:
+            s.singleton.center()
+        advice = err.value.detail.splitlines()[-1].strip().replace("[old, ...]", "[old]")
+        names = {"sample": s, "psu_column": "cluster", "new": "c01", "old": "c02"}
+        out = eval(advice, names)
+        merged = ["c01" if c == "c02" else c for c in SURVEY["cluster"]]
+        assert out.data["cluster"].to_list() == merged
+        assert out.design.psu == "cluster"
+
     def test_hasattr_is_false(self):
         assert not hasattr(sample(), "singleton")
 
