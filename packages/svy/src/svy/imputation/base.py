@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Sequence
 
-from svy.core.imputed import Imputed, check_records, make_record
+from svy.core.imputed import ImputationMethod, Imputed, check_records, make_record
 from svy.errors._api import guided_getattr
 from svy.utils.experimental import experimental
 
@@ -30,8 +30,8 @@ class Imputation:
         self,
         y: str,
         *,
-        columns: Sequence[str],
-        method: str | None = None,
+        columns: str | Sequence[str],
+        method: ImputationMethod | None = None,
         flag: str | None = None,
         inplace: bool = False,
     ) -> Sample:
@@ -50,25 +50,30 @@ class Imputation:
             that is the incomplete variable: null where values were imputed, and
             equal to every imputation elsewhere. Declaring a name again replaces
             its columns.
-        columns : sequence of str
-            One column per imputation, at least two. Variables used together in
-            an estimate are matched by position, first with first, so they need
-            as many imputations.
+        columns : str or sequence of str
+            One column per imputation, at least two: a pattern in which ``{}``
+            stands for the imputation number, or a list. The numbers of a pattern
+            must run from 1 without a gap. Variables used together in an estimate
+            are matched by position, first with first, so they need as many
+            imputations.
         method : str, optional
-            How the values were imputed, in your words, e.g. ``"hot deck"``. Kept
-            in ``records``; it does not change the estimates.
-        flag : str, optional
-            A column that is true (or 1) on the rows that were imputed. The
-            imputations must agree on the others. Kept in ``records``; it does
+            How the values were imputed: ``"plausible_values"``,
+            ``"regression"``, ``"hotdeck"``, ``"pmm"`` (predictive mean matching),
+            ``"chained_equations"`` or ``"other"``. Kept in ``records``; it does
             not change the estimates.
+        flag : str, optional
+            The name of the column that is true (or 1) on the rows where ``y``
+            was imputed. The imputations must agree on the other rows. Kept in
+            ``records``; it does not change the estimates.
 
         Examples
         --------
-        >>> sample = sample.imputation.declare("math", columns=["PV1MATH", "PV2MATH"])
+        >>> sample = sample.imputation.declare("math", columns="PV{}MATH")  # doctest: +SKIP
         >>> sample.estimation.mean("math", by="country")  # doctest: +SKIP
+        >>> sample.imputation.declare("sex", columns=["sex_a", "sex_b"])  # doctest: +SKIP
         """
-        record = make_record(y, columns, method, flag)
         data = self._sample._without_bookkeeping(self._sample._data)
+        record = make_record(y, columns, method, flag, available=data.columns)
         check_records([record], data)
         target = self._sample if inplace else self._sample._fork()
         kept = tuple(r for r in target._imputation if r.y != y)

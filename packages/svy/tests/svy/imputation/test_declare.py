@@ -28,7 +28,7 @@ DATA = pl.DataFrame(
         "imputed": [False, True, False, True],
     }
 )
-INCOME = Imputed("income", ("inc_1", "inc_2"), "hot deck", "imputed")
+INCOME = Imputed("income", ("inc_1", "inc_2"), "hotdeck", "imputed")
 SEX = Imputed("sex", ("sex_1", "sex_2"))
 
 
@@ -40,7 +40,7 @@ def plain():
 @pytest.fixture
 def sample(plain):
     s = plain.imputation.declare(
-        "income", columns=["inc_1", "inc_2"], method="hot deck", flag="imputed"
+        "income", columns=["inc_1", "inc_2"], method="hotdeck", flag="imputed"
     )
     return s.imputation.declare("sex", columns=["sex_1", "sex_2"])
 
@@ -68,6 +68,55 @@ def test_columns_may_come_from_an_iterator(plain):
     assert s.imputation.records == (SEX,)
 
 
+@pytest.mark.parametrize(
+    ("pattern", "names"),
+    [
+        ("PV{}MATH", [f"PV{i}MATH" for i in range(1, 12)]),
+        ("inc_{}", ["inc_1", "inc_2"]),
+        ("_{}_inc", ["_1_inc", "_2_inc"]),
+        ("inc_{}", ["inc_01", "inc_02", "inc_03"]),
+        ("inc.{}(k$)", ["inc.1(k$)", "inc.2(k$)"]),
+        ("{}", ["1", "2"]),
+    ],
+    ids=["middle", "end", "start", "zero-padded", "regex characters", "alone"],
+)
+def test_a_pattern_finds_the_columns_in_number_order(pattern, names):
+    others = ["PV1READ", "pv12math", "PV12MATHS", "inc_", "inc_x", "inc_1b", "incX1(k$)"]
+    data = pl.DataFrame({c: [1.0, 2.0] for c in [*sorted(names, reverse=True), *others]})
+    s = svy.Sample(data).imputation.declare("y", columns=pattern)
+    assert s.imputation.records == (Imputed("y", tuple(names)),)
+
+
+@pytest.mark.parametrize(
+    ("names", "says"),
+    [
+        (["inc_a", "INC_1", "INC_2"], "No column is named 'inc_{}' with a number"),
+        (["inc_2", "inc_3"], "found inc_2, inc_3."),
+        (["inc_0", "inc_1", "inc_2"], "found inc_0, inc_1, inc_2."),
+        (["inc_1", "inc_2", "inc_4"], "found inc_1, inc_2, inc_4."),
+        (["inc_2024", "inc_1", "inc_2"], "found inc_1, inc_2, inc_2024."),
+        (["inc_1", "inc_01", "inc_2"], "found inc_01, inc_1, inc_2."),
+        (["inc_1"], "has 1 column(s)"),
+        ([f"inc_{i}" for i in range(2, 40)], "inc_12, inc_13, ...."),
+    ],
+    ids=["none", "no first", "zero", "gap", "a year", "same number twice", "one", "many"],
+)
+def test_a_pattern_that_is_not_a_set_of_imputations_is_refused(names, says):
+    s = svy.Sample(pl.DataFrame({c: [1.0, 2.0] for c in names}))
+    with pytest.raises(DataError) as err:
+        s.imputation.declare("y", columns="inc_{}")
+    assert err.value.code == "IMPUTATION_COLUMNS_INVALID"
+    assert says in err.value.detail
+
+
+@pytest.mark.parametrize(
+    "method", ["plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"]
+)
+def test_methods(plain, method):
+    s = plain.imputation.declare("sex", columns="sex_{}", method=method)
+    assert s.imputation.records[0].method == method
+
+
 def test_the_design_does_not_change(plain, sample):
     assert sample.design == plain.design
 
@@ -91,6 +140,9 @@ def test_the_sample_prints_its_imputed_variables(plain, sample):
     ("kwargs", "code", "says"),
     [
         ({"columns": "inc_1"}, "INVALID_TYPE", "a list of column names"),
+        ({"columns": "inc_{i}"}, "INVALID_TYPE", "{} stands for the imputation number"),
+        ({"columns": "inc_{}_{}"}, "IMPUTATION_COLUMNS_INVALID", "more than once"),
+        ({"columns": ["inc_{}"]}, "IMPUTATION_COLUMNS_INVALID", "has 1 column"),
         ({"columns": 3}, "INVALID_TYPE", "a list of column names"),
         ({"columns": ["inc_1", 2]}, "INVALID_TYPE", "a list of column names"),
         ({"columns": []}, "IMPUTATION_COLUMNS_INVALID", "has 0 column"),
@@ -102,6 +154,7 @@ def test_the_sample_prints_its_imputed_variables(plain, sample):
         ({"y": 3}, "INVALID_TYPE", "a variable name"),
         ({"y": ""}, "IMPUTATION_COLUMNS_INVALID", "needs a name"),
         ({"method": 1}, "INVALID_TYPE", "text"),
+        ({"method": "hot deck"}, "INVALID_CHOICE", "'hotdeck'"),
         ({"flag": ""}, "INVALID_TYPE", "text"),
         ({"flag": "nope"}, "MISSING_COLUMNS", "nope"),
         ({"flag": "inc_1"}, "IMPUTATION_COLUMNS_INVALID", "both the flag"),
@@ -176,7 +229,7 @@ def test_copies_and_filters_keep_the_records(sample):
 def test_renaming_columns_renames_the_record(sample, inplace):
     renames = {"inc_1": "a", "imputed": "f", "income": "y"}
     s = sample.wrangling.rename_columns(renames, inplace=inplace)
-    assert s.imputation.records == (Imputed("y", ("a", "inc_2"), "hot deck", "f"), SEX)
+    assert s.imputation.records == (Imputed("y", ("a", "inc_2"), "hotdeck", "f"), SEX)
 
 
 def test_clean_names_renames_the_record():
@@ -227,7 +280,7 @@ def test_forcing_a_column_out_forgets_its_variable(sample, drop):
 
 def test_forcing_the_flag_out_keeps_the_variable(sample):
     s = sample.wrangling.remove_columns("imputed", force=True)
-    assert s.imputation.records == (Imputed("income", ("inc_1", "inc_2"), "hot deck"), SEX)
+    assert s.imputation.records == (Imputed("income", ("inc_1", "inc_2"), "hotdeck"), SEX)
 
 
 def test_new_data_must_hold_the_imputations(sample):
@@ -254,6 +307,16 @@ def test_parquet_keeps_them(sample, tmp_path):
     assert sample.compare(back).equal
 
 
+def test_parquet_keeps_a_method_this_version_does_not_know(sample, tmp_path):
+    svy.io.write_parquet(sample, tmp_path / "s.parquet")
+    saved = pl.read_parquet_metadata(tmp_path / "s.parquet")
+    saved.pop("ARROW:schema", None)
+    saved["svy-imputation"] = saved["svy-imputation"].replace("hotdeck", "later")
+    DATA.write_parquet(tmp_path / "later.parquet", metadata=saved)
+    back = svy.io.read_parquet(tmp_path / "later.parquet")
+    assert [r.method for r in back.imputation.records] == ["later", None]
+
+
 def test_parquet_read_without_a_column_says_what_is_lost(sample, tmp_path):
     svy.io.write_parquet(sample, tmp_path / "s.parquet")
     with pytest.warns(svy.errors.IoWarning, match="'income'") as caught:
@@ -272,7 +335,7 @@ def test_compare_reports_them(plain, sample):
             "imputation",
             "imputation_only_other",
             None,
-            "inc_1, inc_2, method=hot deck, flag=imputed",
+            "inc_1, inc_2, method=hotdeck, flag=imputed",
         ),
         ("sex", "imputation", "imputation_only_other", None, "sex_1, sex_2"),
     ]

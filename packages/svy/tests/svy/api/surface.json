@@ -25797,13 +25797,13 @@
       {
        "name": "columns",
        "kind": "keyword_only",
-       "annotation": "Sequence[str]"
+       "annotation": "str | Sequence[str]"
       },
       {
        "name": "method",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "str | None"
+       "annotation": "ImputationMethod | None"
       },
       {
        "name": "flag",

@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
+import re
+
+from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Sequence, get_args
 
 import msgspec
 import polars as pl
@@ -14,8 +16,16 @@ from svy.errors import Code, DataError, DataWarning
 if TYPE_CHECKING:
     from svy.core.sample import Sample
 
+ImputationMethod = Literal[
+    "plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"
+]
+
 _DECLARE = "Sample.imputation.declare"
-_EXAMPLE = 'sample.imputation.declare("math", columns=["PV1MATH", "PV2MATH"])'
+_NUMBER = "{}"  # stands for the imputation number in a column pattern
+_HINT = (
+    'Give one column per imputation: a list, or a pattern such as "PV{}MATH", '
+    "where {} stands for the imputation number."
+)
 
 
 class Imputed(msgspec.Struct, frozen=True):
@@ -23,7 +33,8 @@ class Imputed(msgspec.Struct, frozen=True):
 
     y: str
     columns: tuple[str, ...]  # one per imputation, in order
-    method: str | None = None  # None when the file does not say
+    # Not ImputationMethod: a file saved by a later svy may name one this version lacks.
+    method: str | None = None
     flag: str | None = None  # column true on the imputed rows
 
     def _described(self) -> tuple[str, ...]:
@@ -39,20 +50,51 @@ def _invalid(detail: str, got: Any, *, param: str = "columns") -> DataError:
         where=_DECLARE,
         param=param,
         got=got,
-        hint=f"Give one column per imputation, e.g. {_EXAMPLE}.",
+        hint=_HINT,
     )
 
 
-def make_record(y: Any, columns: Any, method: Any, flag: Any) -> Imputed:
+def _numbered(pattern: str, available: Sequence[str]) -> list[str]:
+    """The columns ``pattern`` names, in the order of their numbers, which must run from 1."""
+    if pattern.count(_NUMBER) > 1:
+        raise _invalid(f"{pattern!r} holds {{}} more than once.", pattern)
+    before, after = map(re.escape, pattern.split(_NUMBER))
+    matches = (re.fullmatch(f"{before}([0-9]+){after}", c) for c in available)
+    found = sorted((int(m[1]), m[0]) for m in matches if m)
+    if not found:
+        raise _invalid(f"No column is named {pattern!r} with a number in place of {{}}.", pattern)
+    if [n for n, _ in found] != list(range(1, len(found) + 1)):
+        shown = ", ".join(c for _, c in found[:12]) + (", ..." if len(found) > 12 else "")
+        raise _invalid(
+            f"The numbers of the columns named {pattern!r} must run from 1, each once and "
+            f"without a gap; found {shown}.",
+            pattern,
+        )
+    return [c for _, c in found]
+
+
+def make_record(
+    y: Any, columns: Any, method: Any, flag: Any, *, available: Sequence[str]
+) -> Imputed:
     for param, value in (("method", method), ("flag", flag)):
         if value is not None and (not isinstance(value, str) or not value):
             raise DataError.invalid_type(
                 where=_DECLARE, param=param, got=value, expected="text, or None when unknown"
             )
+    if method is not None and method not in get_args(ImputationMethod):
+        raise DataError.invalid_choice(
+            where=_DECLARE,
+            param="method",
+            got=method,
+            allowed=get_args(ImputationMethod),
+            hint='Use "other" for a method not listed, or leave it out when unknown.',
+        )
     if not isinstance(y, str):
         raise DataError.invalid_type(where=_DECLARE, param="y", got=y, expected="a variable name")
     if not y:
         raise _invalid("The imputed variable needs a name.", y, param="y")
+    if isinstance(columns, str) and _NUMBER in columns:
+        columns = _numbered(columns, available)
     listed = isinstance(columns, Iterable) and not isinstance(columns, (str, bytes))
     cols = list(columns) if listed else []
     if not listed or not all(isinstance(c, str) for c in cols):
@@ -60,8 +102,8 @@ def make_record(y: Any, columns: Any, method: Any, flag: Any) -> Imputed:
             where=_DECLARE,
             param="columns",
             got=columns,
-            expected="a list of column names",
-            hint=f"Give one column per imputation, e.g. {_EXAMPLE}.",
+            expected="a list of column names, or a pattern with {}",
+            hint=_HINT,
         )
     if len(cols) < 2:
         raise _invalid(

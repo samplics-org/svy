@@ -86,11 +86,12 @@ imputed_sample = sample.wrangling.mutate(
         "income_2": svy.col("income") * 1.02,
         "income_3": svy.col("income") * 0.99,
     }
-).imputation.declare("income_mi", columns=["income_1", "income_2", "income_3"])
+).imputation.declare("income_mi", columns="income_{}")  # or a list of names
 mi_income = imputed_sample.estimation.mean("income_mi", by="sex")
 mi_income.to_polars()  # adds fmi, the fraction of missing information
 ```
 
+`{}` stands for the imputation number, which must run from 1 without a gap.
 svy runs the estimate once per imputation and combines the results with
 Rubin's rules; `method=` still chooses Taylor or replication. Variables used
 together need the same number of imputations and are matched in order.
