@@ -155,11 +155,10 @@ def _with_gaps(data: pl.DataFrame, value: float | None = None) -> pl.DataFrame:
 
 @pytest.mark.parametrize("where", [None, svy.col("x") > 8], ids=["all", "where"])
 @pytest.mark.parametrize("value", [None, math.nan], ids=["null", "nan"])
-@pytest.mark.parametrize("method", ["taylor", "replication"])
 @pytest.mark.parametrize("call", MORE_CALLS.values(), ids=MORE_CALLS.keys())
-def test_missing_values_of_a_replicate_weight(call, method, value, where):
+def test_missing_values_of_a_replicate_weight(call, value, where):
     sample = _sample(_with_gaps(_data(), value))
-    _assert_same(sample, call, "b3", where=where, method=method, drop_nulls=True)
+    _assert_same(sample, call, "b3", where=where, method="taylor", drop_nulls=True)
 
 
 @pytest.mark.parametrize("method", ["taylor", "replication"])
@@ -173,23 +172,21 @@ def test_missing_values_of_a_replicate_weight_raise(call, method):
 
 def test_missing_values_of_a_replicate_weight_outside_the_domain():
     sample = _sample(_with_gaps(_data()).with_columns(EVERY_17TH.alias("gap")))
-    _assert_same(sample, MORE_CALLS["mean"], "b3", where=~svy.col("gap"), method="replication")
+    _assert_same(sample, MORE_CALLS["mean"], "b3", where=~svy.col("gap"), method="taylor")
     with pytest.raises(svy.SvyError, match="inside the `where` domain"):
-        sample.estimation.mean("b3", where=svy.col("gap"), method="replication")
+        sample.estimation.mean("b3", where=svy.col("gap"))
 
 
-# R survey 4.5 on subset(design, !is.na(b3)), the missing replicate weights set to 0.
+# R survey 4.5 on subset(design, !is.na(b3)).
 @pytest.mark.parametrize(
-    ("call", "method", "est", "se"),
+    ("call", "est", "se"),
     [
-        ("mean", "taylor", 2.688783216732, 0.7644956937534),
-        ("mean", "replication", 2.688783216732, 1.092483433883),
-        ("total", "taylor", 1839.391221, 525.4134240784),
-        ("total", "replication", 1839.391221, 745.7571036731),
+        ("mean", 2.688783216732, 0.7644956937534),
+        ("total", 1839.391221, 525.4134240784),
     ],
 )
-def test_missing_values_of_a_replicate_weight_match_r(call, method, est, se):
-    got = MORE_CALLS[call](_sample(_with_gaps(_data())), "b3", method=method, drop_nulls=True)
+def test_missing_values_of_a_replicate_weight_match_r(call, est, se):
+    got = MORE_CALLS[call](_sample(_with_gaps(_data())), "b3", method="taylor", drop_nulls=True)
     row = got.to_polars().row(0, named=True)
     assert row["est"] == pytest.approx(est, rel=1e-10)
     assert row["se"] == pytest.approx(se, rel=1e-10)
@@ -220,10 +217,11 @@ def test_prop_of_a_whole_number_replicate_weight_matches_r(method, se, dtype):
     assert got["se"].to_list() == pytest.approx(se, rel=1e-10)
 
 
-@pytest.mark.parametrize("gaps", [False, True], ids=["complete", "gaps"])
+@pytest.mark.parametrize(
+    ("method", "gaps"), [("taylor", False), ("taylor", True), ("replication", False)]
+)
 @pytest.mark.parametrize("where", [None, svy.col("x") > 8], ids=["all", "where"])
 @pytest.mark.parametrize("by", [None, "g2"])
-@pytest.mark.parametrize("method", ["taylor", "replication"])
 def test_prop_of_a_replicate_weight(method, by, where, gaps):
     data = _whole_number_replicates(pl.Float64)
     sample = _sample(_with_gaps(data) if gaps else data)
@@ -235,12 +233,3 @@ def test_prop_of_a_replicate_weight(method, by, where, gaps):
         method=method,
         drop_nulls=True,
     )
-
-
-# R survey 4.5: svymean(~x, design), the missing replicate weights set to 0.
-@pytest.mark.parametrize("value", [None, math.nan], ids=["null", "nan"])
-def test_missing_replicate_weights_do_not_affect_another_variable(value):
-    got = _sample(_with_gaps(_data(), value)).estimation.mean("x", method="replication")
-    row = got.to_polars().row(0, named=True)
-    assert row["est"] == pytest.approx(7.5466442482468, rel=1e-10)
-    assert row["se"] == pytest.approx(0.2124042568254 * math.sqrt(19 / 20), rel=1e-10)

@@ -465,11 +465,9 @@ class Categorical:
         # Design columns must be complete everywhere; the table variables only
         # inside the domain. With drop_nulls a missing table value leaves the
         # domain (weight 0) rather than the frame, so its PSU stays in the variance.
-        design_only = [c for c in cols if c not in key_cols]
-        if design.rep_wgts is not None:
-            # As in the estimates, a missing replicate weight counts as 0.
-            rep_only = [c for c in design.rep_wgts.columns if c in design_only]
-            local_data = local_data.with_columns(pl.col(rep_only).fill_null(0))
+        # Replicate weights are checked with the variance method that uses them.
+        rep_cols = design.rep_wgts.columns if design.rep_wgts is not None else []
+        design_only = [c for c in cols if c not in key_cols and c not in rep_cols]
         assert_no_missing(df=local_data, subset=design_only, hint=_DESIGN_MISSING_HINT)
         if drop_nulls:
             if any_missing(local_data, key_cols, infinite=True):

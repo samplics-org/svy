@@ -573,10 +573,9 @@ def prepare_data(
     needed.extend(s.name for s in _code_series)
 
     # ── Missing handling ─────────────────────────────────────────────────
-    # Only analysis-relevant columns are checked — replicate weights are
-    # excluded from the null check because a rare NA in one of N replicate
-    # columns should not affect rows for the entire analysis. One that is
-    # itself a variable is checked like any other.
+    # Only analysis-relevant columns are checked. Replicate weights are checked
+    # with the variance method that uses them (core.variance_method); one that
+    # is itself a variable is checked here like any other.
     #
     # Design fields and singleton helpers must be complete, drop_nulls or
     # not: a row with no stratum, PSU or weight has no place in the design,
