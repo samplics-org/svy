@@ -940,6 +940,21 @@ REFUSED = {
         lambda s: s.glm.continuous("y", x=["x"]),
         "from another imputed",
     ),
+    "glm_nn": (
+        lambda: _impute(_sample(), y={"method": "nn", "x": "x", "rng": 1}),
+        lambda s: s.glm.continuous("y", x=["x"]),
+        "nearest-neighbour",
+    ),
+    "ttest_nn": (
+        lambda: _impute(_sample(), y={"method": "nn", "x": "x", "rng": 1}),
+        lambda s: s.categorical.ttest("y", group="bin"),
+        "nearest-neighbour",
+    ),
+    "tabulate_nn": (
+        lambda: _impute(_sample(), e={"method": "nn", "x": "x", "rng": 1}),
+        lambda s: s.categorical.tabulate("e", "bin"),
+        "nearest-neighbour",
+    ),
     "glm_ordinal": (
         lambda: _impute(_sample(), y=IMPUTERS["mean"]),
         lambda s: s.glm.ordinal("k", x=["y"]),

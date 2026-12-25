@@ -52,6 +52,11 @@ def linearized(
     from svy.categorical.base import Categorical
 
     name = fn.__name__
+    nn = [r for r in used if r.method == "nn"]
+    if nn:
+        raise needs_replication(
+            nn, where=where, error=DataError, reason=" by nearest-neighbour matching"
+        )
     imputed = {r.y for r in sample._imputation}
     chained = [r for r in used if imputed.intersection(r._inputs)]
     if chained:
