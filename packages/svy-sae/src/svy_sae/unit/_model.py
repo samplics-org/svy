@@ -24,6 +24,7 @@ from svy_sae._common.utils import (
     resolve_seed,
     size_buckets,
     sort_predictions,
+    warn_unconverged_refits,
 )
 from svy_sae.kernels._shapes import bucket, pad
 from svy_sae.kernels.unit.bootstrap import mse_bootstrap_bhf, mse_bootstrap_ebp
@@ -531,7 +532,7 @@ class UnitLevel:
                 if w_smp is not None:
                     w_smp[area_indices, pos] = w_vec
 
-            mse_vals = mse_bootstrap_bhf(
+            mse_vals, n_failed = mse_bootstrap_bhf(
                 rng_key,
                 n_reps,
                 jnp.array(X_smp_padded),
@@ -547,7 +548,8 @@ class UnitLevel:
                 exact=exact,
                 w_smp=None if w_smp is None else jnp.array(w_smp),
             )
-            mse_est = np.array(mse_vals)[:n_pop_areas]
+            mse_est = mse_vals[:n_pop_areas]
+            warn_unconverged_refits(n_failed, n_reps, hint=USE_ANALYTICAL)
             warn_zero_area_variance(
                 sigma_u_raw**2 / (sigma_u_raw**2 + sigma_e_raw**2),
                 "The intra-area correlation",
@@ -1238,7 +1240,7 @@ class UnitLevel:
                 if w_smp is not None:
                     w_smp[area_indices, pos] = w_vec
 
-            boot_mse_map = mse_bootstrap_ebp(
+            boot_mse_map, n_failed = mse_bootstrap_ebp(
                 mse_key,
                 n_reps,
                 n_mc,
@@ -1264,9 +1266,8 @@ class UnitLevel:
                 obs_buckets=tuple(ob for _, ob in obs_buckets) if exact else None,
             )
 
-            for name in resolved_names:
-                if name in boot_mse_map:
-                    mse_results[name] = np.array(boot_mse_map[name])
+            mse_results.update(boot_mse_map)
+            warn_unconverged_refits(n_failed, n_reps, hint="Treat this MSE as unreliable.")
             warn_zero_area_variance(
                 sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2),
                 "The intra-area correlation",

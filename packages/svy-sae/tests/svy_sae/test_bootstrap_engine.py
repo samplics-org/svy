@@ -37,6 +37,20 @@ def test_mean_squared_error_and_failures_match_the_hand_calculation(model, n_rep
     assert n_failed == n_reps // 3
 
 
+@pytest.mark.parametrize("vectorize", [True, False])
+def test_errors_with_several_axes_are_averaged_over_replicates_only(vectorize):
+    def simulate(params, key, data, options):
+        return jnp.full((2, 3), -1.0), key[0] * jnp.array([[1.0], [2.0]]) * jnp.ones(3)
+
+    def refit(y, data, options):
+        return y, True
+
+    model = BootstrapModel(simulate, refit, vectorize)
+    mse, _ = _run(model, 5, 4)
+    rows = [[sum((c * i + 1) ** 2 for i in range(1, 6)) / 5] * 3 for c in (1, 2)]
+    np.testing.assert_allclose(mse, rows, rtol=1e-14)
+
+
 @MODELS
 @pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
 def test_no_replicates_gives_nan_not_zero(model):

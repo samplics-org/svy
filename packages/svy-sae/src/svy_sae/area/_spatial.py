@@ -15,14 +15,18 @@ from svy_sae._common.boundary import (
     warn_sar_near_limits,
     warn_zero_area_variance,
 )
-from svy_sae._common.utils import optimization_failed, resolve_seed, sort_predictions
+from svy_sae._common.utils import (
+    optimization_failed,
+    resolve_seed,
+    sort_predictions,
+    warn_unconverged_refits,
+)
 from svy_sae.area import _results
 from svy_sae.area._scale import (
     _benchmark_points,
     _bootstrap_benchmark,
     _has_second_order_mse,
     _to_original_scale,
-    _warn_unconverged_refits,
 )
 from svy_sae.kernels.area.spatial import (
     fit_sar,
@@ -213,7 +217,7 @@ def fit(
         # Transformed or benchmarked, the kernel already reports the original scale.
         if spec is None and resolved is None:
             mse = mse * y_scale**2
-        _warn_unconverged_refits(n_failed, B)
+        warn_unconverged_refits(n_failed, B)
         # Transformed or benchmarked, there is no analytical MSE to point to.
         plain = spec is None and benchmark is None
         at_zero = warn_zero_area_variance(

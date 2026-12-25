@@ -26,6 +26,7 @@ from svy_sae._common.utils import (
     resolve_model_features,
     resolve_seed,
     sort_predictions,
+    warn_unconverged_refits,
 )
 from svy_sae.area import _results, _spatial, _temporal
 from svy_sae.area._data import _assemble_frames, _format_keys, _raw_columns
@@ -37,7 +38,6 @@ from svy_sae.area._scale import (
     _has_second_order_mse,
     _to_model_scale,
     _to_original_scale,
-    _warn_unconverged_refits,
     _warn_unreliable_mse,
 )
 from svy_sae.kernels.area.fit import fit_fay_herriot_ml, fit_fay_herriot_reml
@@ -621,7 +621,7 @@ class AreaLevel:
             # Transformed or benchmarked, the kernel already reports the original scale.
             on_model_scale = spec is None and resolved is None
             mse_boot = np.array(mse_boot_scaled) * (y_scale**2 if on_model_scale else 1.0)
-            _warn_unconverged_refits(n_failed, B)
+            warn_unconverged_refits(n_failed, B)
             warn_zero_area_variance(
                 sigma_u**2 / np.median(D_vec),
                 "sigma_u^2 over the median sampling variance",
