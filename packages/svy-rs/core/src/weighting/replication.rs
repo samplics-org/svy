@@ -5,7 +5,7 @@ use crate::errors::Coded;
 use crate::rng::Rng;
 use ndarray::{Array1, Array2, ArrayView1, ShapeBuilder};
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use thiserror::Error;
 
 /// Each stratum's index and PSUs, and each (stratum, PSU)'s position within its stratum.
@@ -687,19 +687,21 @@ pub fn create_sdr_weights(
         });
     }
 
-    let stratum_vec = stratum
-        .map(|s| s.to_owned())
-        .unwrap_or_else(|| Array1::ones(n_obs));
     let order_vec = order
         .map(|o| o.to_owned())
         .unwrap_or_else(|| Array1::from_iter(0..n_obs as i64));
-
-    let sorted_indices = build_stratum_sorted_indices(&stratum_vec, &order_vec);
     let (hadamard, h_size) = get_hadamard_for_strata(n_reps)?;
 
-    // Fay-Train: unit k (stratum order) gets f = 1 + 2^{-3/2} (h[row k, r] - h[row k+1, r]), rows
-    // cycling over 1..h_size-1 (all-ones row 0 adds no variance); with 4/R this is the SDR estimator.
+    // Fay-Train: a unit on rows (a, b) gets f = 1 + 2^{-3/2} (h[a, r] - h[b, r]), rows cycling over
+    // 1..h_size-1 (all-ones row 0 adds no variance); with 4/R this is the SDR estimator.
     let n_rows = h_size - 1;
+    let row_pairs = match stratum {
+        Some(s) => sdr_closed_loops(
+            &build_stratum_sorted_indices(&s.to_owned(), &order_vec),
+            n_rows,
+        ),
+        None => sdr_open_chain(&order_vec, n_rows),
+    };
     let sqrt2_over_4 = std::f64::consts::SQRT_2 / 4.0; // 2^{-3/2}
 
     let rep_weights: Vec<Array1<f64>> = (0..n_reps)
@@ -707,17 +709,9 @@ pub fn create_sdr_weights(
         .map(|r| {
             let mut rep_wgt = wgt.to_owned();
             let col = r % h_size;
-            for indices in sorted_indices.values() {
-                let n_h = indices.len();
-                if n_h < 2 {
-                    continue;
-                }
-                for (k, &i) in indices.iter().enumerate() {
-                    let row_a = 1 + (k % n_rows);
-                    let row_b = 1 + ((k + 1) % n_rows);
-                    let diff = hadamard[[row_a, col]] - hadamard[[row_b, col]];
-                    rep_wgt[i] *= 1.0 + sqrt2_over_4 * diff;
-                }
+            for &(i, row_a, row_b) in &row_pairs {
+                let diff = hadamard[[row_a, col]] - hadamard[[row_b, col]];
+                rep_wgt[i] *= 1.0 + sqrt2_over_4 * diff;
             }
             rep_wgt
         })
@@ -728,6 +722,46 @@ pub fn create_sdr_weights(
         result.column_mut(r).assign(&col);
     }
     Ok((result, n_reps as f64))
+}
+
+/// `(unit, row_a, row_b)` with each unit's second row the next unit's first.
+fn sdr_open_chain(order: &Array1<i64>, n_rows: usize) -> Vec<(usize, usize, usize)> {
+    let mut units: Vec<usize> = (0..order.len()).collect();
+    if units.len() < 2 {
+        return Vec::new();
+    }
+    units.sort_by_key(|&i| order[i]);
+    units
+        .into_iter()
+        .enumerate()
+        .map(|(k, i)| (i, 1 + k % n_rows, 1 + (k + 1) % n_rows))
+        .collect()
+}
+
+/// `(unit, row_a, row_b)` in loops that stay within a stratum, the last unit taking the loop's first
+/// row; an open chain would leave its end units' levels to add up across strata.
+fn sdr_closed_loops(
+    strata: &BTreeMap<i64, Vec<usize>>,
+    n_rows: usize,
+) -> Vec<(usize, usize, usize)> {
+    let mut row_pairs = Vec::new();
+    let mut start = 0;
+    for indices in strata.values().filter(|v| v.len() > 1) {
+        // A loop longer than n_rows can give its last unit the same row twice, and so no variance.
+        let n_h = indices.len();
+        let n_loops = n_h.div_ceil(n_rows);
+        for l in 0..n_loops {
+            let units = &indices[l * n_h / n_loops..(l + 1) * n_h / n_loops];
+            let len = units.len();
+            row_pairs.extend(units.iter().enumerate().map(|(k, &i)| {
+                let row_a = 1 + (start + k) % n_rows;
+                let row_b = 1 + (start + (k + 1) % len) % n_rows;
+                (i, row_a, row_b)
+            }));
+            start += len;
+        }
+    }
+    row_pairs
 }
 
 // ============================================================================
@@ -753,8 +787,8 @@ fn build_stratum_psu_list(stratum: &Array1<i64>, psu: &ArrayView1<i64>) -> HashM
 fn build_stratum_sorted_indices(
     stratum: &Array1<i64>,
     order: &Array1<i64>,
-) -> HashMap<i64, Vec<usize>> {
-    let mut groups: HashMap<i64, Vec<(i64, usize)>> = HashMap::new();
+) -> BTreeMap<i64, Vec<usize>> {
+    let mut groups: BTreeMap<i64, Vec<(i64, usize)>> = BTreeMap::new();
     for i in 0..stratum.len() {
         groups.entry(stratum[i]).or_default().push((order[i], i));
     }
@@ -996,6 +1030,41 @@ mod tests {
                 mean += f;
             }
             assert!((mean / 8.0 - 1.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn test_sdr_strata_close_their_loops() {
+        // H4 rows 1 = (+-+-), 2 = (++--), 3 = (+--+). Two strata of two take the row pairs
+        // (1,2), (2,1) and (3,1), (1,3); a stratum of four does not fit in three rows and splits
+        // into the same two loops.
+        let hi = 1.0 + std::f64::consts::FRAC_1_SQRT_2;
+        let lo = 1.0 - std::f64::consts::FRAC_1_SQRT_2;
+        let factors = [
+            [1.0, lo, hi, 1.0],
+            [1.0, hi, lo, 1.0],
+            [1.0, 1.0, lo, hi],
+            [1.0, 1.0, hi, lo],
+        ];
+        let wgt = array![1.0, 2.0, 3.0, 4.0];
+        for stratum in [array![5, 5, 9, 9], array![5, 5, 5, 5]] {
+            let (rep, _) = create_sdr_weights(wgt.view(), Some(stratum.view()), None, 4).unwrap();
+            for i in 0..4 {
+                for r in 0..4 {
+                    // a few ulps from computing 2^{-3/2} * 2 instead of 2^{-1/2}
+                    assert_abs_diff_eq!(rep[[i, r]], wgt[i] * factors[i][r], epsilon = 1e-14);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_sdr_single_unit_strata_are_unchanged() {
+        let wgt = array![1.0, 2.0, 3.0];
+        let stratum = array![1, 2, 3];
+        let (rep, _) = create_sdr_weights(wgt.view(), Some(stratum.view()), None, 4).unwrap();
+        for r in 0..4 {
+            assert_eq!(rep.column(r), wgt);
         }
     }
 

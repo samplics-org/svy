@@ -9,6 +9,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 - `tabulate_rs(return_cov=True)` adds `prop` and `prop_cov` (the cell proportions and the rows of their covariance) to the cells, and `n_obs` and `nu` (the design df of the test) to the statistics. `ranktest_rs(return_cov=True)` adds `beta` and `cov`, the k-sample test's group effects and their covariance, row-major; null on two-sample rows. The frames are unchanged without it.
 - `rao_scott_rs`: the Rao-Scott test of a table from its proportions and any covariance of them, with the sum of its generalized design effects. svy uses the three to combine tables and rank tests over imputations.
 
+### Fixed
+
+- `create_sdr_wgts` closes the loop of Hadamard rows within each stratum. Every stratum started at the same row and gave its last unit a new second row, so the SDR variance of a total included half the squared sum over strata of the first units' values, and the same for the last units. The last unit now takes the stratum's first row. Row numbers continue from one stratum to the next in sorted order, and a stratum with more units than the `R - 1` usable rows of the Hadamard matrix is split into loops of near-equal size. While all units fit in those rows, the variance of a total is the sum over strata of `1/2 [(z_n - z_1)² + Σ (z_{k+1} - z_k)²]`. Weights without strata are unchanged.
+
 ## [0.23.0] — 2026-12-10
 
 ### Added

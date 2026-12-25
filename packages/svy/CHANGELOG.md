@@ -15,6 +15,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **`create_sdr_wgts()` no longer overstates variances on stratified designs.** The values of the first and last rows of each stratum added up across strata. In simulations with 24 strata and 48 replicates, the estimated variance of a total averaged 2.6 times the true variance with equal strata, and 19 times with strata of different sizes and means, where the variance of a mean averaged 1.3 times the true one. The differences now stay within each stratum, with its last row compared to its first, and these ratios are 1.0. Standard errors from SDR weights change on stratified designs; estimates, and designs without strata, do not. Weights already created keep the old values until `create_sdr_wgts()` is run again. Needs the next `svy-rs` release.
 - **`wrangling.clean_names()` leaves svy's own columns alone.** The snapshots that `poststratify()`, `rake()` and `calibrate()` keep, named `__svy_*` and hidden from `describe()`, lost their prefix and showed up as `svy_*`.
 - **The error for the removed `sample.singleton` gives a `recode()` call that runs.** To merge PSUs it advised `replace=True`, which `recode()` no longer takes; it now says `into=psu_column`.
 

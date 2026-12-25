@@ -66,3 +66,86 @@ def test_sdr_factors_in_fay_train_set(sdr_sample):
     allowed = np.array([1.0, 1.0 + 2**-0.5, 1.0 - 2**-0.5])
     for f in np.unique(np.round(reps, 12)):
         assert np.min(np.abs(allowed - f)) < 1e-10
+
+
+def test_sdr_unstratified_matches_census_example():
+    """ACS Design and Methodology (2009), Table 12.1: five units, a Hadamard matrix of order 4."""
+    df = pl.DataFrame({"w": [1.0] * 5})
+    out = Sample(df, Design(wgt="w")).weighting.create_sdr_wgts(n_reps=4)
+    reps = out.data.select(out.design.rep_wgts.columns).to_numpy()
+    expected = [
+        [1.0, 0.3, 1.7, 1.0],
+        [1.0, 1.7, 1.0, 0.3],
+        [1.0, 1.0, 0.3, 1.7],
+        [1.0, 0.3, 1.7, 1.0],
+        [1.0, 1.7, 1.0, 0.3],
+    ]
+    np.testing.assert_array_equal(np.round(reps, 1), expected)
+
+
+# Strata a: 10 | b: 3, 7 | c: 2, 9, 4. Each stratum adds half its squared differences, last back
+# to first: a 0, b (16 + 16)/2 = 16, c (49 + 25 + 4)/2 = 39.
+STRATIFIED = pl.DataFrame(
+    {
+        "s": ["a", "b", "b", "c", "c", "c"],
+        "y": [10.0, 3.0, 7.0, 2.0, 9.0, 4.0],
+        "w": [1.0] * 6,
+        "pos": [0, 0, 1, 0, 1, 2],
+    }
+)
+
+
+def _sdr(df, n_reps, **kwargs):
+    return Sample(df, Design(stratum="s", wgt="w")).weighting.create_sdr_wgts(n_reps, **kwargs)
+
+
+def _factors(out):
+    reps = out.data.select(out.design.rep_wgts.columns).to_numpy()
+    return reps / out.data["w"].to_numpy()[:, None]
+
+
+def test_sdr_stratified_total_adds_the_strata_variances():
+    est = _sdr(STRATIFIED, 8).estimation.total("y", method="replication").estimates[0]
+    np.testing.assert_allclose(est.se**2, 55.0, rtol=1e-10)
+
+
+def test_sdr_stratified_mean_is_the_total_over_n():
+    est = _sdr(STRATIFIED, 8).estimation.mean("y", method="replication").estimates[0]
+    np.testing.assert_allclose(est.se**2, 55.0 / 6**2, rtol=1e-10)
+
+
+def test_sdr_stratified_total_does_not_depend_on_the_order_of_the_strata():
+    relabelled = STRATIFIED.with_columns(pl.col("s").replace({"a": "z", "c": "a"}))
+    est = _sdr(relabelled, 8).estimation.total("y", method="replication").estimates[0]
+    np.testing.assert_allclose(est.se**2, 55.0, rtol=1e-10)
+
+
+def test_sdr_stratified_weights_do_not_depend_on_the_row_order():
+    # Six units on the three usable rows of n_reps=4: row reuse makes the order of the strata count.
+    out = _sdr(STRATIFIED, 4, order_by="pos").data
+    shuffled = _sdr(STRATIFIED[[4, 2, 0, 5, 1, 3]], 4, order_by="pos").data
+    assert shuffled.sort("s", "pos").equals(out)
+
+
+@pytest.mark.parametrize(
+    "sizes, n_reps",
+    [
+        pytest.param([2, 3], 8, id="fits"),
+        pytest.param([24] * 24, 48, id="rows-reused-across-strata"),
+        pytest.param([1, 7, 1, 2], 8, id="single-unit-strata"),
+        pytest.param([8, 3], 8, id="one-unit-more-than-rows"),
+        pytest.param([48, 95, 47, 200], 48, id="long-strata"),
+        pytest.param([2, 3, 4, 5, 10], 4, id="default-n_reps"),
+    ],
+)
+def test_sdr_stratified_variance_of_a_total_is_unbiased(sizes, n_reps):
+    """v = z'Qz has mean sigma^2 tr(Q) + mu'Q mu, so with constant stratum means Q must have a
+    diagonal of 1 (0 for a unit alone in its stratum) and add up to 0 within every stratum."""
+    s = np.repeat(np.arange(len(sizes)), sizes)
+    df = pl.DataFrame({"s": s, "w": np.random.default_rng(7).uniform(1, 9, len(sizes))[s]})
+    d = _factors(_sdr(df, n_reps)) - 1
+    q = 4 / n_reps * d @ d.T
+
+    np.testing.assert_allclose(np.diag(q), np.repeat(np.array(sizes) > 1, sizes), atol=1e-12)
+    in_stratum = s[:, None] == np.arange(len(sizes))
+    np.testing.assert_allclose(q @ in_stratum, 0.0, atol=1e-10)
