@@ -84,8 +84,9 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   skipped, every area and indicator had an MSE and CV of 0 and an interval equal to the
   estimate, as if it had no error. `mse`, `cv`, `lci` and `uci` are now `None` in
   `prediction` and null in `to_polars("predictions")` and `compare(by="area")`;
-  `compare()` gives null for `mean_cv` and `max_cv`. Code that does arithmetic on these
-  fields after `n_reps=0` needs to handle `None`. Estimates are unchanged.
+  `compare()` gives null for `mean_cv`, `max_cv` and `n_cv_above`. Code that does
+  arithmetic on these fields after `n_reps=0` needs to handle `None`. Estimates are
+  unchanged.
 - **The MSE of `ebp` under `transformation="boxcox"` includes the uncertainty in lambda**:
   each bootstrap replicate re-estimates it, where it was taken as known. The MSE of bounded
   indicators usually rises by up to 4%, more with few small areas (15% for a poverty gap

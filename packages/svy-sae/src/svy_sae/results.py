@@ -672,8 +672,8 @@ def compare(
 
     Information criteria are given only when the likelihoods are comparable: the same
     data on the same scale, the same method and, under REML, the same fixed effects.
-    CVs are in absolute value; mean_cv and max_cv are null for a fit without an MSE,
-    as ebp(n_reps=0).
+    CVs are in absolute value; mean_cv, max_cv and n_cv_above are null for a fit
+    without an MSE, as ebp(n_reps=0).
 
     Parameters
     ----------
@@ -809,7 +809,7 @@ def _compare_fits(fits, labels, multi, cv_max) -> pl.DataFrame:
                     row[name] = tests[name]
             row["mean_cv"] = float(cvs.mean()) if cvs.size else None
             row["max_cv"] = float(cvs.max()) if cvs.size else None
-            row["n_cv_above"] = int((cvs > cv_max).sum())
+            row["n_cv_above"] = int((cvs > cv_max).sum()) if cvs.size else None
             row["n_findings"] = n_findings
             rows.append(row)
     columns = list(dict.fromkeys(k for r in rows for k in r))

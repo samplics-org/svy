@@ -75,7 +75,7 @@ def test_json_round_trip_keeps_them_missing(fit):
 
 def test_compare_has_no_cv_summary(fit):
     table = compare(fit)
-    for name in ("mean_cv", "max_cv"):
+    for name in ("mean_cv", "max_cv", "n_cv_above"):
         assert table[name].null_count() == table.height == 2, name
 
 
