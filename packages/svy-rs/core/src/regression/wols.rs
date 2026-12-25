@@ -6,6 +6,7 @@ use crate::regression::error::{RResult, RegressionError};
 use polars::prelude::*;
 
 use crate::estimation::calib_sweep::CalibSweep;
+use crate::estimation::se_from_variance;
 
 use crate::estimation::taylor::{
     build_taylor_design, taylor_covariance_apply_in, taylor_variance_in,
@@ -271,7 +272,7 @@ pub(crate) fn influence_se(
             active,
         )?;
 
-        ses.push(var.max(0.0).sqrt());
+        ses.push(se_from_variance(var));
     }
 
     Ok(ses)

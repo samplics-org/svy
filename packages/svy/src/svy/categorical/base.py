@@ -1392,8 +1392,10 @@ def _cell_limits(
     p = np.where(valid, est, 0.5)
     scale = np.where(valid, se / (p * (1.0 - p)), 0.0)
     logit = np.where(valid, np.log(p / (1.0 - p)), 0.0)
-    lci = np.where(valid, 1.0 / (1.0 + np.exp(-(logit - t_crit * scale))), est)
-    uci = np.where(valid, 1.0 / (1.0 + np.exp(-(logit + t_crit * scale))), est)
+    # A zero SE gives the estimate itself; an undefined one gives no limits.
+    other = np.where(np.isnan(se), np.nan, est)
+    lci = np.where(valid, 1.0 / (1.0 + np.exp(-(logit - t_crit * scale))), other)
+    uci = np.where(valid, 1.0 / (1.0 + np.exp(-(logit + t_crit * scale))), other)
     return lci, uci
 
 
