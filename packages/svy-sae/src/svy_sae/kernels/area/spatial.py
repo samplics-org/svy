@@ -1,6 +1,6 @@
 """Fay-Herriot with SAR area effects: V = sigma_u^2 [(I - rho W)'(I - rho W)]^-1 + diag(D).
 
-- V is never formed: V^-1 by Woodbury through M = (I - rho W)'(I - rho W) / sigma_u^2 + D^-1.
+- V is never formed: V^-1 = B'K^-1 B with B = I - rho W and K = sigma_u^2 I + B D B'.
 - log|I - rho W| from the eigenvalues of W (Ord 1975), which are complex when W is not.
 """
 
@@ -32,49 +32,49 @@ def _bucket(m: int) -> int:
     return -(-m // _AREA_STEP) * _AREA_STEP
 
 
-def _factor(params, D, WW, S):
-    """Cholesky of M; (I - rho W)'(I - rho W) = I - rho (W + W') + rho^2 W'W."""
-    sigma_u2, rho = jnp.exp(2 * params[0]), jnp.tanh(params[1])
-    inv_s2 = 1.0 / sigma_u2
-    idx = jnp.arange(D.shape[0])
-    M = (rho**2 * WW - rho * S) * inv_s2
-    M = M.at[idx, idx].add(inv_s2 + 1.0 / D)
-    return jnp.linalg.cholesky(M)
+#: At rho = 1 a row-standardized W makes I - rho W singular. This close, the REML likelihood is
+#: within about 1e-8 of its limit, and so are its rounding errors, which grow as 1 / (1 - rho).
+_RHO_MAX = 1 - 1e-8
 
 
-def _vi(L, D, Z):
-    DZ = Z / D[:, None]
-    return DZ - jsl.cho_solve((L, True), DZ) / D[:, None]
+def _components(params):
+    """sigma_u^2 and rho, both kept off the limits where K becomes singular."""
+    return jnp.exp(2 * jnp.clip(params[0], -10, 10)), _RHO_MAX * jnp.tanh(params[1])
 
 
-def _log_det_V(params, L, D, lam_re, lam_im, w):
-    sigma_u2, rho = jnp.exp(2 * params[0]), jnp.tanh(params[1])
+def _fixed(X, y, D, W, lam_re, lam_im, w, cmask):
+    """`_loss`'s arguments after the parameters: its products with W do not depend on them."""
+    Z = jnp.column_stack([X, y])
+    WD = W * D
+    return Z, W @ Z, D, WD + WD.T, WD @ W.T, lam_re, lam_im, w, cmask
+
+
+def _log_det_V(sigma_u2, rho, L, D, lam_re, lam_im, w):
     log_det_B = 0.5 * jnp.sum(jnp.log((1 - rho * lam_re) ** 2 + (rho * lam_im) ** 2))
-    log_det = (
-        jnp.sum(jnp.log(D))
-        + 2 * jnp.sum(jnp.log(jnp.diag(L)))
-        + D.shape[0] * jnp.log(sigma_u2)
-        - 2 * log_det_B
-    )
+    log_det = 2 * jnp.sum(jnp.log(jnp.diag(L))) - 2 * log_det_B
     # Padded areas have no neighbours, so each is a separate V = sigma_u^2 + D.
     return log_det - jnp.sum((1 - w) * jnp.log(sigma_u2 + D))
 
 
-def _solve(params, X, y, D, WW, S, cmask):
+def _solve(sigma_u2, rho, Z, WZ, D, S, WDW, cmask):
     """GLS pieces; padded areas carry X = 0 and y = 0, so they add nothing."""
-    L = _factor(params, D, WW, S)
-    Vi_Xy = _vi(L, D, jnp.column_stack([X, y]))
-    Vi_X, Vi_y = Vi_Xy[:, :-1], Vi_Xy[:, -1]
-    XtViX = X.T @ Vi_X + jnp.diag(jnp.where(cmask, 0.0, 1.0))
+    idx = jnp.arange(D.shape[0])
+    # B D B' = D - rho (W D + D W') + rho^2 W D W'.
+    L = jnp.linalg.cholesky((rho**2 * WDW - rho * S).at[idx, idx].add(sigma_u2 + D))
+    # V^-1 from D^-1 by subtraction would cancel along the intercept as rho -> 1.
+    white = jsl.solve_triangular(L, Z - rho * WZ, lower=True)
+    white_X, white_y = white[:, :-1], white[:, -1]
+    XtViX = white_X.T @ white_X + jnp.diag(jnp.where(cmask, 0.0, 1.0))
     L_x = jnp.linalg.cholesky(XtViX)
-    beta = jsl.cho_solve((L_x, True), X.T @ Vi_y)
-    return L, L_x, beta, Vi_y - Vi_X @ beta
+    beta = jsl.cho_solve((L_x, True), white_X.T @ white_y)
+    return L, L_x, beta, white_y - white_X @ beta  # the residual is L^-1 B (y - X beta)
 
 
-def _loss(params, X, y, D, WW, S, lam_re, lam_im, w, cmask, reml):
-    L, L_x, beta, Vi_r = _solve(params, X, y, D, WW, S, cmask)
-    quad = (y - X @ beta) @ Vi_r
-    log_det_V = _log_det_V(params, L, D, lam_re, lam_im, w)
+def _loss(params, Z, WZ, D, S, WDW, lam_re, lam_im, w, cmask, reml):
+    sigma_u2, rho = _components(params)
+    L, L_x, _, resid = _solve(sigma_u2, rho, Z, WZ, D, S, WDW, cmask)
+    quad = resid @ resid
+    log_det_V = _log_det_V(sigma_u2, rho, L, D, lam_re, lam_im, w)
     n, p = jnp.sum(w), jnp.sum(cmask)
     if reml:
         log_det_A = 2.0 * jnp.sum(jnp.log(jnp.diag(L_x)))
@@ -82,16 +82,21 @@ def _loss(params, X, y, D, WW, S, lam_re, lam_im, w, cmask, reml):
     return 0.5 * (n * jnp.log(2 * jnp.pi) + log_det_V + quad)
 
 
-def _posterior_var(params, D, WW, S):
-    """Var(theta | y) per area: M is the precision of the area effects given y."""
-    L = _factor(params, D, WW, S)
+def _posterior_var(params, D, W):
+    """Var(theta | y) per area: the inverse of B'B / sigma_u^2 + D^-1, the precision given y."""
+    sigma_u2, rho = _components(params)
+    B = jnp.eye(D.shape[0]) - rho * W
+    L = jnp.linalg.cholesky(B.T @ B / sigma_u2 + jnp.diag(1 / D))
     return jnp.diag(jsl.cho_solve((L, True), jnp.eye(D.shape[0])))
 
 
-def _gls(params, X, y, D, WW, S, cmask):
-    _, L_x, beta, Vi_r = _solve(params, X, y, D, WW, S, cmask)
+def _gls(params, W, fixed):
+    Z, WZ, D, S, WDW, *_, cmask = fixed
+    sigma_u2, rho = _components(params)
+    L, L_x, beta, resid = _solve(sigma_u2, rho, Z, WZ, D, S, WDW, cmask)
+    Kinv_r = jsl.solve_triangular(L, resid, trans=1, lower=True)
     # G V^-1 = I - D V^-1, so the area effects need no G.
-    pred = y - D * Vi_r
+    pred = Z[:, -1] - D * (Kinv_r - rho * (W.T @ Kinv_r))
     beta_cov = jsl.cho_solve((L_x, True), jnp.eye(L_x.shape[0]))
     return beta, beta_cov, pred
 
@@ -101,9 +106,9 @@ def _gls(params, X, y, D, WW, S, cmask):
 _STARTS = np.column_stack([np.zeros(5), np.linspace(-1, 1, 5) * np.arctanh(0.999)])
 
 
-def _fit_core(X, y, D, WW, S, lam_re, lam_im, w, cmask, tol, max_iter, reml):
+def _fit_core(fixed, w, tol, max_iter, reml):
     """The best of the restarted BFGS runs from `_STARTS`, and whether it converged."""
-    args = (X, y, D, WW, S, lam_re, lam_im, w, cmask, reml)
+    args = (*fixed, reml)
 
     def run(start):
         return minimize_restarted(_loss, start, args, jnp.sum(w), tol, max_iter)
@@ -115,25 +120,25 @@ def _fit_core(X, y, D, WW, S, lam_re, lam_im, w, cmask, tol, max_iter, reml):
 
 
 @partial(jax.jit, static_argnames=("reml",))
-def _fit_jit(X, y, D, WW, S, lam_re, lam_im, w, cmask, tol, max_iter, reml):
-    structure = (D, WW, S, lam_re, lam_im, w, cmask)
-    x, converged = _fit_core(X, y, *structure, tol, max_iter, reml)
-    beta, beta_cov, pred = _gls(x, X, y, D, WW, S, cmask)
-    # Covariance of (log sigma_u, atanh rho) from the observed information.
-    cov_params = jnp.linalg.inv(hessian(_loss)(x, X, y, *structure, reml))
-    pred_var = _posterior_var(x, D, WW, S)
-    ml_loglik = -_loss(x, X, y, *structure, False)
+def _fit_jit(X, y, D, W, lam_re, lam_im, w, cmask, tol, max_iter, reml):
+    fixed = _fixed(X, y, D, W, lam_re, lam_im, w, cmask)
+    x, converged = _fit_core(fixed, w, tol, max_iter, reml)
+    beta, beta_cov, pred = _gls(x, W, fixed)
+    # Covariance of (log sigma_u, atanh rho) from the observed information. At a limit the
+    # likelihood is flat in that parameter; the pseudo-inverse keeps the other one's variance.
+    cov_params = jnp.linalg.pinv(hessian(_loss)(x, *fixed, reml), hermitian=True)
+    pred_var = _posterior_var(x, D, W)
+    ml_loglik = -_loss(x, *fixed, False)
     return x, converged, beta, beta_cov, pred, pred_var, cov_params, ml_loglik
 
 
 def prepare_sar_W(W) -> dict:
-    """Precompute W'W, W + W' and eigenvalues of W once so fits/bootstraps reuse them."""
+    """Pad W and compute its eigenvalues once so fits/bootstraps reuse them."""
     m = W.shape[0]
     mb = _bucket(m)
     lam = np.linalg.eigvals(W)
     return dict(
-        WW=pad(W.T @ W, (mb, mb)),
-        S=pad(W + W.T, (mb, mb)),
+        W=pad(W, (mb, mb)),
         lam_re=pad(lam.real, (mb,)),
         lam_im=pad(lam.imag, (mb,)),
         mb=mb,
@@ -149,8 +154,7 @@ def _padded(X, y, D, W, prepared_W=None):
             X=pad(X, (mb, pb)),
             y=pad(y, (mb,)),
             D=pad(D, (mb,), fill=1.0),
-            WW=w_info["WW"],
-            S=w_info["S"],
+            W=w_info["W"],
             lam_re=w_info["lam_re"],
             lam_im=w_info["lam_im"],
             w=pad(np.ones(m), (mb,)),
@@ -167,10 +171,11 @@ def fit_sar(X, y, D, W, method="REML", tol=1e-5, max_iter=100, prepared_W=None):
     x, converged, beta, beta_cov, pred, pred_var, cov_params, ml_loglik = _fit_jit(
         **arrs, tol=tol, max_iter=max_iter, reml=method.upper() == "REML"
     )
+    sigma_u2, rho = _components(x)
     return dict(
         converged=bool(converged),
-        sigma_u2=float(np.exp(2 * x[0])),
-        rho=float(np.tanh(x[1])),
+        sigma_u2=float(sigma_u2),
+        rho=float(rho),
         params=np.asarray(x),
         cov_params=np.asarray(cov_params),
         beta=np.asarray(beta)[:p],
@@ -276,15 +281,15 @@ def _simulate(params, key, data, options):
 
 
 def _refit(y, data, options):
-    X, D, WW, S, cmask = (data[k] for k in ("X", "D", "WW", "S", "cmask"))
-    structure = (D, WW, S, data["lam_re"], data["lam_im"], data["w"], cmask)
-    x, converged = _fit_core(X, y, *structure, data["tol"], data["max_iter"], options.reml)
-    beta, _, pred = _gls(x, X, y, D, WW, S, cmask)
-    s2 = None if options.kind == "none" else _posterior_var(x, D, WW, S)
+    D, W, w = data["D"], data["W"], data["w"]
+    fixed = _fixed(data["X"], y, D, W, data["lam_re"], data["lam_im"], w, data["cmask"])
+    x, converged = _fit_core(fixed, w, data["tol"], data["max_iter"], options.reml)
+    beta, _, pred = _gls(x, W, fixed)
+    s2 = None if options.kind == "none" else _posterior_var(x, D, W)
     # Dropped by the compiler unless a second level uses it.
-    rho = jnp.clip(jnp.tanh(x[1]), -1 + _RHO_GAP, 1 - _RHO_GAP)
-    B_inv = jnp.linalg.inv(jnp.eye(D.shape[0]) - rho * data["W"])
-    refitted = beta, jnp.exp(2 * x[0]), B_inv
+    sigma_u2, rho = _components(x)
+    rho = jnp.clip(rho, -1 + _RHO_GAP, 1 - _RHO_GAP)
+    refitted = beta, sigma_u2, jnp.linalg.inv(jnp.eye(D.shape[0]) - rho * W)
     return reported_estimate(pred, s2, y, data, options), converged, refitted
 
 
@@ -320,7 +325,6 @@ def mse_bootstrap_sar(
     mb = data["w"].shape[0]
     bench, direct, arrays = benchmark_arrays(benchmark, mb, lambda a: pad(np.asarray(a), (mb,)))
     data |= dict(rows=data["w"] > 0, y_scale=y_scale, tol=tol, max_iter=max_iter, **arrays)
-    data["W"] = pad(W, (mb, mb))
     beta = pad(fit["beta"], (data["X"].shape[1],))
     B_inv = pad(np.linalg.inv(np.eye(m) - fit["rho"] * W), (mb, mb))
     mse, n_failed, *_ = bootstrap_mse(

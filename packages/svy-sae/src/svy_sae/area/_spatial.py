@@ -30,6 +30,7 @@ from svy_sae.area._scale import (
     _to_original_scale,
 )
 from svy_sae.kernels.area.spatial import (
+    _RHO_GAP,
     fit_sar,
     mse_bootstrap_sar,
     mse_sar,
@@ -252,7 +253,10 @@ def fit(
             name="rho_spatial",
             kind="correlation",
             est=rho,
-            se=float((1 - rho**2) * np.sqrt(cov[1, 1])) if cov[1, 1] > 0 else None,
+            # None at the limit, where the likelihood is not flat in rho.
+            se=float((1 - rho**2) * np.sqrt(cov[1, 1]))
+            if cov[1, 1] > 0 and abs(rho) < 1 - _RHO_GAP
+            else None,
         ),
     ]
 
