@@ -5,6 +5,7 @@ use pyo3::prelude::*;
 mod categorical;
 mod errors;
 mod estimation;
+mod imputation;
 mod regression;
 mod sampling;
 mod weighting;
@@ -69,6 +70,30 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(
         estimation::taylor_api::weighted_quantile_at,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::taylor_api::taylor_mean_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::taylor_api::taylor_total_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::taylor_api::taylor_ratio_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::taylor_api::taylor_prop_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::taylor_api::taylor_factor_total_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::taylor_api::taylor_quantile_batch,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(
@@ -155,5 +180,8 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sampling::select_pps_rs, m)?)?;
     m.add_function(wrap_pyfunction!(sampling::select_srs_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(sampling::select_pps_batch_rs, m)?)?;
+    m.add_class::<imputation::ImputerKernel>()?;
+    m.add_class::<imputation::LinearizedVariance>()?;
+    m.add_function(wrap_pyfunction!(imputation::impute_batch_rs, m)?)?;
     Ok(())
 }

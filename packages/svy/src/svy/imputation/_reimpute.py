@@ -86,6 +86,40 @@ class Reimputation:
                 short.append(y)
         return list(values.values()), short
 
+    def under_all(
+        self, columns: Sequence[str], *, redraw: bool
+    ) -> Iterator[tuple[list[pl.Series], list[str]]]:
+        """Yield each replicate's completed variables and lost names, batching unchained ones."""
+        if not columns:
+            return
+        rep_w = np.ascontiguousarray(
+            self._data.select(columns).cast(pl.Float64).to_numpy().T, dtype=np.float64
+        )
+        seen: set[str] = set()
+        batched: dict[str, tuple[list[pl.Series], list[bool]]] = {}
+        for imputer in self.imputers:
+            y = imputer.record.y
+            if not any(name in seen for name in imputer.record._inputs):
+                batched[y] = imputer.replicate_batch(rep_w, redraw=redraw)
+            seen.add(y)
+
+        for r in range(len(columns)):
+            values: dict[str, pl.Series] = {}
+            short: list[str] = []
+            for imputer in self.imputers:
+                y = imputer.record.y
+                if y in batched:
+                    cols, lost_flags = batched[y]
+                    values[y] = cols[r]
+                    if lost_flags[r]:
+                        short.append(y)
+                else:
+                    data = self._data.with_columns(values.values())
+                    values[y], lost = imputer.replicate(rep_w[r], data, redraw=redraw)
+                    if lost:
+                        short.append(y)
+            yield list(values.values()), short
+
     def weight(self, column: str) -> pl.Series:
         return self._data.get_column(column)
 
@@ -119,8 +153,11 @@ class Replicates:
 
     def __iter__(self) -> Iterator[Sample]:
         self._lost = {}
-        for column in self._columns:
-            values, lost = self._reimputation.under(column, redraw=self.rep._redraws)
+        for column, (values, lost) in zip(
+            self._columns,
+            self._reimputation.under_all(self._columns, redraw=self.rep._redraws),
+            strict=True,
+        ):
             for y in lost:
                 self._lost[y] = self._lost.get(y, 0) + 1
             run = copy.copy(self._view)

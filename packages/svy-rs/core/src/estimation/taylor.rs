@@ -1429,16 +1429,19 @@ impl TaylorDesign {
 
     /// The domain's rows ([`row_mask`]) when a stratified singleton rule depends on which strata it
     /// reaches; `None` otherwise, and when calibrated (nonzero scores outside the domain, as in R).
+    pub(crate) fn needs_domain_rows(&self) -> bool {
+        (self.sm_enum != SingletonMethod::None || self.domain_rule)
+            && self.strata_indices.is_some()
+            && self.calib.is_none()
+    }
+
     pub(crate) fn domain_rows(
         &self,
         n: usize,
         rows: Option<&BooleanChunked>,
         domain: Option<&BooleanChunked>,
     ) -> Option<Vec<bool>> {
-        let needed = (self.sm_enum != SingletonMethod::None || self.domain_rule)
-            && self.strata_indices.is_some()
-            && self.calib.is_none();
-        needed.then(|| row_mask(n, rows, domain))
+        self.needs_domain_rows().then(|| row_mask(n, rows, domain))
     }
 }
 

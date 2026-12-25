@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
-from itertools import pairwise
 from typing import Any, NamedTuple
 
 import numpy as np
 import polars as pl
+import svy_rs as rs
 
 from svy.core.imputed import DONOR_METHODS, IMPUTE, Imputed
 from svy.core.terms import Cat, Cross, Ord
@@ -16,8 +16,6 @@ from svy.errors import Code, DataError
 
 
 _CODE = "__svy_code__"
-#: Share of the full-sample information under which a replicate does not determine a coefficient.
-_NO_INFORMATION = 1e-9
 
 
 class _Rows(NamedTuple):
@@ -37,14 +35,29 @@ class Imputer:
     """
 
     def __init__(
-        self, record: Imputed, data: pl.DataFrame, y: pl.Series, weight: np.ndarray
+        self,
+        record: Imputed,
+        data: pl.DataFrame,
+        y: pl.Series,
+        weight: np.ndarray,
+        *,
+        scope: pl.Series | None = None,
+        seed: int | None = None,
+        bayesian_bootstrap: bool = False,
     ) -> None:
         self.record = record
-        draw = data.get_column(str(record.draw))
-        self._scope = np.flatnonzero(draw.is_not_null().to_numpy())
-        self._draw = draw.gather(self._scope).to_numpy()
+        if scope is None:
+            draw_col = data.get_column(str(record.draw))
+            self._scope = np.flatnonzero(draw_col.is_not_null().to_numpy())
+            explicit_draw: np.ndarray | None = (
+                draw_col.gather(self._scope).cast(pl.Float64).to_numpy()
+            )
+        else:
+            self._scope = np.flatnonzero(scope.to_numpy())
+            explicit_draw = None
+
         self._taker = data.get_column(str(record.y_flag)).gather(self._scope).to_numpy()
-        w = weight[self._scope]
+        w = np.ascontiguousarray(weight[self._scope], dtype=np.float64)
         self._donor = ~self._taker & (w > 0)
         self._y = y
 
@@ -52,7 +65,12 @@ class Imputer:
         # Categories have no mean to move, only donors to draw.
         self._numeric = y.dtype.is_numeric() or y.dtype == pl.Boolean
         observed = y.gather(self._scope)
-        self._order = observed.rank("dense").fill_null(0).to_numpy()
+        # Numeric non-donor methods sort directly by float value in Rust, skipping dense ranking.
+        self._order = (
+            np.zeros(len(observed), dtype=np.int64)
+            if self._numeric and not self._from_donors
+            else observed.rank("dense").fill_null(0).to_numpy().astype(np.int64, copy=False)
+        )
         self._number = (
             observed.cast(pl.Float64).to_numpy() if self._numeric else np.zeros(len(observed))
         )
@@ -61,16 +79,162 @@ class Imputer:
         self._levels: dict[str, pl.DataFrame] = {}
         self._cells: pl.DataFrame | None = None
         self._learn(inputs)
-        self._rows = self._arranged(inputs)
-        self._basis, self._rank, self._coef = self._model(w)
-        self._fitted = self._applied(self._rows)
-        self._source = np.arange(len(self._scope))
-        self._value, self._noise = np.zeros((2, len(self._scope)))
-        if record.method == "pmm":
-            self._match(w)
-        else:
-            self._impute(w)
+        x, cell = self._arranged_inputs(inputs)
+        n_cells = 1 if self._cells is None else self._cells.height
+        self._n_cells = n_cells
+        self._w = w
+        self._cell = cell
+        self._init_kernel(
+            x,
+            cell,
+            w,
+            explicit_draw=explicit_draw,
+            seed=seed,
+            bayesian_bootstrap=bayesian_bootstrap,
+        )
+
+    def _init_kernel(
+        self,
+        x: np.ndarray,
+        cell: np.ndarray,
+        w: np.ndarray,
+        *,
+        explicit_draw: np.ndarray | None = None,
+        seed: int | None = None,
+        bayesian_bootstrap: bool = False,
+    ) -> None:
+        try:
+            if seed is not None:
+                kernel = rs.ImputerKernel.from_seed(
+                    str(self.record.method),
+                    bool(self.record.add_residual),
+                    int(self.record.n_donors or 0),
+                    self._numeric,
+                    x,
+                    self._number,
+                    self._order,
+                    cell,
+                    self._n_cells,
+                    self._taker,
+                    w,
+                    int(seed),
+                    bayesian_bootstrap,
+                )
+            else:
+                assert explicit_draw is not None
+                kernel = rs.ImputerKernel(
+                    str(self.record.method),
+                    bool(self.record.add_residual),
+                    int(self.record.n_donors or 0),
+                    self._numeric,
+                    x,
+                    self._number,
+                    self._order,
+                    cell,
+                    self._n_cells,
+                    self._taker,
+                    w,
+                    explicit_draw,
+                )
+        except rs.KernelValueError as err:
+            if getattr(err, "code", None) == "IMPUTATION_NO_DONORS" and hasattr(err, "cell"):
+                raise self._undetermined(int(err.cell), int(err.takers)) from None
+            raise
+
+        self._kernel = kernel
+        self._draw = kernel.draw
+        self._rows = _Rows(x, kernel.donors, kernel.donor_cell, kernel.takers, kernel.taker_cell)
+        self._basis, self._rank, self._coef = kernel.basis, kernel.rank, kernel.coef
+        self._fitted = (kernel.z, kernel.residual)
+        self._source, self._value, self._noise = kernel.source, kernel.value, kernel.noise
         self.column = self._completed(self._value, self._source, as_donors=self._from_donors)
+
+    def __getstate__(self) -> dict[str, Any]:
+        # Rebuild the Rust kernel from the raw inputs on unpickle instead of serializing it.
+        state = {
+            k: v
+            for k, v in self.__dict__.items()
+            if k
+            not in (
+                "_kernel",
+                "_rows",
+                "_basis",
+                "_rank",
+                "_coef",
+                "_fitted",
+                "_source",
+                "_value",
+                "_noise",
+                "column",
+            )
+        }
+        state["_x"] = self._rows.x
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        x = state.pop("_x")
+        self.__dict__.update(state)
+        self._init_kernel(x, self._cell, self._w, explicit_draw=self._draw)
+
+    @classmethod
+    def batch(
+        cls,
+        record: Imputed,
+        data: pl.DataFrame,
+        y: pl.Series,
+        weight: np.ndarray,
+        *,
+        scope: pl.Series,
+        n_imputations: int,
+        seed: int,
+    ) -> list[pl.Series]:
+        """Run ``n_imputations`` Bayesian-bootstrap imputations in parallel on shared inputs."""
+        inst = cls.__new__(cls)
+        inst.record = record
+        inst._scope = np.flatnonzero(scope.to_numpy())
+        inst._taker = data.get_column(str(record.y_flag)).gather(inst._scope).to_numpy()
+        w = np.ascontiguousarray(weight[inst._scope], dtype=np.float64)
+        inst._donor = ~inst._taker & (w > 0)
+        inst._y = y
+        inst._from_donors = record.method in DONOR_METHODS
+        inst._numeric = y.dtype.is_numeric() or y.dtype == pl.Boolean
+        observed = y.gather(inst._scope)
+        inst._order = (
+            np.zeros(len(observed), dtype=np.int64)
+            if inst._numeric and not inst._from_donors
+            else observed.rank("dense").fill_null(0).to_numpy().astype(np.int64, copy=False)
+        )
+        inst._number = (
+            observed.cast(pl.Float64).to_numpy() if inst._numeric else np.zeros(len(observed))
+        )
+        inputs = data.select(record._inputs)[inst._scope] if record._inputs else None
+        inst._levels = {}
+        inst._cells = None
+        inst._learn(inputs)
+        x, cell = inst._arranged_inputs(inputs)
+        n_cells = 1 if inst._cells is None else inst._cells.height
+        try:
+            vals, src, as_donors = rs.impute_batch_rs(
+                str(record.method),
+                bool(record.add_residual),
+                int(record.n_donors or 0),
+                inst._numeric,
+                x,
+                inst._number,
+                inst._order,
+                cell,
+                n_cells,
+                inst._taker,
+                w,
+                n_imputations,
+                int(seed),
+            )
+        except rs.KernelValueError as err:
+            if getattr(err, "code", None) == "IMPUTATION_NO_DONORS" and hasattr(err, "cell"):
+                raise inst._undetermined(int(err.cell), int(err.takers)) from None
+            raise
+        takers = np.flatnonzero(inst._taker & (cell >= 0))
+        return inst._completed_batch(vals, src, takers, as_donors=as_donors)
 
     # ── The inputs as numbers ──────────────────────────────────────────────
 
@@ -108,8 +272,8 @@ class Imputer:
         if new.height:
             raise self._no_donors([_place(row) for row in new.iter_rows(named=True)])
 
-    def _arranged(self, inputs: pl.DataFrame | None) -> _Rows:
-        """The model's columns and the cells; rows of a level or cell without donors are left out."""
+    def _arranged_inputs(self, inputs: pl.DataFrame | None) -> tuple[np.ndarray, np.ndarray]:
+        """The model's design matrix and integer cell codes (-1 for unseen cells or levels)."""
         n = len(self._scope)
         x, cell = [] if self.record.method == "ratio" else [np.ones(n)], np.zeros(n, np.int64)
         if inputs is not None:
@@ -119,10 +283,9 @@ class Imputer:
             for code in codes.values():
                 cell = np.where(code < 0, -1, cell)
             x += [c for term in self.record.x for c in self._columns(term, inputs, codes)]
-        donors = np.flatnonzero(self._donor & (cell >= 0))
-        donors = donors[np.lexsort((self._order[donors], cell[donors]))]
-        takers = np.flatnonzero(self._taker & (cell >= 0))
-        return _Rows(np.column_stack(x), donors, cell[donors], takers, cell[takers])
+        return np.ascontiguousarray(np.column_stack(x), dtype=np.float64), cell.astype(
+            np.int64, copy=False
+        )
 
     def _columns(
         self, term: Any, inputs: pl.DataFrame, codes: dict[str, np.ndarray]
@@ -134,80 +297,6 @@ class Imputer:
             return [a * b for a in left for b in right]
         code = codes[term.name]
         return [(code == i).astype(float) for i in range(1, self._levels[term.name].height)]
-
-    # ── The model of each cell ─────────────────────────────────────────────
-
-    def _model(self, w: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Each cell's weighted least squares, or ratio of weighted totals.
-
-        The first array turns the columns of x into ones whose full-sample
-        information is the identity, so a replicate's stays well conditioned;
-        the second is how many of these each cell has.
-        """
-        n_cells = 1 if self._cells is None else self._cells.height
-        k = self._rows.x.shape[1]
-        basis, rank, coef = (
-            np.zeros((n_cells, k, k)),
-            np.zeros(n_cells, int),
-            np.zeros((n_cells, k)),
-        )
-        if not self._numeric:
-            return basis, rank, coef
-        rows = self._rows
-        ends = np.searchsorted(rows.donor_cell, np.arange(n_cells + 1))
-        by_cell = np.argsort(rows.taker_cell, kind="stable")
-        taker_ends = np.searchsorted(rows.taker_cell[by_cell], np.arange(n_cells + 1))
-        for c in range(n_cells):
-            donors = rows.donors[ends[c] : ends[c + 1]]
-            takers = rows.takers[by_cell[taker_ends[c] : taker_ends[c + 1]]]
-            if not donors.size:
-                continue
-            x, y, root = rows.x[donors], self._number[donors], np.sqrt(w[donors])
-            if self.record.method == "ratio":
-                total = root**2 @ x[:, 0]
-                if total > 0:
-                    basis[c], rank[c], coef[c] = 1 / total, 1, root**2 @ y / total
-                elif takers.size:
-                    raise self._undetermined(c, len(takers))
-                continue
-            scale = np.abs(x).max(axis=0)
-            scale[scale == 0] = 1.0
-            u, s, vt = np.linalg.svd(root[:, None] * x / scale, full_matrices=False)
-            r = int((s > s[0] * max(x.shape) * np.finfo(float).eps).sum())
-            wanted = rows.x[takers] / scale
-            off = np.abs(wanted - wanted @ vt[:r].T @ vt[:r]).max(axis=1)
-            unknown = int((off > 1e-7 * np.abs(wanted).max(axis=1)).sum())
-            if unknown:
-                raise self._undetermined(c, unknown)
-            basis[c, :, :r] = vt[:r].T / s[:r] / scale[:, None]
-            rank[c] = r
-            coef[c] = basis[c, :, :r] @ (u[:, :r].T @ (root * y))
-        return basis, rank, coef
-
-    def _applied(self, rows: _Rows) -> tuple[np.ndarray, np.ndarray]:
-        """The donors' x in the basis of their cell, and their residuals."""
-        x = rows.x[rows.donors]
-        axes = np.moveaxis(self._basis, 2, 0)
-        z = np.column_stack([_predicted(x, axis, rows.donor_cell) for axis in axes])
-        return z, self._number[rows.donors] - _predicted(x, self._coef, rows.donor_cell)
-
-    def _refitted(self, rows: _Rows, w: np.ndarray, moved: bool) -> tuple[np.ndarray, np.ndarray]:
-        """The coefficients under the donors' weights ``w``, and the cells these do not determine.
-
-        What a cell's donors no longer determine stays as in the full sample.
-        """
-        z, residual = self._applied(rows) if moved else self._fitted
-        score = np.ones_like(z) if self.record.method == "ratio" else z
-        weighted = w[:, None] * np.column_stack([z, residual])
-        ends = np.searchsorted(rows.donor_cell, np.arange(len(self._coef) + 1))
-        sums = np.stack([score[a:b].T @ weighted[a:b] for a, b in pairwise(ends)])
-        gram, right = sums[:, :, :-1], sums[:, :, -1]
-        info, axes = np.linalg.eigh(gram)
-        kept = info > _NO_INFORMATION
-        along = np.einsum("cji,cj->ci", axes, right) / np.where(kept, info, np.inf)
-        step = np.einsum("cij,cj->ci", axes, along)
-        coef = self._coef + np.einsum("cij,cj->ci", self._basis, step)
-        return coef, kept.sum(axis=1) < self._rank
 
     def _undetermined(self, cell: int, takers: int) -> DataError:
         place = "" if self._cells is None else f" with {_place(self._cells.row(cell, named=True))}"
@@ -234,77 +323,87 @@ class Imputer:
             hint="Group levels, so that each has respondents, or leave these rows out with where=.",
         )
 
-    # ── The values ─────────────────────────────────────────────────────────
+    # ── Replicates and output columns ──────────────────────────────────────
 
-    def _impute(self, w: np.ndarray) -> None:
-        """The values the sample's weights give."""
-        x, d, donor_cell, t, cell = self._rows
-        expected = _predicted(x[t], self._coef, cell)
-        if self._from_donors:
-            self._source[t] = d[_drawn(w[d], donor_cell, self._draw[t], cell)]
-            self._value[t] = self._number[self._source[t]]
-            self._noise[t] = self._value[t] - expected
-            return
-        if self.record.add_residual:
-            residual = self._fitted[1]
-            order, at = _ranked_draw(residual, w[d], donor_cell, self._draw[t], cell)
-            self._noise[t] = residual[order][at]
-        self._value[t] = expected + self._noise[t]
-
-    def _match(self, w: np.ndarray) -> None:
-        """Give each taker the value of one of the donors whose predictions are closest to its own.
-
-        Both predictions use the weights ``w``, redrawn for each imputation. Predicting the donors
-        with the full sample's model instead counts its uncertainty twice, as the draw has it too.
-        """
-        x, d, donor_cell, t, cell = self._rows
-        predicted = _predicted(x[d], self._coef, donor_cell)
-        wanted = _predicted(x[t], self._coef, cell)
-        order = np.lexsort((predicted, donor_cell))
-        predicted, d = predicted[order], d[order]
-        first, end = np.zeros((2, len(t)), int)
-        for c in np.unique(cell):
-            a, b = np.searchsorted(donor_cell, [c, c + 1])
-            here = cell == c
-            near = _nearest(predicted[a:b], wanted[here], int(self.record.n_donors or 1))
-            first[here], end[here] = a + near[0], a + near[1]
-        self._source[t] = d[_drawn_between(w[d], first, end, self._draw[t])]
+    def draw_column(self, name: str) -> pl.Series:
+        """Full-length draw column, null outside the rows in scope."""
+        out = np.zeros(len(self._y), dtype=np.float64)
+        out[self._scope] = self._draw
+        in_scope = np.zeros(len(self._y), dtype=bool)
+        in_scope[self._scope] = True
+        return (
+            pl.DataFrame({"draw": out, "keep": in_scope})
+            .select(pl.when("keep").then("draw").alias(name))
+            .to_series()
+        )
 
     def replicate(
         self, weight: np.ndarray, data: pl.DataFrame | None = None, *, redraw: bool
     ) -> tuple[pl.Series, bool]:
-        """The completed variable under ``weight``, and whether some rows lost their donors.
-
-        ``data`` is given when an input is itself imputed, with its values in
-        this replicate. With ``redraw``, a random imputation reads the donors'
-        distribution under ``weight`` at each row's own random number; without,
-        a numeric value moves as its expectation does (Rao 1996). Rows without
-        donors keep their value.
-        """
-        w = weight[self._scope]
-        moved = data is not None
-        rows = self._rows
-        if moved:
-            rows = self._arranged(data.select(self.record._inputs)[self._scope])
-        x, d, donor_cell, t, cell = rows
-        source, value = self._source.copy(), self._value.copy()
-        lost = np.ones(len(w), bool)
-
-        if self._from_donors and redraw:
-            at = _drawn(w[d], donor_cell, self._draw[t], cell)
-            source[t] = np.where(at >= 0, d[at], source[t])
-            lost[t] = at < 0
+        """The completed variable under ``weight``, and whether some rows lost their donors."""
+        w = np.ascontiguousarray(weight[self._scope], dtype=np.float64)
+        if data is not None:
+            moved_x, moved_cell = self._arranged_inputs(
+                data.select(self.record._inputs)[self._scope]
+            )
+            value, source, as_donors, lost = self._kernel.reimpute_one(
+                w, redraw, moved_x, moved_cell
+            )
         else:
-            coef, short = self._refitted(rows, w[d], moved)
-            noise = self._noise[t]
-            if self.record.add_residual and redraw:
-                residual = self._number[d] - _predicted(x[d], coef, donor_cell)
-                order, at = _ranked_draw(residual, w[d], donor_cell, self._draw[t], cell)
-                noise = np.where(at >= 0, residual[order][at], noise)
-            value[t] = _predicted(x[t], coef, cell) + noise
-            lost[t] = short[cell]
-        column = self._completed(value, source, as_donors=self._from_donors and redraw)
-        return column, bool((lost & self._taker & (w > 0)).any())
+            value, source, as_donors, lost = self._kernel.reimpute_one(w, redraw)
+        return self._completed(value, source, as_donors=as_donors), lost
+
+    def replicate_batch(
+        self, weights_2d: np.ndarray, *, redraw: bool
+    ) -> tuple[list[pl.Series], list[bool]]:
+        """Completed variable under each row of ``weights_2d`` ``(n_reps, n_rows)`` in parallel."""
+        w_scope = np.ascontiguousarray(weights_2d[:, self._scope], dtype=np.float64)
+        vals, src, as_donors, lost = self._kernel.reimpute_batch(w_scope, redraw)
+        return self._completed_batch(vals, src, self._rows.takers, as_donors=as_donors), lost
+
+    def _completed_batch(
+        self,
+        vals: np.ndarray | None,
+        src: np.ndarray | None,
+        takers: np.ndarray,
+        *,
+        as_donors: bool,
+    ) -> list[pl.Series]:
+        """Materialize a batch of taker-only outputs into full-length Polars series."""
+        taker_global = self._scope[takers]
+        n_rows = len(self._y)
+        if as_donors:
+            assert src is not None
+            base_idx = np.arange(n_rows, dtype=np.int64)
+            out_cols: list[pl.Series] = []
+            for r in range(src.shape[0]):
+                at = base_idx.copy()
+                at[taker_global] = self._scope[src[r]]
+                out_cols.append(self._y.gather(at))
+            return out_cols
+        assert vals is not None
+        y_f64 = self._y.cast(pl.Float64)
+        taker_mask = np.zeros(n_rows, dtype=bool)
+        taker_mask[taker_global] = True
+        has_outer_nulls = bool((self._y.is_null().to_numpy() & ~taker_mask).any())
+        if not has_outer_nulls:
+            base = y_f64.to_numpy()
+            out_cols = []
+            for r in range(vals.shape[0]):
+                arr = base.copy()
+                arr[taker_global] = vals[r]
+                out_cols.append(pl.Series(self._y.name, arr))
+            return out_cols
+        out_cols = []
+        for r in range(vals.shape[0]):
+            arr = np.zeros(n_rows, dtype=np.float64)
+            arr[taker_global] = vals[r]
+            out_cols.append(
+                pl.DataFrame({"y": y_f64, "value": arr, "taker": taker_mask})
+                .select(pl.when("taker").then("value").otherwise("y").alias(self._y.name))
+                .to_series()
+            )
+        return out_cols
 
     def _completed(self, value: np.ndarray, source: np.ndarray, *, as_donors: bool) -> pl.Series:
         """``y`` with the values, or the values of the source rows, on the flagged rows."""
@@ -343,50 +442,3 @@ def _codes(values: pl.DataFrame, table: pl.DataFrame) -> np.ndarray:
 
 def _place(row: dict[str, Any]) -> str:
     return ", ".join(f"{c}={v}" for c, v in row.items() if c != _CODE)
-
-
-def _predicted(x: np.ndarray, coef: np.ndarray, cell: np.ndarray) -> np.ndarray:
-    return (x * coef[cell]).sum(axis=1)
-
-
-def _drawn(w: np.ndarray, cell: np.ndarray, u: np.ndarray, taker_cell: np.ndarray) -> np.ndarray:
-    """The position of the donor at the share ``u`` of the weight of the cell; -1 if it has none."""
-    first = np.searchsorted(cell, taker_cell)
-    end = np.searchsorted(cell, taker_cell, side="right")
-    return _drawn_between(w, first, end, u)
-
-
-def _drawn_between(w: np.ndarray, first: np.ndarray, end: np.ndarray, u: np.ndarray) -> np.ndarray:
-    """The position at the share ``u`` of the weight from ``first`` to ``end``, -1 without any."""
-    w = np.maximum(w, 0.0)
-    total = np.concatenate([[0.0], np.cumsum(w)])
-    at = np.searchsorted(total[1:], total[first] + u * (total[end] - total[first]), side="right")
-    weighted = np.maximum.accumulate(np.where(w > 0, np.arange(len(w)), -1))
-    last = np.concatenate([[-1], weighted])[end]
-    return np.where(last >= first, np.minimum(at, last), -1)
-
-
-def _nearest(value: np.ndarray, wanted: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Where the ``k`` values closest to each wanted one start and end among the sorted ``value``.
-
-    Values as close as the last of them are in too, so ties do not depend on the row order.
-    """
-    k = min(k, len(value))
-    first, last = np.zeros(len(wanted), int), np.full(len(wanted), len(value) - k)
-    while (first < last).any():
-        mid = (first + last) // 2
-        after = value[np.minimum(mid + k, len(value) - 1)]
-        higher = (first < last) & (wanted - value[mid] > after - wanted)
-        first, last = np.where(higher, mid + 1, first), np.where(higher, last, mid)
-    reach = np.maximum(wanted - value[first], value[first + k - 1] - wanted)
-    reach += 1e-12 * np.maximum(np.abs(wanted), np.abs(value).max())  # rounding
-    start = np.searchsorted(value, wanted - reach)
-    return start, np.searchsorted(value, wanted + reach, side="right")
-
-
-def _ranked_draw(
-    value: np.ndarray, w: np.ndarray, cell: np.ndarray, u: np.ndarray, taker_cell: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """An order of the donors by value within their cell, and each taker's position in it."""
-    order = np.lexsort((value, cell))
-    return order, _drawn(w[order], cell[order], u, taker_cell)

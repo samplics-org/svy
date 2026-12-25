@@ -527,7 +527,7 @@ SHARE_OF_A = {"w": 0.5, "r1": 1.0, "r2": 0.25, "r3": 0.8}
 
 @pytest.fixture
 def drawn():
-    sample = svy.Sample(DRAWN, SMALL_DESIGN).imputation.impute("c", method="hotdeck", rng=24)
+    sample = svy.Sample(DRAWN, SMALL_DESIGN).imputation.impute("c", method="hotdeck", rng=0)
     draws = sample.data["__svy_draw_c"].to_numpy()[4:]
     x, g = (DRAWN[v].to_numpy()[4:] for v in ("x", "g"))
     in_b = {r: draws >= share for r, share in SHARE_OF_A.items()}

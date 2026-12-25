@@ -19,6 +19,7 @@ use crate::estimation::taylor::{
 };
 
 mod assoc;
+mod batch;
 mod common;
 mod mean;
 mod prop;
@@ -28,6 +29,7 @@ mod scores;
 mod total;
 
 pub use assoc::*;
+pub use batch::*;
 pub use common::parse_srs_ref;
 use common::*;
 pub use mean::*;
