@@ -116,11 +116,11 @@ class Imputation:
         they were imputed. The analyses then take the name ``y``, and their
         standard errors include the uncertainty of the imputation:
 
-        * With one imputation, ``sample.estimation`` takes it with
-          ``method="replication"`` and imputes again under each replicate weight.
-        * With several, ``sample.estimation``, ``sample.glm`` and
-          ``sample.categorical`` take it, with or without replicate weights. They
-          run once per imputation and combine the results with Rubin's rules.
+        * With one imputation, ``sample.estimation``, ``sample.glm`` and
+          ``sample.categorical`` take it with ``method="replication"`` and impute
+          again under each replicate weight.
+        * With several, they take it with or without replicate weights. They run
+          once per imputation and combine the results with Rubin's rules.
 
         Everything is weighted by the design's weight, so impute once the weights
         are final.

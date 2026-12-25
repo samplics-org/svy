@@ -207,7 +207,7 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
     mean_h0: Number = 0.0
     alternative: Literal["two-sided", "less", "greater"] = "two-sided"
     alpha: float = 0.05
-    variance: str = "Taylor"  # or the replicate method; "... + MI" when imputations are combined
+    variance: str = "Taylor"  # or the replicate method; "+ MI" or "+ imputation" if imputed
     where: str | None = None
     by: tuple[str, ...] | None = None
     estimates: list[TTestEst] = []

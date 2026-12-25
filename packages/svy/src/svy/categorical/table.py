@@ -158,7 +158,7 @@ class Table:
     col_levels: Sequence[Category] | None
     share_of: Literal["total", "row", "col"]  # what each cell is a share of
     units: Literal["proportion", "percent", "count"]
-    variance: str  # "Taylor", or the replicate method; "... + MI" when imputations are combined
+    variance: str  # "Taylor", or the replicate method; "+ MI" or "+ imputation" if imputed
     _frozen: bool
     _decimals: int | dict[str, int] | None
     _print_width: int | None

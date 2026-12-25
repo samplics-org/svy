@@ -18,17 +18,15 @@ import msgspec
 import numpy as np
 
 from svy.core.data_prep import extract_where_cols
-from svy.core.design import Design
 from svy.core.enumerations import PopParam
 from svy.core.imputed import Imputed
-from svy.core.repwgts import RepWgts
 from svy.core.result_list import ResultList
 from svy.core.variance_method import normalize_variance_method
-from svy.errors import Code, EstimationError, EstimationWarning
+from svy.errors import Code, EstimationError
 from svy.errors._findings import merge_findings
 from svy.estimation.association import _fisher_ci
 from svy.estimation.estimate import Estimate, ParamEst, as_df, row_order
-from svy.imputation._reimpute import Reimputation
+from svy.imputation._reimpute import Replicates, needs_replication
 from svy.imputation._rubin import pool, pooled_df
 from svy.imputation._runs import (
     Held,
@@ -251,7 +249,7 @@ def _reimputed(
     """The ordinary replicate estimate, its variance from imputing again in each replicate."""
     sample = est._sample
     if normalize_variance_method(given.get("method", "taylor")) == "taylor":
-        raise _needs_replication(used, where)
+        raise needs_replication(used, where=where, error=EstimationError)
     held = Held()
     (view,) = views(sample, used, held)
     full = fn(view.estimation, **given)
@@ -262,30 +260,25 @@ def _reimputed(
         if w.code != Code.PROP_CI_BOUNDARY or not (all_rows or w.var in names):
             sample.warn(w)
 
-    reimputation = Reimputation(sample, used, where=where)
-    rep = cast(RepWgts, sample._design.rep_wgts)
-    if not rep._redraws:
-        _check_moves(fn.__name__, given, used, reimputation.records, domains, where)
+    linear = fn.__name__ in ("mean", "total", "ratio") and not given.get("as_factor")
+    replicates = Replicates(
+        sample,
+        view,
+        used,
+        linear=names - domains if linear else (),
+        where=where,
+        error=EstimationError,
+    )
     several = isinstance(full, ResultList)
     members = list(full) if several else [full]
-    theta = [np.empty((rep.n_reps, len(m.estimates))) for m in members]
-    short: dict[str, int] = {}
-    given = {**given, "method": "taylor"}
-    data = view._data
-    for g, column in enumerate(sample.rep_columns):
-        values, lost = reimputation.under(column, redraw=rep._redraws)
-        for y in lost:
-            short[y] = short.get(y, 0) + 1
-        run = copy.copy(view)
-        run._warnings = Held()
-        run._design = Design(wgt=column)
-        run._internal_design = dict.fromkeys(view._internal_design)
-        run._data = data.with_columns(v for v in values if v.name in names)
+    theta: list[list[np.ndarray]] = [[] for _ in members]
+    # A replicate can bring into the domain a row that the full sample leaves out for a missing value.
+    given = {**given, "method": "taylor", "drop_nulls": True}
+    for run in replicates:
         result = fn(run.estimation, **given)
         for t, m, r in zip(theta, members, result if several else [result], strict=True):
-            t[g] = _at_rows(m, r)
-    for y, count in short.items():
-        sample.warn(_donors_lost(y, count, rep.n_reps, where))
+            t.append(_at_rows(m, r))
+    replicates.report(sample)
 
     def with_imputation(m: Estimate, t: np.ndarray) -> Estimate:
         m.metadata = sample._metadata
@@ -295,13 +288,12 @@ def _reimputed(
         m.variance = f"{m.variance} + imputation"
         m.findings = [f for f in m.findings if f.code != Code.PROP_CI_BOUNDARY]
         est_ = np.array([p.est for p in m.estimates])
-        center = est_ if rep.variance_center == "estimate" else t.mean(axis=0)
-        cov = (t - center).T @ (np.array(rep.coefficients())[:, None] * (t - center))
+        cov = replicates.covariance(est_, t)
         df = np.array([np.nan if p.df is None else p.df for p in m.estimates])
         _fill(est, m, m.estimates, est_, cov, df, [p.n for p in m.estimates])
         return m
 
-    out = [with_imputation(m, t) for m, t in zip(members, theta)]
+    out = [with_imputation(m, np.array(t)) for m, t in zip(members, theta)]
     return ResultList(out) if several else out[0]
 
 
@@ -323,61 +315,6 @@ def _at_rows(full: Estimate, replicate: Estimate) -> np.ndarray:
         else:
             out[j] = r.est
     return out
-
-
-def _needs_replication(used: Sequence[Imputed], where: str) -> EstimationError:
-    names = ", ".join(repr(r.y) for r in used)
-    return EstimationError.ValueError(
-        title="Imputed variables need replicate weights",
-        detail=f"{names} was imputed by svy. The variance then comes from imputing again under "
-        "each replicate weight, which method='taylor' does not do.",
-        code=Code.IMPUTATION_NEEDS_REPLICATION,
-        where=where,
-        param="method",
-        hint='Pass method="replication"; sample.weighting.create_bs_wgts() makes replicate '
-        "weights. Or call impute() with n_imputations=5, which needs none. To take the imputed "
-        f"values as observed, name {used[0].y_imputed[0]!r}: the standard errors are then too "
-        "small.",
-    )
-
-
-def _check_moves(
-    name: str,
-    given: dict[str, Any],
-    used: Sequence[Imputed],
-    chain: Sequence[Imputed],
-    domains: set[str],
-    where: str,
-) -> None:
-    """With a jackknife, a random imputation can only move with its expected value."""
-    drawn = [r for r in chain if r._stochastic]
-    names = {r.y for r in used}
-    linear = name in ("mean", "total", "ratio") and not given.get("as_factor")
-    behind = {c for r in chain for c in r._inputs}
-    bad = [r.y for r in drawn if not linear or r.y in domains | behind or r.y not in names]
-    if bad:
-        raise EstimationError.not_applicable(
-            where=where,
-            method=name,
-            reason=f"{', '.join(map(repr, bad))} was imputed at random; with jackknife weights "
-            "its imputation is only accounted for in a mean, a total or a ratio of it, not as a "
-            "domain, a category or a quantile",
-            hint="Use bootstrap weights: sample.weighting.create_bs_wgts().",
-        )
-
-
-def _donors_lost(y: str, count: int, n_reps: int, where: str) -> EstimationWarning:
-    return EstimationWarning(
-        code=Code.IMPUTATION_DONORS_LOST,
-        title="Replicates without respondents to impute from",
-        detail=f"In {count} of the {n_reps} replicates, some missing values of {y!r} had no "
-        "respondent left with a positive weight in their cell, or for a level of x. They kept "
-        "their full-sample value, so the variance may be too small.",
-        where=where,
-        var=y,
-        got=count,
-        hint="Impute with fewer or larger cells.",
-    )
 
 
 def _intervals(

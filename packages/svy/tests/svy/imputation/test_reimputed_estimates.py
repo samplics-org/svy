@@ -417,13 +417,20 @@ ANALYSES = {
 }
 
 
-@pytest.mark.parametrize("where", ANALYSES)
-def test_other_analyses_refuse_it(where):
+@pytest.mark.parametrize("where", ["GLM.continuous", "Sample.categorical.tabulate"])
+def test_other_analyses_refuse_taylor(where):
     data = DATA.with_columns(bin=(pl.col("x") > 8).cast(pl.Int8))
     sample = _sample("bootstrap", data).imputation.impute("y", **IMPUTERS["mean"])
-    with pytest.raises(DataError, match="name the completed column, 'y_imp'") as err:
+    with pytest.raises(DataError, match="name 'y_imp'") as err:
         ANALYSES[where](sample)
-    assert (err.value.code, err.value.where) == ("IMPUTATION_NOT_COMBINED", where)
+    assert (err.value.code, err.value.where) == ("IMPUTATION_NEEDS_REPLICATION", where)
+
+
+@pytest.mark.parametrize("where", ["GLM.binary", "Sample.categorical.ttest"])
+def test_other_analyses_take_it_with_replicate_weights(where):
+    data = DATA.with_columns(bin=(pl.col("x") > 8).cast(pl.Int8))
+    sample = _sample("bootstrap", data).imputation.impute("y", **IMPUTERS["mean"])
+    assert ANALYSES[where](sample).variance == "Bootstrap + imputation"
 
 
 CHANGES = {

@@ -408,7 +408,19 @@ def refuse_imputed(sample: Sample, names: Iterable[str | None], *, where: str) -
     """Raise when an analysis that ignores the imputation variance uses an imputed variable."""
     names = set(names)
     used = [r for r in sample._imputation if r.y in names]
-    refuse_repeatable(used, where=where)
+    if own := [r for r in used if r._repeatable]:
+        columns = ", ".join(repr(r.y_imputed[0]) for r in own)
+        raise DataError.ValueError(
+            title="Analysis not available for imputed variables",
+            detail=f"{', '.join(repr(r.y) for r in own)} was imputed by svy, and this analysis "
+            "does not account for that yet.",
+            code=Code.IMPUTATION_NOT_COMBINED,
+            where=where,
+            got=[r.y for r in own],
+            hint="sample.estimation, sample.glm and sample.categorical do, with replicate weights. "
+            f"To take the imputed values as observed, name the completed column, {columns}: the "
+            "standard errors are then too small.",
+        )
     if used:
         raise DataError.ValueError(
             title="Analysis not available for imputed variables",
@@ -419,23 +431,4 @@ def refuse_imputed(sample: Sample, names: Iterable[str | None], *, where: str) -
             got=sorted(r.y for r in used),
             hint="sample.estimation, sample.glm and sample.categorical combine them. Elsewhere, run "
             "the analysis on each imputation's column and combine the results yourself.",
-        )
-
-
-def refuse_repeatable(used: Iterable[Imputed], *, where: str) -> None:
-    """Raise when an analysis cannot repeat the imputation of a variable svy imputed."""
-    own = [r for r in used if r._repeatable]
-    if own:
-        columns = ", ".join(repr(r.y_imputed[0]) for r in own)
-        raise DataError.ValueError(
-            title="Analysis not available for imputed variables",
-            detail=f"{', '.join(repr(r.y) for r in own)} was imputed by svy, and this analysis "
-            "does not account for that yet.",
-            code=Code.IMPUTATION_NOT_COMBINED,
-            where=where,
-            got=[r.y for r in own],
-            hint="sample.estimation does, with replicate weights. Imputed with n_imputations=5, the "
-            "variable can be used in sample.estimation, sample.glm and sample.categorical, with or "
-            "without them. To take the imputed values as observed, name the completed column, "
-            f"{columns}: the standard errors are then too small.",
         )

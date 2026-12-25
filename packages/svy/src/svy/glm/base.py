@@ -5,9 +5,11 @@ GLM fitting for complex survey data.
 
 from __future__ import annotations
 
+import functools
 import logging
 import math
 
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Sequence
 
@@ -133,6 +135,98 @@ class _ModelFrame:
     feature_names: list[str]
     term_info: dict[str, Any]
     term_labels: dict[str, str]
+    refits: Refits | None  # set when the replicates impute again
+
+
+@dataclass(frozen=True, eq=False)
+class Refits:
+    """The kernel's frame under each replicate weight, its imputed values imputed again."""
+
+    runs: Iterable[Sample]
+    rows: Callable[[Sample], tuple[PreparedData, pl.DataFrame, str | None]]
+    steps: tuple[list[pl.Expr], ...]  # as ``eng_steps``, without the design columns
+    known: pl.Expr  # False on a level that the full sample does not fit
+    w_f: str
+    dom_col: str | None
+
+    def __iter__(self) -> Iterator[pl.DataFrame]:
+        select, *rest = self.steps
+        for run in self.runs:
+            prep, df, dom_col = self.rows(run)
+            w = pl.when(self.known).then(pl.col(prep.weight_col).cast(pl.Float64)).otherwise(0.0)
+            design = [w.alias(self.w_f)]
+            if self.dom_col is not None:
+                in_domain = pl.lit(True) if dom_col is None else pl.col(dom_col)
+                design.append(in_domain.alias(self.dom_col))
+            data = df.select(select + design)
+            for exprs in rest:
+                data = data.with_columns(exprs)
+            yield data
+
+
+def _replicate_fits(
+    kernel: Callable[[pl.DataFrame, list[str]], list[Any]],
+    data: pl.DataFrame,
+    weights: list[str],
+    refits: Refits | None,
+) -> list[Any]:
+    """What ``kernel`` fits under each replicate weight of ``data``, or on each of ``refits``."""
+    if refits is None:
+        return kernel(data, weights)
+    return [kernel(frame, [refits.w_f])[0] for frame in refits]
+
+
+def _prepared_rows(
+    sample: Sample,
+    *,
+    y: str,
+    x_cols: list[str],
+    other_cols: list[str],
+    where: WhereArg,
+    drop_nulls: bool,
+    y_numeric: bool,
+    caller: str,
+) -> tuple[PreparedData, pl.DataFrame, str | None]:
+    """The rows a fit reads, and the column that marks its domain, if it has one."""
+    # prepare_data handles: materialise, column selection, missing values,
+    # weight casting, singleton filter, and correct strata/psu resolution
+    # (including singleton variance columns when present).
+    # Covariates go through null_zero_cols: rows with missing values are
+    # KEPT with zeroed weights (main + replicate) so the design structure
+    # (PSUs in stratum centering, df) is preserved — matching R svyglm —
+    # instead of physically dropped. With apply_where=False, `where` only
+    # scopes the null check and comes back as a mask (prep.where_col),
+    # evaluated before y is cast to Float64.
+    prep = prepare_data(
+        sample,
+        y=y,
+        extra_cols=x_cols + other_cols,
+        null_zero_cols=x_cols,
+        where=where,
+        apply_where=False,
+        drop_nulls=drop_nulls,
+        cast_y_float=y_numeric,
+        factor_y=not y_numeric,
+        select_columns=True,
+        caller=caller,
+    )
+    df = prep.df
+    # We don't pass `where` to prepare_data because the GLM engine needs
+    # the full design rows in the dataframe (the Rust side does the
+    # domain restriction itself, so the strata/PSU structure and the df
+    # stay those of the full design). The predicate becomes a Boolean
+    # column the engine takes as its domain mask.
+    dom_col = prep.where_col
+    # Rows with a missing covariate or response are out of the domain too
+    # (they already carry a zero weight): the singleton rules count a
+    # domain's rows whatever their weight, as R's subset() does.
+    if prep.domain_col is not None and prep.domain_col in df.columns:
+        present = pl.col(prep.domain_col).cast(pl.Utf8) == str(prep.domain_val)
+        if dom_col is not None:
+            present = present & pl.col(dom_col)
+        dom_col = "__where_domain__"
+        df = df.with_columns(present.alias(dom_col))
+    return prep, df, dom_col
 
 
 def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels, *, caller: str) -> Any:
@@ -522,10 +616,12 @@ class GLM:
 
     __getattr__ = guided_getattr("GLM", "sample.glm")
 
-    __slots__ = ("_sample",)
+    __slots__ = ("_replicates", "_sample")
 
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
+        # The sample under each replicate weight, when its fits impute a variable again.
+        self._replicates: Iterable[Sample] | None = None
 
     def __repr__(self) -> str:
         return (
@@ -1131,20 +1227,25 @@ class GLM:
         if rep_wgts is not None and rep_cols:
             # (beta, separation, error) per replicate; older svy-rs fits one at a time.
             if hasattr(rs, "fit_glm_reps_rs"):
-                rep_fits = rs.fit_glm_reps_rs(
-                    y_name=y,
-                    x_names=feature_names,
-                    rep_weight_names=rep_f,
-                    data=eng_df,
-                    stratum_name=s_f,
-                    psu_name=p_f,
-                    offset_name=off_f,
-                    where_col=dom_col,
-                    family=fam_str,
-                    link=link_str,
-                    theta=theta,
-                    tol=tol,
-                    max_iter=max_iter,
+                rep_fits = _replicate_fits(
+                    lambda data, weights: rs.fit_glm_reps_rs(
+                        y_name=y,
+                        x_names=feature_names,
+                        rep_weight_names=weights,
+                        data=data,
+                        stratum_name=s_f if mf.refits is None else None,
+                        psu_name=p_f if mf.refits is None else None,
+                        offset_name=off_f,
+                        where_col=dom_col,
+                        family=fam_str,
+                        link=link_str,
+                        theta=theta,
+                        tol=tol,
+                        max_iter=max_iter,
+                    ),
+                    eng_df,
+                    rep_f,
+                    mf.refits,
                 )
             else:
                 rep_fits = []
@@ -1360,51 +1461,15 @@ class GLM:
             if isinstance(_pop_col, str):
                 pop_cols = [_pop_col]
 
-        # ── Centralised data preparation ─────────────────────────────────
-        # prepare_data handles: materialise, column selection, missing values,
-        # weight casting, singleton filter, and correct strata/psu resolution
-        # (including singleton variance columns when present).
-        # Covariates go through null_zero_cols: rows with missing values are
-        # KEPT with zeroed weights (main + replicate) so the design structure
-        # (PSUs in stratum centering, df) is preserved — matching R svyglm —
-        # instead of physically dropped. With apply_where=False, `where` only
-        # scopes the null check and comes back as a mask (prep.where_col),
-        # evaluated before y is cast to Float64.
-        prep = prepare_data(
-            self._sample,
-            y=y,
-            extra_cols=x_cols + rep_cols + pop_cols + offset_cols,
-            null_zero_cols=x_cols,
-            where=where,
-            apply_where=False,
-            drop_nulls=drop_nulls,
-            cast_y_float=y_numeric,
-            factor_y=not y_numeric,
-            select_columns=True,
-            caller=caller,
+        rows = functools.partial(
+            _prepared_rows, y=y, x_cols=x_cols, where=where, y_numeric=y_numeric, caller=caller
         )
-
-        df = prep.df
+        prep, df, dom_col = rows(
+            self._sample, other_cols=rep_cols + pop_cols + offset_cols, drop_nulls=drop_nulls
+        )
         w_col = prep.weight_col
         s_col = prep.strata_col
         p_col = prep.psu_col
-
-        # ── Materialise the where predicate as a boolean domain column ───
-        # We don't pass `where` to prepare_data because the GLM engine needs
-        # the full design rows in the dataframe (the Rust side does the
-        # domain restriction itself, so the strata/PSU structure and the df
-        # stay those of the full design). The predicate becomes a Boolean
-        # column the engine takes as its domain mask.
-        dom_col = prep.where_col
-        # Rows with a missing covariate or response are out of the domain too
-        # (they already carry a zero weight): the singleton rules count a
-        # domain's rows whatever their weight, as R's subset() does.
-        if prep.domain_col is not None and prep.domain_col in df.columns:
-            present = pl.col(prep.domain_col).cast(pl.Utf8) == str(prep.domain_val)
-            if dom_col is not None:
-                present = present & pl.col(dom_col)
-            dom_col = "__where_domain__"
-            df = df.with_columns(present.alias(dom_col))
 
         # Drop rows with INVALID weights (null / non-finite / negative) —
         # unconditionally: prepare_data always provides a weight column,
@@ -1639,11 +1704,10 @@ class GLM:
         off_f = "__svy_glm_offset__" if offset and offset in df.columns else None
         rep_f = [f"__svy_glm_rep{i}__" for i in range(len(rep_cols))]
 
-        final_selects = (
-            [pl.col(y).cast(pl.Float64) if y_numeric else pl.col(y)]
-            + feature_exprs
-            + [pl.col(w_col).cast(pl.Float64).alias(w_f)]
-        )
+        model = [pl.col(y).cast(pl.Float64) if y_numeric else pl.col(y), *feature_exprs]
+        if offset and off_f:
+            model.append(pl.col(offset).cast(pl.Float64).alias(off_f))
+        final_selects = [*model, pl.col(w_col).cast(pl.Float64).alias(w_f)]
         if s_col and s_f:
             final_selects.append(pl.col(s_col).alias(s_f))
         if p_col and p_f:
@@ -1652,8 +1716,6 @@ class GLM:
             final_selects.append(pl.col(dom_col))
         if fpc_name and fpc_name in df.columns:
             final_selects.append(pl.col(fpc_name))
-        if offset and off_f:
-            final_selects.append(pl.col(offset).cast(pl.Float64).alias(off_f))
         for rc, rf in zip(rep_cols, rep_f):
             final_selects.append(pl.col(rc).cast(pl.Float64).alias(rf))
         _already = {y, dom_col, fpc_name}
@@ -1688,6 +1750,23 @@ class GLM:
         fills = [pl.col(c).fill_null(0.0) for c in _dense_cols]
         eng_df = eng_df.with_columns(fills)
 
+        refits = None
+        if self._replicates is not None:
+            levels = [
+                pl.col(var).is_in(info["levels"])
+                for var, info in term_info.items()
+                if info["type"] == "categorical"
+            ]
+            refits = Refits(
+                runs=self._replicates,
+                # A replicate can bring into the domain a row left out for a missing value.
+                rows=functools.partial(rows, other_cols=offset_cols, drop_nulls=True),
+                steps=(model, fills),
+                known=pl.all_horizontal(pl.lit(True), *levels),
+                w_f=w_f,
+                dom_col=dom_col,
+            )
+
         return _ModelFrame(
             prep=prep,
             df=df,
@@ -1709,6 +1788,7 @@ class GLM:
             feature_names=feature_names,
             term_info=term_info,
             term_labels=term_labels,
+            refits=refits,
         )
 
     def _replicate_cov(

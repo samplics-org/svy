@@ -222,6 +222,11 @@ SHARED = {
     "reserved_columns": (dict(where="w", cols=["__svy_x"]), ValueError, "RESERVED_COLUMN"),
     "data_rows_changed": (dict(where="w", n_old=3, n_new=4), ValueError, "DATA_ROWS_CHANGED"),
     "no_rep_wgts": (dict(where="w"), ValueError, "REP_WGTS_MISSING"),
+    "_imputed_needs_replication": (
+        dict(where="w", names=["y"], y_imputed="y_imp"),
+        ValueError,
+        "IMPUTATION_NEEDS_REPLICATION",
+    ),
     "invalid_rep_prefix": (dict(where="w", got=""), ValueError, "REP_WGTS_PREFIX_INVALID"),
     "unknown_rep_prefix": (
         dict(where="w", got="q", known={"r": ("w", 4)}),
