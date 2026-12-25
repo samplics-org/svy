@@ -12,12 +12,14 @@ use pyo3_polars::PyDataFrame;
 use crate::errors::to_py_err;
 use crate::estimation::into_contiguous;
 use svy_core::estimation::calib_sweep::make_calib;
+use svy_core::estimation::taylor::SvyQuantileMethod;
 use svy_core::imputation::ImputerMethod;
 use svy_core::imputation::error::ImputationError;
 use svy_core::imputation::imputer::ImputerState;
 use svy_core::imputation::linearize::{
     DonorCellInfo, LinearizedAccumulator, StatisticSpec, donor_cells,
 };
+use svy_core::imputation::reimpute_est::{ImputerRef, ReimputeEstKind, reimpute_estimate};
 
 type ReimputeOneOutput = (Py<PyArray1<f64>>, Py<PyArray1<i64>>, bool, bool);
 type ReimputeBatchOutput = (
@@ -40,7 +42,7 @@ fn imputation_err(e: &ImputationError) -> PyErr {
     err
 }
 
-fn to_vec_1d<T: Element + Copy>(arr: PyReadonlyArray1<'_, T>) -> Vec<T> {
+pub(crate) fn to_vec_1d<T: Element + Copy>(arr: PyReadonlyArray1<'_, T>) -> Vec<T> {
     arr.as_slice()
         .map(|s| s.to_vec())
         .unwrap_or_else(|_| arr.as_array().iter().copied().collect())
@@ -342,7 +344,10 @@ pub(crate) fn impute_batch_rs(
     Ok((vals, src, out.as_donors))
 }
 
-fn to_usize_vec(arr: PyReadonlyArray1<'_, i64>, name: &'static str) -> PyResult<Vec<usize>> {
+pub(crate) fn to_usize_vec(
+    arr: PyReadonlyArray1<'_, i64>,
+    name: &'static str,
+) -> PyResult<Vec<usize>> {
     let raw = to_vec_1d(arr);
     raw.into_iter()
         .map(|v| {
@@ -681,4 +686,176 @@ impl LinearizedVariance {
         })
         .map_err(|e| imputation_err(&e))
     }
+}
+
+type ReimputeEstOutput = (Py<PyArray2<f64>>, Vec<bool>, Vec<bool>, Vec<bool>);
+
+/// Fused replicate reimputation + point estimation in one parallel Rust pass.
+#[pyfunction]
+#[pyo3(signature = (
+    kind,
+    n_groups,
+    group_base,
+    in_domain,
+    rep_weights,
+    redraw,
+    y_f64=None,
+    y_codes=None,
+    x_f64=None,
+    y_kernel=None,
+    y_scope=None,
+    x_kernel=None,
+    x_scope=None,
+    g_kernel=None,
+    g_scope=None,
+    same_yx=false,
+    same_yg=false,
+    n_levels=0,
+    probs=None,
+    quantile_method=None,
+    full_n=None,
+))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn reimpute_estimate_rs(
+    py: Python<'_>,
+    kind: &str,
+    n_groups: usize,
+    group_base: PyReadonlyArray1<'_, i64>,
+    in_domain: PyReadonlyArray1<'_, bool>,
+    rep_weights: PyReadonlyArray2<'_, f64>,
+    redraw: bool,
+    y_f64: Option<PyReadonlyArray1<'_, f64>>,
+    y_codes: Option<PyReadonlyArray1<'_, i64>>,
+    x_f64: Option<PyReadonlyArray1<'_, f64>>,
+    y_kernel: Option<&ImputerKernel>,
+    y_scope: Option<PyReadonlyArray1<'_, i64>>,
+    x_kernel: Option<&ImputerKernel>,
+    x_scope: Option<PyReadonlyArray1<'_, i64>>,
+    g_kernel: Option<&ImputerKernel>,
+    g_scope: Option<PyReadonlyArray1<'_, i64>>,
+    same_yx: bool,
+    same_yg: bool,
+    n_levels: usize,
+    probs: Option<Vec<f64>>,
+    quantile_method: Option<&str>,
+    full_n: Option<Vec<f64>>,
+) -> PyResult<ReimputeEstOutput> {
+    let est_kind = match kind {
+        "mean" => ReimputeEstKind::Mean,
+        "total" => ReimputeEstKind::Total,
+        "ratio" => ReimputeEstKind::Ratio,
+        "prop" => ReimputeEstKind::Prop { n_levels },
+        "factor_total" => ReimputeEstKind::FactorTotal { n_levels },
+        "quantile" => {
+            let p = probs.ok_or_else(|| {
+                imputation_err(&ImputationError::InvalidParam {
+                    name: "probs",
+                    detail: "required for quantile".into(),
+                })
+            })?;
+            let qm = quantile_method
+                .map(SvyQuantileMethod::parse)
+                .transpose()
+                .map_err(|e| to_py_err(&e))?
+                .unwrap_or(SvyQuantileMethod::Higher);
+            ReimputeEstKind::Quantile {
+                probs: p,
+                method: qm,
+            }
+        }
+        "cov" => {
+            let fn_vec = full_n.ok_or_else(|| {
+                imputation_err(&ImputationError::InvalidParam {
+                    name: "full_n",
+                    detail: "required for cov".into(),
+                })
+            })?;
+            ReimputeEstKind::Cov { full_n: fn_vec }
+        }
+        "corr" => ReimputeEstKind::Corr,
+        other => {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "kind",
+                detail: format!("unknown reimpute estimate kind '{other}'"),
+            }));
+        }
+    };
+
+    let grp = to_vec_1d(group_base);
+    let dom = to_vec_1d(in_domain);
+    let rw = rep_weights.as_array().to_owned();
+    let yf = y_f64.map(to_vec_1d);
+    let yc = y_codes.map(to_vec_1d);
+    let xf = x_f64.map(to_vec_1d);
+
+    let y_pair = match (y_kernel, y_scope) {
+        (Some(k), Some(s)) => Some((Arc::clone(&k.inner), to_usize_vec(s, "y_scope")?)),
+        (None, None) => None,
+        _ => {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "y_kernel",
+                detail: "provide both y_kernel and y_scope".into(),
+            }));
+        }
+    };
+    let x_pair = match (x_kernel, x_scope) {
+        (Some(k), Some(s)) => Some((Arc::clone(&k.inner), to_usize_vec(s, "x_scope")?)),
+        (None, None) => None,
+        _ => {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "x_kernel",
+                detail: "provide both x_kernel and x_scope".into(),
+            }));
+        }
+    };
+    let g_pair = match (g_kernel, g_scope) {
+        (Some(k), Some(s)) => Some((Arc::clone(&k.inner), to_usize_vec(s, "g_scope")?)),
+        (None, None) => None,
+        _ => {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "g_kernel",
+                detail: "provide both g_kernel and g_scope".into(),
+            }));
+        }
+    };
+
+    let out = py
+        .detach(|| {
+            let yr = y_pair.as_ref().map(|(st, sc)| ImputerRef {
+                state: st,
+                scope: sc,
+            });
+            let xr = x_pair.as_ref().map(|(st, sc)| ImputerRef {
+                state: st,
+                scope: sc,
+            });
+            let gr = g_pair.as_ref().map(|(st, sc)| ImputerRef {
+                state: st,
+                scope: sc,
+            });
+            reimpute_estimate(
+                &est_kind,
+                n_groups,
+                yf.as_deref(),
+                yc.as_deref(),
+                xf.as_deref(),
+                &grp,
+                &dom,
+                rw.view(),
+                yr,
+                xr,
+                gr,
+                same_yx,
+                same_yg,
+                redraw,
+            )
+        })
+        .map_err(|e| imputation_err(&e))?;
+
+    Ok((
+        out.theta.into_pyarray(py).unbind(),
+        out.lost_y,
+        out.lost_x,
+        out.lost_g,
+    ))
 }

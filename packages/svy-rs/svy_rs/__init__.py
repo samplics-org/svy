@@ -18,11 +18,16 @@ from svy_rs._internal import (
     create_jk_wgts,
     create_sdr_wgts,
     # Regression
+    fit_glm_reps_frames_rs,
+    fit_glm_reps_imputed_rs,
     fit_glm_rs,
+    fit_multinomial_reps_frames_rs,
+    fit_ordinal_reps_frames_rs,
     # Imputation
     ImputerKernel,
     LinearizedVariance,
     impute_batch_rs,
+    reimpute_estimate_rs,
     normalize,
     poststratify,
     # Weighting

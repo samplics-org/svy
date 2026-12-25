@@ -458,6 +458,242 @@ def _fill(
 # ── Imputed by svy ─────────────────────────────────────────────────────────
 
 
+def _reimputed_fused(
+    est: Estimation,
+    fn: Callable[..., Any],
+    given: dict[str, Any],
+    view: Any,
+    full: Estimate | ResultList[Estimate],
+    replicates: Replicates,
+) -> list[np.ndarray] | None:
+    """Run all replicate reimputations and point estimates in one parallel Rust call when eligible."""
+    name = fn.__name__
+    if name not in ("mean", "total", "ratio", "prop", "median", "quantile", "cov", "corr"):
+        return None
+    if name == "mean" and given.get("as_factor"):
+        return None
+
+    reimp = replicates._reimputation
+    by_name = {imp.record.y: imp for imp in reimp.imputers}
+    imp_names = set(by_name)
+    # Chained imputations must run sequentially in dependency order.
+    if any(set(imp.record._inputs) & imp_names for imp in reimp.imputers):
+        return None
+
+    where_arg = given.get("where")
+    if set(extract_where_cols(where_arg)) & imp_names:
+        return None
+
+    several = isinstance(full, ResultList)
+    members = list(full) if several else [full]
+    if not members or any(not m.estimates for m in members):
+        return None
+    if several and name != "quantile":
+        return None
+
+    y_col: str
+    x_col: str | None = None
+    if name in ("cov", "corr"):
+        pairs = list(dict.fromkeys((p.y, p.x) for p in members[0].estimates))
+        if len(pairs) != 1 or pairs[0][0] is None or pairs[0][1] is None:
+            return None
+        y_col, x_col = pairs[0]
+    elif name == "ratio":
+        yv, xv = given.get("y"), given.get("x")
+        if not isinstance(yv, str) or not isinstance(xv, str):
+            return None
+        y_col, x_col = yv, xv
+    else:
+        yv = given.get("y")
+        if not isinstance(yv, str):
+            return None
+        y_col = yv
+
+    by_arg = given.get("by")
+    by_cols = (
+        list(by_arg)
+        if isinstance(by_arg, (list, tuple))
+        else ([by_arg] if isinstance(by_arg, str) else [])
+    )
+    redraw = bool(replicates.rep._redraws)
+    imp_by_cols = [c for c in by_cols if c in imp_names]
+    if len(imp_by_cols) > 1:
+        return None
+    g_imp = None
+    if len(imp_by_cols) == 1:
+        if len(by_cols) != 1 or by_cols[0] in (y_col, x_col):
+            return None
+        cand = by_name[by_cols[0]]
+        if not (cand._from_donors and redraw):
+            return None
+        g_imp = cand
+
+    is_levels = name == "prop" or (name == "total" and bool(given.get("as_factor")))
+    y_imp = by_name.get(y_col)
+    if is_levels and y_imp is not None and not (y_imp._from_donors and redraw):
+        return None
+
+    same_yx = x_col is not None and x_col == y_col
+    x_imp = None if same_yx or x_col is None else by_name.get(x_col)
+
+    data = view._data
+    n_rows = data.height
+    if n_rows == 0:
+        return None
+
+    in_domain = (
+        np.ones(n_rows, dtype=bool)
+        if where_arg is None
+        else data.select(est._compile_where_expr(where_arg).fill_null(False).cast(pl.Boolean))
+        .to_series()
+        .to_numpy()
+        .astype(bool, copy=False)
+    )
+
+    if not by_cols:
+        group_keys: list[tuple[Any, ...] | None] = [None]
+        group_base = np.zeros(n_rows, dtype=np.int64)
+    else:
+        group_keys = list(dict.fromkeys(p.by_level for p in members[0].estimates))
+        try:
+            key_cols = {
+                c: pl.Series(c, [k[i] for k in group_keys], dtype=data.schema[c])  # type: ignore[index]
+                for i, c in enumerate(by_cols)
+            }
+        except Exception:
+            return None
+        key_df = pl.DataFrame(
+            {**key_cols, "__g__": pl.Series("__g__", list(range(len(group_keys))), dtype=pl.Int64)}
+        )
+        group_base = (
+            data.select(by_cols)
+            .join(key_df, on=by_cols, how="left")
+            .get_column("__g__")
+            .fill_null(-1)
+            .to_numpy()
+            .astype(np.int64, copy=False)
+        )
+    n_groups = len(group_keys)
+    group_pos = {k: i for i, k in enumerate(group_keys)}
+
+    y_f64: np.ndarray | None = None
+    y_codes: np.ndarray | None = None
+    x_f64: np.ndarray | None = None
+    level_vals: list[Any] = []
+    probs: list[float] | None = None
+    q_method: str | None = None
+    full_n: list[float] | None = None
+
+    if is_levels:
+        level_vals = list(dict.fromkeys(p.y_level for p in members[0].estimates))
+        n_levels = len(level_vals)
+        y_ser = data.get_column(y_col)
+        try:
+            y_key = pl.DataFrame(
+                {
+                    "__k__": pl.Series("__k__", level_vals, dtype=y_ser.dtype),
+                    "__c__": pl.Series("__c__", list(range(n_levels)), dtype=pl.Int64),
+                }
+            )
+        except Exception:
+            return None
+        y_codes = (
+            pl.DataFrame({"__k__": y_ser})
+            .join(y_key, on="__k__", how="left")
+            .select(
+                pl.when(pl.col("__k__").is_null())
+                .then(pl.lit(-1, dtype=pl.Int64))
+                .otherwise(pl.col("__c__").fill_null(n_levels))
+                .alias("__c__")
+            )
+            .get_column("__c__")
+            .to_numpy()
+            .astype(np.int64, copy=False)
+        )
+        kind = "prop" if name == "prop" else "factor_total"
+    else:
+        if not (data.schema[y_col].is_numeric() or data.schema[y_col] == pl.Boolean):
+            return None
+        y_f64 = (
+            data.get_column(y_col)
+            .cast(pl.Float64)
+            .fill_null(float("nan"))
+            .to_numpy()
+            .astype(np.float64, copy=False)
+        )
+        if x_col is not None and not same_yx:
+            if not (data.schema[x_col].is_numeric() or data.schema[x_col] == pl.Boolean):
+                return None
+            x_f64 = (
+                data.get_column(x_col)
+                .cast(pl.Float64)
+                .fill_null(float("nan"))
+                .to_numpy()
+                .astype(np.float64, copy=False)
+            )
+        if name in ("median", "quantile"):
+            kind = "quantile"
+            q_rule = given.get("quantile_rule", QuantileMethod.HIGHER)
+            q_method = q_rule.value if hasattr(q_rule, "value") else str(q_rule).lower()
+            probs = [float(m.estimates[0].p) for m in members] if name == "quantile" else [0.5]
+        elif name == "cov":
+            kind = "cov"
+            n_by_g = [0.0] * n_groups
+            for p in members[0].estimates:
+                n_by_g[group_pos[p.by_level]] = float(p.n or 0)
+            full_n = n_by_g
+        else:
+            kind = name
+
+    rep_w = np.ascontiguousarray(
+        reimp._data.select(replicates._columns).cast(pl.Float64).to_numpy().T, dtype=np.float64
+    )
+    theta_all, lost_y, lost_x, lost_g = rs.reimpute_estimate_rs(
+        kind,
+        n_groups,
+        group_base,
+        in_domain,
+        rep_w,
+        redraw,
+        y_f64=y_f64,
+        y_codes=y_codes,
+        x_f64=x_f64,
+        n_levels=len(level_vals),
+        probs=probs,
+        quantile_method=q_method,
+        full_n=full_n,
+        y_kernel=y_imp._kernel if y_imp is not None else None,
+        y_scope=y_imp._scope.astype(np.int64, copy=False) if y_imp is not None else None,
+        x_kernel=x_imp._kernel if x_imp is not None else None,
+        x_scope=x_imp._scope.astype(np.int64, copy=False) if x_imp is not None else None,
+        g_kernel=g_imp._kernel if g_imp is not None else None,
+        g_scope=g_imp._scope.astype(np.int64, copy=False) if g_imp is not None else None,
+        same_yx=same_yx,
+        same_yg=False,
+    )
+
+    replicates._lost = {}
+    if y_imp is not None and (c := sum(lost_y)):
+        replicates._lost[y_col] = c
+    if x_imp is not None and x_col is not None and (c := sum(lost_x)):
+        replicates._lost[x_col] = c
+    if g_imp is not None and (c := sum(lost_g)):
+        replicates._lost[by_cols[0]] = c
+
+    if is_levels:
+        level_pos = {lv: i for i, lv in enumerate(level_vals)}
+        nl = len(level_vals)
+        idx = [group_pos[p.by_level] * nl + level_pos[p.y_level] for p in members[0].estimates]
+        return [theta_all[:, idx]]
+    if name in ("median", "quantile"):
+        np_ = len(probs or [0.5])
+        return [
+            theta_all[:, [group_pos[p.by_level] * np_ + mi for p in m.estimates]]
+            for mi, m in enumerate(members)
+        ]
+    return [theta_all[:, [group_pos[p.by_level] for p in members[0].estimates]]]
+
+
 def _reimputed(
     est: Estimation,
     fn: Callable[..., Any],
@@ -492,13 +728,18 @@ def _reimputed(
     )
     several = isinstance(full, ResultList)
     members = list(full) if several else [full]
-    theta: list[list[np.ndarray]] = [[] for _ in members]
-    # A replicate can bring into the domain a row that the full sample leaves out for a missing value.
-    given = {**given, "method": "taylor", "drop_nulls": True}
-    for run in replicates:
-        result = fn(run.estimation, **given)
-        for t, m, r in zip(theta, members, result if several else [result], strict=True):
-            t.append(_at_rows(m, r))
+    fused = _reimputed_fused(est, fn, given, view, full, replicates)
+    if fused is not None:
+        theta_arrs = fused
+    else:
+        theta: list[list[np.ndarray]] = [[] for _ in members]
+        # A replicate can bring into the domain a row that the full sample leaves out for a missing value.
+        given = {**given, "method": "taylor", "drop_nulls": True}
+        for run in replicates:
+            result = fn(run.estimation, **given)
+            for t, m, r in zip(theta, members, result if several else [result], strict=True):
+                t.append(_at_rows(m, r))
+        theta_arrs = [np.array(t) for t in theta]
     replicates.report(sample)
 
     def with_imputation(m: Estimate, t: np.ndarray) -> Estimate:
@@ -514,7 +755,7 @@ def _reimputed(
         _fill(est, m, m.estimates, est_, cov, df, [p.n for p in m.estimates])
         return m
 
-    out = [with_imputation(m, np.array(t)) for m, t in zip(members, theta)]
+    out = [with_imputation(m, t) for m, t in zip(members, theta_arrs)]
     return ResultList(out) if several else out[0]
 
 

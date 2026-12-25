@@ -3,7 +3,7 @@
 Measures end-to-end wall-clock latency (best of repeats) across:
   * single imputation (`mean`, `ratio`, `regression`, `regression + residual`, `hotdeck`, `pmm`)
   * multiple imputation (`n_imputations=10`)
-  * replicate reimputation (`R=50` replicates)
+  * replicate reimputation (`R=50` replicates) and fused replicate estimation / GLM refits
   * Taylor variance addition for single imputation (with FPC and domain-defining hotdeck)
   * batched MI Taylor estimation (`mean`, `total`, `ratio`, `prop`, `median`, `quantile`, grouped)
 
@@ -159,6 +159,46 @@ def run_size(n: int, reps: int) -> None:
         ("taylor_hd_fpc_mean_by8", lambda: s_hd.estimation.mean("y", by="by")),
         ("taylor_hd_domain_fpc_mean_bycat", lambda: s_cat.estimation.mean("x1", by="cat")),
         ("taylor_hd_domain_fpc_prop_by8", lambda: s_cat.estimation.prop("cat", by="by")),
+    ]:
+        ms = best_ms(fn, reps)
+        print(f"BENCH\t{label}\t{n}\t{ms:.2f}")
+
+    # Fused replicate estimation and GLM (R=50 bootstrap replicates)
+    rep_df = sample.data.with_columns(
+        [pl.Series(f"b{r + 1}", rep_w[r]) for r in range(rep_w.shape[0])]
+        + [(pl.col("x1") > pl.col("x1").median()).cast(pl.Int64).alias("bin")]
+    )
+    rep_sample = svy.Sample(
+        rep_df,
+        svy.Design(
+            stratum="st",
+            psu="psu",
+            wgt="w",
+            rep_wgts=svy.BootstrapWgts(prefix="b", n_reps=rep_w.shape[0]),
+        ),
+    )
+    sr_reg = rep_sample.imputation.impute(
+        "y", method="regression", x=x_terms, cells=cells, add_residual=True, rng=1
+    )
+    sr_cat = rep_sample.imputation.impute("cat", method="hotdeck", cells=cells, rng=1)
+    for label, fn in [
+        ("reimpute_est_r50_mean", lambda: sr_reg.estimation.mean("y", method="replication")),
+        (
+            "reimpute_est_r50_total_by8",
+            lambda: sr_reg.estimation.total("y", by="by", method="replication"),
+        ),
+        (
+            "reimpute_est_r50_prop_by8",
+            lambda: sr_cat.estimation.prop("cat", by="by", method="replication"),
+        ),
+        (
+            "reimpute_glm_r50_gaussian",
+            lambda: sr_reg.glm.continuous("y", x=["x1", svy.Cat("by")], method="replication"),
+        ),
+        (
+            "reimpute_glm_r50_binary",
+            lambda: sr_reg.glm.binary("bin", x=["y", svy.Cat("by")], method="replication"),
+        ),
     ]:
         ms = best_ms(fn, reps)
         print(f"BENCH\t{label}\t{n}\t{ms:.2f}")

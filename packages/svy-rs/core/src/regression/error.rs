@@ -3,6 +3,7 @@ use thiserror::Error;
 
 use crate::errors::{Coded, KERNEL_INTERNAL};
 use crate::estimation::error::EstimationError;
+use crate::imputation::error::ImputationError;
 
 #[derive(Error, Debug)]
 pub enum RegressionError {
@@ -125,6 +126,9 @@ pub enum RegressionError {
     Estimation(#[from] EstimationError),
 
     #[error(transparent)]
+    Imputation(#[from] ImputationError),
+
+    #[error(transparent)]
     Polars(#[from] PolarsError),
 }
 
@@ -159,6 +163,7 @@ impl Coded for RegressionError {
             Self::DimensionMismatch { .. } => "SHAPE_MISMATCH",
             Self::LevelsFailed { source, .. } => source.code(),
             Self::Estimation(e) => e.code(),
+            Self::Imputation(e) => e.code(),
             Self::Polars(_) => KERNEL_INTERNAL,
         }
     }
@@ -193,6 +198,7 @@ impl Coded for RegressionError {
             | Self::Polars(_) => false,
             Self::LevelsFailed { source, .. } => source.invalid_input(),
             Self::Estimation(e) => e.invalid_input(),
+            Self::Imputation(e) => e.invalid_input(),
         }
     }
 }

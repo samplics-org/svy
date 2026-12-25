@@ -230,6 +230,23 @@ def fit_multinomial(
             eng_df,
             mf.rep_f,
             mf.refits and dataclasses.replace(mf.refits, steps=(*mf.refits.steps, [to_codes])),
+            frames_kernel=(
+                lambda frames, w_name: rs.fit_multinomial_reps_frames_rs(
+                    y_name=name,
+                    x_names=mf.feature_names,
+                    n_levels=n_levels,
+                    base=base_code,
+                    weight_name=w_name,
+                    frames=frames,
+                    start=list(params_arr),
+                    intercept=intercept,
+                    where_col=mf.dom_col,
+                    tol=tol,
+                    max_iter=max_iter,
+                )
+            )
+            if hasattr(rs, "fit_multinomial_reps_frames_rs")
+            else None,
         )
         cov, design_df, rep_separated = glm._replicate_cov(
             mf.rep_cols,

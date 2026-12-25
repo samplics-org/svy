@@ -12,6 +12,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 - `taylor_score_covariance`: the variances and the row-major covariance of estimates given as columns of weighted scores, with the domains, singleton rules, finite population corrections and calibration sweep of the estimation kernels. svy uses it to add the uncertainty of imputed values to the scores.
 - `ImputerKernel`, `impute_batch_rs` and `LinearizedVariance`: Rust kernels for survey imputation (`mean`, `ratio`, `regression` with optional residual draw, `hotdeck` and `pmm` using `xoshiro256**`), parallel multiple imputation and replicate reimputation, and Taylor variance addition (donor score additions, finite population correction `V_2`, and direct `TaylorDesign` covariance without score-frame round-trips).
 - `taylor_{mean,total,factor_total,ratio,prop,quantile}_batch`: parallel multi-column Taylor estimators sharing one design build, calibration sweep and `by`-group index with full per-column covariance, used to evaluate multiple imputations in one pass.
+- `reimpute_estimate_rs`, `fit_glm_reps_imputed_rs`, and `fit_{glm,ordinal,multinomial}_reps_frames_rs`: fused parallel Rust kernels for single-imputation replicate estimation (`mean`, `total`, `ratio`, `prop`, `factor_total`, `quantile`, `cov`, `corr`) and replicate regression refits across imputed replicates.
 
 ### Fixed
 
