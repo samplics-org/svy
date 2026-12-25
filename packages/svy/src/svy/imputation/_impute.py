@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import polars as pl
 
-from svy.core.imputed import IMPUTE, Imputed
+from svy.core.imputed import DONOR_METHODS, IMPUTE, Imputed
 from svy.core.terms import Cat, Cross, Ord
 from svy.errors import Code, DataError
 
@@ -48,7 +48,7 @@ class Imputer:
         self._donor = ~self._taker & (w > 0)
         self._y = y
 
-        self._from_donors = record.method == "hotdeck"
+        self._from_donors = record.method in DONOR_METHODS
         # Categories have no mean to move, only donors to draw.
         self._numeric = y.dtype.is_numeric() or y.dtype == pl.Boolean
         observed = y.gather(self._scope)
@@ -66,7 +66,10 @@ class Imputer:
         self._fitted = self._applied(self._rows)
         self._source = np.arange(len(self._scope))
         self._value, self._noise = np.zeros((2, len(self._scope)))
-        self._impute(w)
+        if record.method == "pmm":
+            self._match(w)
+        else:
+            self._impute(w)
         self.column = self._completed(self._value, self._source, as_donors=self._from_donors)
 
     # ── The inputs as numbers ──────────────────────────────────────────────
@@ -248,6 +251,25 @@ class Imputer:
             self._noise[t] = residual[order][at]
         self._value[t] = expected + self._noise[t]
 
+    def _match(self, w: np.ndarray) -> None:
+        """Give each taker the value of one of the donors whose predictions are closest to its own.
+
+        Both predictions use the weights ``w``, redrawn for each imputation. Predicting the donors
+        with the full sample's model instead counts its uncertainty twice, as the draw has it too.
+        """
+        x, d, donor_cell, t, cell = self._rows
+        predicted = _predicted(x[d], self._coef, donor_cell)
+        wanted = _predicted(x[t], self._coef, cell)
+        order = np.lexsort((predicted, donor_cell))
+        predicted, d = predicted[order], d[order]
+        first, end = np.zeros((2, len(t)), int)
+        for c in np.unique(cell):
+            a, b = np.searchsorted(donor_cell, [c, c + 1])
+            here = cell == c
+            near = _nearest(predicted[a:b], wanted[here], int(self.record.n_donors or 1))
+            first[here], end[here] = a + near[0], a + near[1]
+        self._source[t] = d[_drawn_between(w[d], first, end, self._draw[t])]
+
     def replicate(
         self, weight: np.ndarray, data: pl.DataFrame | None = None, *, redraw: bool
     ) -> tuple[pl.Series, bool]:
@@ -329,14 +351,37 @@ def _predicted(x: np.ndarray, coef: np.ndarray, cell: np.ndarray) -> np.ndarray:
 
 def _drawn(w: np.ndarray, cell: np.ndarray, u: np.ndarray, taker_cell: np.ndarray) -> np.ndarray:
     """The position of the donor at the share ``u`` of the weight of the cell; -1 if it has none."""
-    w = np.maximum(w, 0.0)
-    total = np.concatenate([[0.0], np.cumsum(w)])
     first = np.searchsorted(cell, taker_cell)
     end = np.searchsorted(cell, taker_cell, side="right")
+    return _drawn_between(w, first, end, u)
+
+
+def _drawn_between(w: np.ndarray, first: np.ndarray, end: np.ndarray, u: np.ndarray) -> np.ndarray:
+    """The position at the share ``u`` of the weight from ``first`` to ``end``, -1 without any."""
+    w = np.maximum(w, 0.0)
+    total = np.concatenate([[0.0], np.cumsum(w)])
     at = np.searchsorted(total[1:], total[first] + u * (total[end] - total[first]), side="right")
     weighted = np.maximum.accumulate(np.where(w > 0, np.arange(len(w)), -1))
     last = np.concatenate([[-1], weighted])[end]
     return np.where(last >= first, np.minimum(at, last), -1)
+
+
+def _nearest(value: np.ndarray, wanted: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
+    """Where the ``k`` values closest to each wanted one start and end among the sorted ``value``.
+
+    Values as close as the last of them are in too, so ties do not depend on the row order.
+    """
+    k = min(k, len(value))
+    first, last = np.zeros(len(wanted), int), np.full(len(wanted), len(value) - k)
+    while (first < last).any():
+        mid = (first + last) // 2
+        after = value[np.minimum(mid + k, len(value) - 1)]
+        higher = (first < last) & (wanted - value[mid] > after - wanted)
+        first, last = np.where(higher, mid + 1, first), np.where(higher, last, mid)
+    reach = np.maximum(wanted - value[first], value[first + k - 1] - wanted)
+    reach += 1e-12 * np.maximum(np.abs(wanted), np.abs(value).max())  # rounding
+    start = np.searchsorted(value, wanted - reach)
+    return start, np.searchsorted(value, wanted + reach, side="right")
 
 
 def _ranked_draw(

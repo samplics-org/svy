@@ -22,7 +22,9 @@ ImputationMethod = Literal[
     "plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"
 ]
 #: What impute() can do itself.
-ImputerMethod = Literal["mean", "ratio", "regression", "hotdeck"]
+ImputerMethod = Literal["mean", "ratio", "regression", "hotdeck", "pmm"]
+#: Those that give a row the value of a respondent.
+DONOR_METHODS = ("hotdeck", "pmm")
 
 DECLARE = "Sample.imputation.declare"
 IMPUTE = "Sample.imputation.impute"
@@ -45,6 +47,7 @@ class Imputed(msgspec.Struct, frozen=True, repr_omit_defaults=True):
     x: tuple[Any, ...] = ()  # auxiliaries: names and terms
     cells: tuple[str, ...] = ()
     add_residual: bool = False
+    n_donors: int | None = None  # respondents a value is drawn from, for "pmm"
     # Column of each row's random draw, null outside where=. With it an analysis repeats the
     # imputation in each replicate; with several imputations it has no need to.
     draw: str | None = None
@@ -55,7 +58,7 @@ class Imputed(msgspec.Struct, frozen=True, repr_omit_defaults=True):
 
     @property
     def _stochastic(self) -> bool:
-        return self.add_residual or self.method == "hotdeck"
+        return self.add_residual or self.method in DONOR_METHODS
 
     @property
     def _inputs(self) -> tuple[str, ...]:

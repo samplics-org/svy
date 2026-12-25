@@ -101,6 +101,7 @@ class Imputation:
         x: Feature | Sequence[Feature] | None = None,
         cells: str | Sequence[str] | None = None,
         add_residual: bool | None = None,
+        n_donors: int | None = None,
         n_imputations: int = 1,
         where: WhereArg = None,
         y_imputed: str | None = None,
@@ -142,11 +143,17 @@ class Imputation:
             fitted in each cell.
             ``"hotdeck"``: the value of a respondent of the cell, drawn with
             probability proportional to its weight. It works for any type of
-            variable, and is the one that keeps the distribution: a mean, a ratio or
-            a prediction gives good means and totals, but too few extreme values.
+            variable and keeps the distribution: a mean, a ratio or a prediction
+            gives good means and totals, but too few extreme values.
+            ``"pmm"``: predictive mean matching (Little 1988). A regression on ``x``
+            predicts ``y`` for every row, and the value comes from one of the
+            respondents of the cell with the closest predictions, so it never gives
+            a value that nobody reported. It keeps the distribution too, and needs
+            several imputations. Where few respondents have such predictions, the
+            closest ones are further away, which can bias means and slopes.
         x : str, svy.Cat, svy.Cross or a sequence of them, optional
-            The predictors of a regression, written as in ``sample.glm``, or the
-            one variable, zero or more, of a ratio.
+            The predictors of a regression or of ``"pmm"``, written as in
+            ``sample.glm``, or the one variable, zero or more, of a ratio.
         cells : str or sequence of str, optional
             Variables whose combinations define the imputation cells. Each cell
             is imputed on its own.
@@ -154,8 +161,12 @@ class Imputation:
             For a regression: add to each prediction the residual of a respondent
             of the cell, drawn as in a hot deck, which keeps the spread of ``y``.
             Several imputations always have it; one has it only when this is true.
+        n_donors : int, optional
+            For ``"pmm"``: how many of the closest respondents to draw from, with
+            probability proportional to weight; 5 by default. Those tied with the
+            last one count too. More give steadier values, but less similar ones.
         n_imputations : int
-            How many times to impute, with a hot deck or a regression. Each time
+            How many times to impute, except with a mean or a ratio. Each time
             the respondents count with other random weights, so the imputations
             also differ by the uncertainty of the model. Five is common; more give
             steadier standard errors.
@@ -168,7 +179,7 @@ class Imputation:
             ``_imp1``, ``_imp2``, and so on; ``{}`` stands for the number in a name
             of your own.
         rng : int or numpy Generator, optional
-            The random numbers of a hot deck or a random regression.
+            The random numbers of a hot deck, of ``"pmm"`` or of a random regression.
 
         Variables in ``x`` and ``cells`` need a value on every row. One that is
         missing on some can be imputed first, with as many imputations; its
@@ -195,6 +206,7 @@ class Imputation:
             x=x,
             cells=cells,
             add_residual=add_residual,
+            n_donors=n_donors,
             n_imputations=n_imputations,
             where=where,
             y_imputed=y_imputed,
