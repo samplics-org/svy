@@ -4,6 +4,7 @@ pub mod draw;
 pub mod error;
 pub mod imputer;
 pub mod linearize;
+pub mod linearize_glm;
 pub mod model;
 pub mod reimpute_est;
 

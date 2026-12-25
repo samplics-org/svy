@@ -244,7 +244,7 @@ fn donor_nodes_basis(
 }
 
 #[inline]
-fn responding(fraction: f64, weight: f64) -> f64 {
+pub(super) fn responding(fraction: f64, weight: f64) -> f64 {
     if weight > 0.0 {
         fraction.min(1.0 / weight)
     } else {
@@ -253,7 +253,7 @@ fn responding(fraction: f64, weight: f64) -> f64 {
 }
 
 /// Weighted covariance of `cols` (`n_donors x p`) within each cell `0..n_cells`.
-fn cell_spread(
+pub(super) fn cell_spread(
     cols: ArrayView2<'_, f64>,
     donor_cell: &[usize],
     w_d: &[f64],
@@ -288,13 +288,13 @@ fn cell_spread(
 
 /// Accumulates base scores, donor score additions, and FPC `V_2`, then computes Taylor covariance.
 pub struct LinearizedAccumulator {
-    n_rows: usize,
-    k: usize,
-    weight: Vec<f64>,
-    fraction: Option<Vec<f64>>,
-    scores: Vec<Vec<f64>>,
-    added: Vec<Vec<f64>>,
-    extra: Array2<f64>,
+    pub(super) n_rows: usize,
+    pub(super) k: usize,
+    pub(super) weight: Vec<f64>,
+    pub(super) fraction: Option<Vec<f64>>,
+    pub(super) scores: Vec<Vec<f64>>,
+    pub(super) added: Vec<Vec<f64>>,
+    pub(super) extra: Array2<f64>,
 }
 
 impl LinearizedAccumulator {

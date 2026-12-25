@@ -621,12 +621,13 @@ class GLM:
 
     __getattr__ = guided_getattr("GLM", "sample.glm")
 
-    __slots__ = ("_replicates", "_sample")
+    __slots__ = ("_linearized", "_replicates", "_sample")
 
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
         # The sample under each replicate weight, when its fits impute a variable again.
         self._replicates: Iterable[Sample] | None = None
+        self._linearized: Any = None
 
     def __repr__(self) -> str:
         return (
@@ -1331,6 +1332,24 @@ class GLM:
             )
             df_design = _residual_df(rep_df, k)
 
+        if self._linearized is not None and not rep_cols:
+            bread_unscaled = (_n_all / _sum_all) * np.array(naive_flat, dtype=float).reshape(k, k)
+            cov_mat = self._linearized.covariance(
+                mf=mf,
+                fam_str=fam_str,
+                link_str=link_str,
+                theta=theta,
+                beta=params_arr,
+                bread=bread_unscaled,
+                in_dom_mask=in_dom_mask,
+                y=y,
+                offset=offset,
+            )
+
+        # A coefficient that is not identified in the fit, or in any replicate
+        # refit, has no variance to report: its row and column are the
+        # rounding of a near-singular bread, or the spread of refits that
+        # stopped at arbitrary points.
         unidentified = sorted(set(not_identified) | set(rep_separated))
         if unidentified:
             cov_mat = cov_mat.copy()

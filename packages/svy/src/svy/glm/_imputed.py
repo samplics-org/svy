@@ -26,7 +26,7 @@ from svy.core.variance_method import normalize_variance_method, resolve_variance
 from svy.errors import Code, DataError, ModelError
 from svy.errors._findings import merge_findings
 from svy.glm.glm import GLMCoef, GLMFit, GLMStats
-from svy.imputation._reimpute import Replicates, needs_replication
+from svy.imputation._reimpute import Replicates
 from svy.imputation._rubin import Pooled, joint_wald, pool, pool_rows, pooled_df
 from svy.imputation._runs import Held, check_counts, under_version, views
 from svy.metadata import MetadataStore
@@ -130,7 +130,9 @@ def _reimputed(
     sample, held, where = glm._sample, Held(), given["caller"]
     method = given.get("method", "taylor")
     if normalize_variance_method(method) == "taylor":
-        raise needs_replication(used, where=where)
+        from svy.glm._linearized import linearized
+
+        return linearized(glm, fit, given, used, names)
     resolve_variance_method(sample, method, where=where)
     (view,) = views(sample, used, held)
     # A saved fit keeps this, and leaves the other columns behind.

@@ -19,7 +19,7 @@ from svy.categorical.ttest import TTest
 from svy.core.data_prep import extract_where_cols, prepare_data
 from svy.core.variance_method import normalize_variance_method
 from svy.errors import DataError
-from svy.imputation._reimpute import Replicates, needs_replication
+from svy.imputation._reimpute import Replicates
 from svy.imputation._runs import Held, names_in, views
 
 
@@ -36,7 +36,9 @@ def reimputed(
     from svy.categorical.base import Categorical
 
     if normalize_variance_method(given.get("method", "taylor")) == "taylor":
-        raise needs_replication(used, where=where)
+        from svy.categorical._linearized import linearized
+
+        return linearized(sample, fn, given, used, where)
     held = Held()
     (view,) = views(sample, used, held)
     cat = Categorical(view)
