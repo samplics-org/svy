@@ -23,6 +23,7 @@ from svy_rs._internal import (
     poststratify,
     # Weighting
     rake,
+    rao_scott_rs,
     ranktest_rs,
     # Replication
     replicate_assoc,

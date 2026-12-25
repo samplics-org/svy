@@ -38,10 +38,11 @@ class Imputation:
         """Tell svy which columns hold the imputations of a variable.
 
         For data that arrive imputed: plausible values, or a file with several
-        completed versions of a variable. Nothing is computed. ``sample.estimation``
-        and ``sample.glm`` then take the name as any variable: svy runs the
-        analysis once per imputation and combines the results with Rubin's
-        rules, so the standard errors include the uncertainty of the imputation.
+        completed versions of a variable. Nothing is computed. ``sample.estimation``,
+        ``sample.glm`` and ``sample.categorical`` then take the name as any
+        variable: svy runs the analysis once per imputation and combines the
+        results with Rubin's rules, so the standard errors include the
+        uncertainty of the imputation.
 
         Parameters
         ----------

@@ -1,11 +1,12 @@
 # tests/svy/imputation/test_other_analyses.py
-"""Analyses that do not combine imputations refuse an imputed variable."""
+"""An analysis that does not combine imputations refuses an imputed variable."""
 
 import polars as pl
 import pytest
 
 import svy
 
+from svy.core.data_prep import prepare_data
 from svy.errors import DataError
 
 
@@ -29,32 +30,31 @@ def sample():
     return s.imputation.declare("z", y_imputed=["y1", "y2"])
 
 
-CALLS = {
-    "tabulate": ("categorical.tabulate", lambda s, v: s.categorical.tabulate(v, "g")),
-    "tabulate col": ("categorical.tabulate", lambda s, v: s.categorical.tabulate("g", v)),
-    "tabulate where": (
-        "categorical.tabulate",
-        lambda s, v: s.categorical.tabulate("g", where=svy.col(v) == 1),
-    ),
-    "ttest": ("categorical.ttest", lambda s, v: s.categorical.ttest(v, group="g")),
-    "ttest group": ("categorical.ttest", lambda s, v: s.categorical.ttest("x", group=v)),
-    "ttest by": ("categorical.ttest", lambda s, v: s.categorical.ttest("x", group="g", by=v)),
-    "ranktest": ("categorical.ranktest", lambda s, v: s.categorical.ranktest(v, group="g")),
-    "ranktest score": (
-        "categorical.ranktest",
-        lambda s, v: s.categorical.ranktest(v, group="g", score_fn=lambda r, n: r / n),
-    ),
-}
-
-
 @pytest.mark.parametrize("name", ["y", "z"], ids=["also a column", "only declared"])
-@pytest.mark.parametrize(("method", "call"), CALLS.values(), ids=CALLS)
-def test_an_imputed_variable_is_refused(sample, method, call, name):
+@pytest.mark.parametrize(
+    "use",
+    [
+        lambda v: {"y": v},
+        lambda v: {"y": "x", "group": v},
+        lambda v: {"y": "x", "by": ["g", v]},
+        lambda v: {"y": "x", "where": svy.col(v) == 1},
+    ],
+    ids=["y", "group", "by", "where"],
+)
+def test_an_imputed_variable_is_refused(sample, use, name):
+    # The preparation every analysis shares: a new one is covered before it combines imputations.
     with pytest.raises(DataError, match=f"'{name}' has several imputations") as err:
-        call(sample, name)
+        prepare_data(
+            sample,
+            **use(name),
+            drop_nulls=False,
+            cast_y_float=True,
+            select_columns=True,
+            caller="Sample.other.analysis",
+        )
     assert err.value.code == "IMPUTATION_NOT_COMBINED"
-    assert err.value.where.endswith(method)
-    assert "sample.estimation and sample.glm combine them" in str(err.value)
+    assert err.value.where == "Sample.other.analysis"
+    assert "sample.estimation, sample.glm and sample.categorical combine them" in str(err.value)
 
 
 def test_one_imputation_can_still_be_analyzed(sample):

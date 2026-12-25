@@ -17,6 +17,7 @@ from svy.categorical.ttest import (
     _level_repr,
     by_columns,
     domain_title,
+    fmi_column,
     numbers_frame,
     with_by_labels,
 )
@@ -62,6 +63,7 @@ class RankTestRow(msgspec.Struct, kw_only=True, frozen=True):
     df_num: float | None = None
     df_den: float | None = None
     p_value: float
+    fmi: float | None = None  # fraction of missing information, two groups with imputations
 
     @property
     def _two_sample(self) -> bool:
@@ -80,7 +82,7 @@ class RankTest(msgspec.Struct, kw_only=True, frozen=True):
     score: str  # the score= name, or score_fn's name
     alternative: Literal["two-sided", "less", "greater"] = "two-sided"  # two groups only
     alpha: float = 0.05
-    variance: str = "Taylor"  # or the replicate method
+    variance: str = "Taylor"  # or the replicate method; "... + MI" when imputations are combined
     where: str | None = None
     by: tuple[str, ...] | None = None
     tests: list[RankTestRow] = []
@@ -245,6 +247,7 @@ def ranktest_frame(
     two = any(t.f is None for t in r.tests)
     k = any(t.f is not None for t in r.tests)
     numbers = (_TWO if two or not k else ()) + (_K if k else ()) + ("p_value",)
+    numbers += fmi_column(r.tests)
     if tidy:
         lead = ("y_var", "group_var")
         reject_column_clash(r.by or (), (*lead, *numbers), where="RankTest.to_polars")
@@ -254,6 +257,7 @@ def ranktest_frame(
         row |= by_columns(r.by, t.by_level, tidy=tidy)
         values = {"est": t.diff, "se": t.se, "lci": t.lci, "uci": t.uci, "t": t.t, "df": t.df}
         values |= {"f": t.f, "df_num": t.df_num, "df_den": t.df_den, "p_value": t.p_value}
+        values["fmi"] = t.fmi
         rows.append(row | {c: values[c] for c in numbers})
     df = numbers_frame(rows, numbers, lead=["y_var", "group_var"])
     if labels is not None:

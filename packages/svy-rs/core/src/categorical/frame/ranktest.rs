@@ -208,12 +208,14 @@ pub(crate) fn compute_svyranktest_single(
             res.p_value,
             res.n_obs as u32,
         )
+        .with_effects(res.beta, res.cov)
         .frame(method_name, y_col, group_col)
     }
 }
 
 /// A rank-test result row. It has the columns of both tests, null where one does not apply,
-/// so by-domain rows stack when domains compare different numbers of groups.
+/// so by-domain rows stack when domains compare different numbers of groups. `beta` and `cov`
+/// (row-major) are the group effects behind the F test and their covariance.
 struct RankRow {
     levels: Option<(String, String)>,
     delta: Option<f64>,
@@ -224,6 +226,8 @@ struct RankRow {
     ddf: Option<f64>,
     chisq: Option<f64>,
     f_stat: Option<f64>,
+    beta: Option<Vec<f64>>,
+    cov: Option<Vec<f64>>,
     p_value: f64,
     n: u32,
 }
@@ -248,6 +252,8 @@ impl RankRow {
             ddf: None,
             chisq: None,
             f_stat: None,
+            beta: None,
+            cov: None,
             p_value,
             n,
         }
@@ -264,8 +270,18 @@ impl RankRow {
             ddf: Some(ddf),
             chisq: Some(chisq),
             f_stat: Some(f_stat),
+            beta: None,
+            cov: None,
             p_value,
             n,
+        }
+    }
+
+    fn with_effects(self, beta: Vec<f64>, cov: Vec<f64>) -> Self {
+        Self {
+            beta: Some(beta),
+            cov: Some(cov),
+            ..self
         }
     }
 
@@ -279,7 +295,7 @@ impl RankRow {
             Some((a, b)) => (Some(a), Some(b)),
             None => (None, None),
         };
-        Ok(df![
+        let mut frame = df![
             "type" => vec![kind],
             "method" => vec![method],
             "y" => vec![y],
@@ -296,6 +312,9 @@ impl RankRow {
             "f_stat" => vec![self.f_stat],
             "p_value" => vec![self.p_value],
             "n" => vec![self.n],
-        ]?)
+        ]?;
+        frame.with_column(list_column("beta", &[self.beta.as_deref()]))?;
+        frame.with_column(list_column("cov", &[self.cov.as_deref()]))?;
+        Ok(frame)
     }
 }

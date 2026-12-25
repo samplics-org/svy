@@ -192,6 +192,7 @@ def _ttest_est_to_data(e: Any) -> TTestEstData:
         lci=_f(e.lci),
         uci=_f(e.uci),
         n=e.n,
+        fmi=msgspec.UNSET if e.fmi is None else _f(e.fmi),
     )
 
 
@@ -205,6 +206,7 @@ def _ttest_row_to_data(r: Any) -> TTestRowData:
         t=_f(r.t),
         df=_f(r.df),
         p_value=_f(r.p_value),
+        fmi=msgspec.UNSET if r.fmi is None else _f(r.fmi),
     )
 
 
@@ -214,6 +216,7 @@ def _rank_row_to_data(r: Any) -> RankTestRowData:
         by_level=_levels(r.by_level),
         levels=list(r.levels),
         p_value=_f(r.p_value),
+        fmi=msgspec.UNSET if r.fmi is None else _f(r.fmi),
         **{k: _opt_f(getattr(r, k)) for k in numbers},
     )
 
@@ -236,6 +239,7 @@ def _cell_est_to_data(c: Any) -> CellEstData:
         lci=_f(c.lci),
         uci=_f(c.uci),
         n=c.n,
+        fmi=msgspec.UNSET if c.fmi is None else _f(c.fmi),
     )
 
 

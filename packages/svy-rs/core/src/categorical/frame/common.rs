@@ -10,6 +10,21 @@ pub(super) type TwoSampleData = (
     Vec<bool>,   // the domain's rows (in the domain, y present), whatever the weight
 );
 
+/// A `List(Float64)` column, null where a row has no values.
+pub(super) fn list_column(name: &str, rows: &[Option<&[f64]>]) -> Column {
+    let len = rows.iter().flatten().map(|r| r.len()).sum();
+    let mut out = ListPrimitiveChunkedBuilder::<Float64Type>::new(
+        name.into(),
+        rows.len(),
+        len,
+        DataType::Float64,
+    );
+    for row in rows {
+        out.append_opt_slice(*row);
+    }
+    out.finish().into_series().into()
+}
+
 /// An optional design column, any dtype: the kernels hash strings and densify integer codes.
 pub(crate) fn get_opt_col<'a>(df: &'a DataFrame, col: Option<&str>) -> CResult<Option<&'a Column>> {
     match col {

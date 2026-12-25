@@ -7,7 +7,7 @@ import copy
 import functools
 import inspect
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
 
 import msgspec
@@ -22,7 +22,15 @@ from svy.errors._findings import merge_findings
 from svy.estimation.association import _fisher_ci
 from svy.estimation.estimate import Estimate, ParamEst, as_df, row_order
 from svy.imputation._rubin import pool, pooled_df
-from svy.imputation._runs import Held, check_counts, under_version, views
+from svy.imputation._runs import (
+    Held,
+    absent_domain,
+    check_counts,
+    listed,
+    names_in,
+    under_version,
+    views,
+)
 
 
 if TYPE_CHECKING:
@@ -41,9 +49,9 @@ def accounts_for_imputation(fn: _F) -> _F:
         if not records:
             return fn(self, *args, **kwargs)
         given = signature.bind(self, *args, **kwargs).arguments
-        given = {k: _listed(v) for k, v in given.items() if k != "self"}
-        measured = _names_in([given.get(k) for k in ("y", "x", "cols")])
-        domains = _names_in(given.get("by")) | set(extract_where_cols(given.get("where")))
+        given = {k: listed(v) for k, v in given.items() if k != "self"}
+        measured = names_in([given.get(k) for k in ("y", "x", "cols")])
+        domains = names_in(given.get("by")) | set(extract_where_cols(given.get("where")))
         used = [r for r in records if r.y in measured | domains]
         if not used:
             return fn(self, **given)
@@ -54,19 +62,6 @@ def accounts_for_imputation(fn: _F) -> _F:
         return _estimate(self, fn, given, used, all_rows=any(r.y in domains for r in used))
 
     return wrapper  # type: ignore[return-value]
-
-
-def _listed(value: Any) -> Any:
-    # The names are read here and again by the estimator, so an iterator is kept.
-    return list(value) if isinstance(value, Iterator) else value
-
-
-def _names_in(value: Any) -> set[str]:
-    if isinstance(value, str):
-        return {value}
-    if isinstance(value, Iterable):
-        return set().union(*map(_names_in, value))
-    return set()
 
 
 def _no_deff(used: Sequence[Imputed], where: str) -> EstimationError:
@@ -160,14 +155,7 @@ def _absent_domain(
 ) -> EstimationError:
     by = next((p.by for p in first.estimates if p.by), None) or ()
     domain = ", ".join(f"{c}={v}" for c, v in zip(by, level or ())) or "the where= domain"
-    return EstimationError.ValueError(
-        title="Domain absent from an imputation",
-        detail=f"No record is in {domain} in imputation {i + 1}, so there is nothing to combine.",
-        code=Code.IMPUTATION_DOMAIN_ABSENT,
-        where=where,
-        hint="Group the levels of the imputed variable, so that each domain has records in "
-        "every imputation.",
-    )
+    return absent_domain(domain, i, where=where)
 
 
 def _combine(est: Estimation, members: Sequence[Estimate], *, where: str) -> Estimate:
