@@ -96,6 +96,43 @@ def _run(
     return msgspec.structs.replace(combine(runs, where=where), findings=findings)
 
 
+def _each_batched(
+    sample: Sample,
+    fn: Callable[..., Any],
+    given: dict[str, Any],
+    used: Sequence[Any],
+    held: Held,
+) -> list[tuple[Any, Any]] | None:
+    """Run all M categorical imputations in one parallel Rust batch call when eligible."""
+    name = fn.__name__
+    if name not in ("tabulate", "ttest", "ranktest") or given.get("drop_nulls"):
+        return None
+    by_name = {r.y: r for r in used}
+    imp_names = set(by_name)
+    if set(extract_where_cols(given.get("where"))) & imp_names:
+        return None
+    if names_in(given.get("by")) & imp_names:
+        return None
+    if name == "ttest" and given.get("y_pair") is not None:
+        return None
+    if name == "ranktest" and given.get("score_fn") is not None:
+        return None
+
+    all_imp_cols = [c for r in used for c in r.y_imputed]
+    if any(sample._data.get_column(c).null_count() > 0 for c in all_imp_cols):
+        return None
+
+    from svy.categorical.base import Categorical
+
+    view = next(views(sample, used, held))
+    cat = Categorical(view)
+    if name == "tabulate":
+        return cat._tabulate_batch(used=used, **given)
+    if name == "ttest":
+        return cat._ttest_batch(used=used, **given)
+    return cat._ranktest_batch(used=used, **given)
+
+
 def _each(
     sample: Sample,
     fn: Callable[..., Any],
@@ -107,6 +144,10 @@ def _each(
 ) -> list[tuple[Any, Any]]:
     """Each imputation's result, with the kernel's frames behind it (None when it keeps none)."""
     from svy.categorical.base import Categorical
+
+    batched = _each_batched(sample, fn, given, used, held)
+    if batched is not None:
+        return batched
 
     runs, empty = [], {}
     for i, view in enumerate(views(sample, used, held)):

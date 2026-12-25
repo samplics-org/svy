@@ -128,7 +128,32 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
         estimation::replication_api::replicate_quantile,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::replication_api::replicate_mean_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::replication_api::replicate_total_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::replication_api::replicate_factor_total_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::replication_api::replicate_ratio_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::replication_api::replicate_prop_batch,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        estimation::replication_api::replicate_quantile_batch,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(regression::api::fit_glm_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(regression::api::fit_glm_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(regression::api::fit_glm_reps_rs, m)?)?;
     m.add_function(wrap_pyfunction!(
         regression::api::fit_glm_reps_imputed_rs,
@@ -169,8 +194,11 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(categorical::api::ttest_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(categorical::api::ttest_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::ranktest_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(categorical::api::ranktest_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::tabulate_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(categorical::api::tabulate_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::rao_scott_rs, m)?)?;
     m.add_function(wrap_pyfunction!(weighting::rake, m)?)?;
     m.add_function(wrap_pyfunction!(weighting::adjust_nr, m)?)?;

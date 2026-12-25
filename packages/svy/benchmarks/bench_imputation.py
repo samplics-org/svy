@@ -218,6 +218,27 @@ def run_size(n: int, reps: int) -> None:
             "mi10_quantile3_by8",
             lambda: s_mi.estimation.quantile("y", p=[0.25, 0.5, 0.75], by="by"),
         ),
+        ("mi10_glm_gaussian", lambda: s_mi.glm.continuous("y", x=["x1", svy.Cat("by")])),
+        ("mi10_tabulate", lambda: s_mi.categorical.tabulate("cat", "by")),
+        (
+            "mi10_ttest",
+            lambda: s_mi.categorical.ttest("y", group="cat_x", where=svy.col("cat_x") < 2),
+        ),
+        ("mi10_ranktest", lambda: s_mi.categorical.ranktest("y", group="cat_x")),
+    ]:
+        ms = best_ms(fn, reps)
+        print(f"BENCH\t{label}\t{n}\t{ms:.2f}")
+
+    # MI M=10 replicate-weight estimation
+    sr_mi = rep_sample.imputation.impute(
+        "y", method="hotdeck", cells=cells, n_imputations=10, rng=1
+    ).imputation.impute("cat", method="hotdeck", cells=cells, n_imputations=10, rng=2)
+    for label, fn in [
+        ("mi10_rep50_mean", lambda: sr_mi.estimation.mean("y", method="replication")),
+        (
+            "mi10_rep50_prop_by8",
+            lambda: sr_mi.estimation.prop("cat", by="by", method="replication"),
+        ),
     ]:
         ms = best_ms(fn, reps)
         print(f"BENCH\t{label}\t{n}\t{ms:.2f}")

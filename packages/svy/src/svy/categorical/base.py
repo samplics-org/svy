@@ -766,6 +766,631 @@ class Categorical:
 
         return table
 
+    def _tabulate_batch(
+        self,
+        row: str,
+        col: str | None = None,
+        *,
+        used: Sequence[Any],
+        units: Literal["proportion", "percent", "count"] = "proportion",
+        count_total: Number | None = None,
+        share_of: Literal["total", "row", "col"] = "total",
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        alpha: float = 0.05,
+        drop_nulls: bool = False,
+    ) -> list[tuple[Table, Any]] | None:
+        """Run all M ``tabulate`` imputations in one parallel Rust ``tabulate_batch_rs`` call."""
+        from scipy.stats import t as t_dist
+
+        if share_of != "total" or drop_nulls:
+            return None
+        if (
+            not isinstance(row, str)
+            or (col is not None and not isinstance(col, str))
+            or col == row
+        ):
+            return None
+        alpha = validate_alpha(alpha, where="Sample.categorical.tabulate")
+        _units = _normalize_units(units)
+        rep_kw = self._replication(method, where="Sample.categorical.tabulate")
+
+        by_name = {r.y: r for r in used}
+        m = len(used[0].y_imputed)
+        row_cols = list(by_name[row].y_imputed) if row in by_name else [row] * m
+        col_cols = (
+            (list(by_name[col].y_imputed) if col in by_name else [col] * m)
+            if col is not None
+            else None
+        )
+        all_tab_cols = list(dict.fromkeys([*row_cols, *(col_cols or [])]))
+
+        local_data: pl.DataFrame = self._sample._data
+        design = self._sample._design
+        where_cols = extract_where_cols(where)
+        check_columns(local_data.columns, row=[row], col=[col], where=where_cols)
+
+        key_cols = [row] + ([col] if col else [])
+        cols = self._sample._dedup_preserve_order(
+            key_cols + all_tab_cols + design._specified_fields()
+        )
+        _rec_cols = [c for c in record_columns(design, local_data) if c not in cols]
+        _sconfig = singleton_config(self._sample)
+        _var_cols = (
+            [_sconfig.var_stratum_col, _sconfig.var_psu_col]
+            if _sconfig is not None
+            and _sconfig.var_stratum_col in local_data.columns
+            and _sconfig.var_psu_col in local_data.columns
+            else []
+        )
+        _rec_cols += [c for c in _var_cols if c not in cols]
+        if rep_kw is not None:
+            _rec_cols += [c for c in rep_kw["rep_weight_cols"] if c not in cols + _rec_cols]
+        _rec_cols += [
+            k
+            for k in self._sample._internal_design.values()
+            if k and k in local_data.columns and k not in cols + _rec_cols
+        ]
+
+        domain_col: str | None = None
+        where_expr = _compile_where(where)
+        if where_expr is not None:
+            domain_col = "__svy_domain__"
+            local_data = local_data.with_columns(
+                where_expr.fill_null(False).cast(pl.Boolean).alias(domain_col)
+            )
+            _rec_cols.append(domain_col)
+        local_data = local_data.select(cols + _rec_cols)
+
+        rep_cols = design.rep_wgts.columns if design.rep_wgts is not None else []
+        design_only = [
+            c for c in cols if c not in key_cols and c not in all_tab_cols and c not in rep_cols
+        ]
+        assert_no_missing(df=local_data, subset=design_only, hint=_DESIGN_MISSING_HINT)
+        if domain_col is None:
+            assert_no_missing(df=local_data, subset=key_cols, hint=_ANALYSIS_MISSING_HINT)
+        else:
+            assert_no_missing(
+                df=local_data.filter(pl.col(domain_col)),
+                subset=key_cols,
+                scope="inside the `where` domain",
+                hint=_ANALYSIS_MISSING_HINT,
+            )
+        if domain_col is not None and not local_data.get_column(domain_col).any():
+            return None
+
+        _cc, _ = self._sample._create_concatenated_cols_from_lists(
+            data=local_data,
+            design=design,
+            by=None,
+            null_token="__Null__",
+            categorical=True,
+            drop_original=False,
+        )
+        concat_data: pl.DataFrame = cast(pl.DataFrame, _cc)
+
+        weight_col = design.wgt if design.wgt else "__svy_ones__"
+        if not design.wgt:
+            concat_data = concat_data.with_columns(pl.lit(1.0).alias(weight_col))
+
+        wgt_arr = concat_data[weight_col].to_numpy().astype(np.float64)
+        in_dom = concat_data[domain_col].to_numpy() if domain_col else None
+        base = wgt_arr if in_dom is None else wgt_arr[in_dom]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            if count_total is not None:
+                wgt_arr = wgt_arr / float(base.sum())
+                _display_scale = float(count_total)
+            elif _units is _TableUnits.PERCENT:
+                wgt_arr = wgt_arr / float(base.sum())
+                _display_scale = 100.0
+            elif _units is _TableUnits.PROPORTION:
+                wgt_arr = wgt_arr / float(base.sum())
+                _display_scale = 1.0
+            else:
+                _display_scale = 1.0
+        concat_data = concat_data.with_columns(
+            pl.Series(name="__svy_scaled_wgt__", values=wgt_arr)
+        )
+
+        if _var_cols:
+            strata_col, psu_col = _var_cols
+        else:
+            strata_col = key_col("stratum") if design.stratum is not None else None
+            psu_col = key_col("psu") if design.variance_psu is not None else None
+        ssu_col = key_col("ssu") if design.ssu is not None else None
+
+        _level_data = concat_data.select(all_tab_cols + ([domain_col] if domain_col else []))
+        _cast_cols = list(all_tab_cols)
+        for _c in [strata_col, psu_col, ssu_col]:
+            if _c and _c in concat_data.columns and _c not in _cast_cols:
+                _cast_cols.append(_c)
+        concat_data = concat_data.with_columns([pl.col(c).cast(pl.String) for c in _cast_cols])
+
+        in_sum = float(wgt_arr.sum() if in_dom is None else wgt_arr[in_dom].sum())
+        compute_totals = abs(in_sum - 1.0) > 1e-6
+
+        if rep_kw is not None:
+            raw = rs.tabulate_batch_rs(
+                concat_data,
+                rowvar_cols=row_cols,
+                weight_col="__svy_scaled_wgt__",
+                colvar_cols=col_cols,
+                compute_totals=compute_totals,
+                domain_col=domain_col,
+                **rep_kw,
+                return_cov=True,
+            )
+            findings: list[Any] = []
+        else:
+            fpc_col = fpc_ssu_col = None
+            if design.pop_size is not None:
+                from svy.estimation._fpc import compute_fpc_columns
+
+                concat_data, fpc_col, fpc_ssu_col = compute_fpc_columns(
+                    concat_data, design.pop_size, strata_col, psu_col, ssu_col
+                )
+            findings = domain_singleton_findings(
+                self._sample,
+                concat_data,
+                strata_col=strata_col,
+                psu_col=psu_col,
+                mask=pl.col(domain_col) if domain_col else None,
+                where="Sample.categorical.tabulate",
+            )
+            raw = rs.tabulate_batch_rs(
+                concat_data,
+                rowvar_cols=row_cols,
+                weight_col="__svy_scaled_wgt__",
+                colvar_cols=col_cols,
+                strata_col=strata_col,
+                psu_col=psu_col,
+                ssu_col=ssu_col,
+                fpc_col=fpc_col,
+                fpc_ssu_col=fpc_ssu_col,
+                singleton_method=taylor_singleton_method(self._sample),
+                compute_totals=compute_totals,
+                domain_col=domain_col,
+                **calib_kwargs(self._sample, concat_data),
+                return_cov=True,
+            )
+
+        if any(err is not None or pair is None for pair, err in raw):
+            return None
+
+        _dom_data = _level_data.filter(pl.col(domain_col)) if domain_col else _level_data
+        metadata = getattr(self._sample, "_metadata", None)
+        variance_name = self._variance_name(rep_kw)
+        runs: list[tuple[Table, Any]] = []
+        for i, (pair, _) in enumerate(raw):
+            assert pair is not None
+            cells_df, stats_df = pair
+            df_val = float(cells_df["df"][0]) if cells_df.height > 0 else 1
+            t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
+            est_arr = cells_df["est"].to_numpy()
+            se_arr = cells_df["se"].to_numpy()
+            cv_arr = cells_df["cv"].to_numpy()
+            row_arr = cells_df["rowvar"].to_list()
+            col_arr = cells_df["colvar"].to_list()
+            lci_arr, uci_arr = _cell_limits(est_arr, se_arr, t_crit, totals=compute_totals)
+            if _display_scale != 1.0:
+                est_arr = est_arr * _display_scale
+                se_arr = se_arr * _display_scale
+                lci_arr = lci_arr * _display_scale
+                uci_arr = uci_arr * _display_scale
+            n_list = row_counts(cells_df)
+            cell_rows = [
+                CellEst(
+                    row=_norm_label(row_arr[j]),
+                    col=_norm_label(col_arr[j]),
+                    est=float(est_arr[j]),
+                    se=float(se_arr[j]),
+                    cv=float(cv_arr[j]),
+                    lci=float(lci_arr[j]),
+                    uci=float(uci_arr[j]),
+                    n=n_list[j],
+                )
+                for j in range(len(est_arr))
+            ]
+            tbl_stats = None
+            if col is not None and stats_df.height > 0:
+                cs = stats_df.filter(pl.col("stat") == "chisq").row(0, named=True)
+                fs = stats_df.filter(pl.col("stat") == "f").row(0, named=True)
+                tbl_stats = TableStats(
+                    chisq=ChiSquare(df=int(cs["df"]), value=cs["value"], p_value=cs["p_value"]),
+                    f=FDist(
+                        df_num=fs["df"], df_den=fs["df2"], value=fs["value"], p_value=fs["p_value"]
+                    ),
+                )
+
+            s_row = _dom_data[row_cols[i]].unique().sort()
+            row_levels, row_text = s_row.to_list(), s_row.cast(pl.String).to_list()
+            if col_cols is not None:
+                s_col = _dom_data[col_cols[i]].unique().sort()
+                col_levels, col_text = s_col.to_list(), s_col.cast(pl.String).to_list()
+            else:
+                col_levels, col_text = None, []
+            row_pos = {_norm_label(str(v)): k for k, v in enumerate(row_text)}
+            col_pos = {_norm_label(str(v)): k for k, v in enumerate(col_text)}
+            cell_rows.sort(
+                key=lambda c: (row_pos.get(c.row, len(row_pos)), col_pos.get(c.col, len(col_pos)))
+            )
+            table = Table(
+                row=row,
+                col=col,
+                estimates=cell_rows,
+                stats=tbl_stats,
+                row_levels=row_levels,
+                col_levels=col_levels,
+                alpha=alpha,
+                metadata=metadata,
+                findings=findings,
+                share_of=share_of,
+                units=_units.value.lower(),
+                variance=variance_name,
+            )
+            runs.append((table, (cells_df, stats_df, compute_totals, _display_scale)))
+        return runs
+
+    def _ttest_batch(
+        self,
+        y: str,
+        *,
+        used: Sequence[Any],
+        mean_h0: Number = 0.0,
+        group: str | None = None,
+        y_pair: str | None = None,
+        by: str | Sequence[str] | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        alpha: float = 0.05,
+        alternative: Literal["two-sided", "less", "greater"] = "two-sided",
+        drop_nulls: bool = False,
+    ) -> list[tuple[TTest, Any]] | None:
+        """Run all M ``ttest`` imputations in one parallel Rust ``ttest_batch_rs`` call."""
+        if y_pair is not None or drop_nulls or not isinstance(y, str):
+            return None
+        if group is not None and not isinstance(group, str):
+            return None
+        alpha = validate_alpha(alpha, where="Sample.categorical.ttest")
+        _check_alternative(alternative, where="Sample.categorical.ttest")
+        rep_kw = self._replication(method, where="Sample.categorical.ttest")
+        group_labels = self._value_labels(group)
+        pop_size = self._sample._design.pop_size if rep_kw is None else None
+
+        by_name = {r.y: r for r in used}
+        m = len(used[0].y_imputed)
+        ys = list(by_name[y].y_imputed) if y in by_name else [y] * m
+        groups = (
+            (list(by_name[group].y_imputed) if group in by_name else [group] * m)
+            if group is not None
+            else None
+        )
+        if any(
+            not (
+                self._sample._data.schema[c].is_numeric()
+                or self._sample._data.schema[c] == pl.Boolean
+            )
+            for c in ys
+        ):
+            return None
+        extra_cols = list(
+            dict.fromkeys(
+                [
+                    *_pop_size_columns(pop_size),
+                    *[c for c in ys if c != y],
+                    *[c for c in (groups or ()) if c != group],
+                ]
+            )
+        )
+        prep = prepare_data(
+            self._sample,
+            y=y,
+            group=group,
+            y_pair=None,
+            by=by,
+            where=where,
+            extra_cols=extra_cols,
+            drop_nulls=False,
+            cast_y_float=True,
+            select_columns=True,
+            caller="Sample.categorical.ttest",
+        )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
+        ttest_df, fpc_col, fpc_ssu_col = _with_fpc(prep.df, pop_size, prep)
+        cast_exprs = [pl.col(c).cast(pl.Float64) for c in dict.fromkeys(ys) if c != prep.y_col]
+        if groups is not None:
+            cast_exprs.extend(pl.col(c).cast(pl.String) for c in dict.fromkeys(groups))
+        if cast_exprs:
+            ttest_df = ttest_df.with_columns(cast_exprs)
+
+        y_arg_cols = [prep.y_col if c == y else c for c in ys]
+        if rep_kw is not None:
+            findings: list[Any] = []
+            raw = rs.ttest_batch_rs(
+                ttest_df,
+                y_cols=y_arg_cols,
+                weight_col=prep.weight_col,
+                group_cols=groups,
+                null_value=float(mean_h0),
+                domain_col=prep.domain_col,
+                domain_val=prep.domain_val,
+                by_col=prep.by_col,
+                **rep_kw,
+            )
+        else:
+            findings = self._domain_findings(prep, ttest_df, where="Sample.categorical.ttest")
+            raw = rs.ttest_batch_rs(
+                ttest_df,
+                y_cols=y_arg_cols,
+                weight_col=prep.weight_col,
+                group_cols=groups,
+                strata_col=prep.strata_col,
+                psu_col=prep.psu_col,
+                ssu_col=prep.ssu_col,
+                fpc_col=fpc_col,
+                fpc_ssu_col=fpc_ssu_col,
+                singleton_method=prep.singleton_method,
+                null_value=float(mean_h0),
+                **calib_kwargs(self._sample, ttest_df),
+                domain_col=prep.domain_col,
+                domain_val=prep.domain_val,
+                by_col=prep.by_col,
+            )
+
+        if any(err is not None or frame is None for frame, err in raw):
+            return None
+
+        by_names = _by_names(by)
+        by_lookup = _by_lookup(self._sample._data, _by_key(by))
+        by_val_labels = self._by_value_labels(by)
+        variance_name = self._variance_name(rep_kw)
+        runs: list[tuple[TTest, Any]] = []
+        for idx, (result_df, _) in enumerate(raw):
+            assert result_df is not None
+            g_col = groups[idx] if groups is not None else None
+            group_lookup = level_lookup(self._sample._data, [g_col]) if g_col is not None else {}
+            estimates: list[TTestEst] = []
+            tests: list[TTestRow] = []
+            levels = None
+            for i in range(result_df.height):
+                row_d = result_df.row(i, named=True)
+                by_level = (
+                    None
+                    if by is None
+                    else _as_tuple(by_lookup.get(row_d[prep.by_col], row_d[prep.by_col]))
+                )
+                ests, test, row_levels = _ttest_parts(
+                    row_d,
+                    alpha=alpha,
+                    alternative=alternative,
+                    by_level=by_level,
+                    group_lookup=group_lookup,
+                )
+                estimates += ests
+                tests.append(test)
+                levels = levels or row_levels
+            grp_obj = (
+                None
+                if group is None or levels is None
+                else GroupLevels(var=group, levels=levels).labelled(group_labels)
+            )
+            runs.append(
+                (
+                    TTest(
+                        y=y,
+                        groups=grp_obj,
+                        paired=False,
+                        pair=None,
+                        mean_h0=mean_h0,
+                        alternative=alternative,
+                        alpha=alpha,
+                        variance=variance_name,
+                        where=format_where_clause(where),
+                        by=by_names,
+                        estimates=estimates,
+                        tests=tests,
+                        findings=tuple(findings),
+                        _by_labels=by_labels_present(
+                            by_val_labels, by_names, (r.by_level for r in tests)
+                        ),
+                    ),
+                    None,
+                )
+            )
+        return runs
+
+    def _ranktest_batch(
+        self,
+        y: str,
+        *,
+        used: Sequence[Any],
+        group: str,
+        score: Literal["kruskal-wallis", "vander-waerden", "median"] | None = None,
+        score_fn: Callable[[np.ndarray, float], np.ndarray] | None = None,
+        by: str | Sequence[str] | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        alpha: float = 0.05,
+        alternative: Literal["two-sided", "less", "greater"] = "two-sided",
+        drop_nulls: bool = False,
+    ) -> list[tuple[RankTest, pl.DataFrame]] | None:
+        """Run all M ``ranktest`` imputations in one parallel Rust ``ranktest_batch_rs`` call."""
+        if (
+            score_fn is not None
+            or drop_nulls
+            or not isinstance(y, str)
+            or not isinstance(group, str)
+        ):
+            return None
+        alpha = validate_alpha(alpha, where="Sample.categorical.ranktest")
+        _check_alternative(alternative, where="Sample.categorical.ranktest")
+        if _is_rank_score(method):
+            return None
+        rep_kw = self._replication(method, where="Sample.categorical.ranktest")
+        group_labels = self._value_labels(group)
+        by_labels = self._by_value_labels(by)
+        _method = _normalize_rank_method(score if score is not None else "kruskal-wallis")
+        score_method_str = {
+            _RankScoreMethod.KRUSKAL_WALLIS: "wilcoxon",
+            _RankScoreMethod.VANDER_WAERDEN: "vanderwaerden",
+            _RankScoreMethod.MEDIAN: "median",
+        }.get(_method, "wilcoxon")
+
+        by_name = {r.y: r for r in used}
+        m = len(used[0].y_imputed)
+        ys = list(by_name[y].y_imputed) if y in by_name else [y] * m
+        groups = list(by_name[group].y_imputed) if group in by_name else [group] * m
+        if any(
+            not (
+                self._sample._data.schema[c].is_numeric()
+                or self._sample._data.schema[c] == pl.Boolean
+            )
+            for c in ys
+        ):
+            return None
+
+        pop_size = self._sample._design.pop_size if rep_kw is None else None
+        extra_cols = list(
+            dict.fromkeys(
+                [
+                    *_pop_size_columns(pop_size),
+                    *[c for c in ys if c != y],
+                    *[c for c in groups if c != group],
+                ]
+            )
+        )
+        prep = prepare_data(
+            self._sample,
+            y=y,
+            group=group,
+            by=by,
+            where=where,
+            extra_cols=extra_cols,
+            drop_nulls=False,
+            cast_y_float=True,
+            select_columns=True,
+            caller="Sample.categorical.ranktest",
+        )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
+        rank_df, fpc_col, fpc_ssu_col = _with_fpc(prep.df, pop_size, prep)
+        cast_exprs = [pl.col(c).cast(pl.Float64) for c in dict.fromkeys(ys) if c != prep.y_col]
+        if cast_exprs:
+            rank_df = rank_df.with_columns(cast_exprs)
+
+        y_arg_cols = [prep.y_col if c == y else c for c in ys]
+        if rep_kw is not None:
+            findings: list[Any] = []
+            raw = rs.ranktest_batch_rs(
+                rank_df,
+                y_cols=y_arg_cols,
+                group_cols=groups,
+                weight_col=prep.weight_col,
+                score_method=score_method_str,
+                domain_col=prep.domain_col,
+                domain_val=prep.domain_val,
+                by_col=prep.by_col,
+                **rep_kw,
+                return_cov=True,
+            )
+        else:
+            findings = self._domain_findings(prep, rank_df, where="Sample.categorical.ranktest")
+            raw = rs.ranktest_batch_rs(
+                rank_df,
+                y_cols=y_arg_cols,
+                group_cols=groups,
+                weight_col=prep.weight_col,
+                strata_col=prep.strata_col,
+                psu_col=prep.psu_col,
+                ssu_col=prep.ssu_col,
+                fpc_col=fpc_col,
+                fpc_ssu_col=fpc_ssu_col,
+                score_method=score_method_str,
+                singleton_method=prep.singleton_method,
+                **calib_kwargs(self._sample, rank_df),
+                domain_col=prep.domain_col,
+                domain_val=prep.domain_val,
+                by_col=prep.by_col,
+                return_cov=True,
+            )
+
+        if any(err is not None or frame is None for frame, err in raw):
+            return None
+
+        by_names = _by_names(by)
+        by_lookup = _by_lookup(self._sample._data, _by_key(by))
+        variance_name = self._variance_name(rep_kw)
+        base_mask = pl.col(prep.weight_col).cast(pl.Float64) > 0
+        if prep.domain_col is not None and prep.domain_col in prep.df.columns:
+            base_mask = base_mask & (pl.col(prep.domain_col) == prep.domain_val)
+
+        runs: list[tuple[RankTest, pl.DataFrame]] = []
+        for idx, (result_df, _) in enumerate(raw):
+            assert result_df is not None
+            g_col = groups[idx]
+            group_lookup = level_lookup(self._sample._data, [g_col])
+            g_dtype = prep.df.schema[g_col]
+            g_key = float if (g_dtype.is_integer() or g_dtype.is_float()) else None
+
+            def _active(by_level: object = None) -> list[Category]:
+                mask = base_mask
+                if by_level is not None and prep.by_col is not None:
+                    mask = mask & (pl.col(prep.by_col).cast(pl.String) == str(by_level))
+                vals = (
+                    prep.df.filter(mask)
+                    .get_column(g_col)
+                    .drop_nulls()
+                    .cast(pl.String)
+                    .unique()
+                    .to_list()
+                )
+                return [group_lookup.get(v, v) for v in sorted(vals, key=g_key)]
+
+            all_levels = _active()
+            tests = []
+            for i in range(result_df.height):
+                row_d = result_df.row(i, named=True)
+                by_level = None
+                levels = all_levels
+                if by is not None:
+                    raw_by = row_d[prep.by_col]
+                    by_level = _as_tuple(by_lookup.get(raw_by, raw_by))
+                    levels = _active(raw_by)
+                    levels = levels if len(levels) >= 2 else all_levels
+                tests.append(
+                    _rank_row(
+                        row_d,
+                        levels=levels,
+                        alpha=alpha,
+                        alternative=alternative,
+                        by_level=by_level,
+                    )
+                )
+            runs.append(
+                (
+                    RankTest(
+                        y=y,
+                        group=group,
+                        levels=tuple(all_levels),
+                        level_labels=_level_labels(group_labels, all_levels),
+                        score=_SCORE_VALUES[_method],
+                        alternative=alternative,
+                        alpha=alpha,
+                        variance=variance_name,
+                        where=format_where_clause(where),
+                        by=by_names,
+                        tests=tests,
+                        findings=tuple(findings),
+                        _by_labels=by_labels_present(
+                            by_labels, by_names, (r.by_level for r in tests)
+                        ),
+                    ),
+                    result_df,
+                )
+            )
+        return runs
+
     def _conditional_cells(
         self,
         row: str,

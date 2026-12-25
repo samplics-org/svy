@@ -18,6 +18,7 @@ from svy_rs._internal import (
     create_jk_wgts,
     create_sdr_wgts,
     # Regression
+    fit_glm_batch_rs,
     fit_glm_reps_frames_rs,
     fit_glm_reps_imputed_rs,
     fit_glm_rs,
@@ -33,21 +34,29 @@ from svy_rs._internal import (
     # Weighting
     rake,
     rao_scott_rs,
+    ranktest_batch_rs,
     ranktest_rs,
     # Replication
     replicate_assoc,
     replicate_factor_total,
+    replicate_factor_total_batch,
     replicate_mean,
+    replicate_mean_batch,
     replicate_median,
     replicate_prop,
+    replicate_prop_batch,
     replicate_quantile,
+    replicate_quantile_batch,
     replicate_ratio,
+    replicate_ratio_batch,
     replicate_total,
+    replicate_total_batch,
     select_pps_batch_rs,
     select_pps_rs,
     # Sampling
     select_srs_batch_rs,
     select_srs_rs,
+    tabulate_batch_rs,
     tabulate_rs,
     # Taylor linearization
     taylor_assoc,
@@ -75,6 +84,7 @@ from svy_rs._internal import (
     trim_weights,
     trim_weights_matrix,
     # Categorical
+    ttest_batch_rs,
     ttest_rs,
 )
 

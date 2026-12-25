@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 import msgspec
 import numpy as np
+import polars as pl
 
 from svy.core.containers import FDist, TDist
 from svy.core.data_prep import extract_where_cols
@@ -66,10 +67,56 @@ def accounts_for_imputation(fit: _F) -> _F:
         if used[0]._repeatable:
             return _reimputed(glm, fit, given, used, names)
         sample, held = glm._sample, Held()
-        fits = [fit(type(glm)(view), **given) for view in views(sample, used, held)]
+        batched = _fit_mi_batched(glm, fit, given, used, held)
+        fits = (
+            batched
+            if batched is not None
+            else [fit(type(glm)(view), **given) for view in views(sample, used, held)]
+        )
         return _reported(_combine(fits, caller=caller), sample, held, fits)
 
     return wrapper  # type: ignore[return-value]
+
+
+def _fit_mi_batched(
+    glm: GLM,
+    fit: Callable[..., Any],
+    given: dict[str, Any],
+    used: Sequence[Imputed],
+    held: Held,
+) -> list[GLMFit] | None:
+    """Run all M GLM imputations in one parallel Rust ``fit_glm_batch_rs`` call when eligible."""
+    if fit.__name__ != "_fit" or given.get("drop_nulls"):
+        return None
+    from svy.core.terms import Cat, Cross, Ord
+
+    sample = glm._sample
+    by_name = {r.y: r for r in used}
+    imp_names = set(by_name)
+    if set(extract_where_cols(given.get("where"))) & imp_names:
+        return None
+
+    x_specs = list(given.get("x") or ())
+    cat_or_cross: set[str] = set()
+    for feat in x_specs:
+        if isinstance(feat, (Cat, Ord)):
+            cat_or_cross.add(feat.name)
+        elif isinstance(feat, Cross):
+            cat_or_cross.update(glm._collect_feature_cols([feat], caller=given["caller"]))
+    if cat_or_cross & imp_names:
+        return None
+
+    all_imp_cols = [c for r in used for c in r.y_imputed]
+    if any(
+        sample._data.get_column(c).null_count() > 0
+        or not (sample._data.schema[c].is_numeric() or sample._data.schema[c] == pl.Boolean)
+        for c in all_imp_cols
+    ):
+        return None
+
+    # First view syncs parts, validates records, and aliases imputation 0.
+    view = next(views(sample, used, held))
+    return type(glm)(view)._fit_batch(used=used, **given)
 
 
 def _reimputed(

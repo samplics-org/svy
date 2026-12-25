@@ -18,7 +18,7 @@ import numpy as np
 import polars as pl
 
 from svy.errors import Code, DataError, ModelWarning
-from svy.errors._findings import reports_findings
+from svy.errors._findings import collecting_findings, reports_findings
 
 
 # Rust backend
@@ -1070,8 +1070,6 @@ class GLM:
         alpha: float = 0.05,
     ) -> GLMFit:
         """The fit behind every outcome method, for any family."""
-        from scipy import stats
-
         alpha = _check_controls(alpha=alpha, tol=tol, max_iter=max_iter, caller=caller)
 
         # Resolve family/link
@@ -1090,11 +1088,9 @@ class GLM:
             drop_nulls=drop_nulls,
         )
         _require_terms(mf.feature_names, caller=caller)
-        prep, df, eng_df, level_df, dom_col = mf.prep, mf.df, mf.eng_df, mf.level_df, mf.dom_col
-        w_col, w_f, s_f, p_f, off_f = mf.w_col, mf.w_f, mf.s_f, mf.p_f, mf.off_f
-        rep_cols, rep_f, _rep, design0 = mf.rep_cols, mf.rep_f, mf.rep, self._sample._design
-        fpc_name, calib_kw, findings = mf.fpc_name, mf.calib_kw, mf.findings
-        feature_names, term_info, term_labels = mf.feature_names, mf.term_info, mf.term_labels
+        prep, eng_df, level_df, dom_col = mf.prep, mf.eng_df, mf.level_df, mf.dom_col
+        w_f, s_f, p_f, off_f = mf.w_f, mf.s_f, mf.p_f, mf.off_f
+        fpc_name, calib_kw, feature_names = mf.fpc_name, mf.calib_kw, mf.feature_names
 
         # Validate response over the rows the fit will actually use (the
         # full frame may hold out-of-domain rows with other y values).
@@ -1146,6 +1142,63 @@ class GLM:
                 raise
             raise RuntimeError(f"Rust GLM engine failed: {e}") from e
 
+        return self._finalize_fit(
+            y=y,
+            offset=offset,
+            where=where,
+            intercept=intercept,
+            family_name=family_name,
+            fam_str=fam_str,
+            link_str=link_str,
+            theta=theta,
+            tol=tol,
+            alpha=alpha,
+            caller=caller,
+            mf=mf,
+            chosen=chosen,
+            rep_fits_given=None,
+            run_engine=_run_engine,
+            x=x,
+            max_iter=max_iter,
+        )
+
+    def _finalize_fit(
+        self,
+        *,
+        y: str,
+        offset: str | None,
+        where: WhereArg,
+        intercept: bool,
+        family_name: str,
+        fam_str: str,
+        link_str: str,
+        theta: float | None,
+        tol: float,
+        alpha: float,
+        caller: str,
+        mf: _ModelFrame,
+        chosen: Any,
+        rep_fits_given: list[Any] | None,
+        run_engine: Callable[..., Any] | None,
+        x: Sequence[Feature] | None,
+        max_iter: int,
+        eng_df_override: pl.DataFrame | None = None,
+        rows_df_override: pl.DataFrame | None = None,
+        level_df_override: pl.DataFrame | None = None,
+    ) -> GLMFit:
+        from scipy import stats
+
+        df, eng_df, level_df, dom_col = (
+            rows_df_override if rows_df_override is not None else mf.df,
+            eng_df_override if eng_df_override is not None else mf.eng_df,
+            level_df_override if level_df_override is not None else mf.level_df,
+            mf.dom_col,
+        )
+        w_col, w_f, s_f, p_f, off_f = mf.w_col, mf.w_f, mf.s_f, mf.p_f, mf.off_f
+        rep_cols, rep_f, _rep, design0 = mf.rep_cols, mf.rep_f, mf.rep, self._sample._design
+        findings = mf.findings
+        feature_names, term_info, term_labels = mf.feature_names, mf.term_info, mf.term_labels
+
         (
             _level,
             beta,
@@ -1164,18 +1217,11 @@ class GLM:
         # ── Post-process ──────────────────────────────────────────────────
         k = len(feature_names)
         not_identified, combos = _not_identified(separation, k, params=beta)
-        # n counts the rows that actually contributed: in-domain, positive
-        # weight (zero-weight missing-value rows are structural only).
         n = n_obs
         cov_mat = np.array(cov_flat).reshape(k, k)
         naive_cov = np.array(naive_flat).reshape(k, k)
         params_arr = np.array(beta)
 
-        # ── R svyglm weight scale ────────────────────────────────────────
-        # The Rust engine normalizes weights over ALL rows passed; R svyglm
-        # normalizes over the fitted rows only. Deviance and the model-based
-        # information are linear in that scale; rho converts to R's scale
-        # (rho == 1 for full-sample fits with no zero-weight rows).
         w_all = eng_df.get_column(w_f).to_numpy().astype(float)
         if dom_col is not None:
             in_dom_mask = eng_df.get_column(dom_col).to_numpy() & (w_all > 0)
@@ -1193,26 +1239,11 @@ class GLM:
         dev = dev * rho
         null_dev = null_dev * rho
         naive_cov = naive_cov / rho
-        # The Pearson dispersion is linear in the weight scale too, so it
-        # follows the deviance onto R's (fitted-rows-only) normalisation.
         scale = scale * rho
 
-        # Design DF — for GLM we follow the regression convention used by
-        # R's svyglm: df_resid = degf(design) - (k - 1), where k - 1 is the
-        # number of non-intercept fitted parameters. This differs from the
-        # estimation namespace (mean, prop, ratio) which uses the raw design
-        # df since no parameters are fitted. A design with no df left (too few
-        # PSUs for k) has no t reference, so the df is NaN, as R's p-values are.
-        # Restricted to in-domain, positive-weight rows (Rust returns its
-        # own df_resid; we recompute here for the t-quantile convention).
         in_dom_df = eng_df.filter(pl.Series(in_dom_mask))
         df_design = _residual_df(self._compute_design_df(in_dom_df, s_f, p_f, n), k)
 
-        # ── Replicate variance (R svrepglm) ──────────────────────────────
-        # When the design carries replicate weights, V(beta) comes from the
-        # spread of per-replicate refits: V = sum_r c_r (b_r - mean)(...)^T
-        # with the method's coefficients (previously the replicate design
-        # silently fell back to Taylor SEs).
         rep_wgts = design0.rep_wgts if rep_cols else None
         if rep_wgts is not None and rep_cols and dispersion is not None and theta is None:
             raise ModelError.ValueError(
@@ -1227,50 +1258,35 @@ class GLM:
                 where=caller,
                 hint="Estimate theta once on the full sample, then pass it.",
             )
-        # Coefficient index -> number of replicate refits it separates in.
         rep_separated: dict[int, int] = {}
         if rep_wgts is not None and rep_cols:
-            fused_fits = self._glm_reps_imputed(
-                y=y,
-                x=x,
-                offset=offset,
-                where=where,
-                mf=mf,
-                fam_str=fam_str,
-                link_str=link_str,
-                theta=theta,
-                tol=tol,
-                max_iter=max_iter,
-                caller=caller,
-            )
-            if fused_fits is not None:
-                rep_fits = fused_fits
-            elif hasattr(rs, "fit_glm_reps_rs"):
-                rep_fits = _replicate_fits(
-                    lambda data, weights: rs.fit_glm_reps_rs(
-                        y_name=y,
-                        x_names=feature_names,
-                        rep_weight_names=weights,
-                        data=data,
-                        stratum_name=s_f if mf.refits is None else None,
-                        psu_name=p_f if mf.refits is None else None,
-                        offset_name=off_f,
-                        where_col=dom_col,
-                        family=fam_str,
-                        link=link_str,
-                        theta=theta,
-                        tol=tol,
-                        max_iter=max_iter,
-                    ),
-                    eng_df,
-                    rep_f,
-                    mf.refits,
-                    frames_kernel=(
-                        lambda frames, w_name: rs.fit_glm_reps_frames_rs(
+            if rep_fits_given is not None:
+                rep_fits = rep_fits_given
+            else:
+                fused_fits = self._glm_reps_imputed(
+                    y=y,
+                    x=x,
+                    offset=offset,
+                    where=where,
+                    mf=mf,
+                    fam_str=fam_str,
+                    link_str=link_str,
+                    theta=theta,
+                    tol=tol,
+                    max_iter=max_iter,
+                    caller=caller,
+                )
+                if fused_fits is not None:
+                    rep_fits = fused_fits
+                elif hasattr(rs, "fit_glm_reps_rs"):
+                    rep_fits = _replicate_fits(
+                        lambda data, weights: rs.fit_glm_reps_rs(
                             y_name=y,
                             x_names=feature_names,
-                            weight_name=w_name,
-                            frames=frames,
+                            rep_weight_names=weights,
+                            data=data,
+                            stratum_name=s_f if mf.refits is None else None,
+                            psu_name=p_f if mf.refits is None else None,
                             offset_name=off_f,
                             where_col=dom_col,
                             family=fam_str,
@@ -1278,29 +1294,43 @@ class GLM:
                             theta=theta,
                             tol=tol,
                             max_iter=max_iter,
+                        ),
+                        eng_df,
+                        rep_f,
+                        mf.refits,
+                        frames_kernel=(
+                            lambda frames, w_name: rs.fit_glm_reps_frames_rs(
+                                y_name=y,
+                                x_names=feature_names,
+                                weight_name=w_name,
+                                frames=frames,
+                                offset_name=off_f,
+                                where_col=dom_col,
+                                family=fam_str,
+                                link=link_str,
+                                theta=theta,
+                                tol=tol,
+                                max_iter=max_iter,
+                            )
                         )
+                        if hasattr(rs, "fit_glm_reps_frames_rs")
+                        else None,
                     )
-                    if hasattr(rs, "fit_glm_reps_frames_rs")
-                    else None,
-                )
-            else:
-                rep_fits = []
-                for rf in rep_f:
-                    try:
-                        r_chosen = _run_engine(rf, None)
-                    except Exception as e:
-                        rep_fits.append((None, None, str(e)))
-                        break
-                    rep_fits.append((r_chosen[1], r_chosen[11][1], None))
+                else:
+                    assert run_engine is not None
+                    rep_fits = []
+                    for rf in rep_f:
+                        try:
+                            r_chosen = run_engine(rf, None)
+                        except Exception as e:
+                            rep_fits.append((None, None, str(e)))
+                            break
+                        rep_fits.append((r_chosen[1], r_chosen[11][1], None))
             cov_mat, rep_df, rep_separated = self._replicate_cov(
                 rep_cols, rep_fits, params_arr, caller=caller, model="GLM"
             )
             df_design = _residual_df(rep_df, k)
 
-        # A coefficient that is not identified in the fit, or in any replicate
-        # refit, has no variance to report: its row and column are the
-        # rounding of a near-singular bread, or the spread of refits that
-        # stopped at arbitrary points.
         unidentified = sorted(set(not_identified) | set(rep_separated))
         if unidentified:
             cov_mat = cov_mat.copy()
@@ -1310,11 +1340,6 @@ class GLM:
         _var = np.diag(cov_mat)
         se_arr = np.sqrt(np.where(_var >= 0, _var, np.nan))
 
-        # ── Design-adjusted AIC (R survey's dAIC, Lumley & Scott 2015) ───
-        # Generic families: deviance + 2*eff.p with eff.p the trace of the
-        # generalized design-effect matrix. Gaussian/identity models follow
-        # R's extractAIC_svylm: profile-likelihood -2l plus a sigma^2
-        # design-effect term. Both validated against AIC(svyglm).
         eff_p = self._effective_parameters(naive_cov, cov_mat, intercept)
         if fam_str == "gaussian" and link_str == "identity":
             aic_val = self._gaussian_daic(
@@ -1369,7 +1394,6 @@ class GLM:
                 also_nan="as are the AIC and the model Wald test",
             )
 
-        # Statistics
         stats_struct = self._build_stats(
             n,
             k,
@@ -1389,7 +1413,6 @@ class GLM:
                 stats_struct, theta=theta_hat, theta_se=theta_se
             )
 
-        # Coefficients
         t_crit = stats.t.ppf(1 - alpha / 2, df_design)
         coef_list = []
         for i, name in enumerate(feature_names):
@@ -1425,10 +1448,151 @@ class GLM:
             where=format_where_clause(where),
             findings=tuple(findings),
             _term_info=term_info,
-            # The exact rows the fit used (post null-drop, post weight filter,
-            # with the domain column), so margins() averages over them.
             _rows=FitRows(frame=df, weight_col=w_col, domain_col=dom_col),
         )
+
+    def _fit_batch(
+        self,
+        y: str,
+        *,
+        used: Sequence[Any],
+        caller: str,
+        x: Sequence[Feature] | None = None,
+        intercept: bool = True,
+        family: FamilyArg = "gaussian",
+        link: LinkArg | None = None,
+        theta: float | None = None,
+        offset: str | None = None,
+        where: WhereArg = None,
+        method: Literal["taylor", "replication"] = "taylor",
+        drop_nulls: bool = False,
+        tol: float = 1e-8,
+        max_iter: int = 100,
+        alpha: float = 0.05,
+    ) -> list[GLMFit] | None:
+        """Fit all M multiple-imputation GLMs in one parallel Rust ``fit_glm_batch_rs`` call."""
+        alpha = _check_controls(alpha=alpha, tol=tol, max_iter=max_iter, caller=caller)
+        family_name = _normalize_family(family, caller=caller)
+        fam_str = _FAMILIES[family_name]
+        link_str = resolve_link(fam_str, _normalize_link(link, caller=caller), where=caller)
+
+        mf = self._model_frame(
+            y,
+            caller=caller,
+            x=x,
+            intercept=intercept,
+            offset=offset,
+            where=where,
+            method=method,
+            drop_nulls=drop_nulls,
+        )
+        _require_terms(mf.feature_names, caller=caller)
+        if mf.df.height != self._sample._data.height:
+            return None
+
+        by_name = {r.y: r for r in used}
+        m = len(used[0].y_imputed)
+        raw = self._sample._data
+
+        # Attach every imputation's numeric columns to the shared engine frame.
+        extra_cols = [c for r in used for c in r.y_imputed if c not in mf.eng_df.columns]
+        shared_df = mf.eng_df
+        if extra_cols:
+            shared_df = shared_df.with_columns(
+                [raw.get_column(c).cast(pl.Float64).fill_null(0.0).alias(c) for c in extra_cols]
+            )
+
+        in_dom_expr = pl.col(mf.w_f) > 0
+        if mf.dom_col is not None:
+            in_dom_expr = in_dom_expr & pl.col(mf.dom_col)
+        dom_mask_series = shared_df.select(in_dom_expr).to_series()
+
+        y_names = list(by_name[y].y_imputed) if y in by_name else [y] * m
+        for yn in dict.fromkeys(y_names):
+            self._validate_response(
+                shared_df.filter(dom_mask_series).get_column(yn), fam_str, caller=caller
+            )
+
+        x_names_per_imp = [
+            [by_name[fn].y_imputed[i] if fn in by_name else fn for fn in mf.feature_names]
+            for i in range(m)
+        ]
+        if offset is not None:
+            offset_names: list[str] | None = (
+                list(by_name[offset].y_imputed) if offset in by_name else [mf.off_f] * m  # type: ignore[list-item]
+            )
+        else:
+            offset_names = None
+
+        need_reps = bool(mf.rep_cols and not (fam_str == "negativebinomial" and theta is None))
+        try:
+            batch_out = rs.fit_glm_batch_rs(
+                y_names=y_names,
+                x_names_per_imp=x_names_per_imp,
+                weight_name=mf.w_f,
+                data=shared_df,
+                stratum_name=mf.s_f,
+                psu_name=mf.p_f,
+                fpc_name=mf.fpc_name,
+                offset_names=offset_names,
+                where_col=mf.dom_col,
+                rep_weight_names=mf.rep_f if need_reps else None,
+                family=fam_str,
+                link=link_str,
+                theta=theta,
+                tol=tol,
+                max_iter=max_iter,
+                singleton_method=mf.prep.singleton_method,
+                **mf.calib_kw,
+            )
+        except Exception as e:
+            mapped = _as_model_error(e, caller=caller)
+            if mapped is not None:
+                raise mapped from e
+            if isinstance(e, (RuntimeError, ModelError, rs.KernelValueError)):
+                raise
+            raise RuntimeError(f"Rust GLM engine failed: {e}") from e
+
+        fits: list[GLMFit] = []
+        for i, (chosen, rep_fits) in enumerate(batch_out):
+            # Re-alias imputation i onto y / x / offset for dAIC, separation hints, and FitRows.
+            aliases_eng = [shared_df.get_column(y_names[i]).alias(y)]
+            for fn, imp_fn in zip(mf.feature_names, x_names_per_imp[i], strict=True):
+                if imp_fn != fn:
+                    aliases_eng.append(shared_df.get_column(imp_fn).alias(fn))
+            if offset_names is not None and mf.off_f is not None and offset_names[i] != mf.off_f:
+                aliases_eng.append(shared_df.get_column(offset_names[i]).alias(mf.off_f))
+            eng_i = mf.eng_df.with_columns(aliases_eng)
+            aliases_rows = [
+                raw.get_column(r.y_imputed[i]).alias(r.y) for r in used if r.y in mf.df.columns
+            ]
+            rows_i = mf.df.with_columns(aliases_rows) if aliases_rows else mf.df
+            level_i = rows_i.filter(dom_mask_series) if aliases_rows else mf.level_df
+            with collecting_findings() as fit_found:
+                built = self._finalize_fit(
+                    y=y,
+                    offset=offset,
+                    where=where,
+                    intercept=intercept,
+                    family_name=family_name,
+                    fam_str=fam_str,
+                    link_str=link_str,
+                    theta=theta,
+                    tol=tol,
+                    alpha=alpha,
+                    caller=caller,
+                    mf=mf,
+                    chosen=chosen,
+                    rep_fits_given=rep_fits,
+                    run_engine=None,
+                    x=x,
+                    max_iter=max_iter,
+                    eng_df_override=eng_i,
+                    rows_df_override=rows_i,
+                    level_df_override=level_i,
+                )
+            fits.append(built._add_findings(fit_found) if fit_found else built)
+        return fits
 
     def _glm_reps_imputed(
         self,
