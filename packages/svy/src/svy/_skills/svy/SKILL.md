@@ -21,7 +21,7 @@ method, e.g. [estimation.md](estimation.md).
 | `sample.categorical`                | One- and two-way tables with Rao-Scott tests, t-tests, rank tests                            | [categorical.md](categorical.md) |
 | `sample.glm`                        | Survey regression: linear, logistic, Poisson and other GLMs                                  | [glm.md](glm.md)                 |
 | `sample.weighting`                  | Nonresponse adjustment, poststratification, raking, calibration, trimming, replicate weights | [weighting.md](weighting.md)     |
-| `sample.imputation`                 | Declare a variable's imputations (plausible values), which estimates then combine            | [estimation.md](estimation.md)   |
+| `sample.imputation`                 | Impute missing values, or declare the imputations in the data; estimates then combine them  | [estimation.md](estimation.md)   |
 | `sample.sampling`, `svy.SampleSize` | Select a sample from a frame; sample size and allocation                                     | [sampling.md](sampling.md)       |
 
 `sample.meta` holds variable and value labels (see [wrangling.md](wrangling.md)).

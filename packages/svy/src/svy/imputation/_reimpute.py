@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 def with_dependencies(used: Iterable[Imputed], records: Sequence[Imputed]) -> list[Imputed]:
     """``used`` and the records they were imputed from, each after those it needs."""
-    by_name = {r.y: r for r in records if r._repeatable}
+    by_name = {r.y: r for r in records}
     found: dict[str, Imputed] = {}
 
     def add(record: Imputed) -> None:
@@ -36,9 +36,9 @@ def with_dependencies(used: Iterable[Imputed], records: Sequence[Imputed]) -> li
     return list(found.values())
 
 
-def completed(data: pl.DataFrame, records: Iterable[Imputed]) -> pl.DataFrame:
-    """``data`` with the name of each imputed variable holding its completed values."""
-    return data.with_columns(pl.col(r.y_imputed[0]).alias(r.y) for r in records if r._repeatable)
+def completed(data: pl.DataFrame, records: Iterable[Imputed], i: int = 0) -> pl.DataFrame:
+    """``data`` with the name of each imputed variable holding its imputation ``i``."""
+    return data.with_columns(pl.col(r.y_imputed[i]).alias(r.y) for r in records)
 
 
 def weights(data: pl.DataFrame, column: str | None) -> np.ndarray:
@@ -51,7 +51,8 @@ class Reimputation:
     """The imputed variables an analysis uses, ready to be imputed under each replicate."""
 
     def __init__(self, sample: Sample, used: Sequence[Imputed], *, where: str) -> None:
-        self.records = with_dependencies(used, sample._imputation)
+        repeatable = [r for r in sample._imputation if r._repeatable]
+        self.records = with_dependencies(used, repeatable)
         self._data = completed(sample._contiguous_data(), self.records)
         weight = weights(self._data, sample._design.wgt)
         self._imputers = [

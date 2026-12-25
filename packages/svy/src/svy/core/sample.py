@@ -2043,8 +2043,8 @@ class Sample:
         """
         Python source that rebuilds this sample: its design, with every setting
         that changes the estimates (replicate weights, the weight-adjustment
-        record, singleton handling), and its declared imputations. What
-        ``sample.imputation.impute()`` did is not included.
+        record, singleton handling), and its imputed variables. One with a single
+        imputation by ``sample.imputation.impute()`` is not included.
 
         The data is the caller's: ``data`` only points to it. A ``.parquet`` path
         adds ``data = svy.io.read_parquet(path).data``, the pair of

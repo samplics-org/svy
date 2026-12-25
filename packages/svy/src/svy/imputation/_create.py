@@ -13,7 +13,15 @@ import polars as pl
 from svy.core.constants import SVY_OWN_PREFIX
 from svy.core.data_prep import extract_where_cols
 from svy.core.enumerations import MeasurementType, MetadataSource
-from svy.core.imputed import IMPUTE, Imputed, ImputerMethod, missing_expr, term_columns
+from svy.core.imputed import (
+    IMPUTE,
+    NUMBER,
+    Imputed,
+    ImputerMethod,
+    forget_dependents,
+    missing_expr,
+    term_columns,
+)
 from svy.core.terms import Cat, Cross, Feature, Ord, Term
 from svy.core.types import RNGLike, WhereArg
 from svy.errors import Code, DataError
@@ -38,7 +46,8 @@ def imputed(
     method: ImputerMethod,
     x: Feature | Sequence[Feature] | None,
     cells: str | Sequence[str] | None,
-    random: bool,
+    add_residual: bool | None,
+    n_imputations: int,
     where: WhereArg,
     y_imputed: str | None,
     y_flag: str | None,
@@ -49,54 +58,88 @@ def imputed(
     if not isinstance(y, str):
         raise DataError.invalid_type(where=IMPUTE, param="y", got=y, expected="a column name")
     _require(data, [y], param="y")
-    _check_method(y, data.schema[y], method, random)
+    _check_count(n_imputations)
+    if add_residual is None:
+        add_residual = method == "regression" and n_imputations > 1
+    _check_method(y, data.schema[y], method, add_residual, n_imputations)
     terms, cells = _terms(method, x), _names(cells)
 
     earlier = next((r for r in sample._imputation if r.y == y), None)
     others = tuple(r for r in sample._imputation if r.y != y)
-    own = set() if earlier is None or not earlier._repeatable else _written(earlier)
-    taken = set(data.columns) - own
-    names = _new_names(y, y_imputed, y_flag, taken)
+    own = _written(earlier) if earlier is not None and earlier.by_svy else set()
+    names, flag, draw = _new_names(y, y_imputed, y_flag, n_imputations, set(data.columns) - own)
     record = Imputed(
         y=y,
-        y_imputed=(names[0],),
+        y_imputed=names,
         method=method,
-        y_flag=names[1],
+        y_flag=flag,
+        by_svy=True,
         x=terms,
         cells=cells,
-        random=random,
-        draw=names[2],
+        add_residual=add_residual,
+        draw=draw,
     )
     _require(data, term_columns(terms), param="x")
     _require(data, cells, param="cells")
     _check_dependencies(record, sample._imputation)
-    data = completed(data, (r for r in others if r.y in record._inputs))
     scope = _scope(data, where, others)
-    _check_values(data.filter(scope), record)
-    record = msgspec.structs.replace(record, x=tuple(_coded(t, sample, data) for t in terms))
-
-    draws = resolve_rng(rng).random(data.height) if record._stochastic else np.zeros(data.height)
     missing = missing_expr(y, data.schema[y])
-    data = data.with_columns(
-        (scope & missing).alias(names[1]), pl.when(scope).then(pl.Series(draws)).alias(names[2])
-    )
     observed = data.select(pl.when(~missing).then(y)).to_series()
-    column = Imputer(record, data, observed, weights(data, sample._design.wgt)).column
+    data = data.with_columns((scope & missing).alias(flag))
+    weight = weights(data, sample._design.wgt)
+
+    sources = [r for r in others if r.y in record._inputs]
+    random, n = resolve_rng(rng), data.height
+    written: dict[str, pl.Series] = {}
+    for i, name in enumerate(names):
+        run = completed(data, sources, i)
+        _check_values(run.filter(scope), record)
+        if i == 0:
+            record = msgspec.structs.replace(
+                record, x=tuple(_coded(t, sample, run) for t in terms)
+            )
+        # Rubin's rules need imputations that also differ by the uncertainty of the model. The
+        # Bayesian bootstrap (Rubin 1981) gives it: a random weight for each respondent.
+        w = weight * random.exponential(size=n) if len(names) > 1 else weight
+        draws = random.random(n) if record._stochastic else np.zeros(n)
+        run = run.with_columns(pl.when(scope).then(pl.Series(draws)).alias(draw))
+        written[name] = Imputer(record, run, observed, w).column
+    written[flag] = run.get_column(flag)
+    if len(names) == 1:
+        written[draw] = run.get_column(draw)
+    else:
+        record = msgspec.structs.replace(record, draw=None)
 
     out = sample._fork()
     out._imputation = others
-    gone = [c for c in out._data.columns if c in own - set(names) - _required_columns(out)]
+    gone = [c for c in out._data.columns if c in own - set(written) - _required_columns(out)]
     if gone:
         remove_columns(out, gone, inplace=True)
-    flag, draw = data.get_column(names[1]), data.get_column(names[2])
-    mutate(out, dict(zip(names, (column, flag, draw))), inplace=True)
-    out._imputation = (*others, record)
+    mutate(out, written, inplace=True)
+    if earlier is not None:
+        forget_dependents(out, y)
+    out._imputation = (*out._imputation, record)
     _label(out, record)
     return out
 
 
 def _written(record: Imputed) -> set[str]:
-    return {*record.y_imputed, str(record.y_flag), str(record.draw)}
+    return {c for c in (*record.y_imputed, record.y_flag, record.draw) if c is not None}
+
+
+def _check_count(n_imputations: Any) -> None:
+    if isinstance(n_imputations, bool) or not isinstance(n_imputations, int):
+        raise DataError.invalid_type(
+            where=IMPUTE, param="n_imputations", got=n_imputations, expected="an integer >= 1"
+        )
+    if n_imputations < 1:
+        raise DataError.invalid_range(
+            where=IMPUTE,
+            param="n_imputations",
+            got=n_imputations,
+            min_=1,
+            hint="1 is one completed column; 5 or more are combined with Rubin's rules.",
+        )
 
 
 def _require(data: pl.DataFrame, names: Iterable[str], *, param: str) -> None:
@@ -110,23 +153,43 @@ def _require(data: pl.DataFrame, names: Iterable[str], *, param: str) -> None:
         )
 
 
-def _check_method(y: str, dtype: pl.DataType, method: str, random: bool) -> None:
+def _check_method(
+    y: str, dtype: pl.DataType, method: str, add_residual: bool, n_imputations: int
+) -> None:
     if method not in get_args(ImputerMethod):
         raise DataError.invalid_choice(
             where=IMPUTE, param="method", got=method, allowed=get_args(ImputerMethod)
         )
-    if not isinstance(random, bool):
+    if not isinstance(add_residual, bool):
         raise DataError.invalid_type(
-            where=IMPUTE, param="random", got=random, expected="True or False"
+            where=IMPUTE, param="add_residual", got=add_residual, expected="True or False"
         )
-    if random and method != "regression":
+    if add_residual and method != "regression":
         raise DataError.not_applicable(
             where=IMPUTE,
             method=method,
-            param="random",
-            reason="random=True adds a respondent's residual to the prediction of a regression",
+            param="add_residual",
+            reason="add_residual=True adds a respondent's residual to the prediction of a regression",
             hint='Leave it out: method="hotdeck" always draws at random, and method="mean" and '
             'method="ratio" never do.',
+        )
+    if n_imputations > 1 and method in ("mean", "ratio"):
+        raise DataError.not_applicable(
+            where=IMPUTE,
+            method=method,
+            param="n_imputations",
+            reason=f"a {method} draws nothing at random, so several imputations would not show how "
+            "uncertain the values are",
+            hint='Use method="hotdeck" or method="regression", or one imputation.',
+        )
+    if n_imputations > 1 and method == "regression" and not add_residual:
+        raise DataError.not_applicable(
+            where=IMPUTE,
+            method=method,
+            param="add_residual",
+            reason="without a residual, several imputations would not show how uncertain the "
+            "values are",
+            hint="Leave add_residual out: several imputations always have one.",
         )
     if dtype.is_nested() or (method != "hotdeck" and not dtype.is_numeric()):
         raise DataError.TypeError(
@@ -192,17 +255,17 @@ def _names(cells: str | Sequence[str] | None) -> tuple[str, ...]:
 
 
 def _new_names(
-    y: str, y_imputed: str | None, y_flag: str | None, taken: set[str]
-) -> tuple[str, str, str]:
+    y: str, y_imputed: str | None, y_flag: str | None, n: int, taken: set[str]
+) -> tuple[tuple[str, ...], str, str]:
     """The columns for the completed values, the flag and the draws."""
-    values = f"{y}_imp" if y_imputed is None else y_imputed
+    values = _numbered_names(y, y_imputed, n)
     flag = f"{y}_flag" if y_flag is None else y_flag
-    for param, name in (("y_imputed", values), ("y_flag", flag)):
+    for param, name in (*(("y_imputed", v) for v in values), ("y_flag", flag)):
         if not isinstance(name, str) or not name or name.startswith(SVY_OWN_PREFIX):
             raise DataError.invalid_type(
                 where=IMPUTE, param=param, got=name, expected="a name for the new column"
             )
-        if name in taken or (param == "y_flag" and name == values):
+        if name in taken or (param == "y_flag" and name in values):
             raise DataError.ValueError(
                 title="Output column already exists",
                 detail=f"{name!r} is taken; imputing {y!r} adds a column and overwrites none.",
@@ -218,22 +281,46 @@ def _new_names(
     return values, flag, draw
 
 
+def _numbered_names(y: str, y_imputed: Any, n: int) -> tuple[Any, ...]:
+    if y_imputed is None:
+        return (f"{y}_imp",) if n == 1 else tuple(f"{y}_imp{i}" for i in range(1, n + 1))
+    holds = y_imputed.count(NUMBER) if isinstance(y_imputed, str) else 0
+    if n == 1 and not holds:
+        return (y_imputed,)
+    if n == 1 or holds != 1:
+        raise DataError.invalid_type(
+            where=IMPUTE,
+            param="y_imputed",
+            got=y_imputed,
+            expected="one name, without {}"
+            if n == 1
+            else f"a pattern such as {y + '_{}'!r}, where {{}} stands for the imputation number",
+        )
+    return tuple(y_imputed.replace(NUMBER, str(i)) for i in range(1, n + 1))
+
+
 def _check_dependencies(record: Imputed, records: Sequence[Imputed]) -> None:
-    """What ``record`` is imputed from may be imputed itself, if svy can repeat that."""
+    """What ``record`` is imputed from may be imputed itself, as many times: first from first."""
     by_name = {r.y: r for r in records}
     categories = {*record.cells, *(t.name for t in categorical_terms(record.x))}
-    method = str(record.method)
+    method, n = str(record.method), len(record.y_imputed)
     for name in record._inputs:
         source = by_name.get(name)
-        if source is not None and not source._repeatable:
+        if source is None:
+            continue
+        have = len(source.y_imputed)
+        if have != n:
+            by = "imputed" if source.by_svy else "declared"
             raise DataError.not_applicable(
                 where=IMPUTE,
                 method=method,
-                reason=f"{name!r} was declared with {len(source.y_imputed)} imputations, and "
-                f"one imputation of {record.y!r} can use only one of them",
-                hint=f"Name its column, e.g. {source.y_imputed[0]!r}.",
+                reason=f"{name!r} was {by} with {have} imputation{'s' * (have > 1)}, and each "
+                f"imputation of {record.y!r} uses one of its own",
+                hint=f"Impute {name!r} with n_imputations={n} as well."
+                if have == 1
+                else f"Pass n_imputations={have}, or name one column, e.g. {source.y_imputed[0]!r}.",
             )
-        if source is not None and name in categories and source.method != "hotdeck":
+        if source.by_svy and name in categories and source.method != "hotdeck":
             raise DataError.not_applicable(
                 where=IMPUTE,
                 method=method,
@@ -241,7 +328,8 @@ def _check_dependencies(record: Imputed, records: Sequence[Imputed]) -> None:
                 "give categories",
                 hint=f'Impute {name!r} with method="hotdeck".',
             )
-    behind = with_dependencies((by_name[c] for c in record._inputs if c in by_name), records)
+    own = [r for r in records if r.by_svy]
+    behind = with_dependencies((r for r in own if r.y in record._inputs), own)
     if record.y in {*record._inputs, *(r.y for r in behind)}:
         raise DataError.not_applicable(
             where=IMPUTE,
@@ -347,12 +435,14 @@ def _label(sample: Sample, record: Imputed) -> None:
     source = meta.get(record.y)
     if source is None:
         return
-    values, flag = record.y_imputed[0], str(record.y_flag)
     label = source.label or record.y
-    changes: dict[str, Any] = {"label": f"{label} (imputed)", "source": MetadataSource.USER}
+    changes: dict[str, Any] = {"source": MetadataSource.USER}
     if record.method != "hotdeck":
         # A mean or a prediction is not one of the codes.
         changes |= {"value_labels": None, "scheme_ref": None, "categories": None}
         changes["mtype"] = MeasurementType.CONTINUOUS
-    meta.set(values, source._clone(name=values, **changes))
-    meta.set_var_labels({flag: f"{label}: imputed or not"})
+    several = len(record.y_imputed) > 1
+    for i, name in enumerate(record.y_imputed, 1):
+        says = f"{label} (imputation {i})" if several else f"{label} (imputed)"
+        meta.set(name, source._clone(name=name, label=says, **changes))
+    meta.set_var_labels({str(record.y_flag): f"{label}: imputed or not"})

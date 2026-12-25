@@ -35,7 +35,7 @@ IMPUTERS = {
     "regression": {"method": "regression", "x": CROSSED},
     "regression_by_g": {"method": "regression", "x": "x", "cells": "g"},
     "hotdeck": {"method": "hotdeck", "cells": "g", "rng": 1},
-    "random_regression": {"method": "regression", "x": CROSSED, "random": True, "rng": 1},
+    "random_regression": {"method": "regression", "x": CROSSED, "add_residual": True, "rng": 1},
 }
 STATISTICS = {
     "mean": lambda e: e.mean("y", **REP),

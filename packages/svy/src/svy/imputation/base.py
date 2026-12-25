@@ -8,6 +8,7 @@ from svy.core.imputed import (
     Imputed,
     ImputerMethod,
     check_records,
+    forget_dependents,
     make_record,
 )
 from svy.core.types import RNGLike, WhereArg
@@ -85,6 +86,8 @@ class Imputation:
         record = make_record(y, y_imputed, method, y_flag, available=data.columns)
         check_records([record], data)
         target = self._sample if inplace else self._sample._fork()
+        if any(r.y == y for r in target._imputation):
+            forget_dependents(target, y)
         kept = tuple(r for r in target._imputation if r.y != y)
         target._imputation = (*kept, record)
         return target
@@ -97,7 +100,8 @@ class Imputation:
         method: ImputerMethod,
         x: Feature | Sequence[Feature] | None = None,
         cells: str | Sequence[str] | None = None,
-        random: bool = False,
+        add_residual: bool | None = None,
+        n_imputations: int = 1,
         where: WhereArg = None,
         y_imputed: str | None = None,
         y_flag: str | None = None,
@@ -106,13 +110,24 @@ class Imputation:
     ) -> Sample:
         """Impute the missing values of a variable from the rows that have it.
 
-        ``y`` stays as it is. The sample gains a column with the completed
-        values, one that flags the imputed rows, and a record of how they were
-        imputed. ``sample.estimation`` then takes the name ``y`` with
-        ``method="replication"``: it uses the completed values, and imputes
-        again under each replicate weight, so the standard errors include the
-        uncertainty of the imputation. Everything is weighted by the design's
-        weight, so impute once the weights are final.
+        ``y`` stays as it is. The sample gains the completed values, one column
+        per imputation, a column that flags the imputed rows, and a record of how
+        they were imputed. The analyses then take the name ``y``, and their
+        standard errors include the uncertainty of the imputation:
+
+        * With one imputation, ``sample.estimation`` takes it with
+          ``method="replication"`` and imputes again under each replicate weight.
+        * With several, ``sample.estimation``, ``sample.glm`` and
+          ``sample.categorical`` take it, with or without replicate weights. They
+          run once per imputation and combine the results with Rubin's rules.
+
+        Everything is weighted by the design's weight, so impute once the weights
+        are final.
+
+        Rubin's rules rely on the model of the imputation. When values are alike
+        within PSUs and neither ``x`` nor ``cells`` accounts for it, their standard
+        errors are too small; for domains the model leaves out, they are too large.
+        One imputation with replicate weights allows for both.
 
         Parameters
         ----------
@@ -135,21 +150,29 @@ class Imputation:
         cells : str or sequence of str, optional
             Variables whose combinations define the imputation cells. Each cell
             is imputed on its own.
-        random : bool
+        add_residual : bool, optional
             For a regression: add to each prediction the residual of a respondent
             of the cell, drawn as in a hot deck, which keeps the spread of ``y``.
+            Several imputations always have it; one has it only when this is true.
+        n_imputations : int
+            How many times to impute, with a hot deck or a regression. Each time
+            the respondents count with other random weights, so the imputations
+            also differ by the uncertainty of the model. Five is common; more give
+            steadier standard errors.
         where : optional
             Impute, and take respondents, only among these rows: for instance
             those the question was asked of.
         y_imputed, y_flag : str, optional
             The names of the new columns, by default ``y`` followed by ``_imp``
-            and by ``_flag``.
+            and by ``_flag``. Several imputations are numbered from 1, by default
+            ``_imp1``, ``_imp2``, and so on; ``{}`` stands for the number in a name
+            of your own.
         rng : int or numpy Generator, optional
             The random numbers of a hot deck or a random regression.
 
         Variables in ``x`` and ``cells`` need a value on every row. One that is
-        missing on some can be imputed first; its completed values are then used,
-        and imputed again as well in each replicate.
+        missing on some can be imputed first, with as many imputations; its
+        completed values are then used, the first with the first and so on.
 
         Examples
         --------
@@ -158,6 +181,10 @@ class Imputation:
         ... )  # doctest: +SKIP
         >>> sample = sample.weighting.create_bs_wgts(500, rng=2)  # doctest: +SKIP
         >>> sample.estimation.mean("income", method="replication")  # doctest: +SKIP
+        >>> sample = sample.imputation.impute(
+        ...     "income", method="hotdeck", cells=["region", "sex"], n_imputations=5, rng=1
+        ... )  # doctest: +SKIP
+        >>> sample.glm.continuous("income", x=["age"])  # doctest: +SKIP
         """
         from svy.imputation._create import imputed
 
@@ -167,7 +194,8 @@ class Imputation:
             method=method,
             x=x,
             cells=cells,
-            random=random,
+            add_residual=add_residual,
+            n_imputations=n_imputations,
             where=where,
             y_imputed=y_imputed,
             y_flag=y_flag,

@@ -95,8 +95,25 @@ mi_income.to_polars()  # adds fmi, the fraction of missing information
 svy runs the estimate once per imputation and combines the results with
 Rubin's rules; `method=` still chooses Taylor or replication. Variables used
 together need the same number of imputations and are matched in order.
-`sample.categorical` and `sample.glm` raise for a declared variable.
+`sample.categorical` and `sample.glm` take a declared variable the same way.
 `imputed_sample.imputation.records` lists what is declared.
+
+When values are missing and nobody imputed them, `impute()` does, and the
+estimates then take the variable's own name:
+
+```python
+with_missing = sample.wrangling.mutate(
+    {"pay": svy.when(svy.col("age") < 30).then(None).otherwise(svy.col("income"))}
+)
+completed = with_missing.imputation.impute(
+    "pay", method="hotdeck", cells="sex", n_imputations=5, rng=1
+)  # adds pay_imp1 to pay_imp5 and pay_flag
+completed.estimation.mean("pay", by="sex")
+```
+
+`method="regression"` with `x=` imputes from predictors, written as in
+`sample.glm`. Impute once the weights are final. With `n_imputations=1` only
+`sample.estimation` takes the variable, with `method="replication"`.
 
 ## Replicate-weight variance
 
