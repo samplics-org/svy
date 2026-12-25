@@ -781,7 +781,8 @@ class UnitLevel:
         transformation
             Applied to `y` before fitting: "boxcox", "log" or "none".
         boxcox_param
-            Box-Cox lambda. None estimates it within `boxcox_bounds`.
+            Box-Cox lambda. None estimates it within `boxcox_bounds`, again in every
+            bootstrap replicate, so the MSE includes its uncertainty.
         boxcox_bounds
             Interval searched for lambda.
         transform_shift
@@ -793,7 +794,8 @@ class UnitLevel:
             is 1 for real units, the number of units per area and `threshold`, and
             returns one value per area using ``jax.numpy``; its name is its label.
             Under "boxcox", unbounded indicators such as the mean can be unstable:
-            prefer "log" or "none" for them, or raise `n_mc`.
+            prefer "log" or "none" for them, or raise `n_mc`. When lambda is estimated
+            near 0 or below, a single replicate can make their MSE many times too big.
         threshold
             The poverty line, or a function of the sampled outcomes that returns it.
             Required even when no indicator uses it.
