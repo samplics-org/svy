@@ -7772,7 +7772,6 @@
     "FPC_INVALID_VALUES": "'FPC_INVALID_VALUES'",
     "FPC_NOT_CONSTANT": "'FPC_NOT_CONSTANT'",
     "FPC_POP_LT_SAMPLE": "'FPC_POP_LT_SAMPLE'",
-    "IMPUTATION_COUNT_MISMATCH": "'IMPUTATION_COUNT_MISMATCH'",
     "IMPUTATION_DEFF_UNDEFINED": "'IMPUTATION_DEFF_UNDEFINED'",
     "IMPUTATION_DOMAIN_ABSENT": "'IMPUTATION_DOMAIN_ABSENT'",
     "LABEL_COLUMN_CLASH": "'LABEL_COLUMN_CLASH'",
@@ -7799,6 +7798,7 @@
     "GLM_SEPARATION": "'GLM_SEPARATION'",
     "GLM_TERM_DROPPED": "'GLM_TERM_DROPPED'",
     "GLM_UNKNOWN_TERM": "'GLM_UNKNOWN_TERM'",
+    "IMPUTATION_LEVELS_DIFFER": "'IMPUTATION_LEVELS_DIFFER'",
     "INSUFFICIENT_OBSERVATIONS": "'INSUFFICIENT_OBSERVATIONS'",
     "LINK_NOT_ADMITTED": "'LINK_NOT_ADMITTED'",
     "MARGINS_AT_CELL": "'MARGINS_AT_CELL'",
@@ -7932,6 +7932,7 @@
     "DROP_PROTECTED_COLUMNS": "'DROP_PROTECTED_COLUMNS'",
     "FILTER_FAILED": "'FILTER_FAILED'",
     "IMPUTATION_COLUMNS_INVALID": "'IMPUTATION_COLUMNS_INVALID'",
+    "IMPUTATION_COUNT_MISMATCH": "'IMPUTATION_COUNT_MISMATCH'",
     "IMPUTATION_FORGOTTEN": "'IMPUTATION_FORGOTTEN'",
     "IMPUTATION_NAME_TAKEN": "'IMPUTATION_NAME_TAKEN'",
     "IMPUTATION_NOT_COMBINED": "'IMPUTATION_NOT_COMBINED'",
@@ -24146,6 +24147,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "str | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
      }
     ]
    },
@@ -24153,6 +24160,10 @@
     "est": {
      "kind": "field",
      "annotation": "float"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | None"
     },
     "label": {
      "kind": "field",
@@ -24278,6 +24289,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "_fits",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[svy.glm.GLMFit, ...]"
      }
     ]
    },
@@ -24519,7 +24536,7 @@
      {
       "name": "df",
       "kind": "positional_or_keyword",
-      "annotation": "float"
+      "annotation": "float | numpy.ndarray"
      },
      {
       "name": "alpha",
@@ -24539,6 +24556,12 @@
      },
      {
       "name": "outcome",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
+     },
+     {
+      "name": "fmi",
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "numpy.ndarray | None"
@@ -24578,11 +24601,15 @@
     },
     "df": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | np.ndarray"
     },
     "est": {
      "kind": "field",
      "annotation": "np.ndarray"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
     },
     "lci": {
      "kind": "field",
@@ -24689,7 +24716,7 @@
      {
       "name": "df",
       "kind": "positional_or_keyword",
-      "annotation": "float"
+      "annotation": "float | numpy.ndarray"
      },
      {
       "name": "alpha",
@@ -24715,6 +24742,12 @@
       "annotation": "numpy.ndarray | None"
      },
      {
+      "name": "fmi",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "numpy.ndarray | None"
+     },
+     {
       "name": "_level_labels",
       "kind": "positional_or_keyword",
       "default": "None",
@@ -24729,11 +24762,15 @@
     },
     "df": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | np.ndarray"
     },
     "est": {
      "kind": "field",
      "annotation": "np.ndarray"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "np.ndarray | None"
     },
     "lci": {
      "kind": "field",
@@ -24795,12 +24832,12 @@
      {
       "name": "scale",
       "kind": "positional_or_keyword",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "deviance",
       "kind": "positional_or_keyword",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "aic",
@@ -24857,7 +24894,7 @@
     },
     "deviance": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "iterations": {
      "kind": "field",
@@ -24877,7 +24914,7 @@
     },
     "scale": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "theta": {
      "kind": "field",
@@ -24995,6 +25032,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "_fits",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[svy.glm.MultinomialFit, ...]"
      }
     ]
    },
@@ -25232,12 +25275,12 @@
      {
       "name": "deviance",
       "kind": "positional_or_keyword",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "iterations",
       "kind": "positional_or_keyword",
-      "annotation": "int"
+      "annotation": "int | None"
      },
      {
       "name": "converged",
@@ -25253,11 +25296,11 @@
     },
     "deviance": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "iterations": {
      "kind": "field",
-     "annotation": "int"
+     "annotation": "int | None"
     },
     "n": {
      "kind": "field",
@@ -25389,6 +25432,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "_fits",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[svy.glm.OrdinalFit, ...]"
      }
     ]
    },
@@ -25616,12 +25665,12 @@
      {
       "name": "deviance",
       "kind": "positional_or_keyword",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "iterations",
       "kind": "positional_or_keyword",
-      "annotation": "int"
+      "annotation": "int | None"
      },
      {
       "name": "converged",
@@ -25637,11 +25686,11 @@
     },
     "deviance": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "iterations": {
      "kind": "field",
-     "annotation": "int"
+     "annotation": "int | None"
     },
     "n": {
      "kind": "field",
@@ -28660,6 +28709,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "list[svy.serialize.CoefPartData] | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "float | msgspec.UnsetType"
      }
     ]
    },
@@ -28667,6 +28722,10 @@
     "est": {
      "kind": "field",
      "annotation": "float"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | msgspec.UnsetType"
     },
     "label": {
      "kind": "field",
@@ -28910,7 +28969,13 @@
      {
       "name": "df",
       "kind": "keyword_only",
-      "annotation": "float"
+      "annotation": "float | list[float]"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "list[float] | msgspec.UnsetType"
      },
      {
       "name": "alpha",
@@ -28967,11 +29032,15 @@
     },
     "df": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | list[float]"
     },
     "est": {
      "kind": "field",
      "annotation": "list[float]"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "list[float] | msgspec.UnsetType"
     },
     "kind": {
      "kind": "field",
@@ -29041,7 +29110,13 @@
      {
       "name": "df",
       "kind": "keyword_only",
-      "annotation": "float"
+      "annotation": "float | list[float]"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "list[float] | msgspec.UnsetType"
      },
      {
       "name": "alpha",
@@ -29107,11 +29182,15 @@
     },
     "df": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | list[float]"
     },
     "est": {
      "kind": "field",
      "annotation": "list[float]"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "list[float] | msgspec.UnsetType"
     },
     "kind": {
      "kind": "field",
@@ -29180,12 +29259,12 @@
      {
       "name": "scale",
       "kind": "keyword_only",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "deviance",
       "kind": "keyword_only",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "aic",
@@ -29242,7 +29321,7 @@
     },
     "deviance": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "iterations": {
      "kind": "field",
@@ -29262,7 +29341,7 @@
     },
     "scale": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "theta": {
      "kind": "field",
@@ -29734,12 +29813,12 @@
      {
       "name": "deviance",
       "kind": "keyword_only",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "iterations",
       "kind": "keyword_only",
-      "annotation": "int"
+      "annotation": "int | None"
      },
      {
       "name": "converged",
@@ -29755,11 +29834,11 @@
     },
     "deviance": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "iterations": {
      "kind": "field",
-     "annotation": "int"
+     "annotation": "int | None"
     },
     "n": {
      "kind": "field",
@@ -29958,12 +30037,12 @@
      {
       "name": "deviance",
       "kind": "keyword_only",
-      "annotation": "float"
+      "annotation": "float | None"
      },
      {
       "name": "iterations",
       "kind": "keyword_only",
-      "annotation": "int"
+      "annotation": "int | None"
      },
      {
       "name": "converged",
@@ -29979,11 +30058,11 @@
     },
     "deviance": {
      "kind": "field",
-     "annotation": "float"
+     "annotation": "float | None"
     },
     "iterations": {
      "kind": "field",
-     "annotation": "int"
+     "annotation": "int | None"
     },
     "n": {
      "kind": "field",

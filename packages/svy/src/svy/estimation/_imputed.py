@@ -12,21 +12,20 @@ from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
 
 import msgspec
 import numpy as np
-import polars as pl
 
 from svy.core.data_prep import extract_where_cols
 from svy.core.enumerations import PopParam
-from svy.core.imputed import Imputed, check_records
+from svy.core.imputed import Imputed
 from svy.core.result_list import ResultList
 from svy.errors import Code, EstimationError
-from svy.errors._findings import SvyWarning, WarningStore, merge_findings
+from svy.errors._findings import merge_findings
 from svy.estimation.association import _fisher_ci
 from svy.estimation.estimate import Estimate, ParamEst, as_df, row_order
 from svy.imputation._rubin import pool, pooled_df
+from svy.imputation._runs import Held, check_counts, under_version, views
 
 
 if TYPE_CHECKING:
-    from svy.core.sample import Sample
     from svy.estimation.base import Estimation
 
 _F = TypeVar("_F", bound=Callable[..., Any])
@@ -51,7 +50,7 @@ def accounts_for_imputation(fn: _F) -> _F:
         where = f"Sample.estimation.{fn.__name__}"
         if given.get("deff") is not None:
             raise _no_deff(used, where)
-        _check_counts(used, where)
+        check_counts(used, where=where)
         return _estimate(self, fn, given, used, all_rows=any(r.y in domains for r in used))
 
     return wrapper  # type: ignore[return-value]
@@ -82,47 +81,6 @@ def _no_deff(used: Sequence[Imputed], where: str) -> EstimationError:
     )
 
 
-def _check_counts(used: Sequence[Imputed], where: str) -> None:
-    if len({len(r.y_imputed) for r in used}) > 1:
-        shown = ", ".join(f"{r.y!r} has {len(r.y_imputed)}" for r in used)
-        raise EstimationError.ValueError(
-            title="Different numbers of imputations",
-            detail=f"Variables used together are matched imputation by imputation, but {shown}.",
-            code=Code.IMPUTATION_COUNT_MISMATCH,
-            where=where,
-            hint="Declare as many columns for each.",
-        )
-
-
-class _Held(WarningStore):
-    """Holds back what the runs find, to report it once instead of once per imputation."""
-
-    __slots__ = ()
-
-    def add(self, w: SvyWarning) -> bool:
-        super().add(w)
-        return False
-
-
-def _views(sample: Sample, used: Sequence[Imputed], held: _Held) -> Iterator[Sample]:
-    """The sample once per imputation, each used variable's name holding that imputation."""
-    sample._sync_parts()
-    base = sample._fork()
-    base._imputation = ()
-    base._warnings = held
-    data = base._contiguous_data()
-    check_records([r for r in used if r.y in data.columns], data)
-    for r in used:
-        meta = base._metadata.get(r.y_imputed[0])
-        if meta is not None and base._metadata.get(r.y) is None:
-            base._metadata.set(r.y, meta._clone(name=r.y, label=None))
-    for i in range(len(used[0].y_imputed)):
-        view = copy.copy(base)
-        view._internal_design = dict(base._internal_design)
-        view._data = data.with_columns(pl.col(r.y_imputed[i]).alias(r.y) for r in used)
-        yield view
-
-
 def _estimate(
     est: Estimation,
     fn: Callable[..., Any],
@@ -132,8 +90,8 @@ def _estimate(
     all_rows: bool,
 ) -> Estimate | ResultList[Estimate]:
     sample = est._sample
-    held = _Held()
-    runs = [fn(view.estimation, **given) for view in _views(sample, used, held)]
+    held = Held()
+    runs = [fn(view.estimation, **given) for view in views(sample, used, held)]
     names = {r.y for r in used}
     for w in held:
         # A proportion at 0 or 1 in one imputation is not one in the combined estimate.
@@ -142,9 +100,7 @@ def _estimate(
 
     def combined(members: Sequence[Estimate]) -> Estimate:
         first = members[0]
-        for f in (f for m in members for f in m.findings):
-            # The runs saw different data; under the sample's version, repeats are one finding.
-            f.state = sample._data_version
+        under_version((f for m in members for f in m.findings), sample._data_version)
         if all_rows or any(p.y in names or p.x in names for p in first.estimates):
             return _combine(est, members, where=f"Sample.estimation.{fn.__name__}")
         first.metadata = sample._metadata

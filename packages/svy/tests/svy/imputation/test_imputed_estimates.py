@@ -19,7 +19,7 @@ from scipy import stats
 
 import svy
 
-from svy.errors import EstimationError
+from svy.errors import DataError, EstimationError
 from svy.serialize import from_json, to_json, to_polars
 
 
@@ -307,7 +307,7 @@ def test_design_effects_are_refused(sample):
 
 def test_different_numbers_of_imputations_are_refused(plain):
     s = plain.imputation.declare("pv", y_imputed=PV).imputation.declare("hi", y_imputed=HI[:3])
-    with pytest.raises(EstimationError, match="'pv' has 5, 'hi' has 3") as err:
+    with pytest.raises(DataError, match="'pv' has 5, 'hi' has 3") as err:
         s.estimation.mean("pv", by="hi")
     assert err.value.code == "IMPUTATION_COUNT_MISMATCH"
     assert s.estimation.mean("pv").variance == "Taylor + MI"

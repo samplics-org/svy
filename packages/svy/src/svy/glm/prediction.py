@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import msgspec
 import numpy as np
@@ -19,6 +19,7 @@ from svy.estimation.estimate import with_settings
 from svy.glm._terms import prediction_matrix
 from svy.glm.glm import delta_var, offset_values
 from svy.glm.links import link_inverse, link_mu_eta
+from svy.imputation._rubin import pool_rows
 from svy.ui.printing import make_panel, render_rich_to_str, resolve_width
 from svy.utils.formats import _fmt_conf_pct
 
@@ -31,6 +32,19 @@ log = logging.getLogger(__name__)
 
 # Cells of the rows x levels x parameters gradients held at once; whole, they outgrow memory.
 _GRADIENT_CELLS = 1 << 18
+
+
+def df_text(df: float | np.ndarray) -> str:
+    """One number, or the range of those of the rows."""
+    low, high = f"{np.min(df):.1f}", f"{np.max(df):.1f}"
+    return low if low == high else f"{low} to {high}"
+
+
+def row_dfs(r: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """df as columns, with the FMI, when imputations are combined; else as a setting."""
+    if np.ndim(r.df) == 0:
+        return {}, {"df": float(r.df)}
+    return {k: pl.Series(getattr(r, k), dtype=pl.Float64) for k in ("df", "fmi")}, {}
 
 
 class GLMPred(msgspec.Struct, frozen=True):
@@ -46,12 +60,13 @@ class GLMPred(msgspec.Struct, frozen=True):
     se: np.ndarray
     lci: np.ndarray
     uci: np.ndarray
-    df: float
+    df: float | np.ndarray  # one per row when imputations are combined
     alpha: float
     residuals: np.ndarray | None = None
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
     #: The outcome level each row predicts; None on a GLM fit.
     level: np.ndarray | None = None
+    fmi: np.ndarray | None = None  # fraction of missing information, per row, when combined
     _level_labels: dict | None = None  # level -> printed label
 
     def to_polars(self) -> pl.DataFrame:
@@ -69,7 +84,7 @@ class GLMPred(msgspec.Struct, frozen=True):
     def _level_rows(self) -> list[tuple[str, str, str, str]]:
         """Header rows of a multi-level prediction: the mean probability and SE per level."""
         levels = list(dict.fromkeys(self.level.tolist()))  # type: ignore[union-attr]
-        rows = [("n", str(len(self) // max(1, len(levels))), "DF", f"{self.df:.1f}")]
+        rows = [("n", str(len(self) // max(1, len(levels))), "DF", df_text(self.df))]
         labels = self._level_labels or {}
         for lv in levels:
             at = self.level == lv  # type: ignore[union-attr]
@@ -103,7 +118,7 @@ class GLMPred(msgspec.Struct, frozen=True):
             return "\n".join([*lines, "", "  Use .to_polars() for full results"])
         lines = [
             self._title(),
-            _row("n", len(self), "DF", f"{self.df:.1f}"),
+            _row("n", len(self), "DF", df_text(self.df)),
             _row("Mean ŷ", f"{self.est.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}"),
             _row("Min ŷ", f"{self.est.min():.4f}", "Max ŷ", f"{self.est.max():.4f}"),
         ]
@@ -124,7 +139,7 @@ class GLMPred(msgspec.Struct, frozen=True):
         res_str = ", with residuals" if self.residuals is not None else ""
         if self.level is not None:
             res_str += f", {len(set(self.level.tolist()))} levels"
-        return f"GLMPred(n={len(self)}, {conf_pct}% CI, df={self.df:.1f}{res_str})"
+        return f"GLMPred(n={len(self)}, {conf_pct}% CI, df={df_text(self.df)}{res_str})"
 
     def __rich_console__(self, console, options):
         from rich.table import Table as RTable
@@ -143,7 +158,7 @@ class GLMPred(msgspec.Struct, frozen=True):
             yield make_panel(children, title=self._title(), obj=self, kind="estimate")
             return
 
-        grid.add_row("n", str(len(self)), "DF", f"{self.df:.1f}")
+        grid.add_row("n", str(len(self)), "DF", df_text(self.df))
         grid.add_row("Mean ŷ", f"{self.est.mean():.4f}", "Mean SE", f"{self.se.mean():.4f}")
         grid.add_row("Min ŷ", f"{self.est.min():.4f}", "Max ŷ", f"{self.est.max():.4f}")
 
@@ -177,8 +192,9 @@ def glm_pred_frame(r: Any) -> pl.DataFrame:
     numbers = {"est": r.est, "se": r.se, "lci": r.lci, "uci": r.uci}
     if r.residuals is not None:
         numbers["residuals"] = r.residuals
-    data |= {k: pl.Series(v, dtype=pl.Float64) for k, v in numbers.items()}
-    settings = {"df": float(r.df), "variance": r.variance, "alpha": float(r.alpha)}
+    columns, settings = row_dfs(r)
+    data |= {k: pl.Series(v, dtype=pl.Float64) for k, v in numbers.items()} | columns
+    settings |= {"variance": r.variance, "alpha": float(r.alpha)}
     return with_settings(pl.DataFrame(data), settings, where="GLMPred.to_polars")
 
 
@@ -205,12 +221,21 @@ def predict(fit: GLMFit, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
         )
 
     X = prediction_matrix(new_data, fit)
-    beta = np.array([c.est for c in fit.coefs])
-    df = fit.coefs[0].wald.df if fit.coefs[0].wald else 1e6
 
-    # The offset carries no coefficient, so it shifts eta without entering the variance.
-    eta = X @ beta + offset_values(fit, new_data)
-    se_eta = np.sqrt(np.maximum(delta_var(X, fit.covariance), 0))
+    def linear(f: GLMFit) -> tuple[np.ndarray, np.ndarray]:
+        beta = np.array([c.est for c in f.coefs])
+        # The offset carries no coefficient, so it shifts eta without entering the variance.
+        eta = X @ beta + offset_values(f, new_data)
+        cov = cast(np.ndarray, f.covariance)
+        return eta, np.sqrt(np.maximum(delta_var(X, cov), 0))
+
+    df: float | np.ndarray
+    if fit._fits:
+        etas, ses = map(np.array, zip(*map(linear, fit._fits)))
+        eta, se_eta, df, fmi = pool_rows(etas, ses, fit._design_df())
+    else:
+        (eta, se_eta), fmi = linear(fit), None
+        df = fit.coefs[0].wald.df if fit.coefs[0].wald else 1e6
 
     t_crit = stats.t.ppf(1 - alpha / 2, df)
     est = link_inverse(fit.link, eta)
@@ -236,6 +261,7 @@ def predict(fit: GLMFit, new_data: pl.DataFrame, *, alpha: float) -> GLMPred:
         alpha=alpha,
         residuals=residuals,
         variance=fit.variance,
+        fmi=fmi,
     )
 
 
@@ -243,12 +269,15 @@ def predict_levels(fit: Any, new_data: pl.DataFrame, *, alpha: float) -> GLMPred
     """The probability of each outcome level of a multi-level fit, with symmetric t intervals."""
     from scipy import stats
 
+    from svy.glm._imputed import each_fit
     from svy.glm._response import response_of
 
     if not isinstance(new_data, pl.DataFrame):
         raise ModelError.invalid_type(
             where="GLM.predict", param="new_data", got=new_data, expected="a polars DataFrame"
         )
+    if fit._fits:
+        return each_fit(fit, lambda f: predict_levels(f, new_data, alpha=alpha), alpha=alpha)
     resp = response_of(fit)
     X = prediction_matrix(new_data, fit)
     offset = offset_values(fit, new_data)

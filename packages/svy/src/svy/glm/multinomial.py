@@ -23,6 +23,8 @@ from svy.glm.glm import (
     coef_frame,
     coef_plain_table,
     coef_rich_table,
+    combined_row,
+    imputations_text,
     model_stats_frame,
     term_wald,
 )
@@ -59,8 +61,8 @@ class MultinomialStats(msgspec.Struct, frozen=True):
     n: int
     wald: FDist
     wald_adj: FDist
-    deviance: float  # -2 sum(w l) / mean(w)
-    iterations: int
+    deviance: float | None  # -2 sum(w l) / mean(w); None over imputations
+    iterations: int | None
     converged: bool
 
 
@@ -94,6 +96,7 @@ class MultinomialFit(msgspec.Struct, frozen=True):
     _exponentiate: bool = False
     _decimals: int | None = None
     _print_width: int | None = None
+    _fits: tuple[MultinomialFit, ...] = ()  # one per imputation, when combined
 
     def style(
         self,
@@ -151,6 +154,8 @@ class MultinomialFit(msgspec.Struct, frozen=True):
         return [c.est for c in self._coef_rows()]
 
     def _design_df(self) -> float:
+        if self._fits:
+            return min(f._design_df() for f in self._fits)
         return float(self._coef_rows()[0].wald.df)  # type: ignore[union-attr]
 
     def _aliases(self) -> list[tuple[tuple[str, str], int]]:
@@ -170,6 +175,7 @@ class MultinomialFit(msgspec.Struct, frozen=True):
         design df; ``alpha=None`` uses the fit's.
         """
         from svy.estimation.contrast import linear_contrast
+        from svy.glm._imputed import pooled_of
         from svy.utils.checks import validate_alpha
 
         where = "MultinomialFit.contrast"
@@ -183,6 +189,7 @@ class MultinomialFit(msgspec.Struct, frozen=True):
             alpha=alpha,
             variance=self.variance,
             aliases=self._aliases(),
+            pooled=pooled_of(self),
         )
 
     def term_test(self, term: str | Cat) -> FDist:
@@ -193,6 +200,8 @@ class MultinomialFit(msgspec.Struct, frozen=True):
         coefficient name; q counts its coefficients over all equations, as
         Stata's ``test`` after ``mlogit``.
         """
+        from svy.glm._imputed import pooled_of
+
         name = getattr(term, "name", term)
         if not isinstance(name, str):
             raise ModelError.invalid_type(
@@ -206,6 +215,7 @@ class MultinomialFit(msgspec.Struct, frozen=True):
             term_info=self._term_info,
             df_den=self._design_df,
             where="MultinomialFit.term_test",
+            pooled=pooled_of(self),
         )
 
     def _alpha(self, alpha: float | None, *, where: str) -> float:
@@ -323,9 +333,15 @@ class MultinomialFit(msgspec.Struct, frozen=True):
 
     def _stats_rows(self, dec: int) -> list[tuple[str, str, str, str]]:
         st = self.stats
+        if self._fits:
+            head = [combined_row(self)]
+        else:
+            head = [
+                ("Observations", str(st.n), "Deviance", _fmt_smart(st.deviance)),
+                ("Design DF", f"{st.wald.df_den:g}", "Iterations", str(st.iterations)),
+            ]
         return [
-            ("Observations", str(st.n), "Deviance", _fmt_smart(st.deviance)),
-            ("Design DF", f"{st.wald.df_den:g}", "Iterations", str(st.iterations)),
+            *head,
             (
                 "F-stat (adj)",
                 _fmt_fixed(st.wald_adj.value, dec=dec),
@@ -418,7 +434,7 @@ class MultinomialFit(msgspec.Struct, frozen=True):
     def __repr__(self) -> str:
         return (
             f"MultinomialFit(y={self.y!r}, base={self.base!r}, n={self.stats.n}, "
-            f"outcomes={len(self.coefs)}, coefs={len(self.keys())})"
+            f"outcomes={len(self.coefs)}, coefs={len(self.keys())}{imputations_text(self)})"
         )
 
 

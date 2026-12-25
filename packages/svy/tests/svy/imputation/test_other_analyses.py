@@ -44,17 +44,6 @@ CALLS = {
         "categorical.ranktest",
         lambda s, v: s.categorical.ranktest(v, group="g", score_fn=lambda r, n: r / n),
     ),
-    "continuous": ("GLM.continuous", lambda s, v: s.glm.continuous(v, x=["x"])),
-    "binary": ("GLM.binary", lambda s, v: s.glm.binary(v, x=["x"])),
-    "count": ("GLM.count", lambda s, v: s.glm.count(v, x=["x"])),
-    "ordinal": ("GLM.ordinal", lambda s, v: s.glm.ordinal(v, x=["x"])),
-    "multinomial": ("GLM.multinomial", lambda s, v: s.glm.multinomial(v, x=["x"])),
-    "glm predictor": ("GLM.continuous", lambda s, v: s.glm.continuous("x", x=[svy.Cat(v)])),
-    "glm where": (
-        "GLM.continuous",
-        lambda s, v: s.glm.continuous("x", x=["g"], where=svy.col(v) == 1),
-    ),
-    "glm offset": ("GLM.count", lambda s, v: s.glm.count("g", x=["x"], offset=v)),
 }
 
 
@@ -65,7 +54,7 @@ def test_an_imputed_variable_is_refused(sample, method, call, name):
         call(sample, name)
     assert err.value.code == "IMPUTATION_NOT_COMBINED"
     assert err.value.where.endswith(method)
-    assert "sample.estimation combines them" in str(err.value)
+    assert "sample.estimation and sample.glm combine them" in str(err.value)
 
 
 def test_one_imputation_can_still_be_analyzed(sample):
