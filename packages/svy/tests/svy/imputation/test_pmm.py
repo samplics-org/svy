@@ -48,7 +48,7 @@ def test_five_respondents_are_the_default():
     assert [len(set(row)) for row in drawn(LINE, n=200)] == [5, 5, 5]
     s = svy.Sample(LINE, svy.Design()).imputation.impute("y", method="pmm", x="x", n_imputations=2)
     assert s.imputation.records[0].n_donors == 5
-    s = s.imputation.impute("y", method="hotdeck", n_imputations=2)
+    s = s.imputation.impute("y", method="hotdeck", n_imputations=2, on_existing="ignore")
     assert s.imputation.records[0].n_donors is None
 
 

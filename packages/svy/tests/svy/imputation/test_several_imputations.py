@@ -232,7 +232,7 @@ def test_one_and_several_imputations_do_not_mix(survey):
         s.estimation.mean("y", by="sector")
     assert err.value.code == "IMPUTATION_COUNT_MISMATCH"
     assert "Impute 'y' with n_imputations=3" in err.value.hint
-    s = s.imputation.impute("y", method="hotdeck", n_imputations=2, rng=1)
+    s = s.imputation.impute("y", method="hotdeck", n_imputations=2, rng=1, on_existing="ignore")
     with pytest.raises(DataError, match="'sector' has 3, 'y' has 2"):
         s.estimation.mean("y", by="sector")
 
@@ -322,7 +322,7 @@ def test_replacing_an_auxiliary_forgets_what_was_imputed_from_it(sample, how):
     s = s.imputation.impute("income", cells="sex", **twice)
     with pytest.warns(DataWarning, match="'income' was imputed from the earlier") as caught:
         if how == "impute":
-            out = s.imputation.impute("sex", **twice | {"rng": 2})
+            out = s.imputation.impute("sex", **twice | {"rng": 2, "on_existing": "ignore"})
         else:
             out = s.imputation.declare("sex", y_imputed=["sex_imp2", "sex_imp1"])
     assert caught[0].message.code == "IMPUTATION_FORGOTTEN"
@@ -333,7 +333,7 @@ def test_replacing_an_auxiliary_forgets_what_was_imputed_from_it(sample, how):
 def test_an_imputation_the_analysis_repeats_is_kept_and_checked_there(survey):
     s = survey.imputation.impute("sector", method="hotdeck", rng=1)
     s = s.imputation.impute("y", method="mean", cells="sector").weighting.create_bs_wgts(20, rng=1)
-    s = s.imputation.impute("sector", method="hotdeck", rng=2)
+    s = s.imputation.impute("sector", method="hotdeck", rng=2, on_existing="ignore")
     assert [r.y for r in s.imputation.records] == ["y", "sector"]
     with pytest.raises(DataError) as err:
         s.estimation.mean("y", method="replication")
@@ -351,7 +351,7 @@ def test_forgetting_follows_a_chain_and_spares_the_rest(sample):
     s = s.imputation.impute("code", cells="region", **twice)
     s = s.imputation.impute("income", method="regression", x=svy.Cat("grade"), n_imputations=2)
     with pytest.warns(DataWarning, match="'grade', 'income' were imputed"):
-        out = s.imputation.impute("sex", **twice)
+        out = s.imputation.impute("sex", **twice | {"on_existing": "ignore"})
     assert [r.y for r in out.imputation.records] == ["code", "sex"]
 
 
@@ -404,11 +404,13 @@ def test_invalid_requests(change, code, says):
 
 def test_imputing_again_replaces_the_columns(sample):
     five = sample.imputation.impute("income", n_imputations=5, **HOTDECK)
-    two = five.imputation.impute("income", n_imputations=2, **HOTDECK)
+    with pytest.warns(DataWarning, match="already imputed") as caught:
+        two = five.imputation.impute("income", n_imputations=2, **HOTDECK)
+    assert [w.message.code for w in caught] == ["IMPUTATION_REPLACED"]
     assert [c for c in two.data.columns if "imp" in c] == ["income_imp1", "income_imp2"]
-    one = two.imputation.impute("income", **HOTDECK)
+    one = two.imputation.impute("income", **HOTDECK | {"on_existing": "ignore"})
     assert [c for c in one.data.columns if "imp" in c] == ["income_imp"]
-    again = one.imputation.impute("income", n_imputations=2, **HOTDECK)
+    again = one.imputation.impute("income", n_imputations=2, **HOTDECK | {"on_existing": "ignore"})
     assert set(again.data.columns) == set(two.data.columns)
     assert again._internal_columns == []
     assert len(again.imputation.records) == 1

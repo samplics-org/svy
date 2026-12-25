@@ -276,7 +276,7 @@ class Imputer:
         """The model's design matrix and integer cell codes (-1 for unseen cells or levels)."""
         n = len(self._scope)
         x, cell = (
-            [] if self.record.method in ("ratio", "nn") else [np.ones(n)],
+            [] if self.record.method in ("ratio", "knn") else [np.ones(n)],
             np.zeros(n, np.int64),
         )
         if inputs is not None:

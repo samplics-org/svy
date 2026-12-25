@@ -58,7 +58,7 @@ def test_an_imputed_variable_is_refused(sample, use, name):
 
 
 def test_a_variable_svy_imputed_is_refused(sample):
-    imputed = sample.imputation.impute("y", method="hotdeck", rng=1)
+    imputed = sample.imputation.impute("y", method="hotdeck", rng=1, on_existing="ignore")
     with pytest.raises(DataError, match="(?s)'y' was imputed by svy.* 'y_imp'") as err:
         prepare_data(
             imputed,
