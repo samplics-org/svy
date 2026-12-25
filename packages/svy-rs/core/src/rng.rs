@@ -57,6 +57,13 @@ impl Rng {
         (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
     }
 
+    /// Standard exponential Exp(1) draw, strictly positive and finite.
+    pub(crate) fn next_exp1(&mut self) -> f64 {
+        // Center each 2^-53 bin inside (0, 1) so -ln(u) is never 0 or +inf.
+        let u = self.next_f64() + (0.5 / (1u64 << 53) as f64);
+        -u.ln()
+    }
+
     /// Fisher-Yates shuffle.
     pub(crate) fn shuffle<T>(&mut self, slice: &mut [T]) {
         for i in (1..slice.len()).rev() {
@@ -213,5 +220,18 @@ mod tests {
             assert_eq!(rng.weighted_choice(&[0.0, 2.5, 0.0]), Some(1));
         }
         assert_eq!(rng.weighted_choice(&[3.0]), Some(0));
+    }
+
+    #[test]
+    fn next_exp1_is_positive_finite_with_unit_mean_and_variance() {
+        let mut rng = Rng::new(11);
+        let n = 50_000usize;
+        let draws: Vec<f64> = (0..n).map(|_| rng.next_exp1()).collect();
+        assert!(draws.iter().all(|&x| x > 0.0 && x.is_finite()));
+        let mean = draws.iter().sum::<f64>() / n as f64;
+        let var = draws.iter().map(|&x| (x - mean).powi(2)).sum::<f64>() / n as f64;
+        // Standard errors are 1/sqrt(n) ~ 0.0045 and sqrt(8/n) ~ 0.013.
+        assert!((mean - 1.0).abs() < 0.025, "mean={mean}");
+        assert!((var - 1.0).abs() < 0.06, "var={var}");
     }
 }

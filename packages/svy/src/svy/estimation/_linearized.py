@@ -16,7 +16,8 @@ from svy.core.enumerations import PopParam
 from svy.core.imputed import Imputed
 from svy.core.types import WhereArg
 from svy.errors import EstimationError
-from svy.imputation._linearize import AT_ONCE, Donors, Members, Statistic
+from svy.imputation._impute import Imputer
+from svy.imputation._linearize import AT_ONCE, Members, Statistic
 from svy.imputation._reimpute import Reimputation, needs_replication, weights
 from svy.imputation._runs import names_in
 
@@ -70,12 +71,14 @@ class Linearized:
         self._sample = view
         self._weight = weights(self._data, sample._design.wgt)
         again = Reimputation(sample, used, where=caller)
-        self._donors = {i.record.y: Donors(i, self._weight) for i in again.imputers}
-        for y in self._domains & self._donors.keys():
-            if self._donors[y].smooth:
-                raise self._refusal([self._donors[y].record], " from a model and defines a domain")
+        self._imputers: dict[str, Imputer] = {i.record.y: i for i in again.imputers}
+        for y in self._domains & self._imputers.keys():
+            if not self._imputers[y]._from_donors:
+                raise self._refusal(
+                    [self._imputers[y].record], " from a model and defines a domain"
+                )
             if y in self._where_cols:
-                self._refuse_relative(self._donors[y].record)
+                self._refuse_relative(self._imputers[y].record)
 
     def _refusal(self, records: Sequence[Imputed], reason: str) -> Exception:
         return needs_replication(records, where=self._caller, error=EstimationError, reason=reason)
@@ -85,7 +88,7 @@ class Linearized:
     ) -> tuple[pl.DataFrame, list[float] | None]:
         """``result`` and its covariance with the variance of the imputed values."""
         analyzed = {call.y, call.x, *_column(result, "y"), *_column(result, "x")}
-        used = {y: d for y, d in self._donors.items() if y in analyzed | self._domains}
+        used = {y: imp for y, imp in self._imputers.items() if y in analyzed | self._domains}
         if not used or not result.height:
             return result, cov_flat
         prep, df = call.prep, call.df
@@ -93,38 +96,96 @@ class Linearized:
         if prep.domain_col is not None:
             inside = (df.get_column(prep.domain_col) == prep.domain_val).to_numpy()
         levels = list(dict.fromkeys(_column(result, prep.by_col))) if prep.by_col else [None]
-        key = np.zeros(df.height, int)
+        key = np.zeros(df.height, np.int64)
         if prep.by_col:
             key = _codes(df.get_column(prep.by_col), levels)
-        group = np.where(inside, key, -1)
+        group = np.where(inside, key, -1).astype(np.int64, copy=False)
         members = {
             y: self._members(y, analyzed, levels, group) for y in used.keys() & self._domains
         }
 
         what = "quantile" if call.param in (PopParam.QUANTILE, PopParam.MEDIAN) else "share"
         k = result.height
-        scores, added = np.zeros((2, df.height, k), order="F")
-        extra = np.zeros((k, k))
         fraction = _fraction(call)
+        acc = rs.LinearizedVariance(
+            df.height,
+            k,
+            np.ascontiguousarray(self._weight, dtype=np.float64),
+            None if fraction is None else np.ascontiguousarray(fraction, dtype=np.float64),
+        )
         for rows, names, stat in self._statistics(result, call, levels, group):
-            scores[:, rows] = stat.scores(group, self._weight)
-            for y, donors in used.items():
-                roles = tuple(role for role in ("y", "x") if names.get(role) == y)
-                if not roles and y not in members:
+            rows_i = np.ascontiguousarray(rows, dtype=np.int64)
+            y_f64 = None if stat.levels else np.ascontiguousarray(stat.y, dtype=np.float64)
+            y_codes = np.ascontiguousarray(stat.y, dtype=np.int64) if stat.levels else None
+            x_f64 = None if stat.x is None else np.ascontiguousarray(stat.x, dtype=np.float64)
+            coef = np.ascontiguousarray(stat.coef, dtype=np.float64)
+            stat_group = np.ascontiguousarray(stat.group, dtype=np.int64)
+            acc.add_base_scores(
+                rows_i, y_f64, y_codes, x_f64, coef, stat_group, group, stat.levels, stat.origin
+            )
+            for y, imputer in used.items():
+                role_y = names.get("y") == y
+                role_x = names.get("x") == y
+                if not role_y and not role_x and y not in members:
                     continue
-                if stat.levels and donors.smooth:
-                    raise self._refusal([donors.record], f" from a model, and this is a {what}")
-                given = (stat, group, roles, members.get(y))
-                added[np.ix_(donors.rows, rows)] += donors.scores(*given)
-                if fraction is not None:
-                    seen = _responding(fraction, self._weight)
-                    drawn = fraction if donors.record._stochastic else 0.0
-                    extra[np.ix_(rows, rows)] += donors.unseen(*given, seen + drawn)
-        if fraction is not None:
-            extra += (_responding(fraction, self._weight)[:, None] * added).T @ added
-        reached = _reached(result, prep, levels, group, added)
-        var, cov = self._design_covariance(est, scores + added, reached, call)
-        var, cov = var + np.diag(extra), cov + extra
+                if stat.levels and not imputer._from_donors:
+                    raise self._refusal([imputer.record], f" from a model, and this is a {what}")
+                scope = np.ascontiguousarray(imputer._scope, dtype=np.int64)
+                if y not in members:
+                    acc.add_donor_contribution(
+                        imputer._kernel,
+                        scope,
+                        rows_i,
+                        y_f64,
+                        y_codes,
+                        x_f64,
+                        coef,
+                        stat_group,
+                        group,
+                        role_y,
+                        role_x,
+                        stat.levels,
+                        stat.origin,
+                    )
+                else:
+                    cell_pairs = acc.begin_members(imputer._kernel, scope, rows_i, self._weight)
+                    member_fn = members[y]
+                    for cell_idx, (takers_rows, first_donor_rows) in enumerate(cell_pairs):
+                        for some, number, groups in member_fn(takers_rows, first_donor_rows):
+                            acc.add_members_block(
+                                cell_idx,
+                                y_f64,
+                                y_codes,
+                                x_f64,
+                                coef,
+                                stat_group,
+                                role_y,
+                                role_x,
+                                np.ascontiguousarray(some, dtype=np.int64),
+                                np.ascontiguousarray(number, dtype=np.int64),
+                                np.ascontiguousarray(groups, dtype=np.int64),
+                                stat.levels,
+                                stat.origin,
+                            )
+                        acc.finish_members_cell(cell_idx)
+
+        est_groups = _codes(result.get_column(prep.by_col), levels) if prep.by_col else None
+        var_list, cov_list = acc.finalize(
+            call.df,
+            prep.weight_col,
+            group,
+            strata_col=prep.strata_col,
+            psu_col=prep.psu_col,
+            ssu_col=prep.ssu_col,
+            fpc_col=call.fpc_col,
+            fpc_ssu_col=call.fpc_ssu_col,
+            singleton_method=call.singleton_method,
+            scale_singletons=est._scale_singletons_active(),
+            est_groups=est_groups,
+            **calib_kwargs(est._sample, call.df),
+        )
+        var = np.array(var_list, dtype=np.float64)
+        cov = np.array(cov_list, dtype=np.float64).reshape(k, k)
         undefined = np.isnan(result.get_column("est").to_numpy())
         var[undefined] = cov[undefined] = cov[:, undefined] = np.nan
         out = result.with_columns(
@@ -275,44 +336,6 @@ class Linearized:
         if (together != alone).any():
             raise self._refusal([record], ", and where= compares it with other rows")
 
-    # ── The design ─────────────────────────────────────────────────────────
-
-    def _design_covariance(
-        self, est: Estimation, scores: np.ndarray, reached: list[np.ndarray], call: Call
-    ) -> tuple[np.ndarray, np.ndarray]:
-        prep, k = call.prep, scores.shape[1]
-        names = [f"__svy_score_{j}__" for j in range(k)]
-        frame = call.df.with_columns(
-            *(pl.Series(name, scores[:, j]) for j, name in enumerate(names)),
-            *(pl.Series(f"__svy_reach_{i}__", rows) for i, (rows, _) in enumerate(reached)),
-        )
-        of = {j: f"__svy_reach_{i}__" for i, (_, which) in enumerate(reached) for j in which}
-
-        def kernel(method: str | None) -> tuple[np.ndarray, np.ndarray]:
-            var, cov = rs.taylor_score_covariance(
-                frame,
-                names,
-                prep.weight_col,
-                strata_col=prep.strata_col,
-                psu_col=prep.psu_col,
-                ssu_col=prep.ssu_col,
-                fpc_col=call.fpc_col,
-                fpc_ssu_col=call.fpc_ssu_col,
-                singleton_method=method,
-                domain_rows_cols=[of[j] for j in range(k)],
-                **calib_kwargs(est._sample, call.df),
-            )
-            return np.array(var), np.array(cov).reshape(k, k)
-
-        var, cov = kernel(call.singleton_method)
-        if est._scale_singletons_active():
-            rule = (call.singleton_method or "").partition(":")[2]
-            scaled, _ = kernel("scale:domains" if rule else "scale")
-            with np.errstate(divide="ignore", invalid="ignore"):
-                root = np.sqrt(np.where((var == 0) & (scaled == 0), 1.0, scaled / var))
-            var, cov = scaled, cov * root[:, None] * root
-        return var, cov
-
 
 def _column(result: pl.DataFrame, name: str | None) -> list[str]:
     return result.get_column(name).to_list() if name in result.columns else []
@@ -368,18 +391,3 @@ def _fraction(call: Call) -> np.ndarray | None:
     if call.fpc_ssu_col is not None:
         out = out * (1.0 - call.df.get_column(call.fpc_ssu_col).to_numpy())
     return out if out.any() else None
-
-
-def _responding(fraction: np.ndarray, weight: np.ndarray) -> np.ndarray:
-    """The probability of selection, or a bound on it when units of the PSUs were sampled too."""
-    with np.errstate(divide="ignore"):
-        return np.minimum(fraction, 1.0 / weight)
-
-
-def _reached(result, prep, levels, group, added) -> list:
-    """The rows whose strata the singleton rules see: those of the domain and the donors."""
-    if not prep.by_col:
-        return [((group >= 0) | added.any(axis=1), np.arange(result.height))]
-    at = _codes(result.get_column(prep.by_col), levels)
-    each = [(g, np.flatnonzero(at == g)) for g in range(len(levels))]
-    return [((group == g) | added[:, which].any(axis=1), which) for g, which in each]

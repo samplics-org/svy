@@ -13,6 +13,7 @@ use svy_core::estimation::taylor::{SvyQuantileMethod, weighted_quantile};
 use svy_core::estimation::taylor_frame::*;
 
 mod assoc;
+mod batch;
 mod mean;
 mod prop;
 mod quantile;
@@ -21,6 +22,7 @@ mod scores;
 mod total;
 
 pub(crate) use assoc::*;
+pub(crate) use batch::*;
 pub(crate) use mean::*;
 pub(crate) use prop::*;
 pub(crate) use quantile::*;

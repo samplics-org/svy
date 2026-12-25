@@ -4,6 +4,7 @@
 pub mod categorical;
 pub mod errors;
 pub mod estimation;
+pub mod imputation;
 pub mod regression;
 pub(crate) mod rng;
 pub mod sampling;

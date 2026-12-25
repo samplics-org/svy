@@ -2,14 +2,36 @@
 """Simulate tests/test_data/imputation_24122026.csv: a survey with missing values.
 
 5 strata of 4 PSUs; ``y`` and ``e`` are missing on some rows, ``b1``-``b20`` are
-bootstrap weights and ``u1``, ``u2`` the first uniforms of numpy's generators 1 and 2,
-so that R can repeat a random imputation made by svy with ``rng=1`` and ``rng=2``.
+bootstrap weights and ``u1``, ``u2`` the uniform draws svy produces for ``rng=1``
+and ``rng=2``, so that R can repeat a random imputation made by svy.
 
 Run from packages/svy:  python scripts/build_imputation_test_data.py
 """
 
 import numpy as np
 import polars as pl
+import svy_rs as rs
+
+from svy.utils.random_state import resolve_rng
+
+
+def _svy_uniforms(n: int, seed_arg: int) -> np.ndarray:
+    seed = int(resolve_rng(seed_arg).integers(0, 2**63 - 1))
+    k = rs.ImputerKernel.from_seed(
+        "hotdeck",
+        False,
+        0,
+        True,
+        np.ones((n, 1), dtype=np.float64),
+        np.zeros(n, dtype=np.float64),
+        np.zeros(n, dtype=np.int64),
+        np.zeros(n, dtype=np.int64),
+        1,
+        np.zeros(n, dtype=bool),
+        np.ones(n, dtype=np.float64),
+        seed,
+    )
+    return k.draw
 
 
 rng = np.random.default_rng(24122026)
@@ -37,8 +59,8 @@ pl.DataFrame(
         "x": x.round(3),
         "y": y.round(2),
         "e": e,
-        "u1": np.random.default_rng(1).random(n),
-        "u2": np.random.default_rng(2).random(n),
+        "u1": _svy_uniforms(n, 1),
+        "u2": _svy_uniforms(n, 2),
         **{k: v.round(3) for k, v in weights.items()},
     }
 ).with_columns(

@@ -2,8 +2,8 @@ use super::*;
 use rustc_hash::FxHashMap;
 
 /// A string column's sorted levels, with each row's level read once for every indicator.
-struct LevelCodes {
-    levels: Vec<String>,
+pub(super) struct LevelCodes {
+    pub(super) levels: Vec<String>,
     // The row's index into `levels`; MISSING where the value is null.
     codes: Vec<u32>,
     has_missing: bool,
@@ -12,7 +12,7 @@ struct LevelCodes {
 impl LevelCodes {
     const MISSING: u32 = u32::MAX;
 
-    fn new(y: &StringChunked) -> Self {
+    pub(super) fn new(y: &StringChunked) -> Self {
         // Codes in first-appearance order, renumbered to sorted order once the levels are known.
         let mut seen: FxHashMap<&str, u32> = FxHashMap::default();
         let mut has_missing = false;
@@ -47,7 +47,7 @@ impl LevelCodes {
     }
 
     /// 1 at level `j`, 0 at the other levels, missing where the value is.
-    fn indicator(&self, j: usize) -> Float64Chunked {
+    pub(super) fn indicator(&self, j: usize) -> Float64Chunked {
         let j = j as u32;
         if self.has_missing {
             let ind: Vec<Option<f64>> = self

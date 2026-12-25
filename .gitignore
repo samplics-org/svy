@@ -147,6 +147,7 @@ specs/
 # Note the baselines/ directory itself must be un-ignored, not just the file —
 # git does not descend into an excluded directory to find a negated pattern.
 **/benchmarks/*
+!packages/svy/benchmarks/bench_imputation.py
 !packages/svy/benchmarks/bench_kernel.py
 !packages/svy/benchmarks/bench_wrangling.py
 !packages/svy/benchmarks/check_regression.py

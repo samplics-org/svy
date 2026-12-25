@@ -7,7 +7,6 @@ from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any, get_args
 
 import msgspec
-import numpy as np
 import polars as pl
 
 from svy.core.constants import SVY_OWN_PREFIX
@@ -98,24 +97,45 @@ def imputed(
     weight = weights(data, sample._design.wgt)
 
     sources = [r for r in others if r.y in record._inputs]
-    random, n = resolve_rng(rng), data.height
+    seed = int(resolve_rng(rng).integers(0, 2**63 - 1))
     written: dict[str, pl.Series] = {}
-    for i, name in enumerate(names):
-        run = completed(data, sources, i)
-        _check_values(run.filter(scope), record)
-        if i == 0:
-            record = msgspec.structs.replace(
-                record, x=tuple(_coded(t, sample, run) for t in terms)
+    if len(names) > 1 and not sources:
+        _check_values(data.filter(scope), record)
+        record = msgspec.structs.replace(record, x=tuple(_coded(t, sample, data) for t in terms))
+        cols = Imputer.batch(
+            record,
+            data,
+            observed,
+            weight,
+            scope=scope,
+            n_imputations=len(names),
+            seed=seed,
+        )
+        for name, col in zip(names, cols, strict=True):
+            written[name] = col
+    else:
+        for i, name in enumerate(names):
+            run = completed(data, sources, i)
+            _check_values(run.filter(scope), record)
+            if i == 0:
+                record = msgspec.structs.replace(
+                    record, x=tuple(_coded(t, sample, run) for t in terms)
+                )
+            imp = Imputer(
+                record,
+                run,
+                observed,
+                weight,
+                scope=scope,
+                seed=(seed + i) & ((1 << 64) - 1),
+                bayesian_bootstrap=len(names) > 1,
             )
-        # Rubin's rules need imputations that also differ by the uncertainty of the model. The
-        # Bayesian bootstrap (Rubin 1981) gives it: a random weight for each respondent.
-        w = weight * random.exponential(size=n) if len(names) > 1 else weight
-        draws = random.random(n) if record._stochastic else np.zeros(n)
-        run = run.with_columns(pl.when(scope).then(pl.Series(draws)).alias(draw))
-        written[name] = Imputer(record, run, observed, w).column
-    written[flag] = run.get_column(flag)
+            written[name] = imp.column
+            draw_series = imp.draw_column(draw) if len(names) == 1 else None
+    written[flag] = data.get_column(flag)
     if len(names) == 1:
-        written[draw] = run.get_column(draw)
+        assert draw_series is not None
+        written[draw] = draw_series
     else:
         record = msgspec.structs.replace(record, draw=None)
 

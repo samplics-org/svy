@@ -306,7 +306,7 @@ def test_a_level_nobody_was_imputed_to_in_a_replicate():
     # Among the last two rows, both imputed, the levels depend on the replicate alone.
     data = GONE.with_columns(c=pl.Series(["a", "a", "b", "b", None, None]))
     design = svy.Design(wgt="w", rep_wgts=svy.BootstrapWgts(prefix="r", n_reps=3))
-    sample = svy.Sample(data, design).imputation.impute("c", method="hotdeck", rng=11)
+    sample = svy.Sample(data, design).imputation.impute("c", method="hotdeck", rng=1)
     first, second = sample.data["__svy_draw_c"][4:]
     assert first < 0.25 and 0.5 < second  # a then b in the full sample
     # The share of a among the donors is 1, 0.4 and 0.25 in the three replicates.
