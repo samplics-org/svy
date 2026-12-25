@@ -9,29 +9,43 @@ import numpy as np
 
 from svy_sae.kernels.bootstrap import BootstrapModel, bootstrap_mse
 from svy_sae.kernels.unit.boxcox import inverse_transform
-from svy_sae.kernels.unit.ebp import eval_indicators, simulate_ebp_padded
+from svy_sae.kernels.unit.ebp import (
+    _SIM_BYTES_BUDGET,
+    _mc_batch_size,
+    eval_indicators,
+    simulate_ebp_padded,
+)
 from svy_sae.kernels.unit.pseudo import pseudo_design_stats, pseudo_eblup_from_stats
 
 
 log = logging.getLogger(__name__)
 
 
-#: Replicates per vmapped batch: a cap, as larger batches are slower. For the EBP,
-#: whose replicates each simulate n_mc populations, the byte budget binds first.
+#: Replicates per vmapped batch: a cap, as larger batches are slower.
 _BOOTSTRAP_BATCH_CAP = 100
 _BOOTSTRAP_BYTES_BUDGET = 64 * 1024 * 1024
 
 
-def _bootstrap_batch_size(n_areas: int, max_n: int, n_reps: int, n_mc: int = 1) -> int:
-    """Replicates to hold at once; `n_mc` is the EBP's inner draws per replicate (1 for BHF)."""
-    cells = max(n_areas * max_n, 1)
-    # EBP's inner simulation already chunks n_mc in float32; cap the per-rep multiplier
-    # so large n_mc does not collapse batch_size to 1 on modest censuses.
-    per_rep = max(cells * 4 * min(max(n_mc, 1), 8), cells * 8)
-    fits = max(1, _BOOTSTRAP_BYTES_BUDGET // per_rep)
+#: Bytes of draws per EBP replicate, as replicates share `_SIM_BYTES_BUDGET`. Not divided by
+#: the CPUs, so that results do not depend on the machine.
+_EBP_REPLICATE_BYTES = _SIM_BYTES_BUDGET // 8
+
+
+def _bootstrap_batch_size(n_areas: int, max_n: int, n_reps: int) -> int:
+    """Replicates of the EBLUP to hold at once."""
+    fits = max(1, _BOOTSTRAP_BYTES_BUDGET // max(n_areas * max_n * 8, 1))
     # n_reps can be 0 when the caller wants point estimates without a bootstrap
     # MSE; the batch size still divides into a batch count, so it must not be.
     return max(1, int(min(n_reps, _BOOTSTRAP_BATCH_CAP, fits)))
+
+
+def _ebp_threads(bucket_shapes, n_mc: int) -> int:
+    """Replicates of the EBP whose simulated populations fit in the budget together."""
+    draws = max(
+        4 * m * N * _mc_batch_size(m, N, n_mc, _EBP_REPLICATE_BYTES) for m, N in bucket_shapes
+    )
+    census = sum(8 * m * N for m, N in bucket_shapes)  # the truth, in float64
+    return max(1, _SIM_BYTES_BUDGET // max(draws, census))
 
 
 def precompute_design_stats(X_smp_padded, mask_smp):
@@ -319,8 +333,8 @@ def _refit_ebp(sample, data, options):
     n_pop = data["N_i"].shape[0]
     u_pop, g_pop = _to_population(u_hat, data, n_pop), _to_population(gamma, data, n_pop)
     estimate = jnp.zeros((len(options.indicator_fns), n_pop))
-    for (b_idx, b_X, b_mask), b_obs, y_obs in zip(
-        data["pop_buckets"], data["obs_buckets"], observed
+    for (b_idx, _, b_mask), b_X, b_obs, y_obs in zip(
+        data["pop_buckets"], data["X_sim"], data["obs_buckets"], observed
     ):
         values = simulate_ebp_padded(
             k_sim,
@@ -341,12 +355,13 @@ def _refit_ebp(sample, data, options):
             n_areas_total=n_pop,
             y_obs=y_obs,
             obs_mask=b_obs,
+            bytes_budget=_EBP_REPLICATE_BYTES,
         )
         estimate = estimate.at[:, b_idx].set(jnp.stack(values))
     return estimate, converged & lambda_converged
 
 
-_EBP = BootstrapModel(_simulate_ebp, _refit_ebp, vectorize=True)
+_EBP = BootstrapModel(_simulate_ebp, _refit_ebp, vectorize=False)
 
 
 def _sample_arrays(X_smp_padded, mask_smp, smp_area_idx_in_pop, w_smp):
@@ -427,7 +442,7 @@ def mse_bootstrap_ebp(
     shift,
     z,
     indicators: Sequence[tuple[str, Callable]],  # (name, function), resolved by the caller
-    batch_size=None,
+    batch_size=1,
     progress_bar=True,
     transformation: str = "boxcox",
     pop_buckets=None,
@@ -443,11 +458,6 @@ def mse_bootstrap_ebp(
     if pop_buckets is None:
         pop_buckets = ((jnp.arange(mask_pop.shape[0]), X_pop_padded, mask_pop),)
         obs_buckets = None if obs_pop is None else (obs_pop,)
-        pop_shape = mask_pop.shape
-    else:
-        pop_shape = (1, sum(int(b_mask.size) for _, _, b_mask in pop_buckets))
-    if batch_size is None:
-        batch_size = _bootstrap_batch_size(*pop_shape, n_reps, n_mc)
     if not indicators:
         return {}, 0, {}
 
@@ -459,6 +469,8 @@ def mse_bootstrap_ebp(
         shift=shift,
         z=z,
         pop_buckets=pop_buckets,
+        # The simulation's float32 design, cast once: each replicate would hold its own copy.
+        X_sim=tuple(jnp.asarray(np.asarray(b_X, np.float32)) for _, b_X, _ in pop_buckets),
         obs_buckets=(None,) * len(pop_buckets) if obs_buckets is None else obs_buckets,
         **_sample_arrays(X_smp_padded, mask_smp, smp_area_idx_in_pop, w_smp),
     )
@@ -469,6 +481,7 @@ def mse_bootstrap_ebp(
         _EbpOptions(n_mc, fns, transformation),
         _replicate_keys(rng_key, n_reps),
         batch_size=batch_size,
+        max_threads=_ebp_threads([b_mask.shape for _, _, b_mask in pop_buckets], n_mc),
         progress="EBP bootstrap" if progress_bar else None,
     )
     return dict(zip(names, mse)), n_failed, dict(zip(names, top_share.tolist()))
