@@ -14,11 +14,20 @@ pub enum ReimputeEstKind {
     Mean,
     Total,
     Ratio,
-    Prop { n_levels: usize },
-    FactorTotal { n_levels: usize },
-    Quantile { probs: Vec<f64>, method: SvyQuantileMethod },
+    Prop {
+        n_levels: usize,
+    },
+    FactorTotal {
+        n_levels: usize,
+    },
+    Quantile {
+        probs: Vec<f64>,
+        method: SvyQuantileMethod,
+    },
     /// `full_n[g]` is the full-sample active row count in group `g`, matching R's `n / (n - 1)`.
-    Cov { full_n: Vec<f64> },
+    Cov {
+        full_n: Vec<f64>,
+    },
     Corr,
 }
 
@@ -204,7 +213,8 @@ pub fn reimpute_estimate(
             let g_slice: &[i64] = if same_yg && y_imp.is_some() {
                 if let Some(imp) = &y_imp {
                     // Reuse y's donor draw to move group codes.
-                    lost_g = reimpute_codes(group_base, imp, w_row, redraw, &mut w_scope, &mut g_buf)?;
+                    lost_g =
+                        reimpute_codes(group_base, imp, w_row, redraw, &mut w_scope, &mut g_buf)?;
                     &g_buf
                 } else {
                     group_base
@@ -229,7 +239,12 @@ pub fn reimpute_estimate(
                         let g = g_slice[i];
                         let yi = y[i];
                         let wi = w_row[i];
-                        if g >= 0 && (g as usize) < n_groups && yi.is_finite() && wi != 0.0 && wi.is_finite() {
+                        if g >= 0
+                            && (g as usize) < n_groups
+                            && yi.is_finite()
+                            && wi != 0.0
+                            && wi.is_finite()
+                        {
                             let gu = g as usize;
                             sw[gu] += wi;
                             swy[gu] += wi * yi;
@@ -251,7 +266,12 @@ pub fn reimpute_estimate(
                         let g = g_slice[i];
                         let yi = y[i];
                         let wi = w_row[i];
-                        if g >= 0 && (g as usize) < n_groups && yi.is_finite() && wi != 0.0 && wi.is_finite() {
+                        if g >= 0
+                            && (g as usize) < n_groups
+                            && yi.is_finite()
+                            && wi != 0.0
+                            && wi.is_finite()
+                        {
                             est[g as usize] += wi * yi;
                         }
                     }
@@ -299,7 +319,12 @@ pub fn reimpute_estimate(
                         let g = g_slice[i];
                         let c = codes[i];
                         let wi = w_row[i];
-                        if g >= 0 && (g as usize) < n_groups && c >= 0 && wi != 0.0 && wi.is_finite() {
+                        if g >= 0
+                            && (g as usize) < n_groups
+                            && c >= 0
+                            && wi != 0.0
+                            && wi.is_finite()
+                        {
                             let gu = g as usize;
                             sw[gu] += wi;
                             if (c as usize) < nl {
@@ -349,7 +374,12 @@ pub fn reimpute_estimate(
                         let g = g_slice[i];
                         let yi = y[i];
                         let wi = w_row[i];
-                        if g >= 0 && (g as usize) < n_groups && yi.is_finite() && wi > 0.0 && wi.is_finite() {
+                        if g >= 0
+                            && (g as usize) < n_groups
+                            && yi.is_finite()
+                            && wi > 0.0
+                            && wi.is_finite()
+                        {
                             by_g[g as usize].push((yi, wi));
                         }
                     }
