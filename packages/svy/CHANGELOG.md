@@ -32,6 +32,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **`wrangling.clean_names()` leaves svy's own columns alone.** The snapshots that `poststratify()`, `rake()` and `calibrate()` keep, named `__svy_*` and hidden from `describe()`, lost their prefix and showed up as `svy_*`.
 - **The error for the removed `sample.singleton` gives a `recode()` call that runs.** To merge PSUs it advised `replace=True`, which `recode()` no longer takes; it now says `into=psu_column`.
 - **`sample.viz.retention()` and `sample.viz.trimming()` follow `svy.set_print_options(use_labels=False)`.** They kept showing variable and value labels where every other chart and table showed names and codes.
+- **`write_stata()` keeps the labels of the answers when missing values have labels too.** A Stata file can label its missing values `.a` to `.z`, as the GSS does. One such label made svy drop all the value labels of the variable, and the warning gave the wrong reason. Now only the labels of the missing values are left out, and the warning says so.
 
 ## [2026.2] — 2026-12-24
 

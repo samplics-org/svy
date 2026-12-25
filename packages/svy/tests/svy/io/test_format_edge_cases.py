@@ -228,6 +228,36 @@ def test_stata_skips_label_sets_it_cannot_hold_and_says_so(tmp_path):
     assert any("s, x" in w for w in warned)
 
 
+@pytest.mark.parametrize("code", [2147483622, "2147483625", 2147483647], ids=[".a", ".d", ".z"])
+def test_stata_keeps_the_answers_labels_beside_a_missing_value_label(tmp_path, code):
+    df = pl.DataFrame({"x": [1.0, 2.0, None]})
+    sample = _labelled(df, "x", {1: "yes", 2: "no", code: "don't know"})
+    back, warned = _roundtrip(tmp_path, sample, "dta")
+    assert back.meta.value_labels["x"] == {"1": "yes", "2": "no"}
+    assert len(warned) == 1
+    assert "Missing-value labels not written" in warned[0] and "for x;" in warned[0]
+
+
+def test_stata_writes_no_label_set_when_only_missing_values_have_labels(tmp_path):
+    df = pl.DataFrame({"x": [1.0, None]})
+    back, warned = _roundtrip(tmp_path, _labelled(df, "x", {2147483630: "iap"}), "dta")
+    assert not back.meta.value_labels.get("x")
+    assert len(warned) == 1 and "Missing-value labels not written" in warned[0]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [2147483621, 2147483648, -2147483648, 1.5],
+    ids=["system-missing", "above-int32", "below-int32", "fractional"],
+)
+def test_stata_still_skips_a_set_with_a_code_it_cannot_hold(tmp_path, code):
+    df = pl.DataFrame({"x": [1.0, 2.0]})
+    sample = _labelled(df, "x", {1: "yes", code: "other", 2147483625: "don't know"})
+    back, warned = _roundtrip(tmp_path, sample, "dta")
+    assert not back.meta.value_labels.get("x")
+    assert len(warned) == 1 and "Value labels not written" in warned[0]
+
+
 def test_xpt_says_value_labels_are_not_written(tmp_path):
     sample = _labelled(pl.DataFrame({"x": [1.0]}), "x", {1: "yes"})
     _, warned = _roundtrip(tmp_path, sample, "xpt")

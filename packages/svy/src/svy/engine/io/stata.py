@@ -24,6 +24,7 @@ from .core import (
 log = logging.getLogger(__name__)
 
 _DTA_CODE_MIN, _DTA_CODE_MAX = -2147483647, 2147483620  # int32, minus . and .a-.z
+_DTA_TAG_MIN, _DTA_TAG_MAX = 2147483622, 2147483647  # .a-.z as label codes
 
 try:
     import svy_io as sio
@@ -109,6 +110,11 @@ def _stata_temporals(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(**exprs)
 
 
+def _is_tag_code(code: Any) -> bool:
+    text = _canonical_code(code)
+    return bool(re.fullmatch(r"\d+", text)) and _DTA_TAG_MIN <= int(text) <= _DTA_TAG_MAX
+
+
 def _write_stata(
     df: pl.DataFrame,
     store: MetadataStore,
@@ -148,6 +154,7 @@ def _write_stata(
             re.fullmatch(r"-?\d+", code := _canonical_code(k))
             and _DTA_CODE_MIN <= int(code) <= _DTA_CODE_MAX
             for k in labels
+            if not _is_tag_code(k)
         )
     )
     if unfit:
@@ -161,6 +168,23 @@ def _write_stata(
             )
         )
         meta["value_labels"] = {v: m for v, m in meta["value_labels"].items() if v not in unfit}
+
+    # svy reads .a-.z as nulls, so the file has no rows for their labels to describe.
+    tagged = sorted(v for v, m in meta["value_labels"].items() if any(map(_is_tag_code, m)))
+    if tagged:
+        emit_finding(
+            IoWarning(
+                code=Code.IO_LABELS_NOT_WRITTEN,
+                title="Missing-value labels not written",
+                detail=f"The labels of Stata's missing values .a to .z are not written for "
+                f"{', '.join(tagged)}; their other value labels are.",
+                where="io.write_stata",
+            )
+        )
+        for var in tagged:
+            labels = meta["value_labels"].pop(var)
+            if kept := {k: text for k, text in labels.items() if not _is_tag_code(k)}:
+                meta["value_labels"][var] = kept
 
     sio.write_stata(
         table,
