@@ -7814,6 +7814,8 @@
     "FPC_POP_LT_SAMPLE": "'FPC_POP_LT_SAMPLE'",
     "IMPUTATION_DEFF_UNDEFINED": "'IMPUTATION_DEFF_UNDEFINED'",
     "IMPUTATION_DOMAIN_ABSENT": "'IMPUTATION_DOMAIN_ABSENT'",
+    "IMPUTATION_DONORS_LOST": "'IMPUTATION_DONORS_LOST'",
+    "IMPUTATION_NEEDS_REPLICATION": "'IMPUTATION_NEEDS_REPLICATION'",
     "LABEL_COLUMN_CLASH": "'LABEL_COLUMN_CLASH'",
     "PAIR_COLUMN_CLASH": "'PAIR_COLUMN_CLASH'",
     "PROP_CI_BOUNDARY": "'PROP_CI_BOUNDARY'",
@@ -7975,7 +7977,9 @@
     "IMPUTATION_COUNT_MISMATCH": "'IMPUTATION_COUNT_MISMATCH'",
     "IMPUTATION_FORGOTTEN": "'IMPUTATION_FORGOTTEN'",
     "IMPUTATION_NAME_TAKEN": "'IMPUTATION_NAME_TAKEN'",
+    "IMPUTATION_NO_DONORS": "'IMPUTATION_NO_DONORS'",
     "IMPUTATION_NOT_COMBINED": "'IMPUTATION_NOT_COMBINED'",
+    "IMPUTATION_OUTDATED": "'IMPUTATION_OUTDATED'",
     "JOIN_COLUMN_EXISTS": "'JOIN_COLUMN_EXISTS'",
     "OUTPUT_COLUMN_EXISTS": "'OUTPUT_COLUMN_EXISTS'",
     "JOIN_INTO_NOT_BROUGHT": "'JOIN_INTO_NOT_BROUGHT'",
@@ -25910,6 +25914,71 @@
      "returns": "Sample",
      "experimental": true
     },
+    "impute": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "annotation": "str"
+      },
+      {
+       "name": "method",
+       "kind": "keyword_only",
+       "annotation": "ImputerMethod"
+      },
+      {
+       "name": "x",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Feature | Sequence[Feature] | None"
+      },
+      {
+       "name": "cells",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
+      },
+      {
+       "name": "random",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      },
+      {
+       "name": "where",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "WhereArg"
+      },
+      {
+       "name": "y_imputed",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "y_flag",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "rng",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "RNGLike"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "Sample",
+     "experimental": true
+    },
     "records": {
      "kind": "property",
      "returns": "tuple[Imputed, ...]"
@@ -25944,13 +26013,53 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "str | None"
+     },
+     {
+      "name": "x",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[Any, ...]"
+     },
+     {
+      "name": "cells",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[str, ...]"
+     },
+     {
+      "name": "random",
+      "kind": "positional_or_keyword",
+      "default": "False",
+      "annotation": "bool"
+     },
+     {
+      "name": "draw",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "str | None"
      }
     ]
    },
    "attributes": {
+    "cells": {
+     "kind": "field",
+     "annotation": "tuple[str, ...]"
+    },
+    "draw": {
+     "kind": "field",
+     "annotation": "str | None"
+    },
     "method": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "random": {
+     "kind": "field",
+     "annotation": "bool"
+    },
+    "x": {
+     "kind": "field",
+     "annotation": "tuple[Any, ...]"
     },
     "y": {
      "kind": "field",

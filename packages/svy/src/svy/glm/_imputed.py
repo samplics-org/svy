@@ -15,6 +15,7 @@ import numpy as np
 
 from svy.core.containers import FDist, TDist
 from svy.core.data_prep import extract_where_cols
+from svy.core.imputed import refuse_repeatable
 from svy.core.result_list import ResultList
 from svy.errors import Code, ModelError
 from svy.errors._findings import merge_findings
@@ -52,6 +53,7 @@ def accounts_for_imputation(fit: _F) -> _F:
         used = [r for r in records if r.y in names]
         if not used:
             return fit(glm, y, caller=caller, x=x, **given)
+        refuse_repeatable(used, where=caller)
         check_counts(used, where=caller)
         sample, held = glm._sample, Held()
         fits = [

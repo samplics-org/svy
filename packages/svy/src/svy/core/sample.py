@@ -726,10 +726,11 @@ class Sample:
         return rows
 
     def _imputed_summary(self) -> str:
-        by_count: dict[int, list[str]] = {}
+        by_kind: dict[str, list[str]] = {}
         for r in self._imputation:
-            by_count.setdefault(len(r.y_imputed), []).append(r.y)
-        return "; ".join(f"{', '.join(ys)} ({m} imputations)" for m, ys in by_count.items())
+            kind = str(r.method) if r._repeatable else f"{len(r.y_imputed)} imputations"
+            by_kind.setdefault(kind, []).append(r.y)
+        return "; ".join(f"{', '.join(ys)} ({kind})" for kind, ys in by_kind.items())
 
     # ════════════════════════════════════════════════════════════════════════
     # PRETTY STRING REPRESENTATION
@@ -2042,7 +2043,8 @@ class Sample:
         """
         Python source that rebuilds this sample: its design, with every setting
         that changes the estimates (replicate weights, the weight-adjustment
-        record, singleton handling), and its imputed variables.
+        record, singleton handling), and its declared imputations. What
+        ``sample.imputation.impute()`` did is not included.
 
         The data is the caller's: ``data`` only points to it. A ``.parquet`` path
         adds ``data = svy.io.read_parquet(path).data``, the pair of
@@ -2084,6 +2086,12 @@ class Sample:
             lines += [f"        {a}," for a in args]
             lines += ["    ),", ")"]
         for r in self._imputation:
+            if r._repeatable:
+                # Its values come from random numbers that are not in the script.
+                lines.append(
+                    f"# {r.y!r} was imputed by svy; only svy.io.read_parquet() restores that."
+                )
+                continue
             args = [repr(r.y), f"y_imputed={list(r.y_imputed)!r}"]
             args += [
                 f"{f}={v!r}" for f in ("method", "y_flag") if (v := getattr(r, f)) is not None
@@ -2376,9 +2384,10 @@ class Sample:
         """The columns of ``sample.data`` that svy made, not the user.
 
         Today these are the weight-adjustment record's snapshots (the cells of
-        a poststratification or raking, the auxiliaries of a calibration),
-        named ``__svy_*``. The design needs them: keep them when saving data
-        the design must work with again, and leave them out when showing the
+        a poststratification or raking, the auxiliaries of a calibration) and
+        the random draws of ``impute()``, named ``__svy_*``. The design and the
+        imputation need them: keep them when saving data
+        they must work with again, and leave them out when showing the
         data. svy's other bookkeeping (the row index, design keys) is never in
         ``sample.data``.
         """

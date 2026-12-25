@@ -404,6 +404,11 @@ class _RepWgtsBase(msgspec.Struct, frozen=True, kw_only=True):
         """0.0 for every method that has no Fay coefficient."""
         return 0.0
 
+    @property
+    def _redraws(self) -> bool:
+        """Whether a random imputation can be drawn again under each replicate."""
+        return True
+
     # ---- column naming ------------------------------------------------------
 
     def _detect_padding(self, data_columns: Sequence[str]) -> int:
@@ -664,6 +669,12 @@ class JackknifeWgts(_RepWgtsBase, frozen=True, kw_only=True, tag="Jackknife", ta
             )
         # kind=None (unspecified) and "jk1" alike: the unstratified global.
         return [(self.n_reps - 1) / self.n_reps] * self.n_reps
+
+    @property
+    def _redraws(self) -> bool:
+        # A replicate is so close to the full sample that a draw either stays or jumps
+        # to another donor, and the coefficients near 1 turn the jumps into variance.
+        return False
 
     def _variant_parts(self) -> list[str]:
         return [] if self.kind is None else [f"kind={str(self.kind)!r}"]

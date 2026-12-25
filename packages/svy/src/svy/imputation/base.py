@@ -3,13 +3,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Sequence
 
-from svy.core.imputed import ImputationMethod, Imputed, check_records, make_record
+from svy.core.imputed import (
+    ImputationMethod,
+    Imputed,
+    ImputerMethod,
+    check_records,
+    make_record,
+)
+from svy.core.types import RNGLike, WhereArg
 from svy.errors._api import guided_getattr
 from svy.utils.experimental import experimental
 
 
 if TYPE_CHECKING:
     from svy.core.sample import Sample
+    from svy.core.terms import Feature
 
 
 class Imputation:
@@ -80,3 +88,89 @@ class Imputation:
         kept = tuple(r for r in target._imputation if r.y != y)
         target._imputation = (*kept, record)
         return target
+
+    @experimental
+    def impute(
+        self,
+        y: str,
+        *,
+        method: ImputerMethod,
+        x: Feature | Sequence[Feature] | None = None,
+        cells: str | Sequence[str] | None = None,
+        random: bool = False,
+        where: WhereArg = None,
+        y_imputed: str | None = None,
+        y_flag: str | None = None,
+        rng: RNGLike = None,
+        inplace: bool = False,
+    ) -> Sample:
+        """Impute the missing values of a variable from the rows that have it.
+
+        ``y`` stays as it is. The sample gains a column with the completed
+        values, one that flags the imputed rows, and a record of how they were
+        imputed. ``sample.estimation`` then takes the name ``y`` with
+        ``method="replication"``: it uses the completed values, and imputes
+        again under each replicate weight, so the standard errors include the
+        uncertainty of the imputation. Everything is weighted by the design's
+        weight, so impute once the weights are final.
+
+        Parameters
+        ----------
+        y : str
+            The variable to impute, null where it is missing. Imputing it again
+            replaces the earlier imputation.
+        method : str
+            ``"mean"``: the mean of the cell.
+            ``"ratio"``: ``x`` times the ratio of the total of ``y`` to that of
+            ``x`` in the cell.
+            ``"regression"``: the prediction of a linear regression on ``x``,
+            fitted in each cell.
+            ``"hotdeck"``: the value of a respondent of the cell, drawn with
+            probability proportional to its weight. It works for any type of
+            variable, and is the one that keeps the distribution: a mean, a ratio or
+            a prediction gives good means and totals, but too few extreme values.
+        x : str, svy.Cat, svy.Cross or a sequence of them, optional
+            The predictors of a regression, written as in ``sample.glm``, or the
+            one variable, zero or more, of a ratio.
+        cells : str or sequence of str, optional
+            Variables whose combinations define the imputation cells. Each cell
+            is imputed on its own.
+        random : bool
+            For a regression: add to each prediction the residual of a respondent
+            of the cell, drawn as in a hot deck, which keeps the spread of ``y``.
+        where : optional
+            Impute, and take respondents, only among these rows: for instance
+            those the question was asked of.
+        y_imputed, y_flag : str, optional
+            The names of the new columns, by default ``y`` followed by ``_imp``
+            and by ``_flag``.
+        rng : int or numpy Generator, optional
+            The random numbers of a hot deck or a random regression.
+
+        Variables in ``x`` and ``cells`` need a value on every row. One that is
+        missing on some can be imputed first; its completed values are then used,
+        and imputed again as well in each replicate.
+
+        Examples
+        --------
+        >>> sample = sample.imputation.impute(
+        ...     "income", method="hotdeck", cells=["region", "sex"], rng=1
+        ... )  # doctest: +SKIP
+        >>> sample = sample.weighting.create_bs_wgts(500, rng=2)  # doctest: +SKIP
+        >>> sample.estimation.mean("income", method="replication")  # doctest: +SKIP
+        """
+        from svy.imputation._create import imputed
+
+        out = imputed(
+            self._sample,
+            y,
+            method=method,
+            x=x,
+            cells=cells,
+            random=random,
+            where=where,
+            y_imputed=y_imputed,
+            y_flag=y_flag,
+            rng=rng,
+        )
+        return self._sample._adopt(out) if inplace else out

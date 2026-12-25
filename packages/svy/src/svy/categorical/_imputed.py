@@ -19,6 +19,7 @@ from svy.categorical.table import CellEst, Table, TableStats, _level_text
 from svy.categorical.ttest import TTest
 from svy.core.containers import ChiSquare, FDist
 from svy.core.data_prep import extract_where_cols
+from svy.core.imputed import refuse_repeatable
 from svy.core.types import Category
 from svy.errors import Code
 from svy.errors._findings import merge_findings
@@ -69,6 +70,7 @@ def accounts_for_imputation(fn: _F) -> _F:
         if not used:
             return fn(self, **given)
         where = f"Sample.categorical.{fn.__name__}"
+        refuse_repeatable(used, where=where)
         check_counts(used, where=where)
         if fn.__name__ == "tabulate":
             return _tabulate(self, fn, given, used, where=where)
