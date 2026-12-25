@@ -69,11 +69,11 @@ pub fn get_hadamard_for_brr(n_strata: usize) -> Result<(Array2<f64>, usize)> {
 
 /// Hadamard matrix of the smallest available order >= `n_strata`, and that order.
 pub(crate) fn get_hadamard_for_strata(n_strata: usize) -> Result<(Array2<f64>, usize)> {
-    if let Some(h) = try_get_hadamard(n_strata) {
+    if let Some(h) = try_construct_hadamard(n_strata) {
         return Ok((h, n_strata));
     }
     for size in (n_strata + 1)..=(n_strata * 2) {
-        if let Some(h) = try_get_hadamard(size) {
+        if let Some(h) = try_construct_hadamard(size) {
             return Ok((h, size));
         }
     }
@@ -97,33 +97,88 @@ fn try_get_hadamard(n: usize) -> Option<Array2<f64>> {
     if is_prime(n - 1) && (n - 1) % 4 == 3 {
         return Some(generate_hadamard_paley(n));
     }
-    get_hardcoded_hadamard(n)
+    get_hardcoded_hadamard(n).map(first_row_to_ones)
+}
+
+/// Flips columns so that row 0, which BRR and SDR leave out, is all ones. The other rows then sum to
+/// 0, without which the replicates do not average to the full-sample weights.
+fn first_row_to_ones(h: Array2<f64>) -> Array2<f64> {
+    let signs = h.row(0).to_owned();
+    h * signs
+}
+
+/// `try_get_hadamard` plus the orders from doubling and Paley's second construction. Not for BRR:
+/// a smaller order would reject the `n_reps` some of its designs use.
+fn try_construct_hadamard(n: usize) -> Option<Array2<f64>> {
+    if let Some(h) = try_get_hadamard(n) {
+        return Some(h);
+    }
+    if !n.is_multiple_of(4) || n == 0 {
+        return None;
+    }
+    let q = n / 2 - 1;
+    if q % 4 == 1 && is_prime(q) {
+        return Some(first_row_to_ones(generate_hadamard_paley2(q)));
+    }
+    try_construct_hadamard(n / 2).map(|h| double_hadamard(&h))
+}
+
+fn double_hadamard(h: &Array2<f64>) -> Array2<f64> {
+    let size = h.nrows();
+    let mut new_h = Array2::zeros((size * 2, size * 2));
+    for i in 0..size {
+        for j in 0..size {
+            new_h[[i, j]] = h[[i, j]];
+            new_h[[i, j + size]] = h[[i, j]];
+            new_h[[i + size, j]] = h[[i, j]];
+            new_h[[i + size, j + size]] = -h[[i, j]];
+        }
+    }
+    new_h
 }
 
 fn generate_hadamard_sylvester(n: usize) -> Array2<f64> {
     let mut h = Array2::from_elem((1, 1), 1.0);
     while h.nrows() < n {
-        let size = h.nrows();
-        let mut new_h = Array2::zeros((size * 2, size * 2));
-        for i in 0..size {
-            for j in 0..size {
-                new_h[[i, j]] = h[[i, j]];
-                new_h[[i, j + size]] = h[[i, j]];
-                new_h[[i + size, j]] = h[[i, j]];
-                new_h[[i + size, j + size]] = -h[[i, j]];
+        h = double_hadamard(&h);
+    }
+    h
+}
+
+fn quadratic_residues(p: usize) -> Vec<bool> {
+    let mut is_residue = vec![false; p];
+    for i in 1..p {
+        is_residue[(i * i) % p] = true;
+    }
+    is_residue
+}
+
+/// Paley's second construction: order 2(q + 1) for a prime q with q % 4 == 1.
+fn generate_hadamard_paley2(q: usize) -> Array2<f64> {
+    let is_residue = quadratic_residues(q);
+    let mut h = Array2::zeros((2 * (q + 1), 2 * (q + 1)));
+    for i in 0..=q {
+        for j in 0..=q {
+            let block = if i == j {
+                [[1.0, -1.0], [-1.0, -1.0]]
+            } else if i == 0 || j == 0 || is_residue[(i + q - j) % q] {
+                [[1.0, 1.0], [1.0, -1.0]]
+            } else {
+                [[-1.0, -1.0], [-1.0, 1.0]]
+            };
+            for a in 0..2 {
+                for b in 0..2 {
+                    h[[2 * i + a, 2 * j + b]] = block[a][b];
+                }
             }
         }
-        h = new_h;
     }
     h
 }
 
 fn generate_hadamard_paley(n: usize) -> Array2<f64> {
     let p = n - 1;
-    let mut is_residue = vec![false; p];
-    for i in 1..p {
-        is_residue[(i * i) % p] = true;
-    }
+    let is_residue = quadratic_residues(p);
 
     let mut h = Array2::zeros((n, n));
     for j in 0..n {
@@ -806,6 +861,42 @@ mod tests {
     use super::*;
     use approx::assert_abs_diff_eq;
     use ndarray::array;
+
+    #[test]
+    fn test_hadamard_first_row_is_all_ones() {
+        for n in 2..=256 {
+            if let Some(h) = try_get_hadamard(n) {
+                assert!(h.iter().all(|&x| x == 1.0 || x == -1.0), "order {n}");
+                assert!(h.row(0).iter().all(|&x| x == 1.0), "order {n}");
+                assert_eq!(h.dot(&h.t()), Array2::<f64>::eye(n) * n as f64, "order {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_sdr_hadamard_orders() {
+        for asked in (4..=256).step_by(4) {
+            let made = match asked {
+                116 | 156 | 172 | 188 => asked + 4,
+                232 | 236 => 240,
+                244 => 248,
+                _ => asked,
+            };
+            let (h, order) = get_hadamard_for_strata(asked).unwrap();
+            assert_eq!((order, h.dim()), (made, (made, made)), "asked {asked}");
+            assert!(h.iter().all(|&x| x == 1.0 || x == -1.0), "order {made}");
+            assert!(h.row(0).iter().all(|&x| x == 1.0), "order {made}");
+            assert_eq!(h.dot(&h.t()), Array2::<f64>::eye(made) * made as f64);
+        }
+    }
+
+    #[test]
+    fn test_brr_hadamard_orders_do_not_shrink() {
+        // SDR has orders 28, 96, 120 and 160; BRR taking them would reject the n_reps its designs use.
+        for (n_strata, order) in [(26, 32), (87, 92), (94, 100), (110, 128), (155, 164)] {
+            assert_eq!(get_hadamard_for_brr(n_strata).unwrap().1, order);
+        }
+    }
 
     #[test]
     fn test_brr_basic() {

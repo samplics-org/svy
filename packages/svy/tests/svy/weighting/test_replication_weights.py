@@ -124,6 +124,12 @@ class TestBRRWeights:
         sample = simple_stratified_sample.weighting.create_brr_wgts(n_reps=2)
         assert sample.design.rep_wgts.n_reps == 4
 
+    def test_brr_takes_32_replicates_for_26_strata(self):
+        """SDR builds order 28 too; BRR with it would raise on this n_reps."""
+        df = pl.DataFrame({"s": np.repeat(np.arange(26), 2), "p": [1, 2] * 26, "w": [1.0] * 52})
+        sample = Sample(df, Design(stratum="s", psu="p", wgt="w"))
+        assert sample.weighting.create_brr_wgts(n_reps=32).design.rep_wgts.n_reps == 32
+
     def test_brr_every_psu_participates(self, simple_stratified_sample):
         """Regression: the stratum on the all-ones Hadamard row had one PSU
         zeroed in EVERY replicate. Mean replicate weight must equal the base
@@ -139,6 +145,26 @@ class TestBRRWeights:
         base = sample.data.get_column("wgt").to_numpy()
         assert np.allclose(mat.mean(axis=1), base)
         assert (mat > 0).sum(axis=1).min() == len(rep_cols) // 2
+
+    @pytest.mark.parametrize(
+        "n_strata, order",
+        [(r - 1, r) for r in (*range(4, 25, 4), *range(32, 85, 4), 92, 100)]
+        + [(24, 32), (32, 36), (36, 40), (48, 52), (52, 56), (72, 76), (84, 92), (92, 100)],
+    )
+    def test_brr_total_is_exact_for_every_kind_of_hadamard_matrix(self, n_strata, order):
+        """With two PSUs per stratum the BRR variance of a total is the sum of squared differences."""
+        y = np.random.default_rng(3).normal(50, 5, (n_strata, 2))
+        df = pl.DataFrame(
+            {"s": np.repeat(np.arange(n_strata), 2), "p": [1, 2] * n_strata, "y": y.ravel()}
+        ).with_columns(w=pl.lit(1.0))
+        out = Sample(df, Design(stratum="s", psu="p", wgt="w")).weighting.create_brr_wgts(rng=1)
+        rep = out.design.rep_wgts
+        assert rep.n_reps == order
+        np.testing.assert_allclose(out.data.select(rep.columns).to_numpy().mean(axis=1), 1.0)
+        for center in ("rep_mean", "estimate"):
+            design = out.design.update_rep_weights(variance_center=center)
+            est = Sample(out.data, design).estimation.total("y", method="replication").estimates[0]
+            np.testing.assert_allclose(est.se**2, np.sum((y[:, 0] - y[:, 1]) ** 2), rtol=1e-10)
 
     def test_brr_custom_rep_prefix(self, simple_stratified_sample):
         sample = simple_stratified_sample.weighting.create_brr_wgts(n_reps=4, rep_prefix="brr_rep")
@@ -494,7 +520,9 @@ class TestSDRWeights:
         assert sample.design.rep_wgts.n_reps == 4
 
     @pytest.mark.parametrize(
-        "asked, made", [(2, 4), (3, 4), (4, 4), (5, 8), (13, 16), (50, 52), (80, 80)]
+        "asked, made",
+        [(2, 4), (3, 4), (4, 4), (5, 8), (13, 16), (50, 52), (80, 80)]
+        + [(28, 28), (88, 88), (96, 96), (116, 120), (120, 120), (160, 160)],
     )
     def test_sdr_n_reps_rounds_up_to_hadamard(self, simple_stratified_sample, asked, made):
         """Balance needs the full Hadamard set, as for BRR."""

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+
 from typing import Any, Literal
 
 import msgspec
@@ -25,19 +27,19 @@ class FixedEffect(msgspec.Struct, frozen=True):
 
     term: str
     est: Number
-    se: Number
-    t_score: Number
-    p_value: Number
-    lci: Number
-    uci: Number
+    se: Number | None  # None, as the test and the interval, where the fit does not estimate it
+    t_score: Number | None
+    p_value: Number | None
+    lci: Number | None
+    uci: Number | None
     indicator: str | None = None  # multivariate: the outcome this coefficient belongs to
     time: Any = None
 
     def __str__(self) -> str:
         return (
             f"FixedEffect(term={self.term!r}, "
-            f"est={self.est:.4f}, se={self.se:.4f}, "
-            f"z={self.t_score:.2f}, p={self.p_value:.4g})"
+            f"est={self.est:.4f}, se={_cell(self.se, '.4f')}, "
+            f"z={_cell(self.t_score, '.2f')}, p={_cell(self.p_value, '.4g')})"
         )
 
 
@@ -296,6 +298,19 @@ def enc_hook(obj: Any) -> Any:
     raise TypeError(f"Encoding objects of type {type(obj)} is unsupported")
 
 
+def _dtype(text: str) -> pl.DataType:
+    """The polars type that prints as `text`."""
+    node = ast.parse(text, mode="eval").body
+    kwargs = {}
+    if isinstance(node, ast.Call):
+        kwargs = {str(k.arg): ast.literal_eval(k.value) for k in node.keywords}
+        node = node.func
+    cls = getattr(pl, getattr(node, "id", ""), None)
+    if not (isinstance(cls, type) and issubclass(cls, pl.DataType)):
+        raise ValueError(f"unknown area id type {text!r}")
+    return cls(**kwargs)
+
+
 # dict=True: the call kept for refit() is an attribute outside the fields, so it is never encoded.
 class SAEResults(msgspec.Struct, dict=True):
     """A fitted model: estimates, predictions and diagnostics."""
@@ -315,6 +330,10 @@ class SAEResults(msgspec.Struct, dict=True):
     _print_width: int | None = None
     PRINT_WIDTH: int | None = None
     _area_dtype: Any = None  # restored on the area column by to_polars
+
+    def __post_init__(self) -> None:
+        if isinstance(self._area_dtype, str):  # decoded: the text enc_hook wrote
+            self._area_dtype = _dtype(self._area_dtype)
 
     def component(
         self, name: str, *, indicator: str | None = None, time: Any = None
@@ -461,7 +480,12 @@ class SAEResults(msgspec.Struct, dict=True):
                 df = df.with_columns(pl.col("area", "neighbor").cast(self._area_dtype))
             return df
         if component == "fixed":
-            return _keyed(pl.DataFrame(msgspec.to_builtins(self.fixed_effects, enc_hook=enc_hook)))
+            nullable = ("se", "t_score", "p_value", "lci", "uci")
+            df = pl.DataFrame(
+                msgspec.to_builtins(self.fixed_effects, enc_hook=enc_hook),
+                schema_overrides=dict.fromkeys(nullable, pl.Float64),
+            )
+            return _keyed(df)
         elif component == "predictions":
             df = pl.DataFrame(
                 msgspec.to_builtins(self.prediction, enc_hook=enc_hook),
@@ -597,7 +621,7 @@ class SAEResults(msgspec.Struct, dict=True):
         fe_table.add_column("0.975]", justify="right")
 
         for fe in self.fixed_effects:
-            p_style = "bold red" if fe.p_value < 0.05 else ""
+            p_style = "bold red" if fe.p_value is not None and fe.p_value < 0.05 else ""
             fe_table.add_row(
                 Text(str(fe.term)),
                 _cell(fe.est, ".4f"),

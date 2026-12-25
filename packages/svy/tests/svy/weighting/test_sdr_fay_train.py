@@ -136,6 +136,8 @@ def test_sdr_stratified_weights_do_not_depend_on_the_row_order():
         pytest.param([8, 3], 8, id="one-unit-more-than-rows"),
         pytest.param([48, 95, 47, 200], 48, id="long-strata"),
         pytest.param([2, 3, 4, 5, 10], 4, id="default-n_reps"),
+        pytest.param([5] * 12, 28, id="28-replicates"),
+        pytest.param([3, 200, 41], 160, id="160-replicates"),
     ],
 )
 def test_sdr_stratified_variance_of_a_total_is_unbiased(sizes, n_reps):
@@ -149,3 +151,15 @@ def test_sdr_stratified_variance_of_a_total_is_unbiased(sizes, n_reps):
     np.testing.assert_allclose(np.diag(q), np.repeat(np.array(sizes) > 1, sizes), atol=1e-12)
     in_stratum = s[:, None] == np.arange(len(sizes))
     np.testing.assert_allclose(q @ in_stratum, 0.0, atol=1e-10)
+
+
+@pytest.mark.parametrize("n_reps", [8, 36, 40, 52, 56, 72, 76, 92, 100])
+def test_sdr_total_is_exact_when_every_row_is_used(n_reps):
+    z = np.random.default_rng(3).normal(50, 5, n_reps - 1)
+    df = pl.DataFrame({"s": np.ones(n_reps - 1), "w": np.ones(n_reps - 1), "y": z})
+    out = _sdr(df, n_reps)
+    np.testing.assert_allclose(_factors(out).mean(axis=1), 1.0)
+    for center in ("rep_mean", "estimate"):
+        design = out.design.update_rep_weights(variance_center=center)
+        est = Sample(out.data, design).estimation.total("y", method="replication").estimates[0]
+        np.testing.assert_allclose(est.se**2, 0.5 * np.sum((z - np.roll(z, 1)) ** 2), rtol=1e-10)

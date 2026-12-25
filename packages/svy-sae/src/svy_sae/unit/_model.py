@@ -1350,24 +1350,18 @@ class UnitLevel:
                         )
                     )
 
-        if w_vec is not None:
-            # The pseudo-EBLUP coefficients have no standard errors here.
-            beta_se = np.full(len(beta_pred), np.nan)
         fe = []
         for i, name in enumerate(["Intercept"] + feature_names):
-            b, se = float(beta_pred[i]), float(beta_se[i])
-            z = b / se if se > 0 else (np.nan if np.isnan(se) else 0.0)
+            b = float(beta_pred[i])
+            se = z = p_value = lci = uci = None
+            if w_vec is None:  # the pseudo-EBLUP coefficients have no standard errors here
+                se = float(beta_se[i])
+                z = b / se if se > 0 else 0.0
+                p_value = float(2 * (1 - stats.norm.cdf(abs(z)))) if se > 0 else 1.0
+                lci, uci = b - 1.96 * se, b + 1.96 * se
             fe.append(
                 FixedEffect(
-                    term=name,
-                    est=b,
-                    se=se,
-                    t_score=float(z),
-                    p_value=float(2 * (1 - stats.norm.cdf(abs(z))))
-                    if se > 0 or np.isnan(se)
-                    else 1.0,
-                    lci=b - 1.96 * se,
-                    uci=b + 1.96 * se,
+                    term=name, est=b, se=se, t_score=z, p_value=p_value, lci=lci, uci=uci
                 )
             )
 
