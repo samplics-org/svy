@@ -323,8 +323,8 @@ class Sample:
         # only in stratification, which the count comparison below never looks
         # at. So the one mismatch it structurally cannot catch is exactly the
         # expensive one: jk1 on stratified units returns (R-1)/R where
-        # (n_h-1)/n_h is correct, overstating SEs by sqrt(R/n_h) -- 32% on a
-        # 4-strata x 2-PSU design -- in silence. Naming a stratum unit says the
+        # (n_h-1)/n_h is correct, overstating SEs by 32% on a
+        # 4-strata x 2-PSU design, in silence. Naming a stratum unit says the
         # replicates were drawn within those strata; jk1 says they were not.
         if rw.kind == "jk1" and n_strata > 1:
             raise DesignError.invalid_choice(
