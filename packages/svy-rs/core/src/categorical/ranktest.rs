@@ -213,6 +213,10 @@ pub(crate) struct RankTestKResult {
     /// chisq / ndf
     pub(crate) f_stat: f64,
     pub(crate) p_value: f64,
+    /// Mean rank score of each group after the first, minus the first's.
+    pub(crate) beta: Vec<f64>,
+    /// Covariance of `beta`, row-major.
+    pub(crate) cov: Vec<f64>,
     /// Sorted.
     pub(crate) levels: Vec<String>,
     pub(crate) n_obs: usize,
@@ -386,6 +390,8 @@ pub(crate) fn ranktest_k_sample(
         chisq,
         f_stat,
         p_value,
+        beta: beta_test,
+        cov: v_test,
         levels,
         n_obs: n,
     })
@@ -513,6 +519,8 @@ pub(crate) fn ranktest_k_sample_rep(
         chisq,
         f_stat,
         p_value: f_survival(f_stat, ndf as f64, ddf),
+        beta: beta_test,
+        cov: v_test,
         levels,
         n_obs: n,
     })

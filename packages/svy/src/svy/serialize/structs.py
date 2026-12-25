@@ -149,6 +149,8 @@ class TTestEstData(msgspec.Struct, kw_only=True, frozen=True):
     lci: float
     uci: float
     n: int | None = None
+    #: Fraction of missing information, when imputations are combined.
+    fmi: float | msgspec.UnsetType = msgspec.UNSET
 
 
 class TTestRowData(msgspec.Struct, kw_only=True, frozen=True):
@@ -162,6 +164,8 @@ class TTestRowData(msgspec.Struct, kw_only=True, frozen=True):
     t: float
     df: float
     p_value: float
+    #: Fraction of missing information, when imputations are combined.
+    fmi: float | msgspec.UnsetType = msgspec.UNSET
 
 
 class RankTestRowData(msgspec.Struct, kw_only=True, frozen=True):
@@ -179,6 +183,8 @@ class RankTestRowData(msgspec.Struct, kw_only=True, frozen=True):
     df_num: float | None = None
     df_den: float | None = None
     p_value: float
+    #: Fraction of missing information, when imputations are combined.
+    fmi: float | msgspec.UnsetType = msgspec.UNSET
 
 
 class GroupLevelsData(msgspec.Struct, kw_only=True, frozen=True):
@@ -211,6 +217,8 @@ class CellEstData(msgspec.Struct, kw_only=True, frozen=True):
     lci: float
     uci: float
     n: int | None = None
+    #: Fraction of missing information, when imputations are combined.
+    fmi: float | msgspec.UnsetType = msgspec.UNSET
 
 
 class TableStatsData(msgspec.Struct, kw_only=True, frozen=True):

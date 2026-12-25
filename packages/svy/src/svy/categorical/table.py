@@ -17,6 +17,7 @@ from typing import (
 import msgspec
 import polars as pl
 
+from svy.categorical.ttest import fmi_column
 from svy.core.containers import ChiSquare, FDist
 from svy.core.types import Category, Number
 from svy.errors import Code, EstimationError
@@ -97,9 +98,12 @@ class CellEst(msgspec.Struct):
     uci: Number
     #: Records in the table's domain with a nonzero weight and both variables present.
     n: int | None = None
+    #: Fraction of missing information, when imputations are combined.
+    fmi: float | None = None
 
     def _record(self) -> dict[str, Category | None]:
-        return {f: getattr(self, f) for f in _CELL_FIELDS}
+        fields = _CELL_FIELDS if self.fmi is None else (*_CELL_FIELDS, "fmi")
+        return {f: getattr(self, f) for f in fields}
 
 
 # =============================================================================
@@ -154,7 +158,7 @@ class Table:
     col_levels: Sequence[Category] | None
     share_of: Literal["total", "row", "col"]  # what each cell is a share of
     units: Literal["proportion", "percent", "count"]
-    variance: str  # "Taylor", or the replicate method
+    variance: str  # "Taylor", or the replicate method; "... + MI" when imputations are combined
     _frozen: bool
     _decimals: int | dict[str, int] | None
     _print_width: int | None
@@ -888,14 +892,14 @@ def table_frame(
     r: Any, *, tidy: bool = True, labels: Mapping[str, VarLabels] | None = None
 ) -> pl.DataFrame:
     """The table of a ``Table``, shared with its serialized form (same field names)."""
-    cols = ("row", "col", "est", "se", "lci", "uci", "cv", "n")
     if r.estimates:
+        cols = ("row", "col", "est", "se", "lci", "uci", "cv", *fmi_column(r.estimates), "n")
         df = pl.DataFrame([{f: getattr(c, f) for f in cols} for c in r.estimates])
     else:
         # No levels to type: the level columns are Null.
         df = pl.DataFrame(
-            schema=dict.fromkeys(cols[:2], pl.Null)
-            | dict.fromkeys(cols[2:7], pl.Float64)
+            schema=dict.fromkeys(("row", "col"), pl.Null)
+            | dict.fromkeys(("est", "se", "lci", "uci", "cv"), pl.Float64)
             | {"n": pl.Int64}
         )
     if r.col is None:

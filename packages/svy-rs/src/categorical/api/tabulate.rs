@@ -9,6 +9,7 @@ use super::*;
     calib_kind=None, calib_cells=None, calib_aux=None, calib_prev_wgt=None,
     calib_pins_total=None, calib_new_wgt=None, domain_col=None,
     rep_weight_cols=None, rep_coefs=None, rep_df=None, variance_center="rep_mean",
+    return_cov=false,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tabulate_rs(
@@ -35,6 +36,7 @@ pub(crate) fn tabulate_rs(
     rep_coefs: Option<Vec<f64>>,
     rep_df: Option<f64>,
     variance_center: &str,
+    return_cov: bool,
 ) -> PyResult<(PyDataFrame, PyDataFrame)> {
     let df = into_contiguous(data);
     let rep = rep_spec(&df, rep_weight_cols, rep_coefs, rep_df, variance_center)?;
@@ -64,7 +66,37 @@ pub(crate) fn tabulate_rs(
         calib.as_ref(),
         domain_col.as_deref(),
         rep.as_ref(),
+        return_cov,
     )
     .map_err(|e| to_py_err(&e))?;
     Ok((PyDataFrame(result.0), PyDataFrame(result.1)))
+}
+
+/// The Rao-Scott test of a table from its cell proportions (row-major) and their covariance.
+/// Returns `((chisq, df, p, F, df1, df2, p_F), trace)`; the trace is linear in the covariance.
+#[pyfunction]
+pub(crate) fn rao_scott_rs(
+    proportions: Vec<f64>,
+    cov: PyReadonlyArray2<f64>,
+    n_rows: usize,
+    n_cols: usize,
+    n_obs: usize,
+    nu: f64,
+) -> PyResult<(RaoScott, f64)> {
+    let k = proportions.len();
+    let cov = cov.as_array();
+    if k != n_rows * n_cols || cov.dim() != (k, k) {
+        return Err(to_py_err(&CategoricalError::MissingInput(
+            "the table needs n_rows * n_cols proportions and their square covariance",
+        )));
+    }
+    let cov: Vec<Vec<f64>> = cov.outer_iter().map(|r| r.to_vec()).collect();
+    Ok(rao_scott_trace(
+        &proportions,
+        &cov,
+        n_rows,
+        n_cols,
+        n_obs,
+        nu,
+    ))
 }

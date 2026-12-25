@@ -243,6 +243,6 @@ def refuse_imputed(sample: Sample, names: Iterable[str | None], *, where: str) -
             code=Code.IMPUTATION_NOT_COMBINED,
             where=where,
             got=used,
-            hint="sample.estimation and sample.glm combine them. Elsewhere, run the analysis on each "
-            "imputation's column and combine the results yourself.",
+            hint="sample.estimation, sample.glm and sample.categorical combine them. Elsewhere, run "
+            "the analysis on each imputation's column and combine the results yourself.",
         )
