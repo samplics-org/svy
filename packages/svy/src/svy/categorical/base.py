@@ -881,6 +881,8 @@ class Categorical:
             select_columns=True,
             caller="Sample.categorical.ttest",
         )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
         y_name = f"svy_{y}_minus_{y_pair}" if y_pair else y
         pair = (y, y_pair) if y_pair else None
 
@@ -1078,6 +1080,8 @@ class Categorical:
             select_columns=True,
             caller="Sample.categorical.ranktest",
         )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
         rank_df, fpc_col, fpc_ssu_col = _with_fpc(prep.df, pop_size, prep)
 
         with _test_groups(where="Sample.categorical.ranktest"):
@@ -1257,6 +1261,8 @@ class Categorical:
             select_columns=True,
             caller="Sample.categorical.ranktest",
         )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
         y_arr = prep.df[prep.y_col].to_numpy().astype(np.float64)
         w_arr = prep.df[prep.weight_col].to_numpy().astype(np.float64)
 

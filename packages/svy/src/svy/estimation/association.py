@@ -295,7 +295,7 @@ def replicate_assoc(
     deff_ref: str | None = None,
 ) -> Estimate:
     """Replicate-weight correlation or covariance over ``pairs``."""
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, [*rep_weight_cols, *sorted({c for p in pairs for c in p})])
     result_df = rs.replicate_assoc(
         data,

@@ -1442,9 +1442,7 @@ class GLM:
                 )
             offset_cols = [offset]
 
-        # Replicate weight columns (method="replication") and the FPC
-        # population column, both of which must survive prepare_data's
-        # projection.
+        # The FPC population column must survive prepare_data's projection.
         design0 = self._sample._design
         _rep = resolve_variance_method(self._sample, method, where=caller)
         rep_cols: list[str] = list(_rep.columns) if _rep is not None else []
@@ -1465,7 +1463,7 @@ class GLM:
             _prepared_rows, y=y, x_cols=x_cols, where=where, y_numeric=y_numeric, caller=caller
         )
         prep, df, dom_col = rows(
-            self._sample, other_cols=rep_cols + pop_cols + offset_cols, drop_nulls=drop_nulls
+            self._sample, other_cols=pop_cols + offset_cols, drop_nulls=drop_nulls
         )
         w_col = prep.weight_col
         s_col = prep.strata_col
@@ -1716,7 +1714,7 @@ class GLM:
             final_selects.append(pl.col(dom_col))
         if fpc_name and fpc_name in df.columns:
             final_selects.append(pl.col(fpc_name))
-        for rc, rf in zip(rep_cols, rep_f):
+        for rc, rf in zip(prep.rep_weight_cols, rep_f):
             final_selects.append(pl.col(rc).cast(pl.Float64).alias(rf))
         _already = {y, dom_col, fpc_name}
         _already.update(feature_names)

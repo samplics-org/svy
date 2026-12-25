@@ -91,8 +91,9 @@ def rep_weight_cols(sample: Sample) -> list[str]:
     return cols
 
 
-def _get_rep_params(est: Estimation):
-    return replicate_params(est._sample, where="estimation.replication")
+def _get_rep_params(est: Estimation, prep: PreparedData):
+    _, df_val, coefs = replicate_params(est._sample, where="estimation.replication")
+    return prep.rep_weight_cols, df_val, coefs
 
 
 def replicate_params(sample: Sample, *, where: str) -> tuple[list[str], float, list[float]]:
@@ -224,7 +225,7 @@ def replicate_mean(
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     result_df, cov_flat = rs.replicate_mean(
         data,
@@ -270,7 +271,7 @@ def replicate_total(
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     result_df, cov_flat = rs.replicate_total(
         data,
@@ -318,7 +319,7 @@ def replicate_factor(
     deff_ref: str | None = None,
 ) -> Estimate:
     """Per-level shares (``mean``) or counts (``total``) of ``y`` as a factor."""
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     # Levels are the values' text, as in the Taylor kernel, so any dtype works.
     # A null y is out of the domain with zero weight; the kernel has no null
@@ -366,7 +367,7 @@ def replicate_ratio(
     alpha: float = 0.05,
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     result_df, cov_flat = rs.replicate_ratio(
         data,
@@ -415,7 +416,7 @@ def replicate_prop(
     ci_method: str = "logit",
     deff_ref: str | None = None,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     # A null y is out of the domain with zero weight; the kernel has no null
     # level, so those rows go.
@@ -472,7 +473,7 @@ def replicate_median(
     quantile_rule: QuantileMethod = QuantileMethod.HIGHER,
     alpha: float = 0.05,
 ) -> Estimate:
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     quantile_rule_str = (
         quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
@@ -516,7 +517,7 @@ def replicate_quantile(
     Every probability is estimated from the same pass over the replicate
     weights; the frame is then sliced by probability.
     """
-    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est)
+    rep_weight_cols, df_val, rep_coefs = _get_rep_params(est, prep)
     data = est._ensure_float64(prep.df, rep_weight_cols)
     quantile_rule_str = (
         quantile_rule.value if hasattr(quantile_rule, "value") else str(quantile_rule).lower()
