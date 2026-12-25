@@ -53,6 +53,7 @@ from svy_rs._internal import (
     taylor_quantile_multi,
     taylor_ratio,
     taylor_ratio_multi,
+    taylor_score_covariance,
     taylor_total,
     taylor_total_multi,
     weighted_quantile_at,

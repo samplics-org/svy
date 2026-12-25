@@ -24,6 +24,7 @@ mod mean;
 mod prop;
 mod quantile;
 mod ratio;
+mod scores;
 mod total;
 
 pub use assoc::*;
@@ -33,4 +34,5 @@ pub use mean::*;
 pub use prop::*;
 pub use quantile::*;
 pub use ratio::*;
+pub use scores::*;
 pub use total::*;

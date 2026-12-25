@@ -27,6 +27,7 @@ from svy.core.enumerations import PopParam
 from svy.core.repwgts import RepWgts
 from svy.errors import Code, EstimationError
 
+from ._linearized import with_imputation
 from .estimate import Estimate, ParamEst, as_df, row_counts
 from .replication import _get_rep_params
 
@@ -260,6 +261,9 @@ def taylor_assoc(
         **calib_kwargs(est._sample, df),
     )
     result_df, _ = est._apply_scale_adjustment(result_df, prep=prep)
+    result_df, _ = with_imputation(
+        est, result_df, None, prep, df, fpc_col, fpc_ssu_col, singleton_method, param, pairs[0][0]
+    )
 
     est_list = result_to_param_est(
         est, result_df, param, alpha, deff_ref is not None, prep.by_col, ci_method

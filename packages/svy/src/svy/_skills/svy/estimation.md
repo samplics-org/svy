@@ -114,9 +114,10 @@ completed.estimation.mean("pay", by="sex")
 `method="regression"` with `x=` imputes from predictors, written as in
 `sample.glm`. `method="pmm"` does too, but only gives values that respondents
 reported, so it suits incomes and counts. Impute once the weights are final.
-With `n_imputations=1` the variable needs replicate weights: pass
-`method="replication"` to `sample.estimation`, `sample.glm` or
-`sample.categorical`.
+With `n_imputations=1`, `sample.estimation` includes the imputation in its
+Taylor standard errors. `sample.glm` and `sample.categorical`, and shares,
+quantiles or domains of values that come from a mean, a ratio or a regression,
+need replicate weights: pass `method="replication"`.
 
 ## Replicate-weight variance
 

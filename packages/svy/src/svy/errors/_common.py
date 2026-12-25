@@ -180,14 +180,21 @@ class _Constructors:
 
     @classmethod
     def _imputed_needs_replication(
-        cls, *, where: Optional[str], names: list[str], y_imputed: str
+        cls,
+        *,
+        where: Optional[str],
+        names: list[str],
+        y_imputed: str,
+        reason: str = "",
     ) -> Self:
-        """``y_imputed`` is the completed column of the first of ``names``."""
+        """``y_imputed`` is the completed column of the first of ``names``; ``reason`` ends "was
+        imputed by svy" with what the Taylor variance does not cover."""
         return cls.ValueError(
             title="Imputed variables need replicate weights",
             detail=(
-                f"{', '.join(map(repr, names))} was imputed by svy. The variance then comes from "
-                "imputing again under each replicate weight, which method='taylor' does not do."
+                f"{', '.join(map(repr, names))} was imputed by svy{reason}. The variance then "
+                "comes from imputing again under each replicate weight, which method='taylor' "
+                "does not do."
             ),
             code=Code.IMPUTATION_NEEDS_REPLICATION,
             where=where,

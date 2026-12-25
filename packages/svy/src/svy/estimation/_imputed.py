@@ -2,7 +2,8 @@
 """Estimates that use an imputed variable.
 
 * Declared with several imputations: run once per imputation, combined with Rubin's rules.
-* Imputed by svy: imputed again under each replicate weight.
+* Imputed by svy: imputed again under each replicate weight, or its effect on the variance
+  linearized.
 """
 
 from __future__ import annotations
@@ -24,9 +25,10 @@ from svy.core.result_list import ResultList
 from svy.core.variance_method import normalize_variance_method
 from svy.errors import Code, EstimationError
 from svy.errors._findings import merge_findings
+from svy.estimation._linearized import Linearized
 from svy.estimation.association import _fisher_ci
 from svy.estimation.estimate import Estimate, ParamEst, as_df, row_order
-from svy.imputation._reimpute import Replicates, needs_replication
+from svy.imputation._reimpute import Replicates
 from svy.imputation._rubin import pool, pooled_df
 from svy.imputation._runs import (
     Held,
@@ -249,7 +251,7 @@ def _reimputed(
     """The ordinary replicate estimate, its variance from imputing again in each replicate."""
     sample = est._sample
     if normalize_variance_method(given.get("method", "taylor")) == "taylor":
-        raise needs_replication(used, where=where, error=EstimationError)
+        return _linearized(est, fn, given, used, domains=domains, where=where)
     held = Held()
     (view,) = views(sample, used, held)
     full = fn(view.estimation, **given)
@@ -295,6 +297,35 @@ def _reimputed(
 
     out = [with_imputation(m, np.array(t)) for m, t in zip(members, theta)]
     return ResultList(out) if several else out[0]
+
+
+def _linearized(
+    est: Estimation,
+    fn: Callable[..., Any],
+    given: dict[str, Any],
+    used: Sequence[Imputed],
+    *,
+    domains: set[str],
+    where: str,
+) -> Estimate | ResultList[Estimate]:
+    """The ordinary Taylor estimate, its scores with what each row moves in the imputed values."""
+    sample = est._sample
+    held = Held()
+    (view,) = views(sample, used, held)
+    run = view.estimation
+    run._linearized = Linearized(
+        sample, view, used, by=given.get("by"), where=given.get("where"), caller=where
+    )
+    full = fn(run, **given)
+    for w in held:
+        sample.warn(w)
+    names = {r.y for r in used}
+    for m in full if isinstance(full, ResultList) else [full]:
+        m.metadata = sample._metadata
+        under_version(m.findings, sample._data_version)
+        if names & domains or any(p.y in names or p.x in names for p in m.estimates):
+            m.variance = f"{m.variance} + imputation"
+    return full
 
 
 def _at_rows(full: Estimate, replicate: Estimate) -> np.ndarray:
