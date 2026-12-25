@@ -1,4 +1,7 @@
-//! Weighted donor draws and predictive mean matching windows.
+//! Weighted donor draws, nearest-neighbour matching, and predictive mean matching windows.
+
+use ndarray::ArrayView2;
+use rayon::prelude::*;
 
 /// Start and end indices of each cell `0..n_cells` in a sorted `donor_cell` slice.
 pub(crate) fn cell_bounds(donor_cell: &[usize], n_cells: usize) -> Vec<usize> {
@@ -143,6 +146,202 @@ pub(crate) fn nearest_window(
     let start = sorted_values.partition_point(|&v| v < lo);
     let end = sorted_values.partition_point(|&v| v <= hi);
     (start, end)
+}
+
+/// Match each taker to its `n_donors` closest positive-weight donors on standardized `x` within
+/// its cell (including distance ties) and draw one donor proportional to weight using `draw[t]`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn nn_match_and_draw(
+    x: ArrayView2<'_, f64>,
+    donors: &[usize],
+    donor_cell: &[usize],
+    takers: &[usize],
+    taker_cell: &[usize],
+    n_cells: usize,
+    w: &[f64],
+    draw: &[f64],
+    n_donors: usize,
+) -> Vec<Option<usize>> {
+    let n_takers = takers.len();
+    let mut out = vec![None; n_takers];
+    if n_takers == 0 || donors.is_empty() {
+        return out;
+    }
+
+    let d_ends = cell_bounds(donor_cell, n_cells);
+    let mut takers_by_cell: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n_cells];
+    for (ti, (&t, &c)) in takers.iter().zip(taker_cell).enumerate() {
+        takers_by_cell[c].push((ti, t));
+    }
+
+    let p = x.ncols();
+    let k_near = n_donors.max(1);
+
+    for (c, t_list) in takers_by_cell.iter().enumerate() {
+        if t_list.is_empty() {
+            continue;
+        }
+        let pos_d: Vec<usize> = donors[d_ends[c]..d_ends[c + 1]]
+            .iter()
+            .copied()
+            .filter(|&r| w[r] > 0.0)
+            .collect();
+        let m = pos_d.len();
+        if m == 0 {
+            continue;
+        }
+        let k_eff = k_near.min(m);
+        let w_pos: Vec<f64> = pos_d.iter().map(|&r| w[r]).collect();
+
+        // All positive-weight donors in the cell enter the candidate pool.
+        if k_eff >= m || p == 0 {
+            let cum = CumWeights::new(&w_pos);
+            for &(ti, t) in t_list {
+                let at = cum.draw_one(0, m, draw[t]);
+                if at >= 0 {
+                    out[ti] = Some(pos_d[at as usize]);
+                }
+            }
+            continue;
+        }
+
+        // Fast O(m log m + t log m) 1D path, centered so tolerance is shift- and scale-invariant.
+        if p == 1 {
+            let total_w: f64 = w_pos.iter().sum();
+            let mean_0: f64 = pos_d
+                .iter()
+                .zip(&w_pos)
+                .map(|(&r, &wi)| (wi / total_w) * x[[r, 0]])
+                .sum();
+            let mut perm: Vec<usize> = (0..m).collect();
+            // Stable sort preserves canonical donor value order on exact x ties.
+            perm.sort_by(|&a, &b| x[[pos_d[a], 0]].total_cmp(&x[[pos_d[b], 0]]));
+            let x_sorted: Vec<f64> = perm.iter().map(|&i| x[[pos_d[i], 0]] - mean_0).collect();
+            let d_sorted: Vec<usize> = perm.iter().map(|&i| pos_d[i]).collect();
+            let w_sorted: Vec<f64> = perm.iter().map(|&i| w_pos[i]).collect();
+            let max_abs = x_sorted.iter().fold(0.0f64, |acc, &v| acc.max(v.abs()));
+            let cum = CumWeights::new(&w_sorted);
+            for &(ti, t) in t_list {
+                let (s, e) = nearest_window(&x_sorted, x[[t, 0]] - mean_0, k_eff, max_abs);
+                let at = cum.draw_one(s, e, draw[t]);
+                if at >= 0 {
+                    out[ti] = Some(d_sorted[at as usize]);
+                }
+            }
+            continue;
+        }
+
+        // General p >= 2: weighted standardization on positive-weight donors of this cell.
+        let total_w: f64 = w_pos.iter().sum();
+        let mut mu = vec![0.0; p];
+        for (&r, &wi) in pos_d.iter().zip(&w_pos) {
+            let sh = wi / total_w;
+            for j in 0..p {
+                mu[j] += sh * x[[r, j]];
+            }
+        }
+        let mut var = vec![0.0; p];
+        let mut max_dev = vec![0.0f64; p];
+        for (&r, &wi) in pos_d.iter().zip(&w_pos) {
+            let sh = wi / total_w;
+            for j in 0..p {
+                let d = x[[r, j]] - mu[j];
+                var[j] += sh * d * d;
+                max_dev[j] = max_dev[j].max(d.abs());
+            }
+        }
+        let inv_sd: Vec<f64> = (0..p)
+            .map(|j| {
+                if var[j] > 0.0 && max_dev[j] > 0.0 {
+                    1.0 / var[j].sqrt()
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+
+        if inv_sd.iter().all(|&s| s == 0.0) {
+            let cum = CumWeights::new(&w_pos);
+            for &(ti, t) in t_list {
+                let at = cum.draw_one(0, m, draw[t]);
+                if at >= 0 {
+                    out[ti] = Some(pos_d[at as usize]);
+                }
+            }
+            continue;
+        }
+
+        let mut z_d = vec![0.0; m * p];
+        for (i, &r) in pos_d.iter().enumerate() {
+            let row = &mut z_d[i * p..(i + 1) * p];
+            for j in 0..p {
+                row[j] = (x[[r, j]] - mu[j]) * inv_sd[j];
+            }
+        }
+
+        let match_one = |t: usize, z_t: &mut [f64], d2: &mut [f64], scratch: &mut [f64]| -> usize {
+            for j in 0..p {
+                z_t[j] = (x[[t, j]] - mu[j]) * inv_sd[j];
+            }
+            for (i, slot) in d2.iter_mut().enumerate().take(m) {
+                let row = &z_d[i * p..(i + 1) * p];
+                let mut acc = 0.0;
+                for j in 0..p {
+                    let diff = z_t[j] - row[j];
+                    acc += diff * diff;
+                }
+                *slot = acc;
+            }
+            scratch.copy_from_slice(d2);
+            let (_, nth, _) = scratch.select_nth_unstable_by(k_eff - 1, f64::total_cmp);
+            let d_k2 = *nth;
+            let reach = d_k2 * (1.0 + 1e-12) + 1e-24;
+
+            let mut sum_w = 0.0;
+            let mut last = 0usize;
+            for i in 0..m {
+                if d2[i] <= reach {
+                    sum_w += w_pos[i];
+                    last = i;
+                }
+            }
+            let target = draw[t] * sum_w;
+            let mut running = 0.0;
+            let mut chosen = last;
+            for i in 0..m {
+                if d2[i] <= reach {
+                    running += w_pos[i];
+                    if running > target {
+                        chosen = i;
+                        break;
+                    }
+                }
+            }
+            pos_d[chosen]
+        };
+
+        if t_list.len() * m >= 16_384 {
+            let picked: Vec<(usize, usize)> = t_list
+                .par_iter()
+                .map_init(
+                    || (vec![0.0; p], vec![0.0; m], vec![0.0; m]),
+                    |(z_t, d2, scratch), &(ti, t)| (ti, match_one(t, z_t, d2, scratch)),
+                )
+                .collect();
+            for (ti, d) in picked {
+                out[ti] = Some(d);
+            }
+        } else {
+            let mut z_t = vec![0.0; p];
+            let mut d2 = vec![0.0; m];
+            let mut scratch = vec![0.0; m];
+            for &(ti, t) in t_list {
+                out[ti] = Some(match_one(t, &mut z_t, &mut d2, &mut scratch));
+            }
+        }
+    }
+
+    out
 }
 
 #[cfg(test)]

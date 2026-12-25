@@ -6,7 +6,9 @@ use rayon::prelude::*;
 use crate::rng::Rng;
 
 use super::ImputerMethod;
-use super::draw::{cell_bounds, drawn, drawn_between, nearest_window, ranked_draw};
+use super::draw::{
+    cell_bounds, drawn, drawn_between, nearest_window, nn_match_and_draw, ranked_draw,
+};
 use super::error::{IResult, ImputationError};
 use super::model::{CellModels, apply_models, fit_cells, predict_rows, refit_cells};
 
@@ -258,7 +260,27 @@ impl ImputerState {
         let mut value = vec![0.0; n_scope];
         let mut noise = vec![0.0; n_scope];
 
-        if method == ImputerMethod::Pmm {
+        if method == ImputerMethod::Nn {
+            let picked = nn_match_and_draw(
+                x.view(),
+                &donors,
+                &donor_cell,
+                &takers,
+                &taker_cell,
+                n_cells,
+                w,
+                &draw,
+                n_donors,
+            );
+            for (&t, chosen) in takers.iter().zip(picked) {
+                if let Some(d) = chosen {
+                    source[t] = d;
+                }
+                if numeric {
+                    value[t] = y_num[source[t]];
+                }
+            }
+        } else if method == ImputerMethod::Pmm {
             let pred_d = predict_rows(x.view(), &donors, &donor_cell, &models.coef, k);
             let wanted = predict_rows(x.view(), &takers, &taker_cell, &models.coef, k);
             let d_ends = cell_bounds(&donor_cell, n_cells);
@@ -565,13 +587,38 @@ impl ImputerState {
         let as_donors = self.method.from_donors() && redraw;
 
         if as_donors {
-            let picked = drawn(&w_d, donor_cell, self.n_cells, &u_t, taker_cell);
-            for (&t, at) in takers.iter().zip(picked) {
-                if at >= 0 {
-                    source[t] = donors[at as usize];
-                    lost_row[t] = false;
-                } else {
-                    lost_row[t] = true;
+            if self.method == ImputerMethod::Nn {
+                let picked = nn_match_and_draw(
+                    x,
+                    donors,
+                    donor_cell,
+                    takers,
+                    taker_cell,
+                    self.n_cells,
+                    w_scope,
+                    &self.draw,
+                    self.n_donors,
+                );
+                for (&t, chosen) in takers.iter().zip(picked) {
+                    if let Some(d) = chosen {
+                        source[t] = d;
+                        if self.numeric {
+                            values[t] = self.y_num[d];
+                        }
+                        lost_row[t] = false;
+                    } else {
+                        lost_row[t] = true;
+                    }
+                }
+            } else {
+                let picked = drawn(&w_d, donor_cell, self.n_cells, &u_t, taker_cell);
+                for (&t, at) in takers.iter().zip(picked) {
+                    if at >= 0 {
+                        source[t] = donors[at as usize];
+                        lost_row[t] = false;
+                    } else {
+                        lost_row[t] = true;
+                    }
                 }
             }
         } else {
@@ -886,5 +933,49 @@ mod tests {
         assert_eq!(src[[1, 0]], 0);
         assert_eq!(src[[1, 1]], 1);
         assert_eq!(batch.lost, vec![false, true]);
+    }
+
+    #[test]
+    fn nn_matches_on_standardized_x_and_reimputes_positive_weight_donors() {
+        // x1 has range ~1, x2 has range ~1000; standardization puts both on unit variance.
+        let x = array![
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1000.0],
+            [1.0, 1000.0],
+            [0.85, 100.0], // closest to (1.0, 0.0) = row 1; without row 1, closest to (0.0, 0.0) = row 0
+        ];
+        let y = vec![10.0, 20.0, 30.0, 40.0, 0.0];
+        let st = ImputerState::fit(
+            ImputerMethod::Nn,
+            false,
+            1,
+            true,
+            x,
+            y,
+            vec![1, 2, 3, 4, 0],
+            &[0, 0, 0, 0, 0],
+            1,
+            vec![false, false, false, false, true],
+            &[1.0, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 0.0, 0.5],
+        )
+        .unwrap();
+        assert_eq!(st.source[4], 1);
+        assert_relative_eq!(st.value[4], 20.0, max_relative = 1e-12);
+
+        // Zeroing row 1's replicate weight excludes it; next closest is row 0 (0.0, 0.0).
+        let rep = st
+            .reimpute_one(&[1.0, 0.0, 1.0, 1.0, 1.0], None, true)
+            .unwrap();
+        assert!(!rep.lost);
+        assert_eq!(rep.source[4], 0);
+
+        // Zeroing all donors marks replicate lost and keeps full-sample donor.
+        let lost = st
+            .reimpute_one(&[0.0, 0.0, 0.0, 0.0, 1.0], None, true)
+            .unwrap();
+        assert!(lost.lost);
+        assert_eq!(lost.source[4], 1);
     }
 }

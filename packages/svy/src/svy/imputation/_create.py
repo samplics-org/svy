@@ -84,7 +84,13 @@ def imputed(
         x=terms,
         cells=cells,
         add_residual=add_residual,
-        n_donors=(n_donors or 5) if method == "pmm" else None,
+        n_donors=(
+            (n_donors if n_donors is not None else (1 if n_imputations == 1 else 5))
+            if method == "nn"
+            else (n_donors or 5)
+            if method == "pmm"
+            else None
+        ),
         draw=draw,
     )
     _require(data, term_columns(terms), param="x")
@@ -201,14 +207,14 @@ def _check_method(
             hint='Leave it out: method="hotdeck" and method="pmm" always draw at random, and '
             'method="mean" and method="ratio" never do.',
         )
-    if n_donors is not None and method != "pmm":
+    if n_donors is not None and method not in ("pmm", "nn"):
         raise DataError.not_applicable(
             where=IMPUTE,
             method=method,
             param="n_donors",
-            reason="n_donors is how many of the closest respondents predictive mean matching draws "
-            "from",
-            hint='Leave it out, or use method="pmm".',
+            reason="n_donors is how many of the closest respondents nearest-neighbour or "
+            "predictive mean matching draws from",
+            hint='Leave it out, or use method="pmm" or "nn".',
         )
     if n_imputations == 1 and method == "pmm":
         raise DataError.not_applicable(
@@ -226,7 +232,7 @@ def _check_method(
             param="n_imputations",
             reason=f"a {method} draws nothing at random, so several imputations would not show how "
             "uncertain the values are",
-            hint='Use method="hotdeck", "regression" or "pmm", or one imputation.',
+            hint='Use method="hotdeck", "nn", "regression" or "pmm", or one imputation.',
         )
     if n_imputations > 1 and method == "regression" and not add_residual:
         raise DataError.not_applicable(
@@ -237,7 +243,7 @@ def _check_method(
             "values are",
             hint="Leave add_residual out: several imputations always have one.",
         )
-    if dtype.is_nested() or (method != "hotdeck" and not dtype.is_numeric()):
+    if dtype.is_nested() or (method not in ("hotdeck", "nn") and not dtype.is_numeric()):
         raise DataError.TypeError(
             title="Column is not numeric",
             detail=f"{y!r} is {dtype}; method={method!r} cannot impute it.",
@@ -245,7 +251,7 @@ def _check_method(
             where=IMPUTE,
             param="y",
             got=str(dtype),
-            hint='method="hotdeck" imputes text, categories and dates as well as numbers.',
+            hint='method="hotdeck" and method="nn" impute text, categories and dates as well as numbers.',
         )
 
 
@@ -432,7 +438,7 @@ def _check_values(data: pl.DataFrame, record: Imputed) -> None:
                 param="x",
                 got=str(dtype),
                 hint=f"Wrap a categorical predictor in svy.Cat({name!r})."
-                if record.method == "regression"
+                if record.method in ("regression", "pmm", "nn")
                 else None,
             )
     counts = data.select(

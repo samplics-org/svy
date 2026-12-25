@@ -197,6 +197,15 @@ def _check_moves(
     records: Sequence[Imputed], linear: set[str], *, where: str, error: type[SvyError]
 ) -> None:
     """With a jackknife, a random imputation can only move with its expected value."""
+    nn = [r.y for r in records if r.method == "nn"]
+    if nn:
+        raise error.not_applicable(
+            where=where,
+            method=where.rpartition(".")[2],
+            reason=f"{', '.join(map(repr, nn))} was imputed by nearest-neighbour matching; "
+            "jackknife weights are not valid for nearest-neighbour imputation",
+            hint="Use bootstrap weights: sample.weighting.create_bs_wgts().",
+        )
     behind = {c for r in records for c in r._inputs}
     bad = [r.y for r in records if r._stochastic and (r.y not in linear or r.y in behind)]
     if bad:

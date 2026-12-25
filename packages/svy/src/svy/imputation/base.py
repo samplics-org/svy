@@ -68,7 +68,8 @@ class Imputation:
             they need as many imputations.
         method : str, optional
             How the values were imputed: ``"plausible_values"``,
-            ``"regression"``, ``"hotdeck"``, ``"pmm"`` (predictive mean matching),
+            ``"regression"``, ``"hotdeck"``, ``"nn"`` (nearest-neighbour donor),
+            ``"pmm"`` (predictive mean matching),
             ``"chained_equations"`` or ``"other"``. Kept in ``records``; it does
             not change the estimates.
         y_flag : str, optional
@@ -150,6 +151,10 @@ class Imputation:
             probability proportional to its weight. It works for any type of
             variable and keeps the distribution: a mean, a ratio or a prediction
             gives good means and totals, but too few extreme values.
+            ``"nn"``: k-nearest-neighbour donor imputation. Matches each missing
+            row to the ``n_donors`` respondents of the cell closest on standardized
+            ``x`` (Euclidean distance) and draws one proportional to weight; works
+            for numeric and categorical variables alike.
             ``"pmm"``: predictive mean matching (Little 1988). A regression on ``x``
             predicts ``y`` for every row, and the value comes from one of the
             respondents of the cell with the closest predictions, so it never gives
@@ -157,7 +162,7 @@ class Imputation:
             several imputations. Where few respondents have such predictions, the
             closest ones are further away, which can bias means and slopes.
         x : str, svy.Cat, svy.Cross or a sequence of them, optional
-            The predictors of a regression or of ``"pmm"``, written as in
+            The predictors of a regression, ``"nn"`` or ``"pmm"``, written as in
             ``sample.glm``, or the one variable, zero or more, of a ratio.
         cells : str or sequence of str, optional
             Variables whose combinations define the imputation cells. Each cell
@@ -167,9 +172,11 @@ class Imputation:
             of the cell, drawn as in a hot deck, which keeps the spread of ``y``.
             Several imputations always have it; one has it only when this is true.
         n_donors : int, optional
-            For ``"pmm"``: how many of the closest respondents to draw from, with
-            probability proportional to weight; 5 by default. Those tied with the
-            last one count too. More give steadier values, but less similar ones.
+            For ``"nn"`` and ``"pmm"``: how many of the closest respondents to draw
+            from, with probability proportional to weight (5 by default for ``"pmm"``
+            and for ``"nn"`` with several imputations; 1 by default for ``"nn"`` with
+            one imputation). Those tied with the last one count too. More give
+            steadier values, but less similar ones.
         n_imputations : int
             How many times to impute, except with a mean or a ratio. Each time
             the respondents count with other random weights, so the imputations

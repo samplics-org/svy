@@ -19,12 +19,12 @@ if TYPE_CHECKING:
     from svy.core.sample import Sample
 
 ImputationMethod = Literal[
-    "plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"
+    "plausible_values", "regression", "hotdeck", "nn", "pmm", "chained_equations", "other"
 ]
 #: What impute() can do itself.
-ImputerMethod = Literal["mean", "ratio", "regression", "hotdeck", "pmm"]
+ImputerMethod = Literal["mean", "ratio", "regression", "hotdeck", "nn", "pmm"]
 #: Those that give a row the value of a respondent.
-DONOR_METHODS = ("hotdeck", "pmm")
+DONOR_METHODS = ("hotdeck", "nn", "pmm")
 
 DECLARE = "Sample.imputation.declare"
 IMPUTE = "Sample.imputation.impute"
