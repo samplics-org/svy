@@ -4406,6 +4406,12 @@
       "kind": "positional_or_keyword",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "float | None"
      }
     ]
    },
@@ -4421,6 +4427,10 @@
     "est": {
      "kind": "field",
      "annotation": "Number"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | None"
     },
     "lci": {
      "kind": "field",
@@ -4756,6 +4766,12 @@
       "name": "p_value",
       "kind": "keyword_only",
       "annotation": "float"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
      }
     ]
    },
@@ -4781,6 +4797,10 @@
      "annotation": "float | None"
     },
     "f": {
+     "kind": "field",
+     "annotation": "float | None"
+    },
+    "fmi": {
      "kind": "field",
      "annotation": "float | None"
     },
@@ -5065,6 +5085,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
      }
     ]
    },
@@ -5080,6 +5106,10 @@
     "est": {
      "kind": "field",
      "annotation": "Number"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | None"
     },
     "group_level": {
      "kind": "field",
@@ -5150,6 +5180,12 @@
       "name": "p_value",
       "kind": "keyword_only",
       "annotation": "float"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "None",
+      "annotation": "float | None"
      }
     ]
    },
@@ -5165,6 +5201,10 @@
     "diff": {
      "kind": "field",
      "annotation": "Number"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | None"
     },
     "lci": {
      "kind": "field",
@@ -27744,6 +27784,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "float | msgspec.UnsetType"
      }
     ]
    },
@@ -27759,6 +27805,10 @@
     "est": {
      "kind": "field",
      "annotation": "float"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | msgspec.UnsetType"
     },
     "lci": {
      "kind": "field",
@@ -30679,6 +30729,12 @@
       "name": "p_value",
       "kind": "keyword_only",
       "annotation": "float"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "float | msgspec.UnsetType"
      }
     ]
    },
@@ -30706,6 +30762,10 @@
     "f": {
      "kind": "field",
      "annotation": "float | None"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | msgspec.UnsetType"
     },
     "lci": {
      "kind": "field",
@@ -31310,6 +31370,12 @@
       "kind": "keyword_only",
       "default": "None",
       "annotation": "int | None"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "float | msgspec.UnsetType"
      }
     ]
    },
@@ -31325,6 +31391,10 @@
     "est": {
      "kind": "field",
      "annotation": "float"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | msgspec.UnsetType"
     },
     "group_level": {
      "kind": "field",
@@ -31395,6 +31465,12 @@
       "name": "p_value",
       "kind": "keyword_only",
       "annotation": "float"
+     },
+     {
+      "name": "fmi",
+      "kind": "keyword_only",
+      "default": "UNSET",
+      "annotation": "float | msgspec.UnsetType"
      }
     ]
    },
@@ -31410,6 +31486,10 @@
     "diff": {
      "kind": "field",
      "annotation": "float"
+    },
+    "fmi": {
+     "kind": "field",
+     "annotation": "float | msgspec.UnsetType"
     },
     "lci": {
      "kind": "field",

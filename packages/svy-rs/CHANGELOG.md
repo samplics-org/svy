@@ -4,6 +4,11 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Added
+
+- `tabulate_rs(return_cov=True)` adds `prop` and `prop_cov` (the cell proportions and the rows of their covariance) to the cells, and `n_obs` and `nu` (the design df of the test) to the statistics. `ranktest_rs(return_cov=True)` adds `beta` and `cov`, the k-sample test's group effects and their covariance, row-major; null on two-sample rows. The frames are unchanged without it.
+- `rao_scott_rs`: the Rao-Scott test of a table from its proportions and any covariance of them, with the sum of its generalized design effects. svy uses the three to combine tables and rank tests over imputations.
+
 ## [0.23.0] — 2026-12-10
 
 ### Added

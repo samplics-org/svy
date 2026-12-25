@@ -169,6 +169,7 @@ class TTestEst(msgspec.Struct, kw_only=True, frozen=True):
     lci: Number
     uci: Number
     n: int | None = None
+    fmi: float | None = None  # fraction of missing information, when imputations are combined
 
 
 class TTestRow(msgspec.Struct, kw_only=True, frozen=True):
@@ -182,6 +183,7 @@ class TTestRow(msgspec.Struct, kw_only=True, frozen=True):
     t: float
     df: Number
     p_value: float
+    fmi: float | None = None  # as on ``TTestEst``
 
 
 # =============================================================================
@@ -205,7 +207,7 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
     mean_h0: Number = 0.0
     alternative: Literal["two-sided", "less", "greater"] = "two-sided"
     alpha: float = 0.05
-    variance: str = "Taylor"  # or the replicate method
+    variance: str = "Taylor"  # or the replicate method; "... + MI" when imputations are combined
     where: str | None = None
     by: tuple[str, ...] | None = None
     estimates: list[TTestEst] = []
@@ -450,6 +452,11 @@ def _group_labels(groups: Any) -> dict[str, VarLabels]:
     return {groups.var: VarLabels("", dict(zip(groups.levels, labels)))}
 
 
+def fmi_column(rows: Sequence[Any]) -> tuple[str, ...]:
+    """``("fmi",)`` when the rows combine imputations: an unset one, in a saved form, is not a number."""
+    return ("fmi",) if any(isinstance(r.fmi, float) for r in rows) else ()
+
+
 def ttest_frame(
     r: Any,
     component: str = "tests",
@@ -470,8 +477,9 @@ def ttest_frame(
     groups, by = r.groups, r.by
     if component == "tests":
         lead = ["y_var"] + ([] if groups is None else ["group_var"])
+        numbers = _TEST_COLS + fmi_column(r.tests)
         if tidy:
-            reject_column_clash(by or (), (*lead, *_TEST_COLS), where="TTest.to_polars")
+            reject_column_clash(by or (), (*lead, *numbers), where="TTest.to_polars")
         rows = []
         for t in r.tests:
             row: dict[str, Any] = {"y_var": r.y}
@@ -480,17 +488,18 @@ def ttest_frame(
             row |= by_columns(by, t.by_level, tidy=tidy)
             row |= {"est": t.diff, "se": t.se, "lci": t.lci, "uci": t.uci}
             row |= {"t": t.t, "df": t.df, "p_value": t.p_value}
-            rows.append(row)
-        df = numbers_frame(rows, _TEST_COLS, lead=lead)
+            rows.append(row | ({"fmi": t.fmi} if "fmi" in numbers else {}))
+        df = numbers_frame(rows, numbers, lead=lead)
         settings: dict[str, Any] = {"alternative": r.alternative}
         if groups is None:
             settings["mean_h0"] = float(r.mean_h0)
         else:
             settings["paired"] = bool(r.paired)
     else:
+        numbers = (*_ESTIMATE_COLS[:-1], *fmi_column(r.estimates), "n")
         if tidy:
             variables = [*(by or ()), *([] if groups is None else [groups.var])]
-            reject_column_clash(variables, ("y_var", *_ESTIMATE_COLS), where="TTest.to_polars")
+            reject_column_clash(variables, ("y_var", *numbers), where="TTest.to_polars")
         rows = []
         for e in r.estimates:
             if tidy:
@@ -502,8 +511,8 @@ def ttest_frame(
                 if groups is not None:
                     row |= {"group": groups.var, "group_level": e.group_level}
                 row["y"] = r.y
-            rows.append(row | {k: getattr(e, k) for k in _ESTIMATE_COLS})
-        df = numbers_frame(rows, _ESTIMATE_COLS, lead=["y_var"])
+            rows.append(row | {k: getattr(e, k) for k in numbers})
+        df = numbers_frame(rows, numbers, lead=["y_var"])
         settings = {}
     if labels is not None:
         if tidy:

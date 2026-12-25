@@ -11,6 +11,7 @@ All categorical analysis now calls the Rust backend directly:
 from __future__ import annotations
 
 import logging
+import re
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Callable, Literal, cast
 import numpy as np
 import polars as pl
 
+from svy.categorical._imputed import accounts_for_imputation
 from svy.categorical.ranktest import RankTest, RankTestRow
 from svy.categorical.table import CellEst, Table, TableStats
 from svy.categorical.ttest import GroupLevels, TTest, TTestEst, TTestRow, by_labels_present
@@ -42,7 +44,6 @@ from svy.core.enumerations import (
 from svy.core.enumerations import (
     TableUnits as _TableUnits,
 )
-from svy.core.imputed import refuse_imputed
 from svy.core.singleton import (
     domain_singleton_findings,
     require_singleton_rule,
@@ -259,9 +260,19 @@ _USE_REPLICATES = "Pass method='replication' to use the replicates."
 
 class Categorical:
     __getattr__ = guided_getattr("Categorical", "sample.categorical")
+    # The kernel's frames with their covariances, kept when imputations are combined.
+    _kept: list[Any] | None = None
 
     def __init__(self, sample: Sample) -> None:
         self._sample = sample
+
+    def _keep(self, frames: Any) -> None:
+        if self._kept is not None:
+            self._kept.append(frames)
+
+    @property
+    def _cov_kw(self) -> dict[str, bool]:
+        return {} if self._kept is None else {"return_cov": True}
 
     def _value_labels(self, var: str | None) -> ResolvedLabels | None:
         """`var`'s value labels, or None when it has none."""
@@ -299,6 +310,7 @@ class Categorical:
     # ════════════════════════════════════════════════════════════════════════
 
     @reports_findings
+    @accounts_for_imputation
     def tabulate(
         self,
         row: str,
@@ -365,6 +377,11 @@ class Categorical:
         svy's count CIs in R, pass ``df = degf(design)`` to ``confint()``.
         With ``method="replication"`` the df is the replicate df
         (``n_reps - 1`` unless the design records one), domain or not.
+
+        With a variable declared in ``sample.imputation``, the cells are
+        combined over its imputations with Rubin's rules. The Rao-Scott test is
+        then that of the averaged proportions, on their covariance under those
+        rules, with the df reduced for the missing information.
         """
         alpha = validate_alpha(alpha, where="Sample.categorical.tabulate")
         rep_kw = self._replication(method, where="Sample.categorical.tabulate")
@@ -390,7 +407,6 @@ class Categorical:
                     expected="a column name",
                 )
         where_cols = extract_where_cols(where)
-        refuse_imputed(self._sample, [row, col, *where_cols], where="Sample.categorical.tabulate")
         check_columns(
             local_data.columns,
             row=[row],
@@ -587,6 +603,7 @@ class Categorical:
                 compute_totals=compute_totals,
                 domain_col=domain_col,
                 **rep_kw,
+                **self._cov_kw,
             )
             findings = []
         else:
@@ -621,26 +638,13 @@ class Categorical:
                 compute_totals=compute_totals,
                 domain_col=domain_col,
                 **calib_kwargs(self._sample, concat_data),
+                **self._cov_kw,
             )
+        self._keep((cells_df, stats_df, compute_totals, _display_scale))
 
         # Unpack cells DataFrame into CellEst objects — vectorized CI computation
         df_val = float(cells_df["df"][0]) if cells_df.height > 0 else 1
         t_crit = float(t_dist.ppf(1 - alpha / 2, df_val))
-
-        import re
-
-        _NUMERIC_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
-
-        def _norm_label(v: str) -> str:
-            """Normalize '1.0' → '1', '2.0' → '2', etc."""
-            s = v.strip()
-            if _NUMERIC_RE.fullmatch(s):
-                try:
-                    x = float(s)
-                    return str(int(x)) if x == int(x) else s
-                except (ValueError, OverflowError):
-                    pass
-            return s
 
         # Extract all columns as numpy arrays — one pass, no iter_rows
         est_arr = cells_df["est"].to_numpy()
@@ -649,28 +653,7 @@ class Categorical:
         row_arr = cells_df["rowvar"].to_list()
         col_arr = cells_df["colvar"].to_list()
 
-        if compute_totals:
-            # Wald CI with design-df t, matching estimation.total and the
-            # proportion branch below (z was anti-conservative for few PSUs)
-            lci_arr = est_arr - t_crit * se_arr
-            uci_arr = est_arr + t_crit * se_arr
-        else:
-            # Logit CI — fully vectorized with masked ops
-            valid = (est_arr > 0) & (est_arr < 1) & (se_arr > 0)
-            # Safe denominators for masked positions
-            _p = np.where(valid, est_arr, 0.5)
-            scale = np.where(valid, se_arr / (_p * (1.0 - _p)), 0.0)
-            logit = np.where(valid, np.log(_p / (1.0 - _p)), 0.0)
-            lci_arr = np.where(
-                valid,
-                1.0 / (1.0 + np.exp(-(logit - t_crit * scale))),
-                est_arr,
-            )
-            uci_arr = np.where(
-                valid,
-                1.0 / (1.0 + np.exp(-(logit + t_crit * scale))),
-                est_arr,
-            )
+        lci_arr, uci_arr = _cell_limits(est_arr, se_arr, t_crit, totals=compute_totals)
 
         # Percent and ``count_total`` scaling are computed on the 0-1
         # proportion scale (centered variance and logit CI above); rescale the
@@ -804,6 +787,7 @@ class Categorical:
                 lci=float(p.lci) * scale,
                 uci=float(p.uci) * scale,
                 n=p.n,
+                fmi=p.fmi,
             )
             for r, c, p in zip(rows, cols, params)
         ]
@@ -834,6 +818,7 @@ class Categorical:
         )
 
     @reports_findings
+    @accounts_for_imputation
     def ttest(
         self,
         y: str,
@@ -996,6 +981,7 @@ class Categorical:
     # ════════════════════════════════════════════════════════════════════════
 
     @reports_findings
+    @accounts_for_imputation
     def ranktest(
         self,
         y: str,
@@ -1107,6 +1093,7 @@ class Categorical:
                     domain_val=prep.domain_val,
                     by_col=prep.by_col,
                     **rep_kw,
+                    **self._cov_kw,
                 )
             else:
                 findings = self._domain_findings(
@@ -1130,7 +1117,9 @@ class Categorical:
                     domain_col=prep.domain_col,
                     domain_val=prep.domain_val,
                     by_col=prep.by_col,
+                    **self._cov_kw,
                 )
+        self._keep(result_df)
 
         by_names = _by_names(by)
         by_lookup = _by_lookup(self._sample._data, _by_key(by))
@@ -1374,6 +1363,38 @@ class Categorical:
             findings=tuple(findings),
             _by_labels=by_labels_present(by_labels, by_names, (r.by_level for r in tests)),
         )
+
+
+_NUMERIC_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
+
+
+def _norm_label(v: str) -> str:
+    """Normalize '1.0' → '1', '2.0' → '2', etc."""
+    s = v.strip()
+    if _NUMERIC_RE.fullmatch(s):
+        try:
+            x = float(s)
+            return str(int(x)) if x == int(x) else s
+        except (ValueError, OverflowError):
+            pass
+    return s
+
+
+def _cell_limits(
+    est: np.ndarray, se: np.ndarray, t_crit: float | np.ndarray, *, totals: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """Confidence limits of cells: Wald for totals, logit for proportions (0-1 scale)."""
+    if totals:
+        # Design-df t, as estimation.total: z is anti-conservative for few PSUs.
+        return est - t_crit * se, est + t_crit * se
+    valid = (est > 0) & (est < 1) & (se > 0)
+    # Safe denominators for masked positions
+    p = np.where(valid, est, 0.5)
+    scale = np.where(valid, se / (p * (1.0 - p)), 0.0)
+    logit = np.where(valid, np.log(p / (1.0 - p)), 0.0)
+    lci = np.where(valid, 1.0 / (1.0 + np.exp(-(logit - t_crit * scale))), est)
+    uci = np.where(valid, 1.0 / (1.0 + np.exp(-(logit + t_crit * scale))), est)
+    return lci, uci
 
 
 def _by_names(by: str | Sequence[str] | None) -> tuple[str, ...] | None:

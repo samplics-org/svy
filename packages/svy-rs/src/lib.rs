@@ -126,6 +126,7 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(categorical::api::ttest_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::ranktest_rs, m)?)?;
     m.add_function(wrap_pyfunction!(categorical::api::tabulate_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(categorical::api::rao_scott_rs, m)?)?;
     m.add_function(wrap_pyfunction!(weighting::rake, m)?)?;
     m.add_function(wrap_pyfunction!(weighting::adjust_nr, m)?)?;
     m.add_function(wrap_pyfunction!(weighting::normalize, m)?)?;

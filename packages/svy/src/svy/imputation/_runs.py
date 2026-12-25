@@ -6,12 +6,12 @@ from __future__ import annotations
 import copy
 
 from collections.abc import Iterable, Iterator, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import polars as pl
 
 from svy.core.imputed import Imputed, check_records
-from svy.errors import Code, DataError
+from svy.errors import Code, DataError, EstimationError
 from svy.errors._findings import SvyWarning, WarningStore
 
 
@@ -29,6 +29,41 @@ def check_counts(used: Sequence[Imputed], *, where: str) -> None:
             where=where,
             hint="Declare as many columns for each.",
         )
+
+
+def listed(value: Any) -> Any:
+    # The names are read here and again by the analysis, so an iterator is kept.
+    return list(value) if isinstance(value, Iterator) else value
+
+
+def names_in(value: Any) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, Iterable):
+        return set().union(*map(names_in, value))
+    return set()
+
+
+def absent_domain(domain: str, i: int, *, where: str) -> EstimationError:
+    detail = f"No record is in {domain} in imputation {i + 1}, so there is nothing to combine."
+    return _absent(detail, where=where)
+
+
+def differs(i: int, reason: str, *, where: str) -> EstimationError:
+    """Imputation ``i`` leaves empty what the others analyze."""
+    detail = f"Imputation {i + 1} cannot be analyzed as the others are: {reason}"
+    return _absent(detail, where=where)
+
+
+def _absent(detail: str, *, where: str) -> EstimationError:
+    return EstimationError.ValueError(
+        title="Domain absent from an imputation",
+        detail=detail,
+        code=Code.IMPUTATION_DOMAIN_ABSENT,
+        where=where,
+        hint="Group the levels of the imputed variable, so that each domain has records in "
+        "every imputation.",
+    )
 
 
 class Held(WarningStore):

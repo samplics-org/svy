@@ -34,14 +34,14 @@ def pool(est: np.ndarray, cov: np.ndarray) -> Pooled:
 
 
 def pool_rows(
-    est: np.ndarray, se: np.ndarray, df: float
+    est: np.ndarray, se: np.ndarray, df: np.ndarray | float
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Combine each column of ``est`` and ``se`` (M, n) by itself: estimate, SE, df and FMI."""
     var = se**2
     mean = est[0] + (est - est[0]).mean(axis=0)
     within = var[0] + (var - var[0]).mean(axis=0)
     between = ((est - mean) ** 2).sum(axis=0) / (len(est) - 1)
-    nu, fmi = pooled_df(within, between, len(est), np.full(mean.shape, float(df)))
+    nu, fmi = pooled_df(within, between, len(est), np.broadcast_to(df, mean.shape))
     return mean, np.sqrt(within + (1 + 1 / len(est)) * between), nu, fmi
 
 

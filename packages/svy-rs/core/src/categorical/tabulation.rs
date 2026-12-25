@@ -430,7 +430,21 @@ pub(crate) fn estimate_totals(
 // ============================================================================
 
 /// Rao-Scott Pearson statistics: (chisq, df, p, adj_f, adj_ndf, adj_ddf, adj_p).
+pub type RaoScott = (f64, f64, f64, f64, f64, f64, f64);
+
 pub(crate) fn rao_scott(
+    proportions: &[f64],
+    cov_survey: &[Vec<f64>],
+    nr: usize,
+    nc: usize,
+    n_obs: usize,
+    nu: f64,
+) -> RaoScott {
+    rao_scott_trace(proportions, cov_survey, nr, nc, n_obs, nu).0
+}
+
+/// `rao_scott`, then the sum of its generalized design effects, which is linear in the covariance.
+pub fn rao_scott_trace(
     proportions: &[f64],
     cov_survey: &[Vec<f64>],
     nr: usize,
@@ -438,7 +452,7 @@ pub(crate) fn rao_scott(
     n_obs: usize,
     // Design df: #PSUs - #strata for Taylor, the replicate df for replication.
     nu: f64,
-) -> (f64, f64, f64, f64, f64, f64, f64) {
+) -> (RaoScott, f64) {
     let k = nr * nc;
     let n_f = n_obs as f64;
     let p = proportions;
@@ -447,7 +461,7 @@ pub(crate) fn rao_scott(
 
     // One row or column level, or a weightless domain (NaN proportions): nothing to test.
     if df_base == 0.0 || p.iter().any(|v| !v.is_finite()) {
-        return (nan, df_base, nan, nan, nan, nan, nan);
+        return ((nan, df_base, nan, nan, nan, nan, nan), nan);
     }
 
     // 1. Design matrices: X1 (main effects), X2 (interactions)
@@ -483,7 +497,7 @@ pub(crate) fn rao_scott(
 
     // 3. R: Cmat <- qr.resid(qr(X1), X12[,-(1:(nr+nc-1))])
     let Ok(x1_qr) = x1.rb().thin_svd() else {
-        return (nan, df_base, nan, nan, nan, nan, nan);
+        return ((nan, df_base, nan, nan, nan, nan, nan), nan);
     };
     let x1_proj = {
         // Q * Q' projection matrix (via thin SVD of X1)
@@ -513,7 +527,7 @@ pub(crate) fn rao_scott(
     let denom = cmat_t * &idmat_over_n * &cmat;
     let numr = cmat_t * &idmat * &v_surv * &idmat * &cmat;
     let Ok(denom_svd) = denom.rb().thin_svd() else {
-        return (nan, df_base, nan, nan, nan, nan, nan);
+        return ((nan, df_base, nan, nan, nan, nan, nan), nan);
     };
     let denom_inv = denom_svd.pseudoinverse();
     let delta = &denom_inv * &numr;
@@ -549,7 +563,7 @@ pub(crate) fn rao_scott(
     // No design variance to correct by: X² is kept, the corrected p and F are undefined.
     #[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN takes this branch on purpose
     if !(trace_d > 1e-9) {
-        return (chisq_p, df_base, nan, nan, nan, nan, nan);
+        return ((chisq_p, df_base, nan, nan, nan, nan, nan), trace_d);
     }
 
     // As R svychisq "Chisq": report the raw X², take p from X²/mean(delta) on chi2(df_base).
@@ -561,7 +575,7 @@ pub(crate) fn rao_scott(
     let ndf = trace_d.powi(2) / trace_d2;
     let ddf = nu * ndf;
 
-    (
+    let stats = (
         chisq_p,
         df_base,
         chi2_survival(chisq_p_for_p, df_base),
@@ -569,7 +583,8 @@ pub(crate) fn rao_scott(
         ndf,
         ddf,
         f_survival(f_p, ndf, ddf),
-    )
+    );
+    (stats, trace_d)
 }
 
 /// Count unique strata and PSUs for Rao-Scott df calculation.
@@ -709,6 +724,25 @@ mod tests {
         assert!((chisq - 36.0).abs() < 1e-12);
         assert_eq!(df, 1.0);
         assert!(all_nan(&[p_chisq, f, ndf, ddf, p_f]));
+    }
+
+    #[test]
+    fn the_trace_is_linear_in_the_covariance_and_scales_f() {
+        let p = [0.4, 0.1, 0.2, 0.3];
+        let cov = |s: f64| -> Vec<Vec<f64>> {
+            (0..4)
+                .map(|i| {
+                    (0..4)
+                        .map(|j| s * if i == j { 0.003 } else { -0.001 })
+                        .collect()
+                })
+                .collect()
+        };
+        let (one, trace) = rao_scott_trace(&p, &cov(1.0), 2, 2, 100, 3.0);
+        let (two, twice) = rao_scott_trace(&p, &cov(2.0), 2, 2, 100, 3.0);
+        assert!((twice / trace - 2.0).abs() < 1e-12);
+        assert!((one.0 / one.3 - trace).abs() < 1e-12);
+        assert!((one.3 / two.3 - 2.0).abs() < 1e-12);
     }
 
     // R values: tests/golden/kernel_unit_r.R. The cells of the 2 x 3 table, row-major,

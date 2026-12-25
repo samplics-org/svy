@@ -9,7 +9,7 @@ use super::*;
     calib_kind=None, calib_cells=None, calib_aux=None, calib_prev_wgt=None,
     calib_pins_total=None, calib_new_wgt=None,
     rep_weight_cols=None, rep_coefs=None, rep_df=None, variance_center="rep_mean",
-    scores_given=false,
+    scores_given=false, return_cov=false,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ranktest_rs(
@@ -40,6 +40,8 @@ pub(crate) fn ranktest_rs(
     variance_center: &str,
     // `y_col` holds caller-supplied scores; replication only, as Taylor routes them to ttest_rs.
     scores_given: bool,
+    // Adds `beta` and `cov`, the k-sample test's group effects and their covariance.
+    return_cov: bool,
 ) -> PyResult<PyDataFrame> {
     let df = into_contiguous(data);
     let rep = rep_spec(&df, rep_weight_cols, rep_coefs, rep_df, variance_center)?;
@@ -59,7 +61,7 @@ pub(crate) fn ranktest_rs(
         calib_new_wgt,
     )
     .map_err(|e| to_py_err(&e))?;
-    let result = compute_svyranktest(
+    let mut result = compute_svyranktest(
         &df,
         &y_col,
         &group_col,
@@ -79,5 +81,8 @@ pub(crate) fn ranktest_rs(
         scores_given,
     )
     .map_err(|e| to_py_err(&e))?;
+    if !return_cov {
+        result = result.drop_many(["beta", "cov"]);
+    }
     Ok(PyDataFrame(result))
 }

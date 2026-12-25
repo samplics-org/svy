@@ -16,6 +16,8 @@ pub fn compute_tabulate(
     calib: Option<&CalibSweep>,
     domain_col: Option<&str>,
     rep: Option<&RepSpec>,
+    // Adds what combining several tables takes: `prop` and `prop_cov` to the cells, `n_obs` and `nu` to the statistics.
+    return_cov: bool,
 ) -> CResult<(DataFrame, DataFrame)> {
     // As R's subset(): out-of-domain rows get weight 0 but keep the PSU structure; df counts units with an in-domain row.
     let domain: Option<BooleanChunked> = domain_col
@@ -185,7 +187,7 @@ pub fn compute_tabulate(
         })
         .collect();
 
-    let cells_df = df![
+    let mut cells_df = df![
         "rowvar" => rowvars,
         "colvar" => colvars,
         "est" => &est_vals,
@@ -195,6 +197,11 @@ pub fn compute_tabulate(
         "df" => vec![df_val; k],
         "n" => vec![active_count(weights, None); k],
     ]?;
+    if return_cov {
+        let rows: Vec<Option<&[f64]>> = cov_matrix.iter().map(|r| Some(r.as_slice())).collect();
+        cells_df.with_column(Column::new("prop".into(), &proportions))?;
+        cells_df.with_column(list_column("prop_cov", &rows))?;
+    }
 
     let stats_df = if let Some(cv_col) = colvar_col {
         let colvar_series = df.column(cv_col)?.as_materialized_series();
@@ -240,13 +247,18 @@ pub fn compute_tabulate(
         let (p_chisq, p_df, p_p, p_adj_f, p_adj_ndf, p_adj_ddf, p_adj_p) =
             rao_scott(&prop_ordered, &cov_ordered, nr, nc, n_obs, nu);
 
-        df![
+        let mut stats = df![
             "stat" => vec!["chisq", "f"],
             "value" => vec![p_chisq, p_adj_f],
             "df" => vec![p_df, p_adj_ndf],
             "df2" => vec![f64::NAN, p_adj_ddf],
             "p_value" => vec![p_p, p_adj_p],
-        ]?
+        ]?;
+        if return_cov {
+            stats.with_column(Column::new("n_obs".into(), vec![n_obs as u64; 2]))?;
+            stats.with_column(Column::new("nu".into(), vec![nu; 2]))?;
+        }
+        stats
     } else {
         df![
             "stat" => Vec::<String>::new(),
