@@ -1264,6 +1264,9 @@ class UnitLevel:
                 w_smp=None if w_smp is None else jnp.array(w_smp),
                 N_i=jnp.array(counts_list, dtype=jnp.float64),
                 obs_buckets=tuple(ob for _, ob in obs_buckets) if exact else None,
+                lambda_bounds=(
+                    boxcox_bounds if transformation == "boxcox" and boxcox_param is None else None
+                ),
             )
 
             mse_results.update(boot_mse_map)
