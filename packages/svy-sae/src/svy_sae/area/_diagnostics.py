@@ -52,19 +52,22 @@ def area_diagnostics(
             None if v is None or not np.isfinite(v) else float(v) for v in (vals[i] for i in order)
         ]
 
+    with np.errstate(divide="ignore", invalid="ignore"):  # an estimate of 0 has no CV
+        cv = np.sqrt(mse) / pred
+        direct_cv = np.sqrt(D) / np.abs(y)
+
     table: dict[str, list] = {
         "area": [areas[i] for i in order],
         "in_sample": [i < n_in for i in order],
         "pred": full(pred[:n_in], pred[n_in:]),
         "mse": full(mse[:n_in], mse[n_in:]),
-        "cv": full(np.sqrt(mse[:n_in]) / pred[:n_in], np.sqrt(mse[n_in:]) / pred[n_in:]),
+        "cv": full(cv[:n_in], cv[n_in:]),
     }
     if pred_unbenchmarked is not None:
         table["pred_unbenchmarked"] = full(pred_unbenchmarked[:n_in], pred_unbenchmarked[n_in:])
     table["direct"] = full(y)
     table["direct_var"] = full(D)
-    with np.errstate(divide="ignore", invalid="ignore"):  # a direct estimate of 0 has no CV
-        table["direct_cv"] = full(np.sqrt(D) / np.abs(y))
+    table["direct_cv"] = full(direct_cv)
     if transformed:
         table["direct_t"] = full(y_t)
         table["direct_var_t"] = full(D_t)
@@ -327,7 +330,9 @@ def apply_rules(
                 "Compare pred with direct in to_polars('diagnostics').",
             )
         )
-    high = [r[col["area"]] for r in rows if r[col["cv"]] is not None and r[col["cv"]] > cv_max]
+    high = [
+        r[col["area"]] for r in rows if r[col["cv"]] is not None and abs(r[col["cv"]]) > cv_max
+    ]
     if high:
         found.append(
             Finding(
@@ -340,7 +345,8 @@ def apply_rules(
     worse = [
         r[col["area"]]
         for r in sampled
-        if r[col["direct_cv"]] is not None and r[col["cv"]] >= r[col["direct_cv"]]
+        if None not in (r[col["cv"]], r[col["direct_cv"]])
+        and abs(r[col["cv"]]) >= r[col["direct_cv"]]
     ]
     if worse:
         found.append(

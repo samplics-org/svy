@@ -93,14 +93,14 @@ class ResultsPlots:
         return ax
 
     def cv(self, *, ax=None):
-        """CVs of direct and model estimates, areas ordered by direct CV; unsampled last."""
+        """Absolute CVs of direct and model estimates, by direct CV; unsampled areas last."""
         table = self._table(area_level="cv")
         sampled = table.filter(pl.col("in_sample")).sort("direct_cv", nulls_last=True)
         unsampled = table.filter(~pl.col("in_sample"))
         n = sampled.height
         ax = _axes(ax)
         ax.plot(np.arange(n), sampled["direct_cv"].to_numpy(), "o", alpha=0.7, label="Direct")
-        model_cv = np.concatenate([sampled["cv"].to_numpy(), unsampled["cv"].to_numpy()])
+        model_cv = np.abs(np.concatenate([sampled["cv"].to_numpy(), unsampled["cv"].to_numpy()]))
         ax.plot(np.arange(len(model_cv)), model_cv, "o", alpha=0.7, label="Model")
         if unsampled.height:
             ax.axvline(n - 0.5, color="grey", linestyle=":")
@@ -152,7 +152,7 @@ class ResultsPlots:
         labels: list[str] | None = None,
         ax=None,
     ):
-        """This fit against others on their common areas: CVs by area, or estimates."""
+        """This fit against others on their common areas: absolute CVs by area, or estimates."""
         _choose(what, {"cv": None, "pred": None}, "what")
         fits = [self._res, *others]
         labels = labels or [r.model_type for r in fits]
@@ -179,9 +179,9 @@ class ResultsPlots:
                 ["in_sample", "direct_cv"], descending=[True, False], nulls_last=True
             )
             x = np.arange(joined.height)
-            ax.plot(x, joined["cv"].to_numpy(), "o", alpha=0.7, label=labels[0])
+            ax.plot(x, joined["cv"].abs().to_numpy(), "o", alpha=0.7, label=labels[0])
             for i in range(1, len(fits)):
-                ax.plot(x, joined[f"cv_{i}"].to_numpy(), "o", alpha=0.7, label=labels[i])
+                ax.plot(x, joined[f"cv_{i}"].abs().to_numpy(), "o", alpha=0.7, label=labels[i])
             ax.set_xlabel("Areas, by direct CV (unsampled last)")
             ax.set_ylabel("CV")
         else:

@@ -130,6 +130,17 @@ def test_cv_orders_by_direct_cv_with_unsampled_last(res, table):
     assert len(model) == table.height
 
 
+def test_cv_plots_are_absolute(smp, pop, res):
+    losses = smp.filter(~pl.col("Domain").is_in(UNSAMPLED)).with_columns(-pl.col("Mean"))
+    neg = AreaLevel(losses).fh(pop_data=pop, **MODEL)
+    assert max(p.pred for p in neg.prediction) < 0
+    for i in range(2):
+        np.testing.assert_allclose(_points(neg.plots.cv(), i)[1], _points(res.plots.cv(), i)[1])
+    ax = neg.plots.compare(res)
+    np.testing.assert_allclose(_points(ax, 0)[1], _points(ax, 1)[1])
+    assert _points(ax, 0)[1].min() > 0
+
+
 def test_cooks(res, table):
     ax = res.plots.cooks()
     s = _sampled(table)

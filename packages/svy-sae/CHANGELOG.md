@@ -95,6 +95,16 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   `compare()` gives null for `mean_cv`, `max_cv` and `n_cv_above`. Code that does
   arithmetic on these fields after `n_reps=0` needs to handle `None`. Estimates are
   unchanged.
+- **CVs of negative and zero estimates are right.** `eblup` and `ebp` gave a CV of 0,
+  as if the estimate had no error, to every estimate at or below zero, and `compare()`
+  averaged those zeros into `mean_cv`. A negative estimate now has a negative CV, as in
+  `fh`. An estimate of exactly 0, such as a poverty headcount, has no CV: `cv` is `None`
+  in `prediction` and null in `to_polars("predictions")`, in `fh` too, and `compare()`
+  leaves it out of `mean_cv`, `max_cv` and `n_cv_above`.
+- **The CV findings and plots of `fh` handle negative and zero estimates.**
+  `SAE_HIGH_CV` and `SAE_NO_CV_GAIN` never named an area with a negative estimate, and
+  `findings()` and `compare()` raised a `TypeError` when a sampled area was estimated at
+  exactly 0. `plots.cv` and `plots.compare` now draw absolute CVs, as the direct CVs are.
 - **The MSE of `ebp` under `transformation="boxcox"` includes the uncertainty in lambda**:
   each bootstrap replicate re-estimates it, where it was taken as known. The MSE of bounded
   indicators usually rises by up to 4%, more with few small areas (15% for a poverty gap

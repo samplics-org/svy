@@ -649,7 +649,7 @@ class UnitLevel:
                     indicator="Mean",
                     pred=val,
                     mse=m,
-                    cv=float(np.sqrt(m) / val) if val > 0 else 0.0,
+                    cv=float(np.sqrt(m) / val) if val != 0 else None,
                     lci=float(val - 1.96 * np.sqrt(m)),
                     uci=float(val + 1.96 * np.sqrt(m)),
                     in_sample=bool(n_i[i] > 0),
@@ -1335,7 +1335,7 @@ class UnitLevel:
                     if name in mse_results:
                         mse_val = float(mse_results[name][i])
                         rmse = np.sqrt(mse_val)
-                        cv = float(rmse / val) if val > 0 else 0.0
+                        cv = float(rmse / val) if val != 0 else None
                         lci, uci = float(val - 1.96 * rmse), float(val + 1.96 * rmse)
                     predictions.append(
                         SAEPred(
