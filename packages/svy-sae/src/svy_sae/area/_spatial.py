@@ -239,7 +239,7 @@ def fit(
                 else "Check the proximity, or compare with random=Independent().",
             )
 
-    # The fit is in (log sigma_u, atanh rho): d sigma_u^2 = 2 sigma_u^2, d rho = 1 - rho^2.
+    # Of (log sigma_u, rho): d sigma_u^2 = 2 sigma_u^2.
     cov = fit_s["cov_params"]
     components = [
         VarianceComponent(
@@ -252,7 +252,7 @@ def fit(
             name="rho_spatial",
             kind="correlation",
             est=rho,
-            se=float((1 - rho**2) * np.sqrt(cov[1, 1])) if cov[1, 1] > 0 else None,
+            se=float(np.sqrt(cov[1, 1])) if cov[1, 1] > 0 else None,
         ),
     ]
 

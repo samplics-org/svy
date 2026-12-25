@@ -1,6 +1,6 @@
-"""Fay-Herriot with SAR area effects: V = sigma_u^2 [(I - rho W)'(I - rho W)]^-1 + diag(D).
+"""Fay-Herriot with SAR area effects: V = G + diag(D), G^-1 = (I - rho W)'(I - rho W) / sigma_u^2.
 
-- V is never formed: V^-1 by Woodbury through M = (I - rho W)'(I - rho W) / sigma_u^2 + D^-1.
+- V is never formed: V^-1 = D^-1 M^-1 G^-1 with M = G^-1 + D^-1.
 - log|I - rho W| from the eigenvalues of W (Ord 1975), which are complex when W is not.
 """
 
@@ -32,23 +32,26 @@ def _bucket(m: int) -> int:
     return -(-m // _AREA_STEP) * _AREA_STEP
 
 
+#: |rho| stays this far below 1, where a row-standardized W makes I - rho W singular. Closer,
+#: it has too few correct digits left; the MSE is off by about this much.
+_RHO_GAP = 1e-5
+
+
+def _components(params):
+    """sigma_u^2 and rho."""
+    return jnp.exp(2 * params[0]), (1 - _RHO_GAP) * jnp.tanh(params[1])
+
+
 def _factor(params, D, WW, S):
-    """Cholesky of M; (I - rho W)'(I - rho W) = I - rho (W + W') + rho^2 W'W."""
-    sigma_u2, rho = jnp.exp(2 * params[0]), jnp.tanh(params[1])
-    inv_s2 = 1.0 / sigma_u2
+    """G^-1 and the Cholesky of M; (I - rho W)'(I - rho W) = I - rho (W + W') + rho^2 W'W."""
+    sigma_u2, rho = _components(params)
     idx = jnp.arange(D.shape[0])
-    M = (rho**2 * WW - rho * S) * inv_s2
-    M = M.at[idx, idx].add(inv_s2 + 1.0 / D)
-    return jnp.linalg.cholesky(M)
-
-
-def _vi(L, D, Z):
-    DZ = Z / D[:, None]
-    return DZ - jsl.cho_solve((L, True), DZ) / D[:, None]
+    G_inv = (rho**2 * WW - rho * S).at[idx, idx].add(1.0) / sigma_u2
+    return G_inv, jnp.linalg.cholesky(G_inv.at[idx, idx].add(1.0 / D))
 
 
 def _log_det_V(params, L, D, lam_re, lam_im, w):
-    sigma_u2, rho = jnp.exp(2 * params[0]), jnp.tanh(params[1])
+    sigma_u2, rho = _components(params)
     log_det_B = 0.5 * jnp.sum(jnp.log((1 - rho * lam_re) ** 2 + (rho * lam_im) ** 2))
     log_det = (
         jnp.sum(jnp.log(D))
@@ -62,8 +65,9 @@ def _log_det_V(params, L, D, lam_re, lam_im, w):
 
 def _solve(params, X, y, D, WW, S, cmask):
     """GLS pieces; padded areas carry X = 0 and y = 0, so they add nothing."""
-    L = _factor(params, D, WW, S)
-    Vi_Xy = _vi(L, D, jnp.column_stack([X, y]))
+    G_inv, L = _factor(params, D, WW, S)
+    # Not D^-1 - D^-1 M^-1 D^-1, which cancels along the intercept as rho -> 1.
+    Vi_Xy = jsl.cho_solve((L, True), G_inv @ jnp.column_stack([X, y])) / D[:, None]
     Vi_X, Vi_y = Vi_Xy[:, :-1], Vi_Xy[:, -1]
     XtViX = X.T @ Vi_X + jnp.diag(jnp.where(cmask, 0.0, 1.0))
     L_x = jnp.linalg.cholesky(XtViX)
@@ -84,7 +88,7 @@ def _loss(params, X, y, D, WW, S, lam_re, lam_im, w, cmask, reml):
 
 def _posterior_var(params, D, WW, S):
     """Var(theta | y) per area: M is the precision of the area effects given y."""
-    L = _factor(params, D, WW, S)
+    _, L = _factor(params, D, WW, S)
     return jnp.diag(jsl.cho_solve((L, True), jnp.eye(D.shape[0])))
 
 
@@ -119,7 +123,7 @@ def _fit_jit(X, y, D, WW, S, lam_re, lam_im, w, cmask, tol, max_iter, reml):
     structure = (D, WW, S, lam_re, lam_im, w, cmask)
     x, converged = _fit_core(X, y, *structure, tol, max_iter, reml)
     beta, beta_cov, pred = _gls(x, X, y, D, WW, S, cmask)
-    # Covariance of (log sigma_u, atanh rho) from the observed information.
+    # Covariance of (log sigma_u, atanh(rho / (1 - gap))) from the observed information.
     cov_params = jnp.linalg.inv(hessian(_loss)(x, X, y, *structure, reml))
     pred_var = _posterior_var(x, D, WW, S)
     ml_loglik = -_loss(x, X, y, *structure, False)
@@ -167,12 +171,14 @@ def fit_sar(X, y, D, W, method="REML", tol=1e-5, max_iter=100, prepared_W=None):
     x, converged, beta, beta_cov, pred, pred_var, cov_params, ml_loglik = _fit_jit(
         **arrs, tol=tol, max_iter=max_iter, reml=method.upper() == "REML"
     )
+    sigma_u2, rho = _components(x)
+    to_rho = np.array([1.0, (1 - _RHO_GAP) * (1 - np.tanh(x[1]) ** 2)])
     return dict(
         converged=bool(converged),
-        sigma_u2=float(np.exp(2 * x[0])),
-        rho=float(np.tanh(x[1])),
+        sigma_u2=float(sigma_u2),
+        rho=float(rho),
         params=np.asarray(x),
-        cov_params=np.asarray(cov_params),
+        cov_params=np.asarray(cov_params) * np.outer(to_rho, to_rho),  # of (log sigma_u, rho)
         beta=np.asarray(beta)[:p],
         beta_cov=np.asarray(beta_cov)[:p, :p],
         pred=np.asarray(pred)[:m],
@@ -230,10 +236,6 @@ def mse_sar(X, D, W, sigma_u2, rho, method="REML"):
     return mse, info_inv[1, 1]
 
 
-#: Closer to 1, I - rho W has too few correct digits left; the MSE is off by about this much.
-_RHO_GAP = 1e-5
-
-
 def mse_sar_at_limits(X, D, W, sigma_u2, rho):
     """MSE of the spatial EBLUP that stays finite as sigma_u^2 -> 0 and |rho| -> 1.
 
@@ -282,9 +284,8 @@ def _refit(y, data, options):
     beta, _, pred = _gls(x, X, y, D, WW, S, cmask)
     s2 = None if options.kind == "none" else _posterior_var(x, D, WW, S)
     # Dropped by the compiler unless a second level uses it.
-    rho = jnp.clip(jnp.tanh(x[1]), -1 + _RHO_GAP, 1 - _RHO_GAP)
-    B_inv = jnp.linalg.inv(jnp.eye(D.shape[0]) - rho * data["W"])
-    refitted = beta, jnp.exp(2 * x[0]), B_inv
+    sigma_u2, rho = _components(x)
+    refitted = beta, sigma_u2, jnp.linalg.inv(jnp.eye(D.shape[0]) - rho * data["W"])
     return reported_estimate(pred, s2, y, data, options), converged, refitted
 
 
