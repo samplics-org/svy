@@ -4,6 +4,7 @@ use crate::errors::to_py_err;
 use crate::estimation::into_contiguous;
 use pyo3::prelude::*;
 use pyo3_polars::PyDataFrame;
+use rayon::prelude::*;
 use svy_core::estimation::association::AssocKind;
 use svy_core::estimation::error::EstimationError;
 use svy_core::estimation::replication::VarianceCenter;
@@ -512,4 +513,393 @@ pub(crate) fn replicate_median(
         .drop_in_place("prob")
         .map_err(|e| to_py_err(&EstimationError::from(e)))?;
     Ok(PyDataFrame(result))
+}
+
+// ============================================================================
+// Parallel multi-imputation batch wrappers
+// ============================================================================
+
+type RepBatchItem = (PyDataFrame, Option<Vec<f64>>);
+
+#[pyfunction]
+#[pyo3(signature = (data, value_cols, weight_col, rep_weight_cols, rep_coefs, center="rep_mean", degrees_of_freedom=None, by_col=None, domain_mask_col=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replicate_mean_batch(
+    py: Python,
+    data: PyDataFrame,
+    value_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    domain_mask_col: Option<String>,
+) -> PyResult<Vec<RepBatchItem>> {
+    let df = into_contiguous(data);
+    let n_reps = rep_weight_cols.len();
+    let variance_center = parse_variance_center(center)?;
+    if rep_coefs.len() != n_reps {
+        return Err(to_py_err(&EstimationError::RepCoefsLength {
+            got: rep_coefs.len(),
+            expected: n_reps,
+        }));
+    }
+    let df_val = degrees_of_freedom.unwrap_or(n_reps.saturating_sub(1) as f64);
+    let out = py
+        .detach(|| {
+            value_cols
+                .par_iter()
+                .map(|col| match by_col.as_deref() {
+                    None => compute_replicate_mean_ungrouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        domain_mask_col.as_deref(),
+                        None,
+                    )
+                    .map(|frame| (frame, None)),
+                    Some(by) => compute_replicate_mean_grouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        by,
+                        None,
+                    )
+                    .map(|(frame, cov)| (frame, Some(cov))),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| to_py_err(&e))?;
+    Ok(out.into_iter().map(|(f, c)| (PyDataFrame(f), c)).collect())
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, value_cols, weight_col, rep_weight_cols, rep_coefs, center="rep_mean", degrees_of_freedom=None, by_col=None, domain_mask_col=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replicate_total_batch(
+    py: Python,
+    data: PyDataFrame,
+    value_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    domain_mask_col: Option<String>,
+) -> PyResult<Vec<RepBatchItem>> {
+    let df = into_contiguous(data);
+    let n_reps = rep_weight_cols.len();
+    let variance_center = parse_variance_center(center)?;
+    if rep_coefs.len() != n_reps {
+        return Err(to_py_err(&EstimationError::RepCoefsLength {
+            got: rep_coefs.len(),
+            expected: n_reps,
+        }));
+    }
+    let df_val = degrees_of_freedom.unwrap_or(n_reps.saturating_sub(1) as f64);
+    let out = py
+        .detach(|| {
+            value_cols
+                .par_iter()
+                .map(|col| match by_col.as_deref() {
+                    None => compute_replicate_total_ungrouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        domain_mask_col.as_deref(),
+                        None,
+                    )
+                    .map(|frame| (frame, None)),
+                    Some(by) => compute_replicate_total_grouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        by,
+                        None,
+                    )
+                    .map(|(frame, cov)| (frame, Some(cov))),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| to_py_err(&e))?;
+    Ok(out.into_iter().map(|(f, c)| (PyDataFrame(f), c)).collect())
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, numerator_cols, denominator_cols, weight_col, rep_weight_cols, rep_coefs, center="rep_mean", degrees_of_freedom=None, by_col=None, domain_mask_col=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replicate_ratio_batch(
+    py: Python,
+    data: PyDataFrame,
+    numerator_cols: Vec<String>,
+    denominator_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    domain_mask_col: Option<String>,
+) -> PyResult<Vec<RepBatchItem>> {
+    if numerator_cols.len() != denominator_cols.len() {
+        return Err(to_py_err(&EstimationError::PairLengths {
+            y: numerator_cols.len(),
+            x: denominator_cols.len(),
+        }));
+    }
+    let df = into_contiguous(data);
+    let n_reps = rep_weight_cols.len();
+    let variance_center = parse_variance_center(center)?;
+    if rep_coefs.len() != n_reps {
+        return Err(to_py_err(&EstimationError::RepCoefsLength {
+            got: rep_coefs.len(),
+            expected: n_reps,
+        }));
+    }
+    let df_val = degrees_of_freedom.unwrap_or(n_reps.saturating_sub(1) as f64);
+    let out = py
+        .detach(|| {
+            numerator_cols
+                .par_iter()
+                .zip(denominator_cols.par_iter())
+                .map(|(num, den)| match by_col.as_deref() {
+                    None => compute_replicate_ratio_ungrouped(
+                        &df,
+                        num,
+                        den,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        domain_mask_col.as_deref(),
+                        None,
+                    )
+                    .map(|frame| (frame, None)),
+                    Some(by) => compute_replicate_ratio_grouped(
+                        &df,
+                        num,
+                        den,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        by,
+                        None,
+                    )
+                    .map(|(frame, cov)| (frame, Some(cov))),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| to_py_err(&e))?;
+    Ok(out.into_iter().map(|(f, c)| (PyDataFrame(f), c)).collect())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn replicate_levels_batch(
+    py: Python,
+    data: PyDataFrame,
+    value_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    domain_mask_col: Option<String>,
+    normalize: bool,
+) -> PyResult<Vec<RepBatchItem>> {
+    let df = into_contiguous(data);
+    let n_reps = rep_weight_cols.len();
+    let variance_center = parse_variance_center(center)?;
+    if rep_coefs.len() != n_reps {
+        return Err(to_py_err(&EstimationError::RepCoefsLength {
+            got: rep_coefs.len(),
+            expected: n_reps,
+        }));
+    }
+    let df_val = degrees_of_freedom.unwrap_or(n_reps.saturating_sub(1) as f64);
+    let out = py
+        .detach(|| {
+            value_cols
+                .par_iter()
+                .map(|col| match by_col.as_deref() {
+                    None => compute_replicate_prop_ungrouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        domain_mask_col.as_deref(),
+                        normalize,
+                        None,
+                    ),
+                    Some(by) => compute_replicate_prop_grouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        by,
+                        normalize,
+                        None,
+                    ),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| to_py_err(&e))?;
+    Ok(out
+        .into_iter()
+        .map(|(f, c)| (PyDataFrame(f), Some(c)))
+        .collect())
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, value_cols, weight_col, rep_weight_cols, rep_coefs, center="rep_mean", degrees_of_freedom=None, by_col=None, domain_mask_col=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replicate_prop_batch(
+    py: Python,
+    data: PyDataFrame,
+    value_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    domain_mask_col: Option<String>,
+) -> PyResult<Vec<RepBatchItem>> {
+    replicate_levels_batch(
+        py,
+        data,
+        value_cols,
+        weight_col,
+        rep_weight_cols,
+        rep_coefs,
+        center,
+        degrees_of_freedom,
+        by_col,
+        domain_mask_col,
+        true,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, value_cols, weight_col, rep_weight_cols, rep_coefs, center="rep_mean", degrees_of_freedom=None, by_col=None, domain_mask_col=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replicate_factor_total_batch(
+    py: Python,
+    data: PyDataFrame,
+    value_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    domain_mask_col: Option<String>,
+) -> PyResult<Vec<RepBatchItem>> {
+    replicate_levels_batch(
+        py,
+        data,
+        value_cols,
+        weight_col,
+        rep_weight_cols,
+        rep_coefs,
+        center,
+        degrees_of_freedom,
+        by_col,
+        domain_mask_col,
+        false,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, value_cols, weight_col, rep_weight_cols, rep_coefs, probs, center="rep_mean", degrees_of_freedom=None, by_col=None, quantile_method=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replicate_quantile_batch(
+    py: Python,
+    data: PyDataFrame,
+    value_cols: Vec<String>,
+    weight_col: String,
+    rep_weight_cols: Vec<String>,
+    rep_coefs: Vec<f64>,
+    probs: Vec<f64>,
+    center: &str,
+    degrees_of_freedom: Option<f64>,
+    by_col: Option<String>,
+    quantile_method: Option<String>,
+) -> PyResult<Vec<PyDataFrame>> {
+    let df = into_contiguous(data);
+    let n_reps = rep_weight_cols.len();
+    let variance_center = parse_variance_center(center)?;
+    if rep_coefs.len() != n_reps {
+        return Err(to_py_err(&EstimationError::RepCoefsLength {
+            got: rep_coefs.len(),
+            expected: n_reps,
+        }));
+    }
+    let q_method = quantile_method
+        .as_deref()
+        .map(SvyQuantileMethod::parse)
+        .transpose()
+        .map_err(|e| to_py_err(&e))?
+        .unwrap_or(SvyQuantileMethod::Higher);
+    let df_val = degrees_of_freedom.unwrap_or(n_reps.saturating_sub(1) as f64);
+    let out = py
+        .detach(|| {
+            value_cols
+                .par_iter()
+                .map(|col| match by_col.as_deref() {
+                    None => compute_replicate_quantile_ungrouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        &probs,
+                        q_method,
+                    ),
+                    Some(by) => compute_replicate_quantile_grouped(
+                        &df,
+                        col,
+                        &weight_col,
+                        &rep_weight_cols,
+                        &rep_coefs,
+                        variance_center,
+                        df_val,
+                        by,
+                        &probs,
+                        q_method,
+                    ),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| to_py_err(&e))?;
+    Ok(out.into_iter().map(PyDataFrame).collect())
 }

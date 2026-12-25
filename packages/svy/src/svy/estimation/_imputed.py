@@ -97,15 +97,15 @@ def _estimate_batched(
     used: Sequence[Imputed],
     held: Held,
 ) -> list[Any] | None:
-    """Run all M imputations in one parallel Rust ``taylor_*_batch`` call when eligible."""
+    """Run all M imputations in one parallel Rust Taylor or replicate batch call when eligible."""
     name = fn.__name__
     sample = est._sample
-    if (
-        name not in ("mean", "total", "ratio", "prop", "median", "quantile")
-        or given.get("drop_nulls")
-        or est._resolve_method(given.get("method", "taylor")) is not None
-        or est._scale_singletons_active()
+    if name not in ("mean", "total", "ratio", "prop", "median", "quantile") or given.get(
+        "drop_nulls"
     ):
+        return None
+    rep_method = est._resolve_method(given.get("method", "taylor"))
+    if rep_method is None and est._scale_singletons_active():
         return None
 
     y_arg = given.get("y")
@@ -152,6 +152,9 @@ def _estimate_batched(
     view_est = view.estimation
 
     extra_cols = [c for c in all_cols if c not in (y_arg, x_arg)]
+    use_domain_mask = (
+        rep_method is not None and by_arg is None and name not in ("median", "quantile")
+    )
     prep = prepare_data(
         view,
         y=y_arg,
@@ -163,7 +166,134 @@ def _estimate_batched(
         cast_y_float=not is_levels,
         factor_y=is_levels,
         select_columns=True,
+        domain_mask_for_replication=use_domain_mask,
     )
+    wc = format_where_clause(where_arg) if where_arg is not None else None
+
+    if rep_method is not None:
+        from svy.estimation.replication import _get_rep_params
+
+        rep_weight_cols, df_val, rep_coefs = _get_rep_params(view_est, prep)
+        df = view_est._ensure_float64(prep.df, rep_weight_cols)
+        if is_levels:
+            if name == "prop":
+                for c in ys:
+                    df = view_est._coerce_y_for_prop(df, c)
+                    if df.schema[c] == pl.Boolean or isinstance(df.schema[c], pl.Enum):
+                        df = df.with_columns(pl.col(c).cast(pl.String))
+            else:
+                df = df.with_columns([pl.col(c).cast(pl.String) for c in ys])
+        else:
+            df = view_est._ensure_float64(df, all_cols)
+
+        rep_common = dict(
+            weight_col=prep.weight_col,
+            rep_weight_cols=rep_weight_cols,
+            rep_coefs=rep_coefs,
+            center=rep_method.variance_center,
+            degrees_of_freedom=df_val,
+            by_col=prep.by_col,
+        )
+        if name in ("median", "quantile"):
+            q_rule = given.get("quantile_rule", QuantileMethod.HIGHER)
+            q_rule_str = q_rule.value if hasattr(q_rule, "value") else str(q_rule).lower()
+            if name == "median":
+                probs, scalar = [0.5], True
+            else:
+                probs, scalar = view_est._normalize_probs(given.get("p", (0.25, 0.50, 0.75)))
+            raw_rq = rs.replicate_quantile_batch(
+                df, ys, probs=probs, quantile_method=q_rule_str, **rep_common
+            )
+            runs_r: list[Any] = []
+            for result_df in raw_rq:
+                if name == "median":
+                    sub = result_df.drop("prob")
+                    est_list = view_est._replicate_median_result_to_param_est(
+                        sub, y_arg, alpha, prep.by_col
+                    )
+                    built = view_est._build_estimate_result_light(
+                        est_list,
+                        np.diag(sub["var"].to_numpy()),
+                        PopParam.MEDIAN,
+                        alpha,
+                        prep.by_cols,
+                        as_factor=False,
+                        method=rep_method,
+                        quantile_rule=q_rule,
+                    )
+                    if wc is not None:
+                        built.where = wc
+                    runs_r.append(built)
+                else:
+                    per_p_r: list[Estimate] = []
+                    for p_val in probs:
+                        sub = result_df.filter(pl.col("prob") == p_val)
+                        est_list = view_est._replicate_quantile_result_to_param_est(
+                            sub, y_arg, alpha, prep.by_col
+                        )
+                        built = view_est._build_estimate_result_light(
+                            est_list,
+                            np.diag(sub["var"].to_numpy()),
+                            PopParam.QUANTILE,
+                            alpha,
+                            prep.by_cols,
+                            as_factor=False,
+                            method=rep_method,
+                            quantile_rule=q_rule,
+                        )
+                        if wc is not None:
+                            built.where = wc
+                        per_p_r.append(built)
+                    runs_r.append(per_p_r[0] if scalar else ResultList(per_p_r))
+            return runs_r
+
+        rep_common["domain_mask_col"] = prep.domain_mask_col
+        if name == "mean":
+            raw_r = rs.replicate_mean_batch(df, ys, **rep_common)
+            param = PopParam.MEAN
+        elif name == "total" and as_factor:
+            raw_r = rs.replicate_factor_total_batch(df, ys, **rep_common)
+            param = PopParam.TOTAL
+        elif name == "total":
+            raw_r = rs.replicate_total_batch(df, ys, **rep_common)
+            param = PopParam.TOTAL
+        elif name == "ratio":
+            raw_r = rs.replicate_ratio_batch(df, ys, xs, **rep_common)
+            param = PopParam.RATIO
+        else:
+            raw_r = rs.replicate_prop_batch(df, ys, **rep_common)
+            param = PopParam.PROP
+
+        results_r: list[Estimate] = []
+        for result_df, cov_flat in raw_r:
+            est_list = view_est._polars_result_to_param_est(
+                result_df,
+                y_arg,
+                param,
+                alpha,
+                False,
+                prep.by_col,
+                is_levels,
+                x_name=x_arg,
+                ci_method=ci_method,
+            )
+            built = view_est._build_estimate_result_light(
+                est_list,
+                view_est._cov_from_kernel(result_df, cov_flat),
+                param,
+                alpha,
+                prep.by_cols,
+                as_factor=is_levels,
+                method=rep_method,
+                design_df=df_val,
+                cov_filled=cov_flat is not None,
+                ci_method=ci_method if name == "prop" else None,
+            )
+            if wc is not None:
+                built.where = wc
+            results_r.append(built)
+        return results_r
+
     pop_size = getattr(view._design, "pop_size", None)
     df, fpc_col, fpc_ssu_col = (
         view_est._compute_fpc_columns(
@@ -190,7 +320,6 @@ def _estimate_batched(
         domain_rows_col=prep.domain_col,
         **calib_kwargs(view, df),
     )
-    wc = format_where_clause(where_arg) if where_arg is not None else None
     design_df_grouped = view_est._design_df_from_prep(prep) if prep.by_col is not None else None
 
     if name in ("median", "quantile"):

@@ -581,6 +581,187 @@ pub(crate) fn fit_glm_rs(
         .collect())
 }
 
+type GlmBatchItem = (GlmTuple, Option<Vec<RepFit>>);
+
+/// Fit M multiple-imputation GLMs (and optional replicate refits) in parallel on one shared frame.
+#[pyfunction]
+#[pyo3(signature = (
+    y_names,
+    x_names_per_imp,
+    weight_name,
+    data,
+    stratum_name=None,
+    psu_name=None,
+    fpc_name=None,
+    offset_names=None,
+    where_col=None,
+    rep_weight_names=None,
+    family="gaussian".to_string(),
+    link="identity".to_string(),
+    theta=None,
+    tol=1e-8,
+    max_iter=100,
+    calib_kind=None,
+    calib_cells=None,
+    calib_aux=None,
+    calib_prev_wgt=None,
+    calib_pins_total=None,
+    calib_new_wgt=None,
+    singleton_method=None,
+))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fit_glm_batch_rs(
+    py: Python,
+    y_names: Vec<String>,
+    x_names_per_imp: Vec<Vec<String>>,
+    weight_name: String,
+    data: PyDataFrame,
+    stratum_name: Option<String>,
+    psu_name: Option<String>,
+    fpc_name: Option<String>,
+    offset_names: Option<Vec<String>>,
+    where_col: Option<String>,
+    rep_weight_names: Option<Vec<String>>,
+    family: String,
+    link: String,
+    theta: Option<f64>,
+    tol: f64,
+    max_iter: usize,
+    calib_kind: Option<String>,
+    calib_cells: Option<Vec<String>>,
+    calib_aux: Option<Vec<String>>,
+    calib_prev_wgt: Option<String>,
+    calib_pins_total: Option<bool>,
+    calib_new_wgt: Option<String>,
+    singleton_method: Option<String>,
+) -> PyResult<Vec<GlmBatchItem>> {
+    let m = y_names.len();
+    if x_names_per_imp.len() != m {
+        return Err(to_py_err(&RegressionError::DimensionMismatch {
+            what: "x_names_per_imp",
+            expected: m,
+            got: x_names_per_imp.len(),
+        }));
+    }
+    if let Some(ref offs) = offset_names
+        && offs.len() != m
+    {
+        return Err(to_py_err(&RegressionError::DimensionMismatch {
+            what: "offset_names",
+            expected: m,
+            got: offs.len(),
+        }));
+    }
+    let singleton = SingletonRule::parse(singleton_method.as_deref()).map_err(|e| to_py_err(&e))?;
+    let df = into_contiguous(data);
+    let weights = column_to_series(&df, &weight_name)?;
+    let stratum = optional_column_to_series(&df, &stratum_name)?;
+    let psu = optional_column_to_series(&df, &psu_name)?;
+    let fpc = optional_column_to_series(&df, &fpc_name)?;
+    let reps = match rep_weight_names {
+        Some(names) if !names.is_empty() => Some(
+            names
+                .iter()
+                .map(|n| column_to_series(&df, n))
+                .collect::<PyResult<Vec<_>>>()?,
+        ),
+        _ => None,
+    };
+    let mask: Option<Vec<bool>> = match where_col {
+        Some(name) => {
+            let cast = column_to_series(&df, &name)?
+                .cast(&DataType::Boolean)
+                .map_err(|e| to_py_err(&RegressionError::InputColumn(e)))?;
+            let ca = cast
+                .bool()
+                .map_err(|e| to_py_err(&RegressionError::InputColumn(e)))?;
+            Some(ca.iter().map(|v| v.unwrap_or(false)).collect())
+        }
+        None => None,
+    };
+    let calib = make_calib(
+        &df,
+        &weight_name,
+        calib_kind,
+        calib_cells,
+        calib_aux,
+        calib_prev_wgt,
+        calib_pins_total,
+        calib_new_wgt,
+    )
+    .map_err(|e| to_py_err(&e))?;
+
+    let mut y_cols = Vec::with_capacity(m);
+    let mut x_sets = Vec::with_capacity(m);
+    let mut off_cols = Vec::with_capacity(m);
+    for i in 0..m {
+        y_cols.push(column_to_series(&df, &y_names[i])?);
+        let xs = x_names_per_imp[i]
+            .iter()
+            .map(|n| column_to_series(&df, n))
+            .collect::<PyResult<Vec<_>>>()?;
+        x_sets.push(xs);
+        off_cols.push(match &offset_names {
+            Some(offs) => Some(column_to_series(&df, &offs[i])?),
+            None => None,
+        });
+    }
+
+    let out = py
+        .detach(|| {
+            (0..m)
+                .into_par_iter()
+                .map(|i| {
+                    let chosen = fit_one(
+                        &y_cols[i],
+                        x_sets[i].clone(),
+                        &weights,
+                        stratum.as_ref(),
+                        psu.as_ref(),
+                        fpc.as_ref(),
+                        off_cols[i].as_ref(),
+                        mask.as_deref(),
+                        &family,
+                        &link,
+                        theta,
+                        tol,
+                        max_iter,
+                        calib.as_ref(),
+                        singleton,
+                    )?;
+                    let rep_fits = reps.as_ref().map(|rep_list| {
+                        fit_glm_reps(
+                            &y_cols[i],
+                            &x_sets[i],
+                            rep_list,
+                            stratum.as_ref(),
+                            psu.as_ref(),
+                            off_cols[i].as_ref(),
+                            mask.as_deref(),
+                            &family,
+                            &link,
+                            theta,
+                            tol,
+                            max_iter,
+                        )
+                    });
+                    Ok((chosen, rep_fits))
+                })
+                .collect::<Result<Vec<_>, RegressionError>>()
+        })
+        .map_err(|e| to_py_err(&e))?;
+
+    Ok(out
+        .into_iter()
+        .map(|(r, rf)| {
+            (
+                to_tuple(String::new(), r),
+                rf.map(|list| list.into_iter().map(rep_fit_tuple).collect()),
+            )
+        })
+        .collect())
+}
+
 /// Design covariance (`p x p`, row-major) of totals of already-weighted influence columns: R's `svyrecvar`.
 #[pyfunction]
 #[pyo3(signature = (data, value_cols, strata_col=None, psu_col=None, fpc_col=None))]

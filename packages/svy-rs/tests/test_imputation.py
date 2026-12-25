@@ -341,3 +341,113 @@ def test_fit_glm_reps_imputed_matches_per_replicate_fit():
     for r in range(2):
         assert frame_fits[r][2] is None
         assert frame_fits[r][0] == pytest.approx(fits[r][0], rel=1e-12)
+
+
+def test_parallel_mi_batch_kernels_match_single_calls():
+    rng = np.random.default_rng(7)
+    n = 120
+    df = pl.DataFrame(
+        {
+            "st": [str(i % 4) for i in range(n)],
+            "psu": [str(i % 12) for i in range(n)],
+            "by": [str(i % 2) for i in range(n)],
+            "g": ["A" if i % 2 == 0 else "B" for i in range(n)],
+            "c1": ["r0" if i % 3 == 0 else "r1" for i in range(n)],
+            "c2": ["r0" if (i + 1) % 3 == 0 else "r1" for i in range(n)],
+            "col": ["k0" if i % 2 == 0 else "k1" for i in range(n)],
+            "w": rng.uniform(0.5, 2.5, size=n),
+            "r1": rng.uniform(0.2, 3.0, size=n),
+            "r2": rng.uniform(0.2, 3.0, size=n),
+            "r3": rng.uniform(0.2, 3.0, size=n),
+            "r4": rng.uniform(0.2, 3.0, size=n),
+            "_intercept_": np.ones(n),
+            "x": rng.normal(5.0, 1.5, size=n),
+            "y1": rng.normal(10.0, 2.0, size=n),
+            "y2": rng.normal(12.0, 2.0, size=n),
+        }
+    )
+    rep_cols = ["r1", "r2", "r3", "r4"]
+    rep_coefs = [0.25] * 4
+
+    # Replicate estimation batch matches single calls.
+    for batch_fn, single_fn, cols_arg in [
+        (rs.replicate_mean_batch, rs.replicate_mean, ["y1", "y2"]),
+        (rs.replicate_total_batch, rs.replicate_total, ["y1", "y2"]),
+        (rs.replicate_prop_batch, rs.replicate_prop, ["c1", "c2"]),
+        (rs.replicate_factor_total_batch, rs.replicate_factor_total, ["c1", "c2"]),
+    ]:
+        batch = batch_fn(df, cols_arg, "w", rep_cols, rep_coefs, by_col="by")
+        for col, (frame, cov) in zip(cols_arg, batch, strict=True):
+            ref_frame, ref_cov = single_fn(df, col, "w", rep_cols, rep_coefs, by_col="by")
+            assert frame["est"].to_list() == pytest.approx(ref_frame["est"].to_list(), rel=1e-12)
+            assert cov == pytest.approx(ref_cov, rel=1e-12)
+
+    ratio_batch = rs.replicate_ratio_batch(
+        df, ["y1", "y2"], ["x", "x"], "w", rep_cols, rep_coefs, by_col="by"
+    )
+    for col, (frame, cov) in zip(["y1", "y2"], ratio_batch, strict=True):
+        ref_frame, ref_cov = rs.replicate_ratio(
+            df, col, "x", "w", rep_cols, rep_coefs, by_col="by"
+        )
+        assert frame["est"].to_list() == pytest.approx(ref_frame["est"].to_list(), rel=1e-12)
+        assert cov == pytest.approx(ref_cov, rel=1e-12)
+
+    q_batch = rs.replicate_quantile_batch(
+        df, ["y1", "y2"], "w", rep_cols, rep_coefs, [0.25, 0.75], by_col="by"
+    )
+    for col, frame in zip(["y1", "y2"], q_batch, strict=True):
+        ref_frame = rs.replicate_quantile(
+            df, col, "w", rep_cols, rep_coefs, [0.25, 0.75], by_col="by"
+        )
+        assert frame["est"].to_list() == pytest.approx(ref_frame["est"].to_list(), rel=1e-12)
+        assert frame["var"].to_list() == pytest.approx(ref_frame["var"].to_list(), rel=1e-12)
+
+    # GLM batch matches single calls (Taylor + replication).
+    glm_batch = rs.fit_glm_batch_rs(
+        ["y1", "y2"],
+        [["_intercept_", "x"], ["_intercept_", "x"]],
+        "w",
+        df,
+        stratum_name="st",
+        psu_name="psu",
+        rep_weight_names=rep_cols,
+    )
+    for col, (chosen, rep_fits) in zip(["y1", "y2"], glm_batch, strict=True):
+        ref = rs.fit_glm_rs(col, ["_intercept_", "x"], "w", "st", "psu", data=df)[0]
+        assert chosen[1] == pytest.approx(ref[1], rel=1e-12)
+        assert chosen[2] == pytest.approx(ref[2], rel=1e-12)
+        assert rep_fits is not None and len(rep_fits) == 4
+
+    # Categorical batch matches single calls.
+    tab_batch = rs.tabulate_batch_rs(
+        df,
+        ["c1", "c2"],
+        "w",
+        colvar_cols=["col", "col"],
+        strata_col="st",
+        psu_col="psu",
+        return_cov=True,
+    )
+    for col, (pair, err) in zip(["c1", "c2"], tab_batch, strict=True):
+        assert err is None and pair is not None
+        ref_c, ref_s = rs.tabulate_rs(
+            df, col, "w", colvar_col="col", strata_col="st", psu_col="psu", return_cov=True
+        )
+        assert pair[0]["est"].to_list() == pytest.approx(ref_c["est"].to_list(), rel=1e-12)
+        assert pair[1]["value"].to_list() == pytest.approx(ref_s["value"].to_list(), rel=1e-12)
+
+    tt_batch = rs.ttest_batch_rs(
+        df, ["y1", "y2"], "w", group_cols=["g", "g"], strata_col="st", psu_col="psu"
+    )
+    for col, (frame, err) in zip(["y1", "y2"], tt_batch, strict=True):
+        assert err is None and frame is not None
+        ref_t = rs.ttest_rs(df, col, "w", group_col="g", strata_col="st", psu_col="psu")
+        assert frame["diff"].to_list() == pytest.approx(ref_t["diff"].to_list(), rel=1e-12)
+
+    rt_batch = rs.ranktest_batch_rs(
+        df, ["y1", "y2"], ["g", "g"], "w", strata_col="st", psu_col="psu", return_cov=True
+    )
+    for col, (frame, err) in zip(["y1", "y2"], rt_batch, strict=True):
+        assert err is None and frame is not None
+        ref_r = rs.ranktest_rs(df, col, "g", "w", strata_col="st", psu_col="psu", return_cov=True)
+        assert frame["delta"].to_list() == pytest.approx(ref_r["delta"].to_list(), rel=1e-12)
