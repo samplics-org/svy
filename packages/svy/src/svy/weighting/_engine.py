@@ -28,7 +28,9 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 import numpy as np
 import polars as pl
 
-from svy.core.terms import Ord
+from svy.core.data_prep import extract_where_cols
+from svy.core.imputed import refuse_imputed
+from svy.core.terms import Cat, Cross, Ord
 from svy.errors import Code, WeightingError, WeightingWarning
 from svy.errors._findings import Severity
 from svy.utils.where import _compile_where
@@ -276,6 +278,79 @@ def record_null_rows(
                 "these rows, or leave them out with where= to make the choice explicit."
             ),
             extra={"n_rows": n, "wgt_name": wgt_name, **(extra or {})},
+        )
+    )
+
+
+def _extract_col_names(spec: Any) -> list[str]:
+    """Column names referenced by a column name, term, or sequence of them."""
+    if spec is None:
+        return []
+    if isinstance(spec, str):
+        return [spec]
+    if isinstance(spec, (Cat, Ord)):
+        return [spec.name]
+    if isinstance(spec, Cross):
+        return _extract_col_names(spec.left) + _extract_col_names(spec.right)
+    if isinstance(spec, Sequence) and not isinstance(spec, (bytes, bytearray)):
+        out: list[str] = []
+        for item in spec:
+            out.extend(_extract_col_names(item))
+        return out
+    return []
+
+
+def collect_weighting_cols(*specs: Any, where: Any = None) -> list[str]:
+    """Deduplicated column names referenced across weighting arguments and ``where``."""
+    cols: list[str] = []
+    for spec in specs:
+        cols.extend(_extract_col_names(spec))
+    if where is not None:
+        cols.extend(extract_where_cols(where))
+    return list(dict.fromkeys(cols))
+
+
+def check_imputed_auxiliaries(sample: Any, cols: Sequence[str], *, where: str) -> None:
+    """Refuse recorded imputed variable names passed directly as weighting auxiliaries."""
+    if not sample._imputation or not cols:
+        return
+    refuse_imputed(sample, cols, where=where)
+
+
+def record_imputed_auxiliaries(
+    sample: Any,
+    cols: Sequence[str],
+    *,
+    where: str,
+    param: str,
+    wgt_name: str,
+) -> None:
+    """Warn once when a completed imputed column is used as a fixed weighting auxiliary."""
+    if not sample._imputation or not cols:
+        return
+    owner = {c: r.y for r in sample._imputation for c in r.y_imputed}
+    matched = {c: owner[c] for c in dict.fromkeys(cols) if c in owner}
+    if not matched:
+        return
+    listed = ", ".join(f"{c!r} (from {y!r})" for c, y in matched.items())
+    sample.warn(
+        WeightingWarning(
+            code=Code.IMPUTED_AUXILIARY,
+            title="Imputed column used as weighting auxiliary",
+            detail=(
+                f"{listed} holds imputed values, which this adjustment treats as fixed; "
+                "downstream standard errors do not account for the imputation uncertainty "
+                f"in {wgt_name!r}."
+            ),
+            where=where,
+            level=Severity.WARNING,
+            param=param,
+            got=matched,
+            hint=(
+                "Prefer observed auxiliaries for calibration; if an imputed column is used "
+                "intentionally, treat standard errors as conditional on those values."
+            ),
+            extra={"wgt_name": wgt_name},
         )
     )
 

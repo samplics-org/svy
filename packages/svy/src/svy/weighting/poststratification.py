@@ -28,9 +28,12 @@ from svy.errors._findings import check_on_finding, finding_level
 from svy.weighting._engine import (
     CellSpec,
     build_cells,
+    check_imputed_auxiliaries,
+    collect_weighting_cols,
     control_name,
     in_scope_sum,
     materialize_cells,
+    record_imputed_auxiliaries,
     record_null_cells,
     record_trim_cycle,
     resolve_targets,
@@ -152,6 +155,9 @@ def poststratify(
         method="poststratify",
     )
 
+    aux_cols = collect_weighting_cols(cells, where=where)
+    check_imputed_auxiliaries(sample, aux_cols, where=ctx)
+
     spec = build_cells(df, cells, where, where=ctx)
     wgt_arr = df.get_column(wgt).to_numpy().astype(np.float64)
     targets = resolve_targets(
@@ -240,6 +246,7 @@ def poststratify(
     sample._data = df
 
     record_null_cells(sample, spec, where=ctx, prev_wgt=wgt, wgt_name=wgt_name)
+    record_imputed_auxiliaries(sample, aux_cols, where=ctx, param="cells", wgt_name=wgt_name)
     if not cycle_ok:
         record_trim_cycle(
             sample,
