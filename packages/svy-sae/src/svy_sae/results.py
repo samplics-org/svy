@@ -86,7 +86,7 @@ class SAEPred(msgspec.Struct, frozen=True):
     area: Any  # the caller's area id, in its own type
     pred: Number
     mse: Number | None  # None, as cv and the interval, where the fit does not estimate it
-    cv: Number | None  # defined as sqrt(mse)/pred
+    cv: Number | None  # sqrt(mse)/pred, with the sign of pred; None when pred is 0
     lci: Number | None
     uci: Number | None
     indicator: str = "mean"
@@ -696,8 +696,8 @@ def compare(
 
     Information criteria are given only when the likelihoods are comparable: the same
     data on the same scale, the same method and, under REML, the same fixed effects.
-    CVs are in absolute value; mean_cv, max_cv and n_cv_above are null for a fit
-    without an MSE, as ebp(n_reps=0).
+    CVs are in absolute value and leave out areas predicted at 0; mean_cv, max_cv and
+    n_cv_above are null for a fit without an MSE, as ebp(n_reps=0).
 
     Parameters
     ----------

@@ -36,7 +36,7 @@ def predictions(rows) -> list[SAEPred]:
                 area=area_id,
                 pred=val,
                 mse=m,
-                cv=float(rmse / val) if val != 0 else 0.0,
+                cv=float(rmse / val) if val != 0 else None,
                 lci=float(val - 1.96 * rmse),
                 uci=float(val + 1.96 * rmse),
                 in_sample=in_sample,
