@@ -11,9 +11,10 @@ import polars as pl
 
 from svy.core._check import check_weights
 from svy.errors import Code, DataError, VizError, WeightingError
-from svy.viz._facet import MAX_COLUMNS, given_panels, make_panels
-from svy.viz._intervals import TICK_STEPS, as_number, wrapped
-from svy.viz._style import COLORS, MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
+from svy.viz._facet import TITLE_LENGTH, fact_line, given_panels, make_panels, panel_grid
+from svy.viz._intervals import as_number, wrapped
+from svy.viz._options import figure_width, palette, sample_labels
+from svy.viz._style import MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
 from svy.weighting.trimming import _domain_masks
 
 
@@ -62,7 +63,7 @@ def draw_weights(
             _, grid = plt.subplots(
                 len(names),
                 1,
-                figsize=(6.4, 0.6 + 1.7 * len(names)),
+                figsize=(figure_width(), 0.6 + 1.7 * len(names)),
                 sharex=True,
                 sharey=True,
                 squeeze=False,
@@ -79,7 +80,7 @@ def draw_weights(
                 facts += [f"Kish deff {c.deff:.2f}", f"effective n {c.ess:,.0f}"]
             facts += _left_out(zero=c.n_zero, missing=c.n_null + c.n_nonfinite)
             head = name if step is None else f"{name} ({step.kind})"
-            a.set_title(f"{head}\n{', '.join(facts)}")
+            a.set_title(f"{head}\n{fact_line(facts, created=created)}")
         axes[-1].set_xlabel("Weight / mean weight" if relative else "Weight")
     return axes
 
@@ -103,7 +104,7 @@ def draw_factors(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Axe
     created = ax is None
     with plt.rc_context({**rc_params(), "axes.grid.axis": "y"}) if created else nullcontext():
         if created:
-            _, a = plt.subplots(figsize=(6.4, 3.2), layout="constrained")
+            _, a = plt.subplots(figsize=(figure_width(), 3.2), layout="constrained")
         else:
             a = given_panels(ax, 1, where=where)[0]
         a.axvline(1, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
@@ -116,7 +117,7 @@ def draw_factors(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Axe
         facts += _left_out(
             zero=int((before == 0).sum()), missing=int((~known & (before != 0)).sum())
         )
-        a.set_title(f"{new} ({step.kind})\n{', '.join(facts)}")
+        a.set_title(f"{new} ({step.kind})\n{fact_line(facts, created=created)}")
         a.set_xlabel(f"Adjustment factor ({new} / {step.prev})")
     return a
 
@@ -130,12 +131,14 @@ def draw_trimming(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Ax
     panels = _trim_panels(sample, records, by, before=before, after=after, where=where)
 
     created = ax is None
+    grid = panel_grid(len(panels), created=created, beside=0.6 + 1.4)
     with plt.rc_context(rc_params()) if created else nullcontext():
         if created:
-            n_cols = min(len(panels), MAX_COLUMNS)
+            n_cols = grid.columns
             axes = make_panels(
                 plt,
                 len(panels),
+                n_cols,
                 width=(5.2 if n_cols == 1 else 0.6 + 2.9 * n_cols) + 1.4,
                 height=3.8,
                 sharex=True,
@@ -144,7 +147,7 @@ def draw_trimming(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Ax
         else:
             axes = given_panels(ax, len(panels), where=where)
         for a, panel in zip(axes, panels):
-            _draw_trimmed(a, panel, before, after)
+            _draw_trimmed(a, panel, before, after, title_length=grid.title)
         _finish_trimming(axes, prev, new, created=created)
     return axes if by else axes[0]
 
@@ -199,12 +202,14 @@ def _edges(x: np.ndarray) -> np.ndarray:
 def _draw_histogram(ax: Axes, x: np.ndarray, edges: np.ndarray, *, created: bool) -> None:
     from matplotlib.ticker import MaxNLocator
 
-    ax.hist(x, bins=edges.tolist(), color=COLORS[0], edgecolor=SURFACE, linewidth=0.6, zorder=2)
+    from svy.viz._ticks import TICK_STEPS, FittingLocator
+
+    ax.hist(x, bins=edges.tolist(), color=palette()[0], edgecolor=SURFACE, linewidth=0.6, zorder=2)
     ax.set_ylabel("Units")
     ax.xaxis.set_major_formatter(as_number)
     ax.yaxis.set_major_formatter(as_number)
     if created:
-        ax.xaxis.set_major_locator(MaxNLocator(6, steps=TICK_STEPS))
+        ax.xaxis.set_major_locator(FittingLocator(6))
         ax.yaxis.set_major_locator(MaxNLocator(4, steps=TICK_STEPS, integer=True))
 
 
@@ -266,17 +271,21 @@ def _trim_panels(
 
 
 def _domain_title(sample: Sample, by: list[str], row: dict[str, Any]) -> str:
-    names, labels = sample.meta.var_labels, sample.meta.value_labels
-    parts = [f"{names.get(c) or c}: {(labels.get(c) or {}).get(row[c], row[c])}" for c in by]
-    return wrapped(", ".join(parts))
+    parts = []
+    for c in by:
+        name, labels = sample_labels(sample, c)
+        parts.append(f"{name}: {labels.get(row[c], row[c])}")
+    return ", ".join(parts)
 
 
-def _draw_trimmed(ax: Axes, panel: _Panel, before: np.ndarray, after: np.ndarray) -> None:
+def _draw_trimmed(
+    ax: Axes, panel: _Panel, before: np.ndarray, after: np.ndarray, *, title_length: int
+) -> None:
     rows = panel.rows & np.isfinite(before) & np.isfinite(after) & (before > 0)
     x, y = before[rows], after[rows]
     # By the weight before: redistribution moves trimmed weights off the bound again.
     trimmed = np.zeros(x.size, dtype=bool)
-    lines = [] if panel.title is None else [panel.title]
+    lines = [] if panel.title is None else [wrapped(panel.title, title_length)]
     for bound, side in ((panel.upper, "above"), (panel.lower, "below")):
         if bound is None:
             continue
@@ -289,6 +298,8 @@ def _draw_trimmed(ax: Axes, panel: _Panel, before: np.ndarray, after: np.ndarray
     elif x.size:
         ess = [w.sum() ** 2 / np.sum(w**2) for w in (x, y)]
         lines.append(f"Effective n {ess[0]:,.0f} to {ess[1]:,.0f}")
+    if title_length < TITLE_LENGTH:
+        lines = [wrapped(line, title_length) for line in lines]
     ax.set_title("\n".join(lines))
     ax.axline((0, 0), slope=1, color=REFERENCE, linewidth=0.8, label="No change", zorder=1)
     for k, (mine, label) in enumerate(((~trimmed, "Not trimmed"), (trimmed, "Trimmed"))):
@@ -298,7 +309,7 @@ def _draw_trimmed(ax: Axes, panel: _Panel, before: np.ndarray, after: np.ndarray
             linestyle="none",
             marker=MARKERS[k],
             markersize=5,
-            markerfacecolor=COLORS[k],
+            markerfacecolor=palette()[k],
             markeredgecolor=SURFACE,
             markeredgewidth=0.5,
             label=label,
@@ -308,6 +319,8 @@ def _draw_trimmed(ax: Axes, panel: _Panel, before: np.ndarray, after: np.ndarray
 
 def _finish_trimming(axes: np.ndarray, prev: str, new: str, *, created: bool) -> None:
     from matplotlib.ticker import MaxNLocator
+
+    from svy.viz._ticks import TICK_STEPS, FittingLocator
 
     across, up = f"Weight before ({prev})", f"Weight after ({new})"
     together = created and len(axes) > 1
@@ -324,7 +337,7 @@ def _finish_trimming(axes: np.ndarray, prev: str, new: str, *, created: bool) ->
         a.yaxis.set_major_formatter(as_number)
         if created:
             a.grid(visible=True, axis="both")
-            a.xaxis.set_major_locator(MaxNLocator(3 if together else 6, steps=TICK_STEPS))
+            a.xaxis.set_major_locator(FittingLocator(3 if together else 6))
             a.yaxis.set_major_locator(MaxNLocator(6, steps=TICK_STEPS))
     if not together:
         axes[0].legend(**({"loc": "upper left", "bbox_to_anchor": (1.0, 1.0)} if created else {}))

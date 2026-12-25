@@ -27,7 +27,7 @@ def set_print_options(
     decimals
         Decimal places for estimates and tables. None: each result's own.
     use_labels
-        Show value labels instead of codes. None: True.
+        Show value labels instead of codes, in charts too. None: True.
     """
     where = "svy.set_print_options"
     updates: dict[str, Any] = {}

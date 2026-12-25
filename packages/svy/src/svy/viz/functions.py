@@ -1,5 +1,5 @@
 # svy/viz/functions.py
-"""Charts of several results, or of a frame of results."""
+"""Charts of several results, or of a frame of results, and how every chart looks."""
 
 from __future__ import annotations
 
@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING, Mapping, Sequence
 import numpy as np
 import polars as pl
 
+from svy.core.types import _MISSING, _MissingType
 from svy.utils.experimental import experimental
 from svy.viz._estimates import draw_estimates, draw_trend
 from svy.viz._likert import draw_likert
+from svy.viz._options import update_options
 from svy.viz._reliability import draw_reliability
 
 
@@ -191,3 +193,27 @@ def allocations(data: Mapping[str, SampleSize], *, ax: Axes | None = None) -> Ax
     from svy.viz._size import draw_allocations
 
     return draw_allocations(data, ax=ax, where="viz.allocations")
+
+
+@experimental
+def set_options(
+    *,
+    width: float | None | _MissingType = _MISSING,
+    colors: str | Sequence[str] | None | _MissingType = _MISSING,
+) -> None:
+    """
+    Set how every svy chart looks; only the options passed change, and None restores one.
+
+    Fonts and resolution follow matplotlib's own settings, and labels follow
+    ``svy.set_print_options(use_labels=)``.
+
+    Parameters
+    ----------
+    width : float | None
+        Inches across a new figure, its legend included; a figure passed with
+        ``ax=`` keeps its size. None: what each chart needs.
+    colors : str | Sequence[str] | None
+        Hex codes or color names, in the order groups take them. svy's own
+        follow when a chart has more groups. None: svy's own.
+    """
+    update_options(width=width, colors=colors, where="viz.set_options")

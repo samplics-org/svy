@@ -14,15 +14,14 @@ from svy.errors import VizError
 from svy.estimation.estimate import Estimate
 from svy.ui.theme import PALETTE
 from svy.viz._facet import (
-    MAX_COLUMNS,
     Layout,
     check_places,
     given_panels,
     make_panels,
+    panel_grid,
     reject_overlap,
 )
 from svy.viz._intervals import (
-    TICK_STEPS,
     add_legend,
     as_percent,
     panel_title,
@@ -30,7 +29,8 @@ from svy.viz._intervals import (
     wrapped,
 )
 from svy.viz._normalize import OUTCOME, PROB, Level, PlotData, normalize
-from svy.viz._style import COLORS, REFERENCE, SURFACE, load_pyplot, rc_params
+from svy.viz._options import palette
+from svy.viz._style import REFERENCE, SURFACE, load_pyplot, rc_params
 
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 
 AUTO = "auto"
-_LOW, _HIGH, _NEUTRAL = COLORS[1], COLORS[0], PALETTE["neutral"]["300"]
+_NEUTRAL = PALETTE["neutral"]["300"]
 # More shades than this of two colors look alike.
 _MAX_CATEGORIES = 11
 
@@ -78,12 +78,14 @@ def draw_likert(
     panels = split_panels(d, layout.facet)
     bars: list[Level | None] = [None] if layout.rows is None else list(d.levels(layout.rows))
     created = ax is None
+    grid = panel_grid(len(panels), created=created, beside=1.4 + 1.2)
     with plt.rc_context(rc_params()) if created else nullcontext():
         if created:
-            n_cols = min(len(panels), MAX_COLUMNS)
+            n_cols = grid.columns
             axes = make_panels(
                 plt,
                 len(panels),
+                n_cols,
                 width=(6.4 if n_cols == 1 else 1.4 + 2.8 * n_cols) + 1.2,
                 height=max(0.9 + 0.42 * len(bars), 0.24 * (len(chosen) + 2)),
                 sharex=True,
@@ -99,7 +101,7 @@ def draw_likert(
             a.set_yticks(range(len(bars)), [wrapped(b.text) if b else "" for b in bars])
             a.set_ylim(len(bars) - 0.5, -0.5)
             if level is not None:
-                a.set_title(panel_title(d, layout.facet, level))
+                a.set_title(panel_title(d, layout.facet, level, grid.title))
         _finish_axes(axes, d, layout, scale, created=created)
         add_legend(axes, d, layout, created=created, own=False)
         axes[0].get_figure(root=True).draw_without_rendering()  # settles how wide a bar is
@@ -303,7 +305,8 @@ def _colors(scale: Scale) -> dict[Level, tuple[float, float, float]]:
     below = [lev for lev in scale.levels if scale.side(lev) < 0]
     above = [lev for lev in scale.levels if scale.side(lev) > 0]
     out = {} if scale.neutral is None else {scale.neutral: to_rgb(_NEUTRAL)}
-    for color, outward in ((_LOW, below[::-1]), (_HIGH, above)):
+    high, low = palette()[:2]
+    for color, outward in ((low, below[::-1]), (high, above)):
         for k, lev in enumerate(outward, start=1):
             strength = 1.0 if len(outward) == 1 else 0.4 + 0.6 * (k - 1) / (len(outward) - 1)
             r, g, b = (1 - strength * (1 - c) for c in to_rgb(color))
@@ -377,7 +380,7 @@ def _draw_bars(
 def _finish_axes(
     axes: np.ndarray, d: PlotData, layout: Layout, scale: Scale, *, created: bool
 ) -> None:
-    from matplotlib.ticker import MaxNLocator
+    from svy.viz._ticks import FittingLocator
 
     if scale.neutral is not None:
         center = f"on {scale.neutral.text}"
@@ -396,5 +399,5 @@ def _finish_axes(
         if created:
             a.use_sticky_edges = False
             a.autoscale_view(scaley=False)
-            a.xaxis.set_major_locator(MaxNLocator(4 if len(axes) > 1 else 8, steps=TICK_STEPS))
+            a.xaxis.set_major_locator(FittingLocator(4 if len(axes) > 1 else 8))
         a.xaxis.set_major_formatter(lambda value, _pos=None: as_percent(abs(value)))
