@@ -54,7 +54,7 @@ def test_weighted_coefficients_match_emdi(smp, pop, ref, transformation, emdi):
     expected = ref["params"].filter(pl.col("transformation") == emdi)["beta"]
     # Both sides use the REML variance components, equal to ~1e-6.
     np.testing.assert_allclose([f.est for f in res.fixed_effects], expected, rtol=1e-6)
-    assert all(np.isnan(f.se) for f in res.fixed_effects)
+    assert all(f.se is None for f in res.fixed_effects)
 
 
 @pytest.mark.parametrize("transformation, emdi", [("none", "no"), ("log", "log")])
