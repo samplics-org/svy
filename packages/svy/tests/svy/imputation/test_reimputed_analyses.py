@@ -680,7 +680,16 @@ ANALYSES = {
 }
 
 
-@pytest.mark.parametrize("where", ANALYSES)
+TAYLOR_REFUSED = (
+    "GLM.count",
+    "GLM.ordinal",
+    "GLM.multinomial",
+    "Sample.categorical.ranktest",
+    "Sample.categorical.tabulate",
+)
+
+
+@pytest.mark.parametrize("where", TAYLOR_REFUSED)
 def test_taylor_is_refused(where):
     with pytest.raises(DataError, match="'y' was imputed by svy") as err:
         ANALYSES[where](_imputed("mean"))

@@ -451,3 +451,57 @@ def test_parallel_mi_batch_kernels_match_single_calls():
         assert err is None and frame is not None
         ref_r = rs.ranktest_rs(df, col, "g", "w", strata_col="st", psu_col="psu", return_cov=True)
         assert frame["delta"].to_list() == pytest.approx(ref_r["delta"].to_list(), rel=1e-12)
+
+
+def test_linearized_variance_glm_methods():
+    rng = np.random.default_rng(11)
+    n = 24
+    st = np.repeat(["s0", "s1"], n // 2)
+    psu = np.repeat([f"p{i}" for i in range(6)], n // 6)
+    w = rng.uniform(1.0, 3.0, n)
+    x1 = rng.normal(0.0, 1.0, n)
+    taker = np.zeros(n, dtype=bool)
+    taker[[2, 7, 15, 21]] = True
+    y_obs = 2.0 + 1.5 * x1 + rng.normal(0.0, 0.5, n)
+    y_in = np.where(taker, 0.0, y_obs)
+
+    kernel = rs.ImputerKernel.from_seed(
+        "mean",
+        False,
+        0,
+        True,
+        np.ones((n, 1), dtype=np.float64),
+        y_in,
+        np.zeros(n, dtype=np.int64),
+        np.zeros(n, dtype=np.int64),
+        1,
+        taker,
+        w,
+        0,
+        False,
+    )
+    y_comp = kernel.value.copy()
+    x_mat = np.column_stack([np.ones(n), x1])
+    beta = np.linalg.solve((x_mat * w[:, None]).T @ x_mat, (x_mat * w[:, None]).T @ y_comp)
+    off = np.zeros(n, dtype=np.float64)
+    active = np.ones(n, dtype=bool)
+    scope = np.arange(n, dtype=np.int64)
+    df = pl.DataFrame({"st": st, "psu": psu, "w": w})
+    group = np.zeros(n, dtype=np.int64)
+
+    acc = rs.LinearizedVariance(n, 2, w)
+    acc.add_glm_base_scores("gaussian", "identity", beta, y_comp, x_mat, off, active)
+    acc.add_glm_outcome_contribution(
+        kernel, scope, "gaussian", "identity", beta, y_comp, x_mat, off, active
+    )
+    var_imp, cov_imp = acc.finalize(df, "w", group, strata_col="st", psu_col="psu")
+
+    naive = rs.LinearizedVariance(n, 2, w)
+    naive.add_glm_base_scores("gaussian", "identity", beta, y_comp, x_mat, off, active)
+    var_naive, _ = naive.finalize(df, "w", group, strata_col="st", psu_col="psu")
+
+    assert var_imp[0] > var_naive[0]
+    assert np.all(np.isfinite(cov_imp))
+
+    unit = naive.glm_unit_scores("gaussian", "identity", beta, y_comp, x_mat, off, active)
+    np.testing.assert_allclose(unit, (y_comp - x_mat @ beta)[:, None] * x_mat, rtol=1e-12)

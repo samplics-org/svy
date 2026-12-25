@@ -425,7 +425,7 @@ def test_an_imputed_and_a_declared_variable_do_not_mix(bootstrap):
 
 
 ANALYSES = {
-    "GLM.continuous": lambda s: s.glm.continuous("y", x=["x"]),
+    "GLM.continuous": lambda s: s.glm.continuous("x", x=["g"], where=svy.col("y") > 9),
     "GLM.binary": lambda s: s.glm.binary("bin", x=["y"], **REP),
     "Sample.categorical.ttest": lambda s: s.categorical.ttest("y", group="bin", **REP),
     "Sample.categorical.tabulate": lambda s: s.categorical.tabulate("bin", where=svy.col("y") > 9),

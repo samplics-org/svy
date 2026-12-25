@@ -237,11 +237,18 @@ def test_one_and_several_imputations_do_not_mix(survey):
         s.estimation.mean("y", by="sector")
 
 
-@pytest.mark.parametrize("analysis", ["glm", "ttest"])
-def test_an_analysis_that_needs_several_says_so(survey, analysis):
-    s = survey.imputation.impute("y", method="hotdeck", rng=1)
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda s: s.glm.ordinal("group", x=["y"]),
+        lambda s: s.categorical.ranktest("y", group="group"),
+    ],
+    ids=["ordinal", "ranktest"],
+)
+def test_an_analysis_that_needs_several_says_so(survey, call):
+    s = survey.imputation.impute("y", method="mean")
     with pytest.raises(DataError) as err:
-        ANALYSES[analysis](s)
+        call(s)
     assert "n_imputations=5" in err.value.hint
 
 

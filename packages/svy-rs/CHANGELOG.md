@@ -14,6 +14,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 - `taylor_{mean,total,factor_total,ratio,prop,quantile}_batch`: parallel multi-column Taylor estimators sharing one design build, calibration sweep and `by`-group index with full per-column covariance, used to evaluate multiple imputations in one pass.
 - `reimpute_estimate_rs`, `fit_glm_reps_imputed_rs`, and `fit_{glm,ordinal,multinomial}_reps_frames_rs`: fused parallel Rust kernels for single-imputation replicate estimation (`mean`, `total`, `ratio`, `prop`, `factor_total`, `quantile`, `cov`, `corr`) and replicate regression refits across imputed replicates.
 - `replicate_{mean,total,factor_total,ratio,prop,quantile}_batch`, `fit_glm_batch_rs`, `tabulate_batch_rs`, `ttest_batch_rs`, and `ranktest_batch_rs`: parallel multi-imputation batch kernels sharing one prepared frame, replicate specification, and calibration sweep across imputations.
+- `LinearizedVariance` GLM methods (`glm_unit_scores`, `add_glm_base_scores`, `add_glm_outcome_contribution`, `add_glm_predictor_contribution`, `add_glm_where_only_block`, `add_glm_members_block`): Taylor variance addition for single-imputation GLMs across families, links, continuous/categorical predictors, offsets, domains, FPC `V_2`, and calibration sweeps.
 
 ### Fixed
 

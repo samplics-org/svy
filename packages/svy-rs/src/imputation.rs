@@ -5,6 +5,7 @@ use std::sync::Arc;
 use ndarray::{Array2, Array3};
 use numpy::{
     Element, IntoPyArray, PyArray1, PyArray2, PyArray3, PyReadonlyArray1, PyReadonlyArray2,
+    PyReadonlyArray3,
 };
 use pyo3::prelude::*;
 use pyo3_polars::PyDataFrame;
@@ -607,6 +608,273 @@ impl LinearizedVariance {
         let cell_moved = &active.moved[cell_idx];
         py.detach(|| {
             acc.finish_donor_members_cell(state, scope, cell_info, rows_out, cell_moved.view())
+        })
+        .map_err(|e| imputation_err(&e))
+    }
+
+    /// Compute unweighted GLM score matrix `(n_rows, k)` on active rows.
+    #[pyo3(signature = (family, link, beta, y, x, offset, active, theta=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn glm_unit_scores(
+        &self,
+        py: Python<'_>,
+        family: &str,
+        link: &str,
+        beta: PyReadonlyArray1<'_, f64>,
+        y: PyReadonlyArray1<'_, f64>,
+        x: PyReadonlyArray2<'_, f64>,
+        offset: PyReadonlyArray1<'_, f64>,
+        active: PyReadonlyArray1<'_, bool>,
+        theta: Option<f64>,
+    ) -> PyResult<Py<PyArray2<f64>>> {
+        let beta_v = to_vec_1d(beta);
+        let y_v = to_vec_1d(y);
+        let x_arr = x.as_array().to_owned();
+        let off_v = to_vec_1d(offset);
+        let act_v = to_vec_1d(active);
+        let acc = &self.acc;
+        let out = py
+            .detach(|| {
+                acc.glm_unit_scores(
+                    family,
+                    link,
+                    theta,
+                    &beta_v,
+                    &y_v,
+                    x_arr.view(),
+                    &off_v,
+                    &act_v,
+                )
+            })
+            .map_err(|e| imputation_err(&e))?;
+        Ok(out.into_pyarray(py).unbind())
+    }
+
+    /// Populate base GLM estimating-equation scores.
+    #[pyo3(signature = (family, link, beta, y, x, offset, active, theta=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn add_glm_base_scores(
+        &mut self,
+        py: Python<'_>,
+        family: &str,
+        link: &str,
+        beta: PyReadonlyArray1<'_, f64>,
+        y: PyReadonlyArray1<'_, f64>,
+        x: PyReadonlyArray2<'_, f64>,
+        offset: PyReadonlyArray1<'_, f64>,
+        active: PyReadonlyArray1<'_, bool>,
+        theta: Option<f64>,
+    ) -> PyResult<()> {
+        let beta_v = to_vec_1d(beta);
+        let y_v = to_vec_1d(y);
+        let x_arr = x.as_array().to_owned();
+        let off_v = to_vec_1d(offset);
+        let act_v = to_vec_1d(active);
+        let acc = &mut self.acc;
+        py.detach(|| {
+            acc.add_glm_base_scores(
+                family,
+                link,
+                theta,
+                &beta_v,
+                &y_v,
+                x_arr.view(),
+                &off_v,
+                &act_v,
+            )
+        })
+        .map_err(|e| imputation_err(&e))
+    }
+
+    /// Add donor contribution and FPC `V_2` for an imputed GLM outcome.
+    #[pyo3(signature = (kernel, scope, family, link, beta, y, x, offset, active, theta=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn add_glm_outcome_contribution(
+        &mut self,
+        py: Python<'_>,
+        kernel: &ImputerKernel,
+        scope: PyReadonlyArray1<'_, i64>,
+        family: &str,
+        link: &str,
+        beta: PyReadonlyArray1<'_, f64>,
+        y: PyReadonlyArray1<'_, f64>,
+        x: PyReadonlyArray2<'_, f64>,
+        offset: PyReadonlyArray1<'_, f64>,
+        active: PyReadonlyArray1<'_, bool>,
+        theta: Option<f64>,
+    ) -> PyResult<()> {
+        let scope_u = to_usize_vec(scope, "scope")?;
+        let beta_v = to_vec_1d(beta);
+        let y_v = to_vec_1d(y);
+        let x_arr = x.as_array().to_owned();
+        let off_v = to_vec_1d(offset);
+        let act_v = to_vec_1d(active);
+        let state = Arc::clone(&kernel.inner);
+        let acc = &mut self.acc;
+        py.detach(|| {
+            acc.add_glm_outcome_contribution(
+                &state,
+                &scope_u,
+                family,
+                link,
+                theta,
+                &beta_v,
+                &y_v,
+                x_arr.view(),
+                &off_v,
+                &act_v,
+            )
+        })
+        .map_err(|e| imputation_err(&e))
+    }
+
+    /// Add donor contribution and FPC `V_2` for an imputed continuous GLM predictor, `Cross`, or `offset`.
+    #[pyo3(signature = (kernel, scope, family, link, beta, y, x, offset, active, dx_dv, d_offset_dv, dy_dv, base_v, theta=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn add_glm_predictor_contribution(
+        &mut self,
+        py: Python<'_>,
+        kernel: &ImputerKernel,
+        scope: PyReadonlyArray1<'_, i64>,
+        family: &str,
+        link: &str,
+        beta: PyReadonlyArray1<'_, f64>,
+        y: PyReadonlyArray1<'_, f64>,
+        x: PyReadonlyArray2<'_, f64>,
+        offset: PyReadonlyArray1<'_, f64>,
+        active: PyReadonlyArray1<'_, bool>,
+        dx_dv: PyReadonlyArray2<'_, f64>,
+        d_offset_dv: f64,
+        dy_dv: f64,
+        base_v: PyReadonlyArray1<'_, f64>,
+        theta: Option<f64>,
+    ) -> PyResult<()> {
+        let scope_u = to_usize_vec(scope, "scope")?;
+        let beta_v = to_vec_1d(beta);
+        let y_v = to_vec_1d(y);
+        let x_arr = x.as_array().to_owned();
+        let off_v = to_vec_1d(offset);
+        let act_v = to_vec_1d(active);
+        let dx_arr = dx_dv.as_array().to_owned();
+        let bv = to_vec_1d(base_v);
+        let state = Arc::clone(&kernel.inner);
+        let acc = &mut self.acc;
+        py.detach(|| {
+            acc.add_glm_predictor_contribution(
+                &state,
+                &scope_u,
+                family,
+                link,
+                theta,
+                &beta_v,
+                &y_v,
+                x_arr.view(),
+                &off_v,
+                &act_v,
+                dx_arr.view(),
+                d_offset_dv,
+                dy_dv,
+                &bv,
+            )
+        })
+        .map_err(|e| imputation_err(&e))
+    }
+
+    /// Accumulate a chunk of takers when a hotdeck-imputed variable enters only GLM `where=`.
+    #[allow(clippy::too_many_arguments)]
+    fn add_glm_where_only_block(
+        &mut self,
+        py: Python<'_>,
+        cell_idx: usize,
+        ready_scores: PyReadonlyArray2<'_, f64>,
+        some: PyReadonlyArray1<'_, i64>,
+        number: PyReadonlyArray1<'_, i64>,
+        keep_2d: PyReadonlyArray2<'_, bool>,
+    ) -> PyResult<()> {
+        let rs_arr = ready_scores.as_array().to_owned();
+        let some_u = to_usize_vec(some, "some")?;
+        let number_u = to_usize_vec(number, "number")?;
+        let keep_arr = keep_2d.as_array().to_owned();
+        let Some(active) = self.members.as_mut() else {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "members",
+                detail: "begin_members must be called first".into(),
+            }));
+        };
+        if cell_idx >= active.cells.len() {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "cell_idx",
+                detail: format!("cell index {cell_idx} out of range"),
+            }));
+        }
+        let acc = &mut self.acc;
+        let cell_info = &active.cells[cell_idx];
+        let cell_moved = &mut active.moved[cell_idx];
+        py.detach(|| {
+            acc.add_glm_where_only_block(
+                cell_info,
+                rs_arr.view(),
+                &some_u,
+                &number_u,
+                keep_arr.view(),
+                cell_moved,
+            )
+        })
+        .map_err(|e| imputation_err(&e))
+    }
+
+    /// Accumulate a chunk of takers when a hotdeck-imputed variable changes GLM `Cat`/`Cross`/`where=`.
+    #[pyo3(signature = (cell_idx, family, link, beta, taker_local, active_bu, y_bu, offset_bu, x_bup, theta=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn add_glm_members_block(
+        &mut self,
+        py: Python<'_>,
+        cell_idx: usize,
+        family: &str,
+        link: &str,
+        beta: PyReadonlyArray1<'_, f64>,
+        taker_local: PyReadonlyArray1<'_, i64>,
+        active_bu: PyReadonlyArray2<'_, bool>,
+        y_bu: PyReadonlyArray2<'_, f64>,
+        offset_bu: PyReadonlyArray2<'_, f64>,
+        x_bup: PyReadonlyArray3<'_, f64>,
+        theta: Option<f64>,
+    ) -> PyResult<()> {
+        let beta_v = to_vec_1d(beta);
+        let taker_u = to_usize_vec(taker_local, "taker_local")?;
+        let act_arr = active_bu.as_array().to_owned();
+        let y_arr = y_bu.as_array().to_owned();
+        let off_arr = offset_bu.as_array().to_owned();
+        let x_arr = x_bup.as_array().to_owned();
+        let Some(active) = self.members.as_mut() else {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "members",
+                detail: "begin_members must be called first".into(),
+            }));
+        };
+        if cell_idx >= active.cells.len() {
+            return Err(imputation_err(&ImputationError::InvalidParam {
+                name: "cell_idx",
+                detail: format!("cell index {cell_idx} out of range"),
+            }));
+        }
+        let acc = &mut self.acc;
+        let cell_info = &active.cells[cell_idx];
+        let cell_moved = &mut active.moved[cell_idx];
+        py.detach(|| {
+            acc.add_glm_members_block(
+                cell_info,
+                family,
+                link,
+                theta,
+                &beta_v,
+                &taker_u,
+                act_arr.view(),
+                y_arr.view(),
+                off_arr.view(),
+                x_arr.view(),
+                cell_moved,
+            )
         })
         .map_err(|e| imputation_err(&e))
     }
