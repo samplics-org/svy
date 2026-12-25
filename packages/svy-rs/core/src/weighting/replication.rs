@@ -97,7 +97,14 @@ fn try_get_hadamard(n: usize) -> Option<Array2<f64>> {
     if is_prime(n - 1) && (n - 1) % 4 == 3 {
         return Some(generate_hadamard_paley(n));
     }
-    get_hardcoded_hadamard(n)
+    get_hardcoded_hadamard(n).map(first_row_to_ones)
+}
+
+/// Flips columns so that row 0, which BRR and SDR leave out, is all ones. The other rows then sum to
+/// 0, without which the replicates do not average to the full-sample weights.
+fn first_row_to_ones(h: Array2<f64>) -> Array2<f64> {
+    let signs = h.row(0).to_owned();
+    h * signs
 }
 
 fn generate_hadamard_sylvester(n: usize) -> Array2<f64> {
@@ -806,6 +813,17 @@ mod tests {
     use super::*;
     use approx::assert_abs_diff_eq;
     use ndarray::array;
+
+    #[test]
+    fn test_hadamard_first_row_is_all_ones() {
+        for n in 2..=256 {
+            if let Some(h) = try_get_hadamard(n) {
+                assert!(h.iter().all(|&x| x == 1.0 || x == -1.0), "order {n}");
+                assert!(h.row(0).iter().all(|&x| x == 1.0), "order {n}");
+                assert_eq!(h.dot(&h.t()), Array2::eye(n) * n as f64, "order {n}");
+            }
+        }
+    }
 
     #[test]
     fn test_brr_basic() {

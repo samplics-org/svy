@@ -140,6 +140,23 @@ class TestBRRWeights:
         assert np.allclose(mat.mean(axis=1), base)
         assert (mat > 0).sum(axis=1).min() == len(rep_cols) // 2
 
+    @pytest.mark.parametrize(
+        "n_strata, order",
+        [(3, 4), (32, 36), (39, 40), (48, 52), (55, 56), (72, 76), (84, 92), (99, 100)],
+    )
+    def test_brr_total_is_exact_for_every_kind_of_hadamard_matrix(self, n_strata, order):
+        """With two PSUs per stratum the BRR variance of a total is the sum of squared differences."""
+        y = np.random.default_rng(3).normal(50, 5, (n_strata, 2))
+        df = pl.DataFrame(
+            {"s": np.repeat(np.arange(n_strata), 2), "p": [1, 2] * n_strata, "y": y.ravel()}
+        ).with_columns(w=pl.lit(1.0))
+        out = Sample(df, Design(stratum="s", psu="p", wgt="w")).weighting.create_brr_wgts(rng=1)
+        rep = out.design.rep_wgts
+        assert rep.n_reps == order
+        np.testing.assert_allclose(out.data.select(rep.columns).to_numpy().mean(axis=1), 1.0)
+        est = out.estimation.total("y", method="replication").estimates[0]
+        np.testing.assert_allclose(est.se**2, np.sum((y[:, 0] - y[:, 1]) ** 2), rtol=1e-10)
+
     def test_brr_custom_rep_prefix(self, simple_stratified_sample):
         sample = simple_stratified_sample.weighting.create_brr_wgts(n_reps=4, rep_prefix="brr_rep")
         rep_cols = [c for c in sample.data.columns if c.startswith("brr_rep")]
