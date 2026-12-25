@@ -9,6 +9,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 - `tabulate_rs(return_cov=True)` adds `prop` and `prop_cov` (the cell proportions and the rows of their covariance) to the cells, and `n_obs` and `nu` (the design df of the test) to the statistics. `ranktest_rs(return_cov=True)` adds `beta` and `cov`, the k-sample test's group effects and their covariance, row-major; null on two-sample rows. The frames are unchanged without it.
 - `rao_scott_rs`: the Rao-Scott test of a table from its proportions and any covariance of them, with the sum of its generalized design effects. svy uses the three to combine tables and rank tests over imputations.
 - `create_sdr_wgts` builds more Hadamard orders, by doubling a smaller matrix and by Paley's second construction: 28, 88, 96, 112, 120, 124, 136, 144, 148, 160, 176, 184 and 196 up to 200. `create_brr_wgts` keeps the orders it had, since a smaller order would reject the `n_reps` some designs use: 32 with 26 strata, for example.
+- `taylor_score_covariance`: the variances and the row-major covariance of estimates given as columns of weighted scores, with the domains, singleton rules, finite population corrections and calibration sweep of the estimation kernels. svy uses it to add the uncertainty of imputed values to the scores.
 
 ### Fixed
 

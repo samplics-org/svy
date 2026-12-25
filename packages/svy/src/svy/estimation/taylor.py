@@ -16,6 +16,7 @@ import svy_rs as rs
 
 from svy.core.data_prep import calib_kwargs
 from svy.core.enumerations import PopParam, QuantileMethod
+from svy.estimation._linearized import with_imputation
 from svy.estimation.estimate import Estimate
 
 
@@ -71,6 +72,9 @@ def taylor_mean(
     )
 
     result_df, cov_flat = est._apply_scale_adjustment(result_df, cov_flat, prep=prep)
+    result_df, cov_flat = with_imputation(
+        est, result_df, cov_flat, prep, df, fpc_col, fpc_ssu_col, center_arg, param, y
+    )
 
     est_list = est._polars_result_to_param_est(
         result_df, y, param, alpha, deff_ref is not None, prep.by_col, as_factor
@@ -190,6 +194,9 @@ def taylor_total(
     )
 
     result_df, cov_flat = est._apply_scale_adjustment(result_df, cov_flat, prep=prep)
+    result_df, cov_flat = with_imputation(
+        est, result_df, cov_flat, prep, df, fpc_col, fpc_ssu_col, center_arg, PopParam.TOTAL, y
+    )
 
     est_list = est._polars_result_to_param_est(
         result_df, y, PopParam.TOTAL, alpha, deff_ref is not None, prep.by_col, as_factor
@@ -304,6 +311,9 @@ def taylor_ratio(
     )
 
     result_df, cov_flat = est._apply_scale_adjustment(result_df, cov_flat, prep=prep)
+    result_df, cov_flat = with_imputation(
+        est, result_df, cov_flat, prep, df, fpc_col, fpc_ssu_col, center_arg, PopParam.RATIO, y, x
+    )
 
     est_list = est._polars_result_to_param_est(
         result_df,
@@ -367,6 +377,9 @@ def taylor_prop(
     )
 
     result_df, cov_flat = est._apply_scale_adjustment(result_df, cov_flat, prep=prep)
+    result_df, cov_flat = with_imputation(
+        est, result_df, cov_flat, prep, df, fpc_col, fpc_ssu_col, center_arg, PopParam.PROP, y
+    )
 
     est_list = est._polars_result_to_param_est(
         result_df,
@@ -435,6 +448,9 @@ def taylor_median(
         return_cdf=True,
     )
     result_df, _ = est._apply_scale_adjustment(result_df, prep=prep)
+    result_df, _ = with_imputation(
+        est, result_df, None, prep, df, fpc_col, fpc_ssu_col, center_arg, PopParam.MEDIAN, y
+    )
 
     est_list = est._median_result_to_param_est(
         result_df, y, alpha, prep.by_col, dict(cdf_list), quantile_rule
@@ -689,6 +705,9 @@ def taylor_quantile(
         return_cdf=True,
     )
     result_df, _ = est._apply_scale_adjustment(result_df, prep=prep)
+    result_df, _ = with_imputation(
+        est, result_df, None, prep, df, fpc_col, fpc_ssu_col, center_arg, PopParam.QUANTILE, y
+    )
     cdfs = dict(cdf_list)
 
     results: list[Estimate] = []

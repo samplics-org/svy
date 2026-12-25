@@ -417,7 +417,8 @@ def refuse_imputed(sample: Sample, names: Iterable[str | None], *, where: str) -
             code=Code.IMPUTATION_NOT_COMBINED,
             where=where,
             got=[r.y for r in own],
-            hint="sample.estimation, sample.glm and sample.categorical do, with replicate weights. "
+            hint="sample.estimation does, and with replicate weights sample.glm and "
+            "sample.categorical do. "
             f"To take the imputed values as observed, name the completed column, {columns}: the "
             "standard errors are then too small.",
         )

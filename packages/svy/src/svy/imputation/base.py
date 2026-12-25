@@ -116,9 +116,14 @@ class Imputation:
         they were imputed. The analyses then take the name ``y``, and their
         standard errors include the uncertainty of the imputation:
 
-        * With one imputation, ``sample.estimation``, ``sample.glm`` and
-          ``sample.categorical`` take it with ``method="replication"`` and impute
-          again under each replicate weight.
+        * With one imputation and ``method="replication"``, ``sample.estimation``,
+          ``sample.glm`` and ``sample.categorical`` impute again under each
+          replicate weight.
+        * With one imputation and ``method="taylor"``, ``sample.estimation`` adds to
+          the linearization what each respondent changes in the values imputed from
+          it (Fay 1991; Shao and Steel 1999). A mean, a ratio or a regression gives
+          means, totals, ratios, covariances and correlations; a hot deck gives
+          every estimate, also when the variable is in ``by=`` or ``where=``.
         * With several, they take it with or without replicate weights. They run
           once per imputation and combine the results with Rubin's rules.
 
@@ -128,7 +133,7 @@ class Imputation:
         Rubin's rules rely on the model of the imputation. When values are alike
         within PSUs and neither ``x`` nor ``cells`` accounts for it, their standard
         errors are too small; for domains the model leaves out, they are too large.
-        One imputation with replicate weights allows for both.
+        One imputation allows for both.
 
         Parameters
         ----------
@@ -190,8 +195,9 @@ class Imputation:
         >>> sample = sample.imputation.impute(
         ...     "income", method="hotdeck", cells=["region", "sex"], rng=1
         ... )  # doctest: +SKIP
+        >>> sample.estimation.mean("income", by="region")  # doctest: +SKIP
         >>> sample = sample.weighting.create_bs_wgts(500, rng=2)  # doctest: +SKIP
-        >>> sample.estimation.mean("income", method="replication")  # doctest: +SKIP
+        >>> sample.glm.continuous("income", x=["age"], method="replication")  # doctest: +SKIP
         >>> sample = sample.imputation.impute(
         ...     "income", method="hotdeck", cells=["region", "sex"], n_imputations=5, rng=1
         ... )  # doctest: +SKIP

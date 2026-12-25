@@ -341,14 +341,29 @@ def test_a_share_of_one_is_noted_once():
 # ── Refusals ─────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("call", CALLS.values(), ids=CALLS)
+# Quantiles of means, and a domain defined by them.
+TAYLOR_REFUSES = ("median", "quantile", "prop")
+
+
+@pytest.mark.parametrize("call", TAYLOR_REFUSES)
 def test_taylor_is_refused(bootstrap, call):
     sample = bootstrap.imputation.impute("y", **IMPUTERS["mean"])
     with pytest.raises(EstimationError, match='method="replication"') as err:
-        call(sample.estimation, "y")
+        CALLS[call](sample.estimation, "y")
     assert err.value.code == "IMPUTATION_NEEDS_REPLICATION"
     assert err.value.where.startswith("Sample.estimation.")
-    assert call(sample.estimation, "y_imp") is not None
+    assert CALLS[call](sample.estimation, "y_imp") is not None
+
+
+@pytest.mark.parametrize("call", [c for c in CALLS if c not in TAYLOR_REFUSES])
+def test_taylor_accounts_for_the_imputation(bootstrap, call):
+    estimation = bootstrap.imputation.impute("y", **IMPUTERS["mean"]).estimation
+    result, completed = (CALLS[call](estimation, y) for y in ("y", "y_imp"))
+    if call == "several":
+        result, completed = result[0], completed[0]
+    assert (result.variance, completed.variance) == ("Taylor + imputation", "Taylor")
+    assert [p.est for p in result.estimates] == [p.est for p in completed.estimates]
+    assert [p.se for p in result.estimates] != [p.se for p in completed.estimates]
 
 
 def test_a_design_without_replicate_weights_says_how_to_make_them():

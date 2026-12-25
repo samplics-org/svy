@@ -17,6 +17,7 @@ mod mean;
 mod prop;
 mod quantile;
 mod ratio;
+mod scores;
 mod total;
 
 pub(crate) use assoc::*;
@@ -24,4 +25,5 @@ pub(crate) use mean::*;
 pub(crate) use prop::*;
 pub(crate) use quantile::*;
 pub(crate) use ratio::*;
+pub(crate) use scores::*;
 pub(crate) use total::*;

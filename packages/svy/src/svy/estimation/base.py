@@ -140,6 +140,7 @@ def prop_ci_boundary_note(findings: Sequence[Any]) -> str | None:
 if TYPE_CHECKING:
     from svy.core.data_prep import PreparedData
     from svy.core.sample import Sample
+    from svy.estimation._linearized import Linearized
 
 
 class Estimation:
@@ -150,6 +151,8 @@ class Estimation:
         self._design_cache: dict[str, Any] | None = None
         self._polars_cache: dict[str, Any] | None = None
         self._level_cache: dict[Any, Any] = {}
+        # Set while an estimate uses a variable imputed once, with method="taylor".
+        self._linearized: Linearized | None = None
 
     def _level_lookup(self, cols: Sequence[str]) -> dict[str, Any]:
         """Memoised :func:`level_lookup` over the sample data, per data version."""
@@ -1493,6 +1496,7 @@ class Estimation:
             and not as_factor
             and not drop_nulls
             and not self._scale_singletons_active()
+            and self._linearized is None
         )
         if not batched:
             return ResultList(single_call(it) for it in items)

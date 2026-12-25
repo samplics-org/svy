@@ -65,10 +65,10 @@ class Reimputation:
         # A fit keeps this, and a saved fit leaves the other columns behind.
         self._data = data.select(c for c in read if c is not None)
         weight = weights(self._data, sample._design.wgt)
-        self._imputers = [
+        self.imputers = [
             Imputer(r, self._data, self._data.get_column(r.y), weight) for r in self.records
         ]
-        for imputer in self._imputers:
+        for imputer in self.imputers:
             if not _same(imputer.column, self._data.get_column(imputer.record.y)):
                 raise _outdated(imputer.record, where)
 
@@ -77,7 +77,7 @@ class Reimputation:
         weight = weights(self._data, column)
         values: dict[str, pl.Series] = {}
         short = []
-        for imputer in self._imputers:
+        for imputer in self.imputers:
             y = imputer.record.y
             moved = any(name in values for name in imputer.record._inputs)
             data = self._data.with_columns(values.values()) if moved else None
@@ -145,10 +145,14 @@ class Replicates:
 
 
 def needs_replication(
-    used: Sequence[Imputed], *, where: str, error: type[SvyError] = DataError
+    used: Sequence[Imputed],
+    *,
+    where: str,
+    error: type[SvyError] = DataError,
+    reason: str = "",
 ) -> SvyError:
     return error._imputed_needs_replication(
-        where=where, names=[r.y for r in used], y_imputed=used[0].y_imputed[0]
+        where=where, names=[r.y for r in used], y_imputed=used[0].y_imputed[0], reason=reason
     )
 
 
