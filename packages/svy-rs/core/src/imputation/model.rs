@@ -104,7 +104,7 @@ pub(crate) fn fit_cells(
 ) -> IResult<CellModels> {
     let k = x.ncols();
     let kk = k * k;
-    if !numeric {
+    if !numeric || method == ImputerMethod::Nn {
         return Ok(CellModels {
             basis: vec![0.0; n_cells * kk],
             rank: vec![0; n_cells],

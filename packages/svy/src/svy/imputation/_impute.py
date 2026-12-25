@@ -275,7 +275,10 @@ class Imputer:
     def _arranged_inputs(self, inputs: pl.DataFrame | None) -> tuple[np.ndarray, np.ndarray]:
         """The model's design matrix and integer cell codes (-1 for unseen cells or levels)."""
         n = len(self._scope)
-        x, cell = [] if self.record.method == "ratio" else [np.ones(n)], np.zeros(n, np.int64)
+        x, cell = (
+            [] if self.record.method in ("ratio", "nn") else [np.ones(n)],
+            np.zeros(n, np.int64),
+        )
         if inputs is not None:
             if self._cells is not None:
                 cell = _codes(inputs.select(self.record.cells), self._cells)
@@ -283,6 +286,8 @@ class Imputer:
             for code in codes.values():
                 cell = np.where(code < 0, -1, cell)
             x += [c for term in self.record.x for c in self._columns(term, inputs, codes)]
+        if not x:
+            x = [np.zeros(n)]
         return np.ascontiguousarray(np.column_stack(x), dtype=np.float64), cell.astype(
             np.int64, copy=False
         )

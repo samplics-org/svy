@@ -15,6 +15,7 @@ pub enum ImputerMethod {
     Ratio,
     Regression,
     Hotdeck,
+    Nn,
     Pmm,
 }
 
@@ -25,13 +26,14 @@ impl ImputerMethod {
             "ratio" => Ok(Self::Ratio),
             "regression" => Ok(Self::Regression),
             "hotdeck" => Ok(Self::Hotdeck),
+            "nn" => Ok(Self::Nn),
             "pmm" => Ok(Self::Pmm),
             other => Err(ImputationError::UnknownMethod(other.to_string())),
         }
     }
 
     pub fn from_donors(self) -> bool {
-        matches!(self, Self::Hotdeck | Self::Pmm)
+        matches!(self, Self::Hotdeck | Self::Nn | Self::Pmm)
     }
 
     pub fn is_stochastic(self, add_residual: bool) -> bool {
