@@ -83,10 +83,10 @@ class SAEPred(msgspec.Struct, frozen=True):
 
     area: Any  # the caller's area id, in its own type
     pred: Number
-    mse: Number
-    cv: Number  # defined as sqrt(mse)/pred
-    lci: Number
-    uci: Number
+    mse: Number | None  # None, as cv and the interval, where the fit does not estimate it
+    cv: Number | None  # defined as sqrt(mse)/pred
+    lci: Number | None
+    uci: Number | None
     indicator: str = "mean"
     in_sample: bool = True  # False: synthetic estimate, the area has no sample
     time: Any = None
@@ -94,8 +94,8 @@ class SAEPred(msgspec.Struct, frozen=True):
     def __str__(self) -> str:
         return (
             f"SAEPred(area={self.area!r}, "
-            f"pred={self.pred:.4f}, mse={self.mse:.4f}, "
-            f"cv={self.cv:.4f})"
+            f"pred={self.pred:.4f}, mse={_cell(self.mse, '.4f')}, "
+            f"cv={_cell(self.cv, '.4f')})"
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -463,7 +463,10 @@ class SAEResults(msgspec.Struct, dict=True):
         if component == "fixed":
             return _keyed(pl.DataFrame(msgspec.to_builtins(self.fixed_effects, enc_hook=enc_hook)))
         elif component == "predictions":
-            df = pl.DataFrame(msgspec.to_builtins(self.prediction, enc_hook=enc_hook))
+            df = pl.DataFrame(
+                msgspec.to_builtins(self.prediction, enc_hook=enc_hook),
+                schema_overrides=dict.fromkeys(("mse", "cv", "lci", "uci"), pl.Float64),
+            )
             if self._area_dtype is not None:
                 df = df.with_columns(pl.col("area").cast(self._area_dtype))
             return _keyed(df, ("time",))
@@ -638,8 +641,8 @@ class SAEResults(msgspec.Struct, dict=True):
         yield make_panel([content], title=title, obj=self, kind="estimate")
 
 
-def _cell(value: float, spec: str) -> str:
-    return "—" if np.isnan(value) else format(value, spec)
+def _cell(value: float | None, spec: str) -> str:
+    return "—" if value is None or np.isnan(value) else format(value, spec)
 
 
 def _keyed(df: pl.DataFrame, keys: tuple[str, ...] = ("indicator", "time")) -> pl.DataFrame:
@@ -669,7 +672,8 @@ def compare(
 
     Information criteria are given only when the likelihoods are comparable: the same
     data on the same scale, the same method and, under REML, the same fixed effects.
-    CVs are in absolute value.
+    CVs are in absolute value; mean_cv and max_cv are null for a fit without an MSE,
+    as ebp(n_reps=0).
 
     Parameters
     ----------
@@ -782,7 +786,7 @@ def _compare_fits(fits, labels, multi, cv_max) -> pl.DataFrame:
         indicators = dict.fromkeys(p.indicator for p in f.prediction)
         for indicator in indicators:
             preds = [p for p in f.prediction if p.indicator == indicator]
-            cvs = np.abs([p.cv for p in preds])
+            cvs = np.abs([p.cv for p in preds if p.cv is not None])
             cvs = cvs[np.isfinite(cvs)]
             row: dict[str, Any] = {
                 "label": label,

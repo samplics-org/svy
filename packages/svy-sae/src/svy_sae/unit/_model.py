@@ -811,7 +811,8 @@ class UnitLevel:
             Simulated populations the indicators are averaged over.
         n_reps
             Bootstrap replicates for the MSE; each reruns the simulation. 0 skips
-            the bootstrap. The bootstrap takes the sample to be part of `pop_data`,
+            the bootstrap, leaving the MSE, CV and interval missing.
+            The bootstrap takes the sample to be part of `pop_data`,
             as when the survey was drawn from the census; for a survey drawn apart
             from it, the MSE is too small by a margin that grows with the sampling
             fraction.
@@ -1215,7 +1216,7 @@ class UnitLevel:
                     "a larger n_mc. See the `indicators` parameter of UnitLevel.ebp."
                 )
 
-        mse_results = {name: np.zeros(n_pop_areas) for name in resolved_names}
+        mse_results: dict[str, np.ndarray] = {}
 
         # Skip the bootstrap entirely when no MSE was asked for: it is the
         # expensive half of an EBP fit.
@@ -1303,17 +1304,21 @@ class UnitLevel:
             for name in resolved_names:
                 if name in results_map:
                     val = float(results_map[name][i])
-                    mse_val = float(mse_results[name][i])
-                    rmse = np.sqrt(mse_val)
+                    mse_val = cv = lci = uci = None
+                    if name in mse_results:
+                        mse_val = float(mse_results[name][i])
+                        rmse = np.sqrt(mse_val)
+                        cv = float(rmse / val) if val > 0 else 0.0
+                        lci, uci = float(val - 1.96 * rmse), float(val + 1.96 * rmse)
                     predictions.append(
                         SAEPred(
                             area=area_label[area_name],
                             indicator=name,
                             pred=val,
                             mse=mse_val,
-                            cv=float(rmse / val) if val > 0 else 0.0,
-                            lci=float(val - 1.96 * rmse),
-                            uci=float(val + 1.96 * rmse),
+                            cv=cv,
+                            lci=lci,
+                            uci=uci,
                             in_sample=area_name in sampled,
                         )
                     )
