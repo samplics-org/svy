@@ -114,6 +114,27 @@ def test_units_aliases_still_work(sample):
     assert table.estimates[0].est == pytest.approx(50.0)
 
 
+@pytest.mark.parametrize(
+    "kw", [{}, {"share_of": "row"}, {"units": "count"}, {"where": svy.col("y") > 0}]
+)
+def test_tabulate_a_variable_against_itself(sample, kw):
+    e = _raises(
+        EstimationError,
+        ValueError,
+        Code.INVALID_VALUE,
+        lambda: sample.categorical.tabulate("c", "c", **kw),
+        param="col",
+        says="'c'",
+    )
+    assert "Drop col=" in e.hint
+
+
+def test_tabulate_a_missing_column_against_itself(sample):
+    with pytest.raises(SvyError) as err:
+        sample.categorical.tabulate("nope", "nope")
+    assert err.value.code == Code.MISSING_COLUMNS
+
+
 # ---- t-test and rank test --------------------------------------------------------------
 
 

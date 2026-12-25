@@ -136,3 +136,100 @@ def test_dropped_rows_warning_names_the_weight():
     )
     with pytest.warns(svy.SvyWarning, match=r"GLM_ROWS_DROPPED.*1 row.*column 'weight'"):
         _sample(data).glm.continuous("x", x=["weight"])
+
+
+EVERY_17TH = pl.int_range(pl.len()) % 17 == 0
+
+MORE_CALLS = {
+    "mean": lambda s, v, **kw: s.estimation.mean(v, **kw),
+    "total": lambda s, v, **kw: s.estimation.total(v, **kw),
+    "median": lambda s, v, **kw: s.estimation.median(v, **kw),
+    **CALLS,
+}
+
+
+def _with_gaps(data: pl.DataFrame, value: float | None = None) -> pl.DataFrame:
+    gap = pl.lit(value, pl.Float64)
+    return data.with_columns(pl.when(EVERY_17TH).then(gap).otherwise("b3").alias("b3"))
+
+
+@pytest.mark.parametrize("where", [None, svy.col("x") > 8], ids=["all", "where"])
+@pytest.mark.parametrize("value", [None, math.nan], ids=["null", "nan"])
+@pytest.mark.parametrize("call", MORE_CALLS.values(), ids=MORE_CALLS.keys())
+def test_missing_values_of_a_replicate_weight(call, value, where):
+    sample = _sample(_with_gaps(_data(), value))
+    _assert_same(sample, call, "b3", where=where, method="taylor", drop_nulls=True)
+
+
+@pytest.mark.parametrize("method", ["taylor", "replication"])
+@pytest.mark.parametrize("call", MORE_CALLS.values(), ids=MORE_CALLS.keys())
+def test_missing_values_of_a_replicate_weight_raise(call, method):
+    sample = _sample(_with_gaps(_data(missing=pl.lit(False))))
+    with pytest.raises(svy.SvyError, match=r"(?s)MISSING_VALUES.*b3") as err:
+        call(sample, "b3", method=method)
+    assert err.value.code == "MISSING_VALUES"
+
+
+def test_missing_values_of_a_replicate_weight_outside_the_domain():
+    sample = _sample(_with_gaps(_data()).with_columns(EVERY_17TH.alias("gap")))
+    _assert_same(sample, MORE_CALLS["mean"], "b3", where=~svy.col("gap"), method="taylor")
+    with pytest.raises(svy.SvyError, match="inside the `where` domain"):
+        sample.estimation.mean("b3", where=svy.col("gap"))
+
+
+# R survey 4.5 on subset(design, !is.na(b3)).
+@pytest.mark.parametrize(
+    ("call", "est", "se"),
+    [
+        ("mean", 2.688783216732, 0.7644956937534),
+        ("total", 1839.391221, 525.4134240784),
+    ],
+)
+def test_missing_values_of_a_replicate_weight_match_r(call, est, se):
+    got = MORE_CALLS[call](_sample(_with_gaps(_data())), "b3", method="taylor", drop_nulls=True)
+    row = got.to_polars().row(0, named=True)
+    assert row["est"] == pytest.approx(est, rel=1e-10)
+    assert row["se"] == pytest.approx(se, rel=1e-10)
+
+
+def _whole_number_replicates(dtype: type[pl.DataType]) -> pl.DataFrame:
+    # Never 0, so a level 0 in a result was not in the data.
+    reps = pl.col([f"b{i}" for i in range(1, N_REPS + 1)])
+    return _data().with_columns((reps.ceil().clip(upper_bound=4) + 1).cast(dtype))
+
+
+# R survey 4.5: svymean(~factor(b3), subset(design, x > 8))
+@pytest.mark.parametrize("dtype", [pl.Int64, pl.Float64])
+@pytest.mark.parametrize(
+    ("method", "se"),
+    [
+        ("taylor", [0.13536082603202, 0.01519084046900, 0.02532926558596, 0.11925528822257]),
+        ("replication", [0.10992394144498, 0.01150204287058, 0.01874767661831, 0.09237876648549]),
+    ],
+)
+def test_prop_of_a_whole_number_replicate_weight_matches_r(method, se, dtype):
+    sample = _sample(_whole_number_replicates(dtype))
+    got = sample.estimation.prop("b3", where=svy.col("x") > 8, method=method).to_polars()
+    assert got["b3"].to_list() == [1, 3, 4, 5]
+    assert got["est"].to_list() == pytest.approx(
+        [0.51875726994483, 0.02482990765952, 0.04545543158291, 0.41095739081274], rel=1e-10
+    )
+    assert got["se"].to_list() == pytest.approx(se, rel=1e-10)
+
+
+@pytest.mark.parametrize(
+    ("method", "gaps"), [("taylor", False), ("taylor", True), ("replication", False)]
+)
+@pytest.mark.parametrize("where", [None, svy.col("x") > 8], ids=["all", "where"])
+@pytest.mark.parametrize("by", [None, "g2"])
+def test_prop_of_a_replicate_weight(method, by, where, gaps):
+    data = _whole_number_replicates(pl.Float64)
+    sample = _sample(_with_gaps(data) if gaps else data)
+    _assert_same(
+        sample,
+        lambda s, v, **kw: s.estimation.prop(v, by=by, **kw),
+        "b3",
+        where=where,
+        method=method,
+        drop_nulls=True,
+    )

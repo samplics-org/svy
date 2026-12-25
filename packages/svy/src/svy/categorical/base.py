@@ -413,6 +413,14 @@ class Categorical:
             col=[col],
             where=where_cols,
         )
+        if col == row:
+            raise EstimationError.invalid_value(
+                where="Sample.categorical.tabulate",
+                param="col",
+                got=col,
+                detail=f"row= and col= are the same variable, {row!r}.",
+                hint=f"Drop col= for a one-way table of {row!r}, or pass another variable.",
+            )
 
         # required columns
         key_cols = [row] + ([col] if col else [])
@@ -457,7 +465,9 @@ class Categorical:
         # Design columns must be complete everywhere; the table variables only
         # inside the domain. With drop_nulls a missing table value leaves the
         # domain (weight 0) rather than the frame, so its PSU stays in the variance.
-        design_only = [c for c in cols if c not in key_cols]
+        # Replicate weights are checked with the variance method that uses them.
+        rep_cols = design.rep_wgts.columns if design.rep_wgts is not None else []
+        design_only = [c for c in cols if c not in key_cols and c not in rep_cols]
         assert_no_missing(df=local_data, subset=design_only, hint=_DESIGN_MISSING_HINT)
         if drop_nulls:
             if any_missing(local_data, key_cols, infinite=True):
@@ -881,6 +891,8 @@ class Categorical:
             select_columns=True,
             caller="Sample.categorical.ttest",
         )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
         y_name = f"svy_{y}_minus_{y_pair}" if y_pair else y
         pair = (y, y_pair) if y_pair else None
 
@@ -1078,6 +1090,8 @@ class Categorical:
             select_columns=True,
             caller="Sample.categorical.ranktest",
         )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
         rank_df, fpc_col, fpc_ssu_col = _with_fpc(prep.df, pop_size, prep)
 
         with _test_groups(where="Sample.categorical.ranktest"):
@@ -1257,6 +1271,8 @@ class Categorical:
             select_columns=True,
             caller="Sample.categorical.ranktest",
         )
+        if rep_kw is not None:
+            rep_kw = {**rep_kw, "rep_weight_cols": prep.rep_weight_cols}
         y_arr = prep.df[prep.y_col].to_numpy().astype(np.float64)
         w_arr = prep.df[prep.weight_col].to_numpy().astype(np.float64)
 

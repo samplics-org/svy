@@ -8,7 +8,7 @@ import pytest
 
 from scipy.stats import t as t_dist
 
-from svy import Design, Sample
+from svy import Design, RepWeights, Sample
 from svy.errors import Code, DataError, EstimationError
 
 
@@ -172,3 +172,27 @@ def test_nan_in_a_float_table_variable_leaves_the_domain(sample):
     assert len(cells) == 3
     for cell, level in zip(sorted(cells, key=lambda c: float(c.row)), "xyz"):
         assert (cell.est, cell.se) == pytest.approx(R_PROP_A[level], rel=REL)
+
+
+def test_missing_values_of_a_tabulated_replicate_weight():
+    reps = {f"r{i}": (pl.col("psu") + i) % 4 + 1 for i in range(1, 5)}
+    df = _data().with_columns(**reps)
+    df = df.with_columns(r2=pl.when(pl.int_range(pl.len()) % 7 != 1).then(pl.col("r2")))
+    s = Sample(
+        df.with_columns(other=pl.col("r2")),
+        Design(
+            stratum="stratum",
+            psu="psu",
+            wgt="w",
+            rep_wgts=RepWeights(method="bootstrap", prefix="r", n_reps=4),
+        ),
+    )
+    with pytest.raises(DataError.ValueError) as exc:
+        s.categorical.tabulate("r2")
+    assert exc.value.got == ["r2 (NULL)"]
+    table, copy = (s.categorical.tabulate(v, drop_nulls=True) for v in ("r2", "other"))
+    assert table.row_levels == [1, 2, 3, 4]
+    assert [(c.est, c.se) for c in table.estimates] == [(c.est, c.se) for c in copy.estimates]
+    with pytest.raises(DataError.ValueError) as exc:
+        s.categorical.tabulate("r2", method="replication", drop_nulls=True)
+    assert exc.value.got == ["r2"]

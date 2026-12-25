@@ -131,3 +131,121 @@ def test_selection_hint_is_unchanged(data):
     with pytest.raises(DataError.ValueError) as exc:
         s.sampling.srs(2, by="g", rng=1)
     assert exc.value.hint == "Set drop_nulls=True to leave those rows out."
+
+
+# ---- replicate weights -----------------------------------------------------------------
+
+N_REPS = 8
+REP_CALLS = {
+    **CALLS,
+    "mean_list": lambda s, **kw: s.estimation.mean(["y", "x"], **kw),
+    "cov": lambda s, **kw: s.estimation.cov(["y", "x"], **kw),
+    "tabulate": lambda s, **kw: s.categorical.tabulate("g", **kw),
+    "ranktest": lambda s, **kw: s.categorical.ranktest("y", group="g", **kw),
+}
+
+
+def _with_reps(df: pl.DataFrame) -> pl.DataFrame:
+    # Half the PSUs up, half down, in a different pattern for each replicate.
+    return df.with_columns(
+        pl.when((pl.col("psu") * r) % 7 < 4)
+        .then(1.5)
+        .otherwise(0.5)
+        .mul(pl.col("wgt"))
+        .alias(f"r{r}")
+        for r in range(1, N_REPS + 1)
+    )
+
+
+def _rep_sample(df: pl.DataFrame) -> Sample:
+    return Sample(
+        df,
+        Design(
+            stratum="stratum", psu="psu", wgt="wgt", rep_wgts=BrrWgts(prefix="r", n_reps=N_REPS)
+        ),
+    )
+
+
+@pytest.mark.parametrize("call", REP_CALLS)
+@pytest.mark.parametrize("value", [None, math.nan, math.inf])
+@pytest.mark.parametrize("drop_nulls", [True, False])
+def test_missing_replicate_weight_raises(data, call, value, drop_nulls):
+    df = _with_reps(data)
+    REP_CALLS[call](_rep_sample(df), method="replication", drop_nulls=drop_nulls)
+    s = _rep_sample(_set(df, "r2", value))
+    with pytest.raises(DataError.ValueError) as exc:
+        REP_CALLS[call](s, method="replication", drop_nulls=drop_nulls)
+    err = exc.value
+    assert err.code == Code.MISSING_VALUES
+    assert err.got == ["r2"]
+    assert "1 of 8 replicate weights" in err.detail
+    assert "with 0 where a blank means that the row is not in that replicate" in err.hint
+
+
+@pytest.mark.parametrize("call", REP_CALLS)
+@pytest.mark.parametrize("value", [None, math.inf])
+def test_taylor_ignores_missing_replicate_weights(data, call, value):
+    s = _rep_sample(_set(_with_reps(data), "r2", value))
+    without = Sample(data, Design(stratum="stratum", psu="psu", wgt="wgt"))
+    assert str(REP_CALLS[call](s)) == str(REP_CALLS[call](without))
+
+
+def test_missing_replicate_weight_outside_where_domain_raises(data):
+    # Rows 4 and 5 are in stratum "a"; the domain is stratum "b".
+    s = _rep_sample(_set(_with_reps(data), "r2", None, rows=(4, 5)))
+    with pytest.raises(DataError.ValueError) as exc:
+        s.estimation.mean("y", where=pl.col("stratum") == "b", method="replication")
+    assert exc.value.got == ["r2"]
+
+
+def test_many_missing_replicate_weights_are_counted_not_all_listed(data):
+    df = _with_reps(data)
+    for r in range(1, 8):
+        df = _set(df, f"r{r}", None)
+    with pytest.raises(DataError.ValueError) as exc:
+        _rep_sample(df).estimation.mean("y", method="replication")
+    assert "7 of 8 replicate weights" in exc.value.detail
+    assert exc.value.detail.endswith("r1, r2, r3, r4, r5 and 2 more.")
+
+
+@pytest.mark.parametrize("call", REP_CALLS)
+def test_missing_main_weight_is_reported_before_its_replicates(data, call):
+    s = _rep_sample(_with_reps(_set(data, "wgt", None)))
+    with pytest.raises(DataError.ValueError) as exc:
+        REP_CALLS[call](s, method="replication")
+    _assert_design_error(exc, "wgt (NULL)")
+
+
+def test_replicate_weights_are_checked_again_when_the_design_changes(data):
+    df = _with_reps(data)
+    other = _set(df, "r2", None).select(pl.col(r"^r\d$").name.prefix("other_"))
+    s = _rep_sample(df.hstack(other))
+    design = s.design
+    s.estimation.mean("y", method="replication")
+    s = s.set_design(design.update(rep_wgts=BrrWgts(prefix="other_r", n_reps=N_REPS)))
+    for _ in range(2):
+        with pytest.raises(DataError.ValueError) as exc:
+            s.estimation.mean("y", method="replication")
+        assert exc.value.got == ["other_r2"]
+    s.set_design(design).estimation.mean("y", method="replication")
+
+
+@pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
+def test_missing_replicate_weight_raises_for_an_imputed_variable(data):
+    df = _set(_set(_with_reps(data), "r2", None), "y", None, rows=(1,))
+    s = _rep_sample(df).imputation.impute("y", method="mean")
+    for call in ("mean", "ttest", "glm"):
+        with pytest.raises(DataError.ValueError) as exc:
+            REP_CALLS[call](s, method="replication")
+        assert exc.value.got == ["r2"]
+
+
+@pytest.mark.parametrize("create", ["create_jk_wgts", "create_bs_wgts", "create_sdr_wgts"])
+def test_svy_replicates_miss_only_where_the_main_weight_does(data, create):
+    s = Sample(_set(data, "wgt", None), Design(stratum="stratum", psu="psu", wgt="wgt"))
+    s = getattr(s.weighting, create)()
+    reps = s.data.select(s.rep_columns)
+    missing = reps.select(
+        (pl.all().is_null() | ~pl.all().is_finite()).fill_null(True)
+    ).max_horizontal()
+    assert [i for i, m in enumerate(missing) if m] == [4, 6]

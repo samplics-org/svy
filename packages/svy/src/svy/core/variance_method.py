@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from svy.errors import Code, DesignError, DesignWarning, UsageError
+from svy.errors import Code, DataError, DesignError, DesignWarning, UsageError
+from svy.utils.checks import any_missing
 
 
 if TYPE_CHECKING:
@@ -50,6 +51,34 @@ def normalize_variance_method(method: str) -> Literal["taylor", "replication"]:
     )
 
 
+def _require_complete_replicates(sample: Sample, *, where: str) -> None:
+    """Refuse missing or infinite replicate weights."""
+    # Once per version of the data: the scan costs about as much as a mean.
+    version = sample._data_version
+    if getattr(sample, "_replicates_checked_at", None) == version:
+        return
+    data, wgt = sample._data, sample._design.wgt
+    if wgt is not None and any_missing(data, [wgt], infinite=True):
+        return  # The replicates are missing with it: the design check names the cause.
+    cols = [c for c in sample.rep_columns if c in data.columns]
+    bad = [c for c in cols if any_missing(data, [c], infinite=True)]
+    if bad:
+        more = f" and {len(bad) - 5} more" if len(bad) > 5 else ""
+        raise DataError.ValueError(
+            title="Missing values",
+            detail=f"{len(bad)} of {len(cols)} replicate weights hold missing or infinite "
+            f"values: {', '.join(bad[:5])}{more}.",
+            code=Code.MISSING_VALUES,
+            where=where,
+            param="rep_wgts",
+            got=bad,
+            hint="Fill them in the data before creating the Sample, with 0 where a blank "
+            "means that the row is not in that replicate. method='taylor' does not use "
+            "replicate weights.",
+        )
+    sample._replicates_checked_at = version
+
+
 def resolve_variance_method(sample: Sample, method: str, *, where: str) -> RepWgts | None:
     """Resolve to the replicate-weight variant, or None for Taylor.
 
@@ -72,6 +101,7 @@ def resolve_variance_method(sample: Sample, method: str, *, where: str) -> RepWg
                 hint="Create replicate weights with sample.weighting.create_*_wgts, "
                 "or use method='taylor'.",
             )
+        _require_complete_replicates(sample, where=where)
         return design.rep_wgts
 
     # Linearization needs design structure. Without stratum or psu every

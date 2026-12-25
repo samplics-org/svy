@@ -152,6 +152,9 @@ _DOMAIN_MASK_COL = "__svy_domain_mask__"
 # The weights, when the design's weight column is also an analysis variable.
 _WGT_COL = "__svy_wgt__"
 
+# The same, for a replicate weight.
+_REP_WGT_COL = "__svy_rep_wgt_{}__"
+
 # Boolean `where` predicate handed back when ``apply_where=False``.
 _WHERE_COL = "__svy_where_domain__"
 
@@ -168,6 +171,8 @@ class PreparedData:
     df: pl.DataFrame
     y_col: str
     weight_col: str
+    # Not always the design's names: one that is also a variable is copied.
+    rep_weight_cols: list[str] = field(default_factory=list)
     strata_col: str | None = None
     psu_col: str | None = None
     ssu_col: str | None = None
@@ -568,9 +573,9 @@ def prepare_data(
     needed.extend(s.name for s in _code_series)
 
     # ── Missing handling ─────────────────────────────────────────────────
-    # Only analysis-relevant columns are checked — replicate weights are
-    # excluded from the null check because a rare NA in one of N replicate
-    # columns should not affect rows for the entire analysis.
+    # Only analysis-relevant columns are checked. Replicate weights are checked
+    # with the variance method that uses them (core.variance_method); one that
+    # is itself a variable is checked here like any other.
     #
     # Design fields and singleton helpers must be complete, drop_nulls or
     # not: a row with no stratum, PSU or weight has no place in the design,
@@ -591,7 +596,7 @@ def prepare_data(
     # Columns referenced only by `where` are excluded from the drop: a null
     # predicate value makes the row out-of-domain via Kleene logic in the
     # domain block.
-    _no_null_check = set(rep_weight_cols) | set(calib_cols)
+    _no_null_check = (set(rep_weight_cols) | set(calib_cols)) - _variables
     if _no_null_check:
         null_check_cols = [c for c in needed if c not in _no_null_check]
     else:
@@ -604,7 +609,7 @@ def prepare_data(
     # results equal the drop_nulls=True ones.
     _domain_missing_cols: list[str] = []
     _fill_extra_cols: list[str] = []
-    _structural = set(fields)
+    _structural = set(fields) - set(rep_weight_cols)
     _structural.update(_singleton_check_cols)
     # The codes are derived from the design fields, so checking the fields
     # reports the user's column instead of an internal one.
@@ -760,6 +765,12 @@ def prepare_data(
         # Zeroing the rows left out must not change the variable.
         weight_col = _WGT_COL
         df = df.with_columns(pl.col(design.wgt).alias(weight_col))
+    _rep_copies = {
+        c: _REP_WGT_COL.format(i) for i, c in enumerate(rep_weight_cols) if c in _variables
+    }
+    if _rep_copies:
+        df = df.with_columns(pl.col(c).alias(copy) for c, copy in _rep_copies.items())
+        rep_weight_cols = [_rep_copies.get(c, c) for c in rep_weight_cols]
 
     # Rep weight columns that actually exist in df after select/singleton.
     # `df.columns` rebuilds the whole name list on every access, so testing it
@@ -878,7 +889,7 @@ def prepare_data(
         # untouched (rank tests read them).
         if _miss_checks:
             _fill_targets = [y_col] if cast_y_float else []
-            if x:
+            if x and x not in _fill_targets:
                 _fill_targets.append(x)
             if null_zero_cols:
                 # Numeric caller-designated columns only: string/categorical
@@ -890,10 +901,9 @@ def prepare_data(
                     if c in df.columns and df.schema[c].is_numeric() and c not in _fill_targets
                 )
             _fill_targets.extend(c for c in _fill_extra_cols if c not in _fill_targets)
-            fills: list[pl.Expr] = []
             if factor_y and df.schema[y_col] in (pl.Float32, pl.Float64):
                 _bad = pl.col(y_col).is_nan() | pl.col(y_col).is_infinite()
-                fills.append(pl.when(_bad).then(None).otherwise(pl.col(y_col)).alias(y_col))
+                exprs.append(pl.when(_bad).then(None).otherwise(pl.col(y_col)).alias(y_col))
             for c in _fill_targets:
                 if c not in df.columns:
                     continue
@@ -902,18 +912,16 @@ def prepare_data(
                     _miss_c = _miss_c | pl.col(c).is_nan() | pl.col(c).is_infinite()
                 if df.schema[c].is_integer():
                     # Kept integer: a Cat level names its dummy, and 2 must not become "2.0".
-                    fills.append(
+                    exprs.append(
                         pl.when(_miss_c)
                         .then(pl.lit(0, dtype=df.schema[c]))
                         .otherwise(pl.col(c))
                         .alias(c)
                     )
                     continue
-                fills.append(
+                exprs.append(
                     pl.when(_miss_c).then(0.0).otherwise(pl.col(c).cast(pl.Float64)).alias(c)
                 )
-            # On its own: a replicate weight can be the variable, and `exprs` writes it too.
-            df = df.with_columns(fills)
 
         df = df.with_columns(exprs).drop(_MASK_COL)
         domain_col = "__svy_domain__"
@@ -975,7 +983,7 @@ def prepare_data(
             casts.append(pl.col(y_col).cast(pl.Float64))
     if x:
         _require_numeric(df, x, param="x")
-        if df[x].dtype != pl.Float64:
+        if df[x].dtype != pl.Float64 and not (cast_y_float and x == y_col):
             casts.append(pl.col(x).cast(pl.Float64))
     # Design columns → String, EXCEPT the Phase C integer code columns, which
     # must stay UInt32 so the Rust kernel takes its integer fast path.
@@ -1013,6 +1021,7 @@ def prepare_data(
         df=df,
         y_col=y_col,
         weight_col=weight_col,
+        rep_weight_cols=rep_weight_cols,
         strata_col=strata_col,
         psu_col=psu_col,
         ssu_col=ssu_col,
