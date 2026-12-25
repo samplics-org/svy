@@ -70,7 +70,7 @@ result = UnitLevel(sample).eblup(
     area="County",
     pop_data=census,
     pop_size="PopnSegments",
-    mse="analytical",          # or "bootstrap" for a parametric bootstrap MSE
+    mse="analytical",          # or "bootstrap", "double_bootstrap"
 )
 
 print(result.component("area").est)     # 63.3145   (R: 63.3149)
@@ -108,7 +108,7 @@ The default `predictor="ceb"` (census EB, as in emdi) simulates every census uni
 
 | | |
 |---|---|
-| **Area level** | Fay–Herriot (REML, ML) with out-of-sample areas and log, arcsin or logit transformations; analytical (second-order, with or without a transformation) and parametric bootstrap MSE; variance smoothing (GVF); benchmarking; diagnostics |
+| **Area level** | Fay–Herriot (REML, ML) with out-of-sample areas and log, arcsin or logit transformations; analytical (second-order, with or without a transformation), parametric bootstrap and double bootstrap MSE; variance smoothing (GVF); benchmarking; diagnostics |
 | **Unit level** | Battese–Harter–Fuller EBLUP (REML, ML), optionally with survey weights (You–Rao), analytical and bootstrap MSE |
 | **Non-linear** | Molina–Rao EBP with Box–Cox, log, or no transformation |
 | **Indicators** | Mean, poverty headcount, poverty gap, poverty severity, Gini, quintile share ratio, plus custom callables |

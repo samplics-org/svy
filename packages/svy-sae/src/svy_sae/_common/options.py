@@ -29,7 +29,14 @@ MSE: dict[str, str] = {
     "boot": "bootstrap",
     "parametric-bootstrap": "bootstrap",
     "parametric_bootstrap": "bootstrap",
+    "double_bootstrap": "double_bootstrap",
+    "double-bootstrap": "double_bootstrap",
 }
+
+
+def is_bootstrap(mse: str) -> bool:
+    return mse in ("bootstrap", "double_bootstrap")
+
 
 #: Population parameter the direct estimates target. Values match svy's PopParam
 #: lower-cased; "prop" is accepted because svy's own method is `estimation.prop`.

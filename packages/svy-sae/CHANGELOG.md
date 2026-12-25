@@ -50,6 +50,16 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 - **`fh` gives a bootstrap MSE for `LogTransform(backtransform="crude")`**, which had
   only the analytical one. Crude estimates can now be benchmarked too, since that
   needs the bootstrap. With `random=SAR(...)` the analytical MSE remains the only one.
+- **`mse="double_bootstrap"` in `fh`, with `random=SAR(...)` too.** The bootstrap MSE
+  is biased because it simulates from estimated parameters. This option bootstraps each
+  replicate once more to estimate that bias, and corrects for it. In simulation with 20
+  areas and an area variance half the median sampling variance, the average MSE of
+  sampled areas went from 10.5% to 4.8% below the true one; with SAR effects and 25
+  areas, from about 17% to 8% below. Under the log, areas without a direct estimate went
+  from 11% above to 3% below, but sampled areas stayed 4% to 5% below. It refits twice as
+  often, and the MSE of one data set varies a little more. When the area variance is
+  estimated at zero the correction is left out, and the warning says so. `eblup` and
+  `ebp` do not have it yet.
 - **`random=Dynamic()` in `fh`: the dynamic panel model, random walk included
   (experimental).** The area effect is multiplied by ρ each period and the time
   effect starts at zero, so ρ has no bound, while `AR1()` (Rao–Yu) needs it below 1.

@@ -112,3 +112,51 @@ def test_progress_counts_replicates_not_padding(model, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "toy bootstrap" in err
     assert "5/5" in err
+
+
+# The refitted parameter is y, so replicate i has y = i, then y = i j on the draws of the next.
+def _refit_with_params(y, data, options):
+    return *_refit(y, data, options), y
+
+
+DOUBLE = pytest.mark.parametrize(
+    "model",
+    [BootstrapModel(_simulate, _refit_with_params, vectorize=v) for v in (True, False)],
+    ids=["vmap", "threads"],
+)
+
+
+@DOUBLE
+@pytest.mark.parametrize("batch_size", [1, 4, 100])
+@pytest.mark.parametrize("n_reps", [2, 4, 5])
+def test_double_bootstrap_matches_the_hand_calculation(model, n_reps, batch_size):
+    mse, n_failed = _run(model, n_reps, batch_size, double=True)
+    pairs = [(i, i % n_reps + 1) for i in range(1, n_reps + 1)]
+    u = sum((i + 1) ** 2 for i, _ in pairs) / n_reps
+    v = sum((i * j + 1) ** 2 for i, j in pairs) / n_reps
+    np.testing.assert_allclose(mse, [u**2 / v, 4 * u**2 / v], rtol=1e-14)
+    assert n_failed == sum((i % 3 == 0) + (i * j % 3 == 0) for i, j in pairs)
+
+
+@pytest.mark.filterwarnings("error")
+def test_double_bootstrap_of_an_area_without_error_is_zero():
+    def simulate(params, key, data, options):
+        return jnp.zeros(2), jnp.array([0.0, 1.0]) * params
+
+    def refit(y, data, options):
+        return y, True, 2.0
+
+    model = BootstrapModel(simulate, refit, vectorize=True)
+    mse, _ = _run(model, 3, 4, double=True)
+    # Squared errors 1, then 4 from the refitted parameter 2.
+    np.testing.assert_allclose(mse, [0.0, 1 / 4], rtol=1e-14)
+
+
+@DOUBLE
+def test_double_bootstrap_shares_one_compilation_and_leaves_the_single_one_alone(model):
+    single, _ = _run(model, 5, 4)
+    _run(model, 4, 4, double=True)
+    compiled = _run_batch._cache_size()
+    _run(model, 11, 4, double=True)
+    np.testing.assert_array_equal(_run(model, 5, 4)[0], single)
+    assert _run_batch._cache_size() == compiled
