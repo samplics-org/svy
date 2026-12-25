@@ -8,7 +8,7 @@ import pytest
 
 from scipy.stats import t as t_dist
 
-from svy import Design, Sample
+from svy import Design, RepWeights, Sample
 from svy.errors import Code, DataError, EstimationError
 
 
@@ -172,3 +172,110 @@ def test_nan_in_a_float_table_variable_leaves_the_domain(sample):
     assert len(cells) == 3
     for cell, level in zip(sorted(cells, key=lambda c: float(c.row)), "xyz"):
         assert (cell.est, cell.se) == pytest.approx(R_PROP_A[level], rel=REL)
+
+
+# ---- replicate weights -----------------------------------------------------------------
+
+N_REPS = 10
+REPS = RepWeights(method="bootstrap", prefix="r", n_reps=N_REPS)
+
+
+def _rep_data(value: float | None = None, dtype: type[pl.DataType] = pl.Float64) -> pl.DataFrame:
+    """Whole-number replicate weights; `r2` and `r5` are `value` in every seventh row."""
+    rng = np.random.default_rng(20261225)
+    n = 60
+    reps = {f"r{i}": rng.integers(1, 5, n) for i in range(1, N_REPS + 1)}
+    gap = pl.int_range(pl.len()) % 7 == 1
+    return (
+        _data()
+        .with_columns(a=pl.col("a").fill_null("x"), b=pl.col("b").fill_null("p"), **reps)
+        .with_columns(pl.col("^r\\d+$").cast(dtype))
+        .with_columns(
+            pl.when(gap).then(pl.lit(value, dtype=dtype)).otherwise(pl.col(c)).alias(c)
+            for c in ("r2", "r5")
+        )
+    )
+
+
+def _rep_sample(df: pl.DataFrame) -> Sample:
+    return Sample(df, Design(stratum="stratum", psu="psu", wgt="w", rep_wgts=REPS))
+
+
+def _numbers(tbl) -> list[tuple]:
+    return [(c.row, c.col, c.est, c.se, c.lci, c.uci) for c in tbl.estimates]
+
+
+TABLES = [
+    {"row": "a"},
+    {"row": "a", "units": "count"},
+    {"row": "a", "col": "b"},
+    {"row": "a", "col": "b", "share_of": "row"},
+    {"row": "a", "where": pl.col("stratum") < 3},
+]
+
+
+@pytest.mark.parametrize("dtype", [pl.Float64, pl.Int64])
+@pytest.mark.parametrize("drop_nulls", [False, True])
+@pytest.mark.parametrize("kw", TABLES)
+def test_missing_replicate_weights_count_as_zero(kw, drop_nulls, dtype):
+    kw = {**kw, "method": "replication", "drop_nulls": drop_nulls}
+    missing = _rep_sample(_rep_data(None, dtype)).categorical.tabulate(**kw)
+    zero = _rep_sample(_rep_data(0, dtype)).categorical.tabulate(**kw)
+    assert np.isfinite([c.se for c in missing.estimates]).all()
+    np.testing.assert_equal(_numbers(missing), _numbers(zero))
+
+
+def test_replicate_with_every_weight_missing():
+    # No weight, so no share in that replicate, but a count of 0.
+    s = _rep_sample(_rep_data().with_columns(r5=pl.lit(None, dtype=pl.Float64), one=pl.lit(1.0)))
+    shares = s.categorical.tabulate("a", method="replication")
+    assert [c.est for c in shares.estimates] == pytest.approx(
+        [p.est for p in s.estimation.prop("a", method="replication").estimates], rel=REL
+    )
+    assert np.isnan([c.se for c in shares.estimates]).all()
+    counts = s.categorical.tabulate("a", units="count", method="replication")
+    totals = [
+        s.estimation.total("one", where=pl.col("a") == v, method="replication").estimates[0]
+        for v in "xyz"
+    ]
+    assert [c.se for c in counts.estimates] == pytest.approx([p.se for p in totals], rel=REL)
+
+
+@pytest.mark.parametrize("kw", TABLES)
+def test_missing_replicate_weights_do_not_affect_taylor(kw):
+    df = _rep_data(None)
+    without = Sample(df, Design(stratum="stratum", psu="psu", wgt="w"))
+    np.testing.assert_equal(
+        _numbers(_rep_sample(df).categorical.tabulate(**kw)),
+        _numbers(without.categorical.tabulate(**kw)),
+    )
+
+
+@pytest.mark.parametrize("method", ["taylor", "replication"])
+def test_missing_replicate_weights_leave_the_other_checks(method):
+    df = _rep_data(None)
+    row = pl.int_range(pl.len()) == 0
+
+    s = _rep_sample(df.with_columns(w=pl.when(~row).then(pl.col("w"))))
+    with pytest.raises(DataError.ValueError) as exc:
+        s.categorical.tabulate("a", method=method, drop_nulls=True)
+    assert exc.value.got == ["w (NULL)"]
+
+    s = _rep_sample(df.with_columns(r1=pl.when(row).then(float("inf")).otherwise(pl.col("r1"))))
+    with pytest.raises(DataError.ValueError) as exc:
+        s.categorical.tabulate("a", method=method)
+    assert exc.value.got == ["r1 (±∞)"]
+
+
+@pytest.mark.parametrize("method", ["taylor", "replication"])
+def test_missing_values_of_a_tabulated_replicate_weight(method):
+    s = _rep_sample(_rep_data(None, pl.Int64).with_columns(other=pl.col("r2")))
+    with pytest.raises(DataError.ValueError) as exc:
+        s.categorical.tabulate("r2", method=method)
+    assert exc.value.got == ["r2 (NULL)"]
+
+    table, copy = (
+        s.categorical.tabulate(v, "b", method=method, drop_nulls=True) for v in ("r2", "other")
+    )
+    assert table.row_levels == [1, 2, 3, 4]
+    np.testing.assert_equal(_numbers(table), _numbers(copy))
