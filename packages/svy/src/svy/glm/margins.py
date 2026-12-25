@@ -21,6 +21,7 @@ from svy.estimation.estimate import reject_column_clash, with_settings
 from svy.glm._response import Response, response_of
 from svy.glm._terms import design_terms, prediction_matrix, term_matrix
 from svy.glm.glm import delta_var, offset_values
+from svy.glm.prediction import row_dfs
 from svy.ui.printing import make_panel, render_plain_table, render_rich_to_str, resolve_width
 from svy.utils.experimental import experimental
 from svy.utils.formats import _fmt_conf_pct
@@ -62,8 +63,8 @@ class GLMMargins(msgspec.Struct, frozen=True):
         Lower confidence interval bounds.
     uci : np.ndarray
         Upper confidence interval bounds.
-    df : float
-        Degrees of freedom.
+    df : float | np.ndarray
+        Degrees of freedom; one per row when imputations are combined.
     alpha : float
         Significance level.
     margin_type : str
@@ -83,11 +84,12 @@ class GLMMargins(msgspec.Struct, frozen=True):
     se: np.ndarray
     lci: np.ndarray
     uci: np.ndarray
-    df: float
+    df: float | np.ndarray
     alpha: float
     margin_type: str
     variance: str = "Taylor"  # the fit's: "Taylor" or the replicate method
     outcome: np.ndarray | None = None
+    fmi: np.ndarray | None = None  # fraction of missing information, per row, when combined
     # Level -> printed label per categorical `at` variable; empty when it has no value labels.
     _at_labels: dict[str, dict] | None = None
     _outcome_labels: dict | None = None
@@ -238,9 +240,9 @@ def margins_frame(r: Any) -> pl.DataFrame:
         data["outcome"] = r.outcome
         if outcome_labels:
             data["outcome_label"] = _level_text(r.outcome, outcome_labels)
-    data.update(est=r.est, se=r.se, lci=r.lci, uci=r.uci)
-    settings = {
-        "df": float(r.df),
+    columns, settings = row_dfs(r)
+    data |= {"est": r.est, "se": r.se, "lci": r.lci, "uci": r.uci} | columns
+    settings |= {
         "margin_type": r.margin_type,
         "variance": r.variance,
         "alpha": float(r.alpha),
@@ -1039,6 +1041,17 @@ def margins(
     if one_term and at is not None and len(at) != 1:
         one_term = False
     names = [variables] if isinstance(variables, str) else variables
+    if fit._fits:
+        from svy.glm._imputed import each_fit
+
+        # Each fit averages over its own rows, which hold one imputation.
+        if variables is not None and not isinstance(variables, str):
+            variables = list(variables)
+        return each_fit(
+            fit,
+            lambda f: margins(f, at=at, variables=variables, alpha=alpha, keep=keep),
+            alpha=alpha,
+        )
 
     if at is None:
         results = compute_average_marginal_effects(fit, names, alpha, keep)

@@ -28,7 +28,6 @@ except ImportError:
 from svy.core.containers import FDist, TDist
 from svy.core.data_prep import PreparedData, calib_kwargs, prepare_data
 from svy.core.enumerations import DistFamily
-from svy.core.imputed import refuse_imputed
 from svy.core.singleton import domain_singleton_findings, require_singleton_rule
 from svy.core.terms import Cat, Cross, Feature, Ord
 from svy.core.types import WhereArg
@@ -36,6 +35,7 @@ from svy.core.variance_method import resolve_variance_method
 from svy.errors._api import guided_getattr
 from svy.errors._model import ModelError
 from svy.estimation.replication import replicate_params
+from svy.glm._imputed import accounts_for_imputation
 from svy.glm._terms import _dummy_expr
 from svy.glm.glm import FitRows, GLMCoef, GLMFit, GLMStats
 from svy.glm.links import resolve_link
@@ -758,6 +758,7 @@ class GLM:
         return fit_ordinal(
             self,
             y,
+            caller="GLM.ordinal",
             x=x,
             link=link,
             offset=offset,
@@ -819,6 +820,7 @@ class GLM:
         return fit_multinomial(
             self,
             y,
+            caller="GLM.multinomial",
             x=x,
             intercept=intercept,
             where=where,
@@ -946,6 +948,7 @@ class GLM:
             alpha=alpha,
         )
 
+    @accounts_for_imputation
     @reports_findings
     def _fit(
         self,
@@ -1327,7 +1330,6 @@ class GLM:
                 raise ModelError.invalid_type(
                     where=caller, param="offset", got=offset, expected="a column name"
                 )
-            refuse_imputed(self._sample, [offset], where=caller)
             if offset not in self._sample.data.columns:
                 raise ModelError.ValueError(
                     title="Column(s) not found",

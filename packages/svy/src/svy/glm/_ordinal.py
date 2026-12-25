@@ -15,6 +15,7 @@ from svy.core.terms import Cat, Feature, Ord
 from svy.core.types import WhereArg
 from svy.errors import Code, ModelError, ModelWarning
 from svy.errors._findings import reports_findings
+from svy.glm._imputed import accounts_for_imputation
 from svy.glm._parallel import ParallelInputs, SampleRef
 from svy.glm.base import (
     OrdinalLink,
@@ -152,11 +153,13 @@ def _code_expr(name: str, levels: list[Any], dtype: pl.DataType) -> pl.Expr:
     return codes.cast(pl.Float64).fill_null(0.0).alias(name)
 
 
+@accounts_for_imputation
 @reports_findings
 def fit_ordinal(
     glm: GLM,
     y: str | Ord,
     *,
+    caller: str,
     x: Sequence[Feature] | None,
     link: OrdinalLink,
     offset: str | None,
@@ -169,7 +172,6 @@ def fit_ordinal(
 ) -> OrdinalFit:
     from scipy import stats
 
-    caller = "GLM.ordinal"
     alpha = _check_controls(alpha=alpha, tol=tol, max_iter=max_iter, caller=caller)
     link_str = _ordinal_link(link, caller=caller)
     name, term = _outcome(y, caller=caller)
