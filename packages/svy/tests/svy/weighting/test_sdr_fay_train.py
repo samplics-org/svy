@@ -157,5 +157,7 @@ def test_sdr_total_is_exact_when_every_row_is_used(n_reps):
     df = pl.DataFrame({"s": np.ones(n_reps - 1), "w": np.ones(n_reps - 1), "y": z})
     out = _sdr(df, n_reps)
     np.testing.assert_allclose(_factors(out).mean(axis=1), 1.0)
-    est = out.estimation.total("y", method="replication").estimates[0]
-    np.testing.assert_allclose(est.se**2, 0.5 * np.sum((z - np.roll(z, 1)) ** 2), rtol=1e-10)
+    for center in ("rep_mean", "estimate"):
+        design = out.design.update_rep_weights(variance_center=center)
+        est = Sample(out.data, design).estimation.total("y", method="replication").estimates[0]
+        np.testing.assert_allclose(est.se**2, 0.5 * np.sum((z - np.roll(z, 1)) ** 2), rtol=1e-10)
