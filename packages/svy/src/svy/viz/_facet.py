@@ -3,22 +3,54 @@
 
 from __future__ import annotations
 
+import textwrap
+
 from typing import Any, NamedTuple, Sequence
 
 import numpy as np
 
 from svy.core.enumerations import PopParam
 from svy.errors import VizError
+from svy.viz._across import CHARACTER
 from svy.viz._normalize import OUTCOME, SETTINGS, PlotData
+from svy.viz._options import figure_width, set_width
 
 
 MAX_COLUMNS = 3
+TITLE_LENGTH = 32
+_NARROWEST_PANEL = 1.6  # inches
 
 
 class Layout(NamedTuple):
     rows: str | None
     facet: str | None
     group: str | None
+
+
+class Grid(NamedTuple):
+    columns: int
+    title: int  # characters a panel's title can hold before it reaches the next
+
+
+def panel_grid(n: int, *, created: bool, beside: float, each: float = 0) -> Grid:
+    """How ``n`` panels fit the width set, with ``beside`` inches of names and legend around them all.
+
+    ``each`` is the legend next to every panel.
+    """
+    width = set_width() if created else None
+    if width is None:
+        return Grid(min(n, MAX_COLUMNS), TITLE_LENGTH)
+    room = width - beside
+    columns = min(n, MAX_COLUMNS, max(1, int(room / (_NARROWEST_PANEL + each))))
+    return Grid(columns, min(TITLE_LENGTH, max(10, int(room / columns / CHARACTER))))
+
+
+def fact_line(facts: Sequence[str], *, created: bool) -> str:
+    """The facts under a title, broken where a figure of the width set would cut them off."""
+    text, width = ", ".join(facts), set_width() if created else None
+    if width is None:
+        return text
+    return textwrap.fill(text, int((width - 0.9) / CHARACTER), break_long_words=False)
 
 
 def assign(
@@ -102,15 +134,14 @@ def reject_overlap(
 
 
 def make_panels(
-    plt: Any, n: int, *, width: float, height: float, sharex: bool, sharey: bool
+    plt: Any, n: int, ncols: int, *, width: float, height: float, sharex: bool, sharey: bool
 ) -> np.ndarray:
-    """``n`` axes in a grid; only the outer ones carry shared tick labels."""
-    ncols = min(n, MAX_COLUMNS)
+    """``n`` axes, ``ncols`` side by side; only the outer ones carry shared tick labels."""
     nrows = -(-n // ncols)
     fig, grid = plt.subplots(
         nrows,
         ncols,
-        figsize=(width, height * nrows),
+        figsize=(figure_width(width), height * nrows),
         sharex=sharex,
         sharey=sharey,
         squeeze=False,

@@ -12,6 +12,7 @@ from svy.errors import VizError
 from svy.viz._across import name_places, places
 from svy.viz._facet import given_panels
 from svy.viz._intervals import as_percent
+from svy.viz._options import figure_width, palette, sample_labels
 from svy.viz._style import COLORS, MARKERS, SURFACE, load_pyplot, rc_params
 
 
@@ -34,14 +35,14 @@ def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
         raise VizError.too_many_groups(
             where=where, column=f"first {wave}", n=len(joined), limit=len(COLORS)
         )
-    labels = sample.meta.value_labels.get(wave) or {}
+    title, labels = sample_labels(sample, wave)
     texts = [str(labels.get(w, w)) for w in waves]
     at = dict(zip(waves, places(waves)))
 
     created = ax is None
     with plt.rc_context({**rc_params(), "axes.grid.axis": "y"}) if created else nullcontext():
         if created:
-            _, a = plt.subplots(figsize=(6.4, 3.6), layout="constrained")
+            _, a = plt.subplots(figsize=(figure_width(), 3.6), layout="constrained")
         else:
             a = given_panels(ax, 1, where=where)[0]
         for k, first in enumerate(joined):
@@ -50,7 +51,7 @@ def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
             a.plot(
                 x,
                 share,
-                color=COLORS[k],
+                color=palette()[k],
                 linewidth=1.5,
                 marker=MARKERS[k],
                 markersize=6,
@@ -73,7 +74,7 @@ def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
         a.set_ylim(0, 1.1)
         a.set_yticks([0, 0.25, 0.5, 0.75, 1])
         a.yaxis.set_major_formatter(as_percent)
-        a.set_xlabel(sample.meta.var_labels.get(wave) or wave)
+        a.set_xlabel(title)
         a.set_ylabel("Share of cases still there")
         if len(joined) > 1:
             beside = {"loc": "upper left", "bbox_to_anchor": (1.0, 1.0)} if created else {}

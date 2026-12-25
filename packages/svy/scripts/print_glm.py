@@ -2,9 +2,10 @@ from pathlib import Path
 
 import polars as pl
 
+import svy
+
 from svy.core.design import Design
 from svy.core.sample import Sample
-from svy.glm.glm import GLMFit
 
 
 DATA_PATH = Path("tests/test_data/apistrat.csv")
@@ -37,7 +38,7 @@ print(model_logistic)
 print("\n" + "=" * 70)
 print("G2: predictions from linear model")
 print("=" * 70)
-pred_linear = model_linear.predict(data)
+pred_linear = model_linear.predict(data.drop("api00"))
 print(pred_linear)
 
 # ── G3: Predictions — logistic ───────────────────────────────────────────────
@@ -51,7 +52,7 @@ print(pred_logistic)
 print("\n" + "=" * 70)
 print("G4: predictions with residuals")
 print("=" * 70)
-pred_resid = model_linear.predict(data, y_col="api00")
+pred_resid = model_linear.predict(data)
 print(pred_resid)
 
 # ── G5: AME — linear (should equal coefficients) ─────────────────────────────
@@ -84,10 +85,10 @@ print("=" * 70)
 pm = model_logistic.margins(at={"meals": [20, 50, 80]})
 print(pm)
 
-# ── G9: set_default_print_width ──────────────────────────────────────────────
+# ── G9: set_print_options(width=) ────────────────────────────────────────────
 print("\n" + "=" * 70)
 print("G9: narrow print width (60 chars)")
 print("=" * 70)
-GLMFit.set_default_print_width(60)
+svy.set_print_options(width=60)
 print(model_linear)
-GLMFit.set_default_print_width(None)  # reset
+svy.set_print_options(width=None)  # reset

@@ -14,7 +14,8 @@ from svy.size._frames import stratum_label
 from svy.size.power import Power
 from svy.size.types import TargetMean, TargetProp
 from svy.viz._facet import given_panels
-from svy.viz._intervals import TICK_STEPS, as_number, as_percent, wrapped
+from svy.viz._intervals import as_number, as_percent, wrapped
+from svy.viz._options import figure_width, palette
 from svy.viz._style import COLORS, MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
 
 
@@ -135,7 +136,7 @@ def draw_allocations(sizes: Mapping[str, SampleSize], *, ax: Any, where: str) ->
     with plt.rc_context(rc_params()) if created else nullcontext():
         if created:
             inches = 1.0 + len(strata) * (0.26 + 0.16 * len(found))
-            _, a = plt.subplots(figsize=(6.4, inches), layout="constrained")
+            _, a = plt.subplots(figsize=(figure_width(), inches), layout="constrained")
         else:
             a = given_panels(ax, 1, where=where)[0]
         for k, (name, by_stratum) in enumerate(found.items()):
@@ -144,7 +145,7 @@ def draw_allocations(sizes: Mapping[str, SampleSize], *, ax: Any, where: str) ->
                 y,
                 [by_stratum[s] for s in strata],
                 height=height,
-                color=COLORS[k],
+                color=palette()[k],
                 edgecolor=SURFACE,
                 linewidth=0.8,
                 label=name or None,
@@ -224,17 +225,17 @@ def _draw_curves(
     created = ax is None
     with plt.rc_context({**rc_params(), "axes.grid.axis": "both"}) if created else nullcontext():
         if created:
-            _, a = plt.subplots(figsize=(6.4, 3.8), layout="constrained")
+            _, a = plt.subplots(figsize=(figure_width(), 3.8), layout="constrained")
         else:
             a = given_panels(ax, 1, where=where)[0]
         for k, c in enumerate(curves):
-            a.plot(c.x, c.y, color=COLORS[k], linewidth=1.5, zorder=2)
+            a.plot(c.x, c.y, color=palette()[k], linewidth=1.5, zorder=2)
             a.plot(
                 *[[v] for v in c.at],
                 linestyle="none",
                 marker=MARKERS[k],
                 markersize=7,
-                markerfacecolor=COLORS[k],
+                markerfacecolor=palette()[k],
                 markeredgecolor=SURFACE,
                 markeredgewidth=1.0,
                 label=c.label,
@@ -250,10 +251,10 @@ def _draw_curves(
 
 
 def _finish(a: Axes, *, created: bool, legend: bool, title: str | None = None) -> None:
-    from matplotlib.ticker import MaxNLocator
+    from svy.viz._ticks import FittingLocator
 
     if created:
-        a.xaxis.set_major_locator(MaxNLocator(6, steps=TICK_STEPS))
+        a.xaxis.set_major_locator(FittingLocator(6))
     if legend:
         beside: dict[str, Any] = {
             "loc": "upper left",

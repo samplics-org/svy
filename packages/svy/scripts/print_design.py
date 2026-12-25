@@ -40,12 +40,11 @@ d2 = Design(
 )
 print(d2)
 
-# ── D3: With row_index, wr, prob, hit, mos ────────────────────────────────────
+# ── D3: With wr, prob, hit, mos ───────────────────────────────────────────────
 print("=" * 60)
 print("D3: full specification")
 print("=" * 60)
 d3 = Design(
-    row_index="svy_row_index",
     stratum="region",
     psu="cluster",
     wgt="samp_wgt",
@@ -112,10 +111,10 @@ d7 = Design(
 )
 print(d7)
 
-# ── D8: set_default_print_width ───────────────────────────────────────────────
+# ── D8: set_print_options(width=) ─────────────────────────────────────────────
 print("=" * 60)
 print("D8: narrow print width (50 chars)")
 print("=" * 60)
-Design.set_default_print_width(50)
+svy.set_print_options(width=50)
 print(d2)
-Design.set_default_print_width(None)  # reset
+svy.set_print_options(width=None)  # reset

@@ -12,8 +12,9 @@ import numpy as np
 
 from svy.errors import VizError
 from svy.viz._draw import curve_band, dot_whisker
-from svy.viz._facet import MAX_COLUMNS, Layout, given_panels, make_panels
+from svy.viz._facet import TITLE_LENGTH, Layout, given_panels, make_panels, panel_grid
 from svy.viz._normalize import OUTCOME, Level, PlotData
+from svy.viz._options import palette
 from svy.viz._style import COLORS, MARKERS, REFERENCE, rc_params
 
 
@@ -63,14 +64,23 @@ def draw_intervals(
 
     shared_rows = not own_levels(layout.rows)
     created = ax is None
+    own_legends = own_levels(layout.group)
+    legend = 0 if layout.group is None else 1.2
+    grid = panel_grid(
+        len(panels),
+        created=created,
+        beside=1.4 + (0 if own_legends else legend),
+        each=legend if own_legends else 0,
+    )
     with plt.rc_context(rc_params()) if created else nullcontext():
         if created:
-            n_cols = min(len(panels), MAX_COLUMNS)
-            n_legends = 0 if layout.group is None else n_cols if own_levels(layout.group) else 1
+            n_cols = grid.columns
             axes = make_panels(
                 plt,
                 len(panels),
-                width=(6.4 if n_cols == 1 else 1.4 + 2.8 * n_cols) + 1.2 * n_legends,
+                n_cols,
+                width=(6.4 if n_cols == 1 else 1.4 + 2.8 * n_cols)
+                + legend * (n_cols if own_legends else 1),
                 height=3.6
                 if curve
                 else 0.9 + max(map(len, row_levels)) * max(0.36, 0.2 * n_groups),
@@ -86,9 +96,9 @@ def draw_intervals(
             else:
                 _draw_panel(a, d, layout, at, rs, gs)
             if level is not None:
-                a.set_title(panel_title(d, layout.facet, level))
+                a.set_title(panel_title(d, layout.facet, level, grid.title))
         _finish_axes(axes, d, layout, axis, created=created, curve=curve)
-        add_legend(axes, d, layout, created=created, own=own_levels(layout.group))
+        add_legend(axes, d, layout, created=created, own=own_legends)
     return axes[0] if layout.facet is None else axes
 
 
@@ -101,8 +111,9 @@ def split_panels(d: PlotData, facet: str | None) -> list[tuple[Level | None, lis
     return [(lev, [i for i in everything if column[i] == lev]) for lev in d.levels(facet)]
 
 
-def panel_title(d: PlotData, facet: str | None, level: Level) -> str:
-    return wrapped(level.text if facet == OUTCOME else f"{d.title(str(facet))}: {level.text}")
+def panel_title(d: PlotData, facet: str | None, level: Level, length: int) -> str:
+    text = level.text if facet == OUTCOME else f"{d.title(str(facet))}: {level.text}"
+    return wrapped(text, length)
 
 
 def _draw_panel(
@@ -124,7 +135,7 @@ def _draw_panel(
             ax,
             y,
             *(d.numbers[c][mine] for c in ("est", "lci", "uci")),
-            color=COLORS[k],
+            color=palette()[k],
             marker=MARKERS[k],
             label=None if level is None else level.text,
         )
@@ -155,7 +166,7 @@ def _draw_curves(
             ax,
             np.array([across[i].value for i in mine], dtype=float),  # type: ignore[union-attr]
             *(d.numbers[c][mine] for c in ("est", "lci", "uci")),
-            color=COLORS[k],
+            color=palette()[k],
             marker=MARKERS[k],
             label=None if level is None else level.text,
         )
@@ -171,6 +182,8 @@ def _finish_axes(
     curve: bool,
 ) -> None:
     from matplotlib.ticker import MaxNLocator
+
+    from svy.viz._ticks import TICK_STEPS, FittingLocator
 
     across, up = axis.title, "" if layout.rows is None else d.title(layout.rows)
     if curve:
@@ -192,11 +205,13 @@ def _finish_axes(
             _log_scale(a, at_least=3 if len(axes) > 1 else 4)
         elif created:
             values.set_major_locator(
-                MaxNLocator(3 if len(axes) > 1 and not curve else 6, steps=TICK_STEPS)
+                MaxNLocator(6, steps=TICK_STEPS)
+                if curve
+                else FittingLocator(3 if len(axes) > 1 else 6)
             )
         values.set_major_formatter(as_percent if axis.percent else as_number)
         if curve and created:
-            a.xaxis.set_major_locator(MaxNLocator(4 if len(axes) > 1 else 8, steps=TICK_STEPS))
+            a.xaxis.set_major_locator(FittingLocator(4 if len(axes) > 1 else 8))
             a.grid(visible=False, axis="x")
             a.grid(visible=True, axis="y")
     if axis.percent and created:
@@ -209,7 +224,6 @@ def _finish_axes(
             put(max(low, lowest), min(high, highest))
 
 
-TICK_STEPS = [1, 2, 2.5, 5, 10]
 # Tick marks within each power of ten, sparsest first.
 _LOG_SUBS = ((1,), (1, 3), (1, 2, 5), (1, 1.5, 2, 3, 5, 7))
 
@@ -217,6 +231,8 @@ _LOG_SUBS = ((1,), (1, 3), (1, 2, 5), (1, 1.5, 2, 3, 5, 7))
 def _log_scale(ax: Axes, *, at_least: int) -> None:
     """A log axis with ticks at round values, however narrow the range of ratios."""
     from matplotlib.ticker import LogLocator, MaxNLocator, NullLocator
+
+    from svy.viz._ticks import TICK_STEPS
 
     ax.set_xscale("log")
     low, high = ax.get_xlim()
@@ -264,5 +280,5 @@ def with_level(text: str, d: PlotData) -> str:
     return text if alpha is None else f"{text} ({100 * (1 - alpha):g}% CI)"
 
 
-def wrapped(text: str) -> str:
-    return textwrap.fill(text, 32, break_long_words=False)
+def wrapped(text: str, length: int = TITLE_LENGTH) -> str:
+    return textwrap.fill(text, length, break_long_words=False)

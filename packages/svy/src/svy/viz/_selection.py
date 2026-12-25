@@ -11,9 +11,10 @@ import polars as pl
 
 from svy.core.constants import SVY_CERTAINTY
 from svy.errors import VizError
-from svy.viz._facet import given_panels
-from svy.viz._intervals import TICK_STEPS, as_number, as_percent
-from svy.viz._style import COLORS, MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
+from svy.viz._facet import fact_line, given_panels
+from svy.viz._intervals import as_number, as_percent
+from svy.viz._options import figure_width, palette
+from svy.viz._style import MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
 
 
 if TYPE_CHECKING:
@@ -41,10 +42,10 @@ def draw_selection(sample: Sample, *, ax: Any, where: str) -> Axes:
 
     created = ax is None
     with plt.rc_context({**rc_params(), "axes.grid.axis": "both"}) if created else nullcontext():
-        from matplotlib.ticker import MaxNLocator
+        from svy.viz._ticks import FittingLocator
 
         if created:
-            _, a = plt.subplots(figsize=(6.4, 3.8), layout="constrained")
+            _, a = plt.subplots(figsize=(figure_width(), 3.8), layout="constrained")
         else:
             a = given_panels(ax, 1, where=where)[0]
         for rows in _strata(data, design.stratum):
@@ -67,7 +68,7 @@ def draw_selection(sample: Sample, *, ax: Any, where: str) -> Axes:
                 linestyle="none",
                 marker=MARKERS[k],
                 markersize=6,
-                markerfacecolor=COLORS[k],
+                markerfacecolor=palette()[k],
                 markeredgecolor=SURFACE,
                 markeredgewidth=0.6,
                 label=label,
@@ -79,7 +80,7 @@ def draw_selection(sample: Sample, *, ax: Any, where: str) -> Axes:
             a.legend(**({"loc": "upper left", "bbox_to_anchor": (1.0, 1.0)} if created else {}))
         if not known.all():
             facts.append(f"{(~known).sum():,} without a size or probability")
-        a.set_title(", ".join(facts))
+        a.set_title(fact_line(facts, created=created))
         a.set_xlim(left=0)
         a.set_ylim(bottom=0)
         a.set_xlabel(f"Measure of size ({mos_name})")
@@ -87,7 +88,7 @@ def draw_selection(sample: Sample, *, ax: Any, where: str) -> Axes:
         a.xaxis.set_major_formatter(as_number)
         a.yaxis.set_major_formatter(as_percent)
         if created:
-            a.xaxis.set_major_locator(MaxNLocator(6, steps=TICK_STEPS))
+            a.xaxis.set_major_locator(FittingLocator(6))
     return a
 
 

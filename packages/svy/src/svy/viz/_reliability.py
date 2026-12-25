@@ -12,9 +12,8 @@ import numpy as np
 from svy.core.enumerations import PopParam
 from svy.errors import VizError
 from svy.ui.theme import PALETTE
-from svy.viz._facet import MAX_COLUMNS, Layout, check_places, given_panels, make_panels
+from svy.viz._facet import Layout, check_places, given_panels, make_panels, panel_grid
 from svy.viz._intervals import (
-    TICK_STEPS,
     add_legend,
     as_number,
     as_percent,
@@ -22,6 +21,7 @@ from svy.viz._intervals import (
     split_panels,
 )
 from svy.viz._normalize import OUTCOME, PlotData, normalize
+from svy.viz._options import palette
 from svy.viz._style import COLORS, MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
 
 
@@ -72,13 +72,17 @@ def draw_reliability(
     cutoffs = [c for c in (caution, suppress) if c is not None]
     top = _top(cv, cutoffs)
     created = ax is None
+    legend = 0 if group is None else 1.2
+    names = 1.2 if cutoffs else 0  # the names of the bands, right of the last panel
+    grid = panel_grid(len(panels), created=created, beside=0.8 + legend + names)
     with plt.rc_context(rc_params()) if created else nullcontext():
         if created:
-            n_cols = min(len(panels), MAX_COLUMNS)
+            n_cols = grid.columns
             axes = make_panels(
                 plt,
                 len(panels),
-                width=(6.4 if n_cols == 1 else 1.4 + 2.8 * n_cols) + 1.2 * (group is not None),
+                n_cols,
+                width=(6.4 if n_cols == 1 else 1.4 + 2.8 * n_cols) + legend,
                 height=4.0,
                 sharex=facet not in (OUTCOME, "param"),
                 sharey=True,
@@ -87,7 +91,7 @@ def draw_reliability(
             axes = given_panels(ax, len(panels), where=where)
 
         for k, (a, (level, at)) in enumerate(zip(axes, panels)):
-            last = (k + 1) % MAX_COLUMNS == 0 or k + 1 == len(axes)
+            last = (k + 1) % grid.columns == 0 or k + 1 == len(axes)
             _draw_bands(a, caution, suppress, top=top, named=last)
             for j, lev in enumerate(groups):
                 mine = [i for i in at if group is None or d.columns[group][i] == lev]
@@ -96,12 +100,12 @@ def draw_reliability(
                     d.numbers["est"][mine],
                     cv[mine],
                     top=top,
-                    color=COLORS[j],
+                    color=palette()[j],
                     marker=MARKERS[j],
                     label=None if lev is None else lev.text,
                 )
             if level is not None:
-                a.set_title(panel_title(d, facet, level))
+                a.set_title(panel_title(d, facet, level, grid.title))
         _finish_axes(axes, d, layout, top=top, created=created)
         add_legend(axes, d, layout, created=created, own=False)
         axes[0].get_figure(root=True).draw_without_rendering()  # settles where the dots are
@@ -212,6 +216,8 @@ def _finish_axes(
 ) -> None:
     from matplotlib.ticker import MaxNLocator
 
+    from svy.viz._ticks import TICK_STEPS, FittingLocator
+
     percent = d.only("param") == PopParam.PROP
     across, up = _estimate_title(d, layout), "Coefficient of variation (CV)"
     if created and len(axes) > 1:
@@ -226,7 +232,7 @@ def _finish_axes(
         a.yaxis.set_major_formatter(as_percent)
         a.xaxis.set_major_formatter(as_percent if percent else as_number)
         if created:
-            a.xaxis.set_major_locator(MaxNLocator(3 if len(axes) > 1 else 6, steps=TICK_STEPS))
+            a.xaxis.set_major_locator(FittingLocator(3 if len(axes) > 1 else 6))
             a.yaxis.set_major_locator(MaxNLocator(6, steps=TICK_STEPS))
             a.grid(visible=True, axis="both")
 

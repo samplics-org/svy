@@ -204,6 +204,7 @@
    "estimates": "svy.viz.estimates",
    "likert": "svy.viz.likert",
    "reliability": "svy.viz.reliability",
+   "set_options": "svy.viz.set_options",
    "trend": "svy.viz.trend"
   },
   "svy.errors": {
@@ -33475,6 +33476,25 @@
     }
    ],
    "returns": "Axes | np.ndarray",
+   "experimental": true
+  },
+  "svy.viz.set_options": {
+   "kind": "function",
+   "params": [
+    {
+     "name": "width",
+     "kind": "keyword_only",
+     "default": "<MISSING>",
+     "annotation": "float | None | _MissingType"
+    },
+    {
+     "name": "colors",
+     "kind": "keyword_only",
+     "default": "<MISSING>",
+     "annotation": "str | Sequence[str] | None | _MissingType"
+    }
+   ],
+   "returns": "None",
    "experimental": true
   },
   "svy.viz.trend": {

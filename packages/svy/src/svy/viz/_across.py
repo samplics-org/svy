@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
 
-_CHARACTER = 0.09  # inches, for a tick label
+CHARACTER = 0.09  # inches, for a tick label
 
 
 def places(values: Sequence[Any]) -> list[float]:
@@ -40,7 +40,7 @@ def name_places(ax: Axes, spots: Sequence[float], texts: Sequence[str]) -> None:
     for x, text in sorted(zip(spots, texts)):
         if kept:
             gap = (x - kept[-1][0]) / (high - low) * inches
-            if gap < _CHARACTER * ((len(text) + len(kept[-1][1])) / 2 + 1):
+            if gap < CHARACTER * ((len(text) + len(kept[-1][1])) / 2 + 1):
                 continue
         kept.append((x, text))
     ax.set_xticks([x for x, _ in kept], [text for _, text in kept])
