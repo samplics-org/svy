@@ -18,8 +18,8 @@ class BootstrapModel(NamedTuple):
 
     simulate: Callable  # (params, key, data, options) -> (truth, y)
     refit: Callable  # (y, data, options) -> (estimate, converged)
-    # A vmapped optimizer runs every replicate to the slowest one: False runs them one by
-    # one, on threads, for refits too costly for that.
+    # False runs replicates one by one, on threads: vmap runs an optimizer to the slowest
+    # replicate, and holds every simulated census at once.
     vectorize: bool
 
 
@@ -64,7 +64,15 @@ def _in_order(run, n_batches, threads):
 
 
 def bootstrap_mse(
-    model: BootstrapModel, params, data, options, keys, *, batch_size: int, progress=None
+    model: BootstrapModel,
+    params,
+    data,
+    options,
+    keys,
+    *,
+    batch_size: int,
+    max_threads: int | None = None,  # None takes every CPU; vectorized models use one thread
+    progress=None,
 ) -> BootstrapResult:
     """MSE over one replicate per row of `keys`.
 
@@ -88,7 +96,7 @@ def bootstrap_mse(
 
     # process_cpu_count honours CPU affinity, but only exists from Python 3.13.
     n_cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    threads = 1 if model.vectorize else max(1, min(n_cpus, n_batches))
+    threads = 1 if model.vectorize else max(1, min(n_cpus, n_batches, max_threads or n_cpus))
     batches = progress_iterator(
         n_batches=n_batches,
         batch_size=batch_size,

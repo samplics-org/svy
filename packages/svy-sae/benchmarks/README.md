@@ -45,7 +45,8 @@ simulation is now batched through `lax.scan` against a 64 MB budget, so peak
 memory is flat regardless of n_mc and the full 2.5M census at n_mc=200 runs in
 ~16 s at ~2.5 GB. Time is insensitive to the batch size — under 6% across a 16x
 range — so the budget is set low deliberately; a bigger batch buys nothing but
-memory. The case stays at 250k by default with 1M behind `--heavy`, to keep the
+memory. Bootstrap replicates share that budget: they run on threads, no more at
+once than fit in it. The case stays at 250k by default with 1M behind `--heavy`, to keep the
 suite quick rather than because larger is infeasible.
 
 For the production question — a full EBP bootstrap at census scale —
