@@ -12,6 +12,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 ### Fixed
 
 - `create_sdr_wgts` closes the loop of Hadamard rows within each stratum. Every stratum started at the same row and gave its last unit a new second row, so the SDR variance of a total included half the squared sum over strata of the first units' values, and the same for the last units. The last unit now takes the stratum's first row. Row numbers continue from one stratum to the next in sorted order, and a stratum with more units than the `R - 1` usable rows of the Hadamard matrix is split into loops of near-equal size. While all units fit in those rows, the variance of a total is the sum over strata of `1/2 [(z_n - z_1)² + Σ (z_{k+1} - z_k)²]`. Weights without strata are unchanged.
+- `create_sdr_wgts` rounds `n_reps` up to the smallest Hadamard order it can build, at least 4, and returns that many replicates and that df. It kept the first `n_reps` columns of the larger matrix, which are not balanced, and order 2 has a single usable row, so `n_reps=2` returned the full-sample weights in both replicates.
 
 ## [0.23.0] — 2026-12-10
 

@@ -308,7 +308,8 @@ class Weighting:
         Parameters
         ----------
         n_reps : int
-            Number of replicates, at least 2.
+            Number of replicates, at least 2. It is rounded up to the next
+            Hadamard order svy can build (4, 8, 12, 16, ...).
         psu : str | None
             PSU column recorded on the replicate weights as the units they
             describe. It does not change the replicates. None records the

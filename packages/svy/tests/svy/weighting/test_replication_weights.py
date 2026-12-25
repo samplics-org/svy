@@ -493,6 +493,30 @@ class TestSDRWeights:
         sample = sample.weighting.create_sdr_wgts(n_reps=4, order_by="sort_order")
         assert sample.design.rep_wgts.n_reps == 4
 
+    @pytest.mark.parametrize(
+        "asked, made", [(2, 4), (3, 4), (4, 4), (5, 8), (13, 16), (50, 52), (80, 80)]
+    )
+    def test_sdr_n_reps_rounds_up_to_hadamard(self, simple_stratified_sample, asked, made):
+        """Balance needs the full Hadamard set, as for BRR."""
+        out = simple_stratified_sample.weighting.create_sdr_wgts(n_reps=asked)
+        rep = out.design.rep_wgts
+        assert (rep.n_reps, rep.df, len(rep.columns)) == (made, made, made)
+        reps = out.data.select(rep.columns).to_numpy()
+        np.testing.assert_allclose(reps.mean(axis=1), out.data["wgt"], rtol=1e-12)
+
+    def test_sdr_two_replicates_asked_give_a_variance(self):
+        # Two units in one stratum: v = (3 - 7)^2 = 16.
+        df = pl.DataFrame({"s": [1, 1], "w": [1.0, 1.0], "y": [3.0, 7.0]})
+        out = Sample(df, Design(stratum="s", wgt="w")).weighting.create_sdr_wgts(n_reps=2)
+        est = out.estimation.total("y", method="replication").estimates[0]
+        np.testing.assert_allclose(est.se, 4.0, rtol=1e-12)
+
+    @pytest.mark.parametrize("n_reps", [1, 0, -5])
+    def test_sdr_fewer_than_two_replicates_raises(self, simple_stratified_sample, n_reps):
+        with pytest.raises(WeightingError, match="at least 2 replicates") as exc:
+            simple_stratified_sample.weighting.create_sdr_wgts(n_reps=n_reps)
+        assert (exc.value.code, exc.value.param) == ("INVALID_RANGE", "n_reps")
+
 
 class TestVarianceStrataPairing:
     """Pairing is now a step inside the generators, not a public pre-step.
