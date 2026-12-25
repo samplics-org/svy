@@ -933,6 +933,7 @@ def create_sdr_wgts(
         stratum_int,
         order_int,
     )
+    n_reps = rep_mat.shape[1]
 
     rep_prefix = rep_prefix or design.wgt
     rep_cols = _name_rep_cols(rep_prefix, n_reps)

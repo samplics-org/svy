@@ -690,11 +690,12 @@ pub fn create_sdr_weights(
     let order_vec = order
         .map(|o| o.to_owned())
         .unwrap_or_else(|| Array1::from_iter(0..n_obs as i64));
-    let (hadamard, h_size) = get_hadamard_for_strata(n_reps)?;
+    // Balance needs the full Hadamard set, so n_reps rounds up to it; order 2 has one usable row.
+    let (hadamard, n_reps) = get_hadamard_for_strata(n_reps.max(4))?;
 
     // Fay-Train: a unit on rows (a, b) gets f = 1 + 2^{-3/2} (h[a, r] - h[b, r]), rows cycling over
-    // 1..h_size-1 (all-ones row 0 adds no variance); with 4/R this is the SDR estimator.
-    let n_rows = h_size - 1;
+    // 1..R-1 (all-ones row 0 adds no variance); with 4/R this is the SDR estimator.
+    let n_rows = n_reps - 1;
     let row_pairs = match stratum {
         Some(s) => sdr_closed_loops(
             &build_stratum_sorted_indices(&s.to_owned(), &order_vec),
@@ -708,9 +709,8 @@ pub fn create_sdr_weights(
         .into_par_iter()
         .map(|r| {
             let mut rep_wgt = wgt.to_owned();
-            let col = r % h_size;
             for &(i, row_a, row_b) in &row_pairs {
-                let diff = hadamard[[row_a, col]] - hadamard[[row_b, col]];
+                let diff = hadamard[[row_a, r]] - hadamard[[row_b, r]];
                 rep_wgt[i] *= 1.0 + sqrt2_over_4 * diff;
             }
             rep_wgt
@@ -1065,6 +1065,26 @@ mod tests {
         let (rep, _) = create_sdr_weights(wgt.view(), Some(stratum.view()), None, 4).unwrap();
         for r in 0..4 {
             assert_eq!(rep.column(r), wgt);
+        }
+    }
+
+    #[test]
+    fn test_sdr_n_reps_rounds_up_to_hadamard() {
+        let wgt = array![1.0, 2.0, 3.0, 4.0, 5.0];
+        let four = create_sdr_weights(wgt.view(), None, None, 4).unwrap();
+        for asked in [2, 3] {
+            assert_eq!(
+                create_sdr_weights(wgt.view(), None, None, asked).unwrap(),
+                four
+            );
+        }
+        for (asked, made) in [(5, 8), (13, 16), (50, 52), (80, 80)] {
+            let (rep, df) = create_sdr_weights(wgt.view(), None, None, asked).unwrap();
+            assert_eq!((rep.ncols(), df), (made, made as f64), "n_reps {asked}");
+            for i in 0..5 {
+                let mean = rep.row(i).sum() / made as f64;
+                assert_abs_diff_eq!(mean, wgt[i], epsilon = 1e-12);
+            }
         }
     }
 
