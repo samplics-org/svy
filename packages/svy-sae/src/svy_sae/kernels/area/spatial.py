@@ -279,9 +279,13 @@ def _refit(y, data, options):
     X, D, WW, S, cmask = (data[k] for k in ("X", "D", "WW", "S", "cmask"))
     structure = (D, WW, S, data["lam_re"], data["lam_im"], data["w"], cmask)
     x, converged = _fit_core(X, y, *structure, data["tol"], data["max_iter"], options.reml)
-    _, _, pred = _gls(x, X, y, D, WW, S, cmask)
+    beta, _, pred = _gls(x, X, y, D, WW, S, cmask)
     s2 = None if options.kind == "none" else _posterior_var(x, D, WW, S)
-    return reported_estimate(pred, s2, y, data, options), converged
+    # Dropped by the compiler unless a second level uses it.
+    rho = jnp.clip(jnp.tanh(x[1]), -1 + _RHO_GAP, 1 - _RHO_GAP)
+    B_inv = jnp.linalg.inv(jnp.eye(D.shape[0]) - rho * data["W"])
+    refitted = beta, jnp.exp(2 * x[0]), B_inv
+    return reported_estimate(pred, s2, y, data, options), converged, refitted
 
 
 _MODEL = BootstrapModel(_simulate, _refit, vectorize=False)
@@ -303,6 +307,7 @@ def mse_bootstrap_sar(
     tol=1e-5,
     max_iter=100,
     prepared_W=None,
+    double=False,
 ):
     """Parametric bootstrap MSE (Molina, Salvati and Pratesi 2009).
 
@@ -315,6 +320,7 @@ def mse_bootstrap_sar(
     mb = data["w"].shape[0]
     bench, direct, arrays = benchmark_arrays(benchmark, mb, lambda a: pad(np.asarray(a), (mb,)))
     data |= dict(rows=data["w"] > 0, y_scale=y_scale, tol=tol, max_iter=max_iter, **arrays)
+    data["W"] = pad(W, (mb, mb))
     beta = pad(fit["beta"], (data["X"].shape[1],))
     B_inv = pad(np.linalg.inv(np.eye(m) - fit["rho"] * W), (mb, mb))
     mse, n_failed, _ = bootstrap_mse(
@@ -324,5 +330,6 @@ def mse_bootstrap_sar(
         AreaOptions(method.upper() == "REML", kind, bt, bench, direct),
         jax.random.split(rng_key, n_reps),
         batch_size=batch_size,
+        double=double,
     )
     return mse[:m], n_failed

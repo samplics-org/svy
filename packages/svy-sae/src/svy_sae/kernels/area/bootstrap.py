@@ -50,7 +50,7 @@ def _refit(y, data, options):
         _, s2 = estimate_mse_prasad_rao(X, y, D, beta, *fit)
         s2_out = estimate_mse_synthetic(X_out, X, D, *fit)
     pred, s2 = jnp.concatenate([pred, X_out @ beta]), jnp.concatenate([s2, s2_out])
-    return reported_estimate(pred, s2, y, data, options), opt.success
+    return reported_estimate(pred, s2, y, data, options), opt.success, (beta, jnp.sqrt(sigma_u2))
 
 
 _MODEL = BootstrapModel(_simulate, _refit, vectorize=True)
@@ -73,6 +73,7 @@ def mse_bootstrap_area_fh(
     benchmark=None,
     tol: float = 1e-5,
     max_iter: int = 100,
+    double: bool = False,
 ) -> tuple[np.ndarray, int]:
     """Parametric bootstrap MSE and the number of refits that did not converge.
 
@@ -111,5 +112,6 @@ def mse_bootstrap_area_fh(
         jax.random.split(rng_key, B),
         batch_size=100 if batch_size is None else batch_size,
         progress="FH bootstrap" if progress_bar else None,
+        double=double,
     )
     return np.concatenate([mse[:m], mse[mb : mb + M]]), n_failed

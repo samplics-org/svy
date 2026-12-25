@@ -44,6 +44,7 @@ from svy_sae.kernels.area.fit import fit_fay_herriot_ml, fit_fay_herriot_reml
 from svy_sae.kernels.area.mse import estimate_mse_prasad_rao, estimate_mse_synthetic
 from svy_sae.kernels.area.mse_transformed import estimate_mse_transformed
 from svy_sae.results import (
+    BOUNDARY_TOL,
     AreaMatch,
     FitSettings,
     SAEResults,
@@ -103,7 +104,7 @@ class AreaLevel:
         transformation: Literal["none", "log", "arcsin", "logit"] | FHTransform = "none",
         benchmark: Benchmark | None = None,
         method: Literal["reml", "ml"] = "reml",
-        mse: Literal["analytical", "bootstrap"] = "analytical",
+        mse: Literal["analytical", "bootstrap", "double_bootstrap"] = "analytical",
         n_reps: int = 1000,  # 100 leaves visible Monte Carlo error in the MSE
         drop_nulls: bool = False,
         rng: int | RNGLike | None = None,
@@ -144,7 +145,7 @@ class AreaLevel:
             back-transformation. Predictions and MSEs come back on the original scale.
         benchmark
             Adjusts the predictions so each group's size-weighted mean equals its
-            target; needs ``mse="bootstrap"``.
+            target; needs a bootstrap MSE.
         method
             Estimation of the area-effect variance: REML or ML.
         mse
@@ -153,10 +154,12 @@ class AreaLevel:
             the log). It warns for areas where the approximation is poor. With SAR
             effects estimated near their limits it warns and uses a simpler formula.
             "bootstrap" is a parametric bootstrap, which the "naive"
-            back-transformation needs.
+            back-transformation needs. "double_bootstrap" bootstraps each replicate once
+            more to correct part of its bias, which is largest with few areas; it refits
+            twice as often and is a little noisier.
             AR1 and Dynamic fits have only the analytical MSE.
         n_reps
-            Bootstrap replicates; used with ``mse="bootstrap"``.
+            Bootstrap replicates; used with either bootstrap.
         drop_nulls
             Drop rows with nulls in the model's columns. Otherwise a null raises.
         rng
@@ -173,7 +176,10 @@ class AreaLevel:
         method = options.normalize(method, options.METHOD, "method")
         mse = options.normalize(mse, options.MSE, "mse")
         check_control_params(
-            tol=tol, max_iter=max_iter, n_reps=n_reps if mse == "bootstrap" else None
+            tol=tol,
+            max_iter=max_iter,
+            n_reps=n_reps if options.is_bootstrap(mse) else None,
+            min_reps=2 if mse == "double_bootstrap" else 1,
         )
         spec = resolve_fh_transform(transformation)
         _check_transform_mse(spec, mse, spatial=isinstance(random, SAR))
@@ -595,11 +601,14 @@ class AreaLevel:
             est, est_out, bench_report = _benchmark_points(resolved, est, est_out, area_all)
 
         seed_val = None
-        if mse_method.lower() == "bootstrap":
+        if options.is_bootstrap(mse_method):
             from svy_sae.kernels.area.bootstrap import mse_bootstrap_area_fh
 
             seed_val = resolve_seed(rng)
             rng_key = jax.random.PRNGKey(seed_val)
+            ratio = sigma_u**2 / np.median(D_vec)
+            # Refits from a zero variance only move up, so correcting would shrink the MSE further.
+            double = mse_method == "double_bootstrap" and ratio >= BOUNDARY_TOL
 
             mse_boot_scaled, n_failed = mse_bootstrap_area_fh(
                 X=jnp.array(X_mat_scaled),
@@ -617,18 +626,20 @@ class AreaLevel:
                 benchmark=_bootstrap_benchmark(resolved, y_orig),
                 tol=tol,
                 max_iter=max_iter,
+                double=double,
             )
             # Transformed or benchmarked, the kernel already reports the original scale.
             on_model_scale = spec is None and resolved is None
             mse_boot = np.array(mse_boot_scaled) * (y_scale**2 if on_model_scale else 1.0)
-            warn_unconverged_refits(n_failed, B)
+            warn_unconverged_refits(n_failed, 2 * B if double else B)
             warn_zero_area_variance(
-                sigma_u**2 / np.median(D_vec),
+                ratio,
                 "sigma_u^2 over the median sampling variance",
                 # Transformed, the analytical MSE is unreliable here too and points back.
                 hint=USE_ANALYTICAL
                 if spec is None and benchmark is None
                 else "Check the covariates and the sampling variances.",
+                double=mse_method == "double_bootstrap",
             )
             mse_final, mse_out = mse_boot[: len(y_vec)], mse_boot[len(y_vec) :]
             log.info(f"Computed MSE using Parametric Bootstrap (B={B})")
@@ -659,7 +670,9 @@ class AreaLevel:
         k = len(beta_hat) + 1
 
         # Name the estimator that ran: analytical is Prasad-Rao here.
-        mse_label = "Prasad-Rao" if mse_method == "analytical" else mse_method.title()
+        mse_label = (
+            "Prasad-Rao" if mse_method == "analytical" else mse_method.replace("_", " ").title()
+        )
         if _has_second_order_mse(spec, mse_method):
             mse_label = "Slud-Maiti" if spec.kind == "log" else "second-order"
         elif spec is not None and mse_method == "analytical":
@@ -704,7 +717,7 @@ class AreaLevel:
             settings=FitSettings(
                 method=method_upper.lower(),
                 mse=mse_method,
-                n_reps=B if mse_method == "bootstrap" else None,
+                n_reps=B if options.is_bootstrap(mse_method) else None,
                 seed=int(seed_val) if seed_val is not None else None,
                 transformation=spec.kind if spec is not None else None,
                 backtransform=spec.backtransform if spec is not None else None,

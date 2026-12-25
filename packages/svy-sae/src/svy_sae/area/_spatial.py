@@ -15,6 +15,7 @@ from svy_sae._common.boundary import (
     warn_sar_near_limits,
     warn_zero_area_variance,
 )
+from svy_sae._common.options import is_bootstrap
 from svy_sae._common.utils import (
     optimization_failed,
     resolve_seed,
@@ -182,8 +183,8 @@ def fit(
     pred = fit_s["pred"] * y_scale
 
     none = np.empty(0)
-    mse, mse_label = None, "Bootstrap"
-    if mse_method != "bootstrap":
+    mse, mse_label = None, mse_method.replace("_", " ").title()
+    if not is_bootstrap(mse_method):
         mse, mse_label = _analytical_mse(X_mat, D_vec, W, sigma_u2, rho, method)
         mse_label += ", delta method" if spec is not None else ""
     if spec is not None:
@@ -196,8 +197,11 @@ def fit(
         pred, _, report = _benchmark_points(resolved, pred, none, area_ids)
 
     seed = None
-    if mse_method == "bootstrap":
+    if is_bootstrap(mse_method):
         seed = resolve_seed(rng)
+        ratio = sigma_u2 / np.median(D_vec)
+        # Refits from a zero variance only move up, so correcting would shrink the MSE further.
+        double = mse_method == "double_bootstrap" and ratio >= BOUNDARY_TOL
         mse, n_failed = mse_bootstrap_sar(
             X_s,
             D_s,
@@ -213,17 +217,19 @@ def fit(
             tol=tol,
             max_iter=max_iter,
             prepared_W=prepared_W,
+            double=double,
         )
         # Transformed or benchmarked, the kernel already reports the original scale.
         if spec is None and resolved is None:
             mse = mse * y_scale**2
-        warn_unconverged_refits(n_failed, B)
+        warn_unconverged_refits(n_failed, 2 * B if double else B)
         # Transformed or benchmarked, there is no analytical MSE to point to.
         plain = spec is None and benchmark is None
         at_zero = warn_zero_area_variance(
-            sigma_u2 / np.median(D_vec),
+            ratio,
             "sigma_u^2 over the median sampling variance",
             hint=USE_ANALYTICAL if plain else "Check the covariates and the sampling variances.",
+            double=mse_method == "double_bootstrap",
         )
         if not at_zero:  # rho means nothing without area effects
             warn_rho_at_limit(

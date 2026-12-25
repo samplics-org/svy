@@ -198,8 +198,14 @@ class UnitLevel:
 
         method = options.normalize(method, options.METHOD, "method")
         mse_type = options.normalize(mse, options.MSE, "mse")
-        if mse_type not in ("analytical", "bootstrap"):
-            raise ValueError(f"Invalid mse option: '{mse}'. Must be 'Analytical' or 'Bootstrap'.")
+        if mse_type == "double_bootstrap":
+            raise UsageError(
+                title="No double bootstrap for eblup yet",
+                detail="Only AreaLevel.fh has it.",
+                param="mse",
+                got=mse,
+                expected="'analytical' or 'bootstrap'",
+            )
         check_control_params(
             tol=tol, max_iter=max_iter, n_reps=n_reps if mse_type == "bootstrap" else None
         )

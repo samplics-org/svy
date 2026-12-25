@@ -17,7 +17,7 @@ RHO_LIMIT = 0.99
 USE_ANALYTICAL = "mse='analytical' is usually closer to the truth here."
 
 
-def warn_zero_area_variance(ratio: float, measure: str, hint: str) -> bool:
+def warn_zero_area_variance(ratio: float, measure: str, hint: str, double: bool = False) -> bool:
     """Warn if the area variance is estimated at zero, and say whether it is."""
     if ratio >= BOUNDARY_TOL:
         return False
@@ -27,6 +27,7 @@ def warn_zero_area_variance(ratio: float, measure: str, hint: str) -> bool:
             detail=(
                 f"{measure} is {ratio:.2g}, so the bootstrap simulates areas without effects "
                 "and its MSE is likely too small. More replicates do not help."
+                + (" The double bootstrap would lower it, so it was left out." if double else "")
             ),
             hint=hint,
         ),

@@ -9,6 +9,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from svy.errors import ModelError, ModelWarning, UsageError
+from svy_sae._common import options
 from svy_sae.kernels.area.scale import backtransform as _backtransform
 from svy_sae.kernels.area.scale import forward as _forward
 from svy_sae.kernels.benchmark import apply_benchmark
@@ -27,7 +28,7 @@ def _check_transform_mse(spec, mse_method: str, spatial: bool) -> None:
     if spec is None:
         return
     name = f"{type(spec).__name__}(backtransform={spec.backtransform!r})"
-    if mse_method == "bootstrap":
+    if options.is_bootstrap(mse_method):
         if spatial and spec.backtransform == "crude":
             raise UsageError(
                 title="No bootstrap MSE for the crude back-transform with SAR effects",
@@ -37,7 +38,7 @@ def _check_transform_mse(spec, mse_method: str, spatial: bool) -> None:
                     "zero, so one such refit makes the bootstrap MSE infinite."
                 ),
                 param="mse",
-                got="bootstrap",
+                got=mse_method,
                 expected="analytical",
                 hint=(
                     "Pass mse='analytical', or transformation=LogTransform() (the "
