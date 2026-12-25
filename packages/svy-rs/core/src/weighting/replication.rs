@@ -820,7 +820,7 @@ mod tests {
             if let Some(h) = try_get_hadamard(n) {
                 assert!(h.iter().all(|&x| x == 1.0 || x == -1.0), "order {n}");
                 assert!(h.row(0).iter().all(|&x| x == 1.0), "order {n}");
-                assert_eq!(h.dot(&h.t()), Array2::eye(n) * n as f64, "order {n}");
+                assert_eq!(h.dot(&h.t()), Array2::<f64>::eye(n) * n as f64, "order {n}");
             }
         }
     }
