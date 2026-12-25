@@ -38,9 +38,9 @@ class Imputation:
         """Tell svy which columns hold the imputations of a variable.
 
         For data that arrive imputed: plausible values, or a file with several
-        completed versions of a variable. Nothing is computed. Estimates then
-        use the name as any variable, in ``y``, ``by`` or ``where``: svy runs
-        the estimate once per imputation and combines the results with Rubin's
+        completed versions of a variable. Nothing is computed. ``sample.estimation``
+        and ``sample.glm`` then take the name as any variable: svy runs the
+        analysis once per imputation and combines the results with Rubin's
         rules, so the standard errors include the uncertainty of the imputation.
 
         Parameters
@@ -54,7 +54,7 @@ class Imputation:
             Where the imputations are, one column each and at least two: a
             pattern in which ``{}`` stands for the imputation number, or a list.
             The numbers of a pattern must run from 1 without a gap. Variables used
-            together in an estimate are matched by position, first with first, so
+            together are matched by position, first with first, so
             they need as many imputations.
         method : str, optional
             How the values were imputed: ``"plausible_values"``,

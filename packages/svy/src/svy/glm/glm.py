@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from svy.estimation.contrast import Contrast, ContrastExpr
     from svy.glm.margins import GLMMargins
     from svy.glm.prediction import GLMPred
+    from svy.imputation._rubin import Pooled
 
 log = logging.getLogger(__name__)
 
@@ -165,6 +166,7 @@ def term_wald(
     term_info: dict | None,
     df_den: Callable[[], float],
     where: str,
+    pooled: Pooled | None = None,
 ) -> FDist:
     """
     Joint Wald F that every coefficient of the term ``name`` is zero, on (q, design df);
@@ -194,6 +196,10 @@ def term_wald(
         )
 
     idx = [i for i, n in enumerate(names) if n in cols]
+    if pooled is not None:
+        from svy.glm._imputed import wald_tests
+
+        return wald_tests(pooled, idx, df_den())[0]
     beta = np.array([est[i] for i in idx], dtype=float)
     v_sub = covariance[np.ix_(idx, idx)]
     q = len(idx)
@@ -201,6 +207,15 @@ def term_wald(
     df = df_den()
     p_val = float(sp_stats.f.sf(f_val, q, df))
     return FDist(df_num=q, df_den=df, value=f_val, p_value=p_val)
+
+
+def combined_row(fit: Any) -> tuple[str, str, str, str]:
+    """The header row of a printed fit that combines imputations."""
+    return ("Observations", str(fit.stats.n), "Imputations", str(len(fit._fits)))
+
+
+def imputations_text(fit: Any) -> str:
+    return f", imputations={len(fit._fits)}" if fit._fits else ""
 
 
 def coef_rich_table(
@@ -303,16 +318,21 @@ class GLMCoef(msgspec.Struct, frozen=True):
     uci: float
     wald: TDist | None = None
     label: str | None = None  # printed name from value labels; `term` stays the column name
+    fmi: float | None = None  # fraction of missing information, when imputations are combined
 
 
 class GLMStats(msgspec.Struct, frozen=True):
-    """Model-level goodness-of-fit statistics."""
+    """Model-level goodness-of-fit statistics.
+
+    A fit that combines imputations has no scale, deviance, AIC, R-squared or
+    iterations: they are None.
+    """
 
     n: int
     wald: FDist
     wald_adj: FDist
-    scale: float
-    deviance: float
+    scale: float | None
+    deviance: float | None
     aic: float | None = None
     bic: float | None = None
     r_squared: float | None = None
@@ -359,6 +379,7 @@ class GLMFit(msgspec.Struct, frozen=True):
     _exponentiate: bool = False
     _decimals: int | None = None
     _print_width: int | None = None
+    _fits: tuple[GLMFit, ...] = ()  # one per imputation, when combined
 
     def style(
         self,
@@ -407,7 +428,12 @@ class GLMFit(msgspec.Struct, frozen=True):
         """Contrast keys: the coefficient names, in covariance order."""
         return [c.term for c in self.coefs]
 
+    def _coef_rows(self) -> list[GLMCoef]:
+        return self.coefs
+
     def _design_df(self) -> float:
+        if self._fits:
+            return min(f._design_df() for f in self._fits)
         # Every coefficient's Wald t is referred to the same design df.
         for c in self.coefs:
             if c.wald is not None:
@@ -430,6 +456,7 @@ class GLMFit(msgspec.Struct, frozen=True):
         design df as the coefficient table; ``alpha=None`` uses the fit's.
         """
         from svy.estimation.contrast import linear_contrast
+        from svy.glm._imputed import pooled_of
 
         alpha = self._alpha(alpha, where="GLM.contrast")
 
@@ -449,6 +476,7 @@ class GLMFit(msgspec.Struct, frozen=True):
             df=self._design_df(),
             alpha=alpha,
             variance=self.variance,
+            pooled=pooled_of(self),
         )
 
     def term_test(self, term: "str | Cat") -> FDist:
@@ -461,6 +489,8 @@ class GLMFit(msgspec.Struct, frozen=True):
         counterpart of R's ``regTermTest(method="Wald")`` (the working
         likelihood-ratio variant is not implemented).
         """
+        from svy.glm._imputed import pooled_of
+
         name = getattr(term, "name", term)
         if not isinstance(name, str):
             raise ModelError.invalid_type(
@@ -475,6 +505,7 @@ class GLMFit(msgspec.Struct, frozen=True):
             term_info=self._term_info,
             df_den=self._design_df,
             where="GLM.term_test",
+            pooled=pooled_of(self),
         )
 
     def _alpha(self, alpha: float | None, *, where: str) -> float:
@@ -584,11 +615,14 @@ class GLMFit(msgspec.Struct, frozen=True):
         st = self.stats
         df_resid = st.wald.df_den if st.wald else "-"
 
-        stats_rows = [
-            ("Observations", str(st.n), "AIC", _fmt_smart(st.aic)),
-            ("DF Residuals", str(df_resid), "BIC", _fmt_smart(st.bic)),
-            ("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
-        ]
+        if self._fits:
+            stats_rows = [combined_row(self)]
+        else:
+            stats_rows = [
+                ("Observations", str(st.n), "AIC", _fmt_smart(st.aic)),
+                ("DF Residuals", str(df_resid), "BIC", _fmt_smart(st.bic)),
+                ("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
+            ]
         if st.theta is not None:
             stats_rows.append(
                 ("Theta", _fmt_smart(st.theta), "SE(theta)", _fmt_smart(st.theta_se))
@@ -683,11 +717,14 @@ class GLMFit(msgspec.Struct, frozen=True):
         lines = [f"GLM: {self._family_label()} ({self.link})", f"  Modeling : {self.y}"]
         if self.where:
             lines.append(f"  where    : {self.where}")
-        lines += [
-            _row("n", st.n, "DF Residuals", df_resid),
-            _row("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
-            _row("AIC", _fmt_smart(st.aic), "BIC", _fmt_smart(st.bic)),
-        ]
+        if self._fits:
+            lines.append(_row(*combined_row(self)))
+        else:
+            lines += [
+                _row("n", st.n, "DF Residuals", df_resid),
+                _row("Deviance", _fmt_smart(st.deviance), "Scale", _fmt_smart(st.scale)),
+                _row("AIC", _fmt_smart(st.aic), "BIC", _fmt_smart(st.bic)),
+            ]
         if st.theta is not None:
             lines.append(_row("Theta", _fmt_smart(st.theta), "SE(theta)", _fmt_smart(st.theta_se)))
         if st.r_squared is not None:
@@ -740,7 +777,10 @@ class GLMFit(msgspec.Struct, frozen=True):
         return render_rich_to_str(self, width=resolve_width(self))
 
     def __repr__(self) -> str:
-        return f"GLMFit(y={self.y!r}, family={self.family!r}, n={self.stats.n}, coefs={len(self.coefs)})"
+        return (
+            f"GLMFit(y={self.y!r}, family={self.family!r}, n={self.stats.n}, "
+            f"coefs={len(self.coefs)}{imputations_text(self)})"
+        )
 
 
 def glm_frame(r: Any, *, component: str = "coefs", exponentiate: bool = False) -> pl.DataFrame:
@@ -774,6 +814,7 @@ def coef_frame(
     """One row per coefficient: term, its label when any has one, the numbers, the settings."""
     scale = math.exp if exponentiate else float
     labelled = any(getattr(c, "label", None) for c in coefs)
+    combined = any(isinstance(getattr(c, "fmi", None), float) for c in coefs)
     rows = []
     for c in coefs:
         row: dict[str, Any] = {"term": c.term}
@@ -787,6 +828,8 @@ def coef_frame(
             "df": float(wald.df) if wald else None,
             "p_value": wald.p_value if wald else None,
         }
+        if combined:
+            row["fmi"] = c.fmi
         rows.append(row)
     numbers = [est_col, "se", "lci", "uci", "t", "df", "p_value"]
     if not rows:  # an ordinal fit without predictors

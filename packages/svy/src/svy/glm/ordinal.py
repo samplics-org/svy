@@ -25,6 +25,8 @@ from svy.glm.glm import (
     coef_frame,
     coef_plain_table,
     coef_rich_table,
+    combined_row,
+    imputations_text,
     model_stats_frame,
     term_wald,
 )
@@ -65,8 +67,8 @@ class OrdinalStats(msgspec.Struct, frozen=True):
     n: int
     wald: FDist
     wald_adj: FDist
-    deviance: float  # -2 sum(w l) / mean(w), as R's svyolr
-    iterations: int
+    deviance: float | None  # -2 sum(w l) / mean(w), as R's svyolr; None over imputations
+    iterations: int | None
     converged: bool
 
 
@@ -102,6 +104,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
     _exponentiate: bool = False
     _decimals: int | None = None
     _print_width: int | None = None
+    _fits: tuple[OrdinalFit, ...] = ()  # one per imputation, when combined
 
     def style(
         self,
@@ -152,10 +155,15 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         """Contrast keys: the slopes' names, then the cut points', in covariance order."""
         return [c.term for c in self.coefs] + [c.term for c in self.cuts]
 
+    def _coef_rows(self) -> list[GLMCoef]:
+        return [*self.coefs, *self.cuts]
+
     def _estimates(self) -> list[float]:
-        return [c.est for c in self.coefs] + [c.est for c in self.cuts]
+        return [c.est for c in self._coef_rows()]
 
     def _design_df(self) -> float:
+        if self._fits:
+            return min(f._design_df() for f in self._fits)
         return float(self.cuts[0].wald.df)  # type: ignore[union-attr]
 
     def contrast(
@@ -168,6 +176,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         t-based on the fit's design df; ``alpha=None`` uses the fit's.
         """
         from svy.estimation.contrast import linear_contrast
+        from svy.glm._imputed import pooled_of
         from svy.utils.checks import validate_alpha
 
         alpha = self.alpha if alpha is None else validate_alpha(alpha, where="OrdinalFit.contrast")
@@ -179,6 +188,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
             df=self._design_df(),
             alpha=alpha,
             variance=self.variance,
+            pooled=pooled_of(self),
         )
 
     def term_test(self, term: str | Cat) -> FDist:
@@ -187,6 +197,8 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         ``term`` is a predictor as passed to ``ordinal`` -- a continuous column, a
         categorical (by name, ``Cat`` or ``Ord``) -- or one exact coefficient name.
         """
+        from svy.glm._imputed import pooled_of
+
         name = getattr(term, "name", term)
         if not isinstance(name, str):
             raise ModelError.invalid_type(
@@ -200,6 +212,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
             term_info=self._term_info,
             df_den=self._design_df,
             where="OrdinalFit.term_test",
+            pooled=pooled_of(self),
         )
 
     def _alpha(self, alpha: float | None, *, where: str) -> float:
@@ -353,9 +366,15 @@ class OrdinalFit(msgspec.Struct, frozen=True):
 
     def _stats_rows(self, dec: int) -> list[tuple[str, str, str, str]]:
         st = self.stats
+        if self._fits:
+            head = [combined_row(self)]
+        else:
+            head = [
+                ("Observations", str(st.n), "Deviance", _fmt_smart(st.deviance)),
+                ("DF Residuals", str(st.wald.df_den), "Iterations", str(st.iterations)),
+            ]
         return [
-            ("Observations", str(st.n), "Deviance", _fmt_smart(st.deviance)),
-            ("DF Residuals", str(st.wald.df_den), "Iterations", str(st.iterations)),
+            *head,
             (
                 "F-stat (adj)",
                 _fmt_fixed(st.wald_adj.value, dec=dec),
@@ -451,7 +470,7 @@ class OrdinalFit(msgspec.Struct, frozen=True):
     def __repr__(self) -> str:
         return (
             f"OrdinalFit(y={self.y!r}, link={self.link!r}, n={self.stats.n}, "
-            f"coefs={len(self.coefs)}, cuts={len(self.cuts)})"
+            f"coefs={len(self.coefs)}, cuts={len(self.cuts)}{imputations_text(self)})"
         )
 
 

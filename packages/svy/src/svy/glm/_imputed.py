@@ -1,0 +1,253 @@
+# src/svy/glm/_imputed.py
+"""Models that use an imputed variable: fitted once per imputation, combined with Rubin's rules."""
+
+from __future__ import annotations
+
+import dataclasses
+import functools
+import math
+
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any, TypeVar
+
+import msgspec
+import numpy as np
+
+from svy.core.containers import FDist, TDist
+from svy.core.data_prep import extract_where_cols
+from svy.core.result_list import ResultList
+from svy.errors import Code, ModelError
+from svy.errors._findings import merge_findings
+from svy.glm.glm import GLMCoef, GLMFit, GLMStats
+from svy.imputation._rubin import Pooled, joint_wald, pool, pool_rows, pooled_df
+from svy.imputation._runs import Held, check_counts, under_version, views
+
+
+if TYPE_CHECKING:
+    from svy.glm.base import GLM
+    from svy.glm.multinomial import MultinomialFit
+    from svy.glm.ordinal import OrdinalFit
+
+    Fit = GLMFit | OrdinalFit | MultinomialFit
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+_INTERCEPT = "_intercept_"
+
+
+def accounts_for_imputation(fit: _F) -> _F:
+    """Fit the model on each imputation when its call names an imputed variable."""
+
+    @functools.wraps(fit)
+    def wrapper(glm: GLM, y: Any, *, caller: str, x: Any = None, **given: Any) -> Any:
+        records = glm._sample._imputation
+        if not records:
+            return fit(glm, y, caller=caller, x=x, **given)
+        # Read here and by every fit, so an iterator is kept.
+        x = list(x) if x else x
+        names = {getattr(y, "name", y) if isinstance(y, (str, msgspec.Struct)) else None}
+        names |= set(glm._collect_feature_cols(x or [], caller=caller))
+        names |= set(extract_where_cols(given.get("where")))
+        if isinstance(given.get("offset"), str):
+            names.add(given["offset"])
+        used = [r for r in records if r.y in names]
+        if not used:
+            return fit(glm, y, caller=caller, x=x, **given)
+        check_counts(used, where=caller)
+        sample, held = glm._sample, Held()
+        fits = [
+            fit(type(glm)(view), y, caller=caller, x=x, **given)
+            for view in views(sample, used, held)
+        ]
+        for w in held:
+            sample.warn(w)
+        found = under_version((w for f in fits for w in f.findings), sample._data_version)
+        combined = _combine(fits, caller=caller)
+        changes: dict[str, Any] = {"findings": merge_findings((), found)}
+        if (inputs := getattr(combined, "_parallel", None)) is not None:
+            # The fits' own samples are gone by the time parallel_test() reports to one.
+            changes["_parallel"] = dataclasses.replace(inputs, sample=type(inputs.sample)(sample))
+        return msgspec.structs.replace(combined, **changes)
+
+    return wrapper  # type: ignore[return-value]
+
+
+def pooled_of(fit: Fit) -> Pooled | None:
+    """The coefficients of a combined fit under Rubin's rules; None for one fit."""
+    if not fit._fits:
+        return None
+    est = np.array([[c.est for c in f._coef_rows()] for f in fit._fits])
+    return pool(est, np.array([f.covariance for f in fit._fits]))
+
+
+def wald_tests(pooled: Pooled, at: Sequence[int], df: float) -> tuple[FDist, FDist]:
+    """The joint test that the estimates ``at`` are zero, and its form adjusted for the design df.
+
+    The adjusted one is ``F (df - k + 1) / df``, as without imputation, on the
+    denominator df that ``df - k + 1`` complete-data df give; NaN when there are none.
+    """
+    from scipy import stats
+
+    k = len(at)
+    if k == 0:
+        none = FDist(df_num=0.0, df_den=df, value=0.0, p_value=1.0)
+        return none, none
+    f, nu = joint_wald(pooled, at, df)
+    left = df - k + 1
+    f_adj, nu_adj = math.nan, left
+    if left > 0:
+        f_adj, nu_adj = joint_wald(pooled, at, left)
+        f_adj *= left / df
+    return tuple(  # type: ignore[return-value]
+        FDist(df_num=float(k), df_den=d, value=v, p_value=float(stats.f.sf(v, k, d)))
+        for v, d in ((f, nu), (f_adj, nu_adj))
+    )
+
+
+def _combine(fits: Sequence[Any], *, caller: str) -> Any:
+    from scipy import stats
+
+    first = fits[0]
+    _check_same_terms(fits, caller=caller)
+    fit = msgspec.structs.replace(first, _fits=tuple(fits))
+    pooled, complete_df = pooled_of(fit), fit._design_df()
+    assert pooled is not None
+    total = pooled.total
+    df, fmi = pooled_df(np.diag(pooled.within), np.diag(pooled.between), len(fits), complete_df)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        se = np.sqrt(np.diag(total))
+        t = np.where(se > 0, pooled.est / se, np.where(se == 0, 0.0, np.nan))
+    half = stats.t.ppf(1 - first.alpha / 2, df) * se
+    p = 2 * stats.t.sf(np.abs(t), df)
+    rows = [
+        GLMCoef(
+            term=c.term,
+            est=float(pooled.est[i]),
+            se=float(se[i]),
+            lci=float(pooled.est[i] - half[i]),
+            uci=float(pooled.est[i] + half[i]),
+            wald=TDist(value=float(t[i]), df=float(df[i]), p_value=float(p[i])),
+            label=c.label,
+            fmi=float(fmi[i]),
+        )
+        for i, c in enumerate(first._coef_rows())
+    ]
+    return msgspec.structs.replace(
+        fit,
+        **_placed(first, rows),
+        covariance=total,
+        variance=f"{first.variance} + MI",
+        stats=_stats(fits, *wald_tests(pooled, _slopes(first), complete_df)),
+    )
+
+
+def _placed(fit: Fit, rows: list[GLMCoef]) -> dict[str, Any]:
+    """``rows``, in covariance order, as the fields of the fit that hold them."""
+    from svy.glm.multinomial import MultinomialFit
+    from svy.glm.ordinal import OrdinalFit
+
+    if isinstance(fit, MultinomialFit):
+        left = iter(rows)
+        return {"coefs": {o: [next(left) for _ in eq] for o, eq in fit.coefs.items()}}
+    if isinstance(fit, OrdinalFit):
+        k = len(fit.coefs)
+        return {"coefs": rows[:k], "cuts": rows[k:]}
+    return {"coefs": rows}
+
+
+def _slopes(fit: Fit) -> list[int]:
+    """The coefficients the model's F tests, by position."""
+    from svy.glm.ordinal import OrdinalFit
+
+    if isinstance(fit, OrdinalFit):
+        return list(range(len(fit.coefs)))
+    terms = [c.term for c in fit._coef_rows()]
+    slopes = [i for i, t in enumerate(terms) if t != _INTERCEPT]
+    if isinstance(fit, GLMFit) and not slopes:
+        return list(range(len(terms)))
+    return slopes
+
+
+def _stats(fits: Sequence[Any], wald: FDist, wald_adj: FDist) -> Any:
+    # A likelihood or an iteration count belongs to one fit, so it is left out.
+    stats = [f.stats for f in fits]
+    changes: dict[str, Any] = {
+        "n": min(s.n for s in stats),
+        "wald": wald,
+        "wald_adj": wald_adj,
+        "deviance": None,
+        "iterations": None,
+    }
+    if isinstance(stats[0], GLMStats):
+        changes |= dict.fromkeys(("scale", "aic", "bic", "r_squared", "r_squared_adj"))
+        changes |= _dispersion(stats)
+    else:
+        changes["converged"] = all(s.converged for s in stats)
+    return msgspec.structs.replace(stats[0], **changes)
+
+
+def _dispersion(stats: Sequence[GLMStats]) -> dict[str, float]:
+    if stats[0].theta_se is None:  # not a negative binomial, or a theta given by the user
+        return {}
+    # On the log scale, where its distribution is closer to normal.
+    theta = np.array([[s.theta] for s in stats], dtype=float)
+    theta_se = np.array([[s.theta_se] for s in stats], dtype=float)
+    est, se, _, _ = pool_rows(np.log(theta), theta_se / theta, math.inf)
+    return {"theta": float(np.exp(est[0])), "theta_se": float(np.exp(est[0]) * se[0])}
+
+
+def _levels(fit: Any) -> dict[str, tuple[Any, ...]]:
+    info = fit._term_info or {}
+    out = {v: tuple(i["levels"]) for v, i in info.items() if i.get("type") == "categorical"}
+    return out | ({fit.y: fit.levels} if hasattr(fit, "levels") else {})
+
+
+def _check_same_terms(fits: Sequence[Any], *, caller: str) -> None:
+    first = _levels(fits[0])
+    for i, fit in enumerate(fits[1:], start=2):
+        for var, levels in _levels(fit).items():
+            if levels == first[var]:
+                continue
+            raise ModelError.ValueError(
+                title="Levels differ between imputations",
+                detail=(
+                    f"Among the rows fitted, {var!r} takes the levels {list(first[var])!r} in "
+                    f"imputation 1 and {list(levels)!r} in imputation {i}, so the models have "
+                    "different coefficients and cannot be combined."
+                ),
+                code=Code.IMPUTATION_LEVELS_DIFFER,
+                where=caller,
+                param="y" if var == fit.y else "x",
+                got=var,
+                hint="Group the levels, so that each has records in every imputation.",
+            )
+
+
+def combined_rows(members: Sequence[Any], df: float, *, alpha: float, variance: str) -> Any:
+    """Predictions or margins of one fit per imputation, combined row by row."""
+    from scipy import stats
+
+    est, se, nu, fmi = pool_rows(
+        np.array([m.est for m in members]), np.array([m.se for m in members]), df
+    )
+    half = stats.t.ppf(1 - alpha / 2, nu) * se
+    return msgspec.structs.replace(
+        members[0],
+        est=est,
+        se=se,
+        lci=est - half,
+        uci=est + half,
+        df=nu,
+        fmi=fmi,
+        variance=variance,
+    )
+
+
+def each_fit(fit: Fit, analyze: Callable[[Any], Any], *, alpha: float) -> Any:
+    """``analyze`` on the fit of each imputation, its results combined one by one."""
+    runs = [analyze(f) for f in fit._fits]
+    combined = functools.partial(
+        combined_rows, df=fit._design_df(), alpha=alpha, variance=fit.variance
+    )
+    if isinstance(runs[0], ResultList):
+        return ResultList(combined(members) for members in zip(*runs, strict=True))
+    return combined(runs)
