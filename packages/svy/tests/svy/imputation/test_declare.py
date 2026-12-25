@@ -208,7 +208,7 @@ def test_a_name_taken_by_another_column_is_refused(income):
 
 def test_an_unknown_method_points_to_the_accessor(plain):
     with pytest.raises(AttributeError, match="sample.imputation"):
-        plain.imputation.impute
+        plain.imputation.combine
 
 
 # ── Following the data ───────────────────────────────────────────────────────

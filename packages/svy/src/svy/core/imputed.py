@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import re
 
 from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Sequence, get_args
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Sequence, get
 import msgspec
 import polars as pl
 
+from svy.core.terms import Cat, Cross, Ord
 from svy.errors import Code, DataError, DataWarning
 
 
@@ -19,8 +21,11 @@ if TYPE_CHECKING:
 ImputationMethod = Literal[
     "plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"
 ]
+#: What impute() can do itself.
+ImputerMethod = Literal["mean", "ratio", "regression", "hotdeck"]
 
-_DECLARE = "Sample.imputation.declare"
+DECLARE = "Sample.imputation.declare"
+IMPUTE = "Sample.imputation.impute"
 _NUMBER = "{}"  # stands for the imputation number in a column pattern
 _HINT = (
     'Give one column per imputation: a list, or a pattern such as "PV{}MATH", '
@@ -28,7 +33,7 @@ _HINT = (
 )
 
 
-class Imputed(msgspec.Struct, frozen=True):
+class Imputed(msgspec.Struct, frozen=True, repr_omit_defaults=True):
     """How the variable ``y`` was imputed and where its imputations are."""
 
     y: str
@@ -36,10 +41,60 @@ class Imputed(msgspec.Struct, frozen=True):
     # Not ImputationMethod: a file saved by a later svy may name one this version lacks.
     method: str | None = None
     y_flag: str | None = None  # column true on the imputed rows
+    # Set by impute(), so that an analysis can repeat the imputation in each replicate.
+    x: tuple[Any, ...] = ()  # auxiliaries: names and terms
+    cells: tuple[str, ...] = ()
+    random: bool = False
+    draw: str | None = None  # column of each row's random draw, null outside where=
+
+    @property
+    def _repeatable(self) -> bool:
+        return self.draw is not None
+
+    @property
+    def _stochastic(self) -> bool:
+        return self.random or self.method == "hotdeck"
+
+    @property
+    def _inputs(self) -> tuple[str, ...]:
+        """The variables the values were imputed from."""
+        return tuple(dict.fromkeys([*term_columns(self.x), *self.cells]))
 
     def _described(self) -> tuple[str, ...]:
         said = [f"{f}={v}" for f in ("method", "y_flag") if (v := getattr(self, f)) is not None]
+        said += [f"{f}={list(v)!r}" for f in ("x", "cells") if (v := getattr(self, f))]
         return (*self.y_imputed, *said)
+
+
+def term_columns(terms: Iterable[Any]) -> list[str]:
+    out: list[str] = []
+    for t in terms:
+        if isinstance(t, Cross):
+            out += term_columns([t.left, t.right])
+        else:
+            out.append(t if isinstance(t, str) else t.name)
+    return out
+
+
+def _renamed_term(term: Any, renames: Mapping[str, str]) -> Any:
+    if isinstance(term, str):
+        return renames.get(term, term)
+    if isinstance(term, Cross):
+        return Cross(_renamed_term(term.left, renames), _renamed_term(term.right, renames))
+    return dataclasses.replace(term, name=renames.get(term.name, term.name))
+
+
+def restored(record: Imputed) -> Imputed:
+    """A record read from JSON, its terms rebuilt."""
+
+    def term(saved: Any) -> Any:
+        if isinstance(saved, str):
+            return saved
+        if "left" in saved:
+            return Cross(term(saved["left"]), term(saved["right"]))
+        return Ord(**saved) if "levels" in saved else Cat(**saved)
+
+    return msgspec.structs.replace(record, x=tuple(map(term, record.x)))
 
 
 def _invalid(detail: str, got: Any, *, param: str = "y_imputed") -> DataError:
@@ -47,7 +102,7 @@ def _invalid(detail: str, got: Any, *, param: str = "y_imputed") -> DataError:
         title="Invalid imputation columns",
         detail=detail,
         code=Code.IMPUTATION_COLUMNS_INVALID,
-        where=_DECLARE,
+        where=DECLARE,
         param=param,
         got=got,
         hint=_HINT,
@@ -79,18 +134,18 @@ def make_record(
     for param, value in (("method", method), ("y_flag", y_flag)):
         if value is not None and (not isinstance(value, str) or not value):
             raise DataError.invalid_type(
-                where=_DECLARE, param=param, got=value, expected="text, or None when unknown"
+                where=DECLARE, param=param, got=value, expected="text, or None when unknown"
             )
     if method is not None and method not in get_args(ImputationMethod):
         raise DataError.invalid_choice(
-            where=_DECLARE,
+            where=DECLARE,
             param="method",
             got=method,
             allowed=get_args(ImputationMethod),
             hint='Use "other" for a method not listed, or leave it out when unknown.',
         )
     if not isinstance(y, str):
-        raise DataError.invalid_type(where=_DECLARE, param="y", got=y, expected="a variable name")
+        raise DataError.invalid_type(where=DECLARE, param="y", got=y, expected="a variable name")
     if not y:
         raise _invalid("The imputed variable needs a name.", y, param="y")
     if isinstance(y_imputed, str) and _NUMBER in y_imputed:
@@ -99,7 +154,7 @@ def make_record(
     cols = list(y_imputed) if listed else []
     if not listed or not all(isinstance(c, str) for c in cols):
         raise DataError.invalid_type(
-            where=_DECLARE,
+            where=DECLARE,
             param="y_imputed",
             got=y_imputed,
             expected="a list of column names, or a pattern with {}",
@@ -126,10 +181,13 @@ def check_records(records: Sequence[Imputed], data: pl.DataFrame) -> None:
     """Raise unless ``data`` holds each record's columns, of one type, under a free name."""
     schema = data.schema
     for r in records:
+        if r._repeatable:
+            _check_repeatable(r, records, data)
+            continue
         missing = [c for c in r.y_imputed if c not in schema]
         if missing:
             raise DataError.missing_columns(
-                where=_DECLARE, param="y_imputed", missing=missing, available=list(schema)
+                where=DECLARE, param="y_imputed", missing=missing, available=list(schema)
             )
         if r.y_flag is not None:
             _check_flag(r, r.y_flag, data)
@@ -143,12 +201,42 @@ def check_records(records: Sequence[Imputed], data: pl.DataFrame) -> None:
                 detail=f"{r.y!r} is a column of the data, and {r.y_imputed[0]!r} to "
                 f"{r.y_imputed[-1]!r} are not completed versions of it.",
                 code=Code.IMPUTATION_NAME_TAKEN,
-                where=_DECLARE,
+                where=DECLARE,
                 param="y",
                 got=r.y,
                 hint="Use another name. Only the incomplete variable itself may share it: null "
                 "where values were imputed, and equal to every imputation elsewhere.",
             )
+
+
+def _check_repeatable(r: Imputed, records: Sequence[Imputed], data: pl.DataFrame) -> None:
+    schema = data.schema
+    needed = [*r.y_imputed, *_own_columns(r, records)]
+    missing = [c for c in needed if c not in schema]
+    if missing:
+        raise DataError.missing_columns(
+            where=IMPUTE,
+            param="y",
+            missing=missing,
+            hint=f"The analyses repeat the imputation of {r.y!r} from these columns.",
+        )
+    flag, draw = str(r.y_flag), str(r.draw)
+    intact = schema[flag] == pl.Boolean and not data.get_column(flag).null_count()
+    if intact and r.y in schema:
+        imputed = missing_expr(r.y, schema[r.y]) & pl.col(draw).is_not_null()
+        flagged = bool(data.select((pl.col(flag) == imputed).all()).item())
+        intact = flagged and _completes(data, r)
+    if not intact:
+        raise DataError.ValueError(
+            title="Imputation out of date",
+            detail=f"{r.y_imputed[0]!r}, {flag!r} or the observed values of {r.y!r} changed after "
+            f"{r.y!r} was imputed.",
+            code=Code.IMPUTATION_OUTDATED,
+            where=IMPUTE,
+            param="y",
+            got=r.y,
+            hint="Call sample.imputation.impute() again.",
+        )
 
 
 def _kind(dtype: pl.DataType) -> pl.DataType | str:
@@ -158,7 +246,7 @@ def _kind(dtype: pl.DataType) -> pl.DataType | str:
 def _check_flag(r: Imputed, flag: str, data: pl.DataFrame) -> None:
     if flag not in data.columns:
         raise DataError.missing_columns(
-            where=_DECLARE, param="y_flag", missing=[flag], available=data.columns
+            where=DECLARE, param="y_flag", missing=[flag], available=data.columns
         )
     values = data.get_column(flag)
     binary = values.dtype == pl.Boolean or (
@@ -180,9 +268,14 @@ def _check_flag(r: Imputed, flag: str, data: pl.DataFrame) -> None:
         )
 
 
+def missing_expr(name: str, dtype: pl.DataType) -> pl.Expr:
+    c = pl.col(name)
+    return c.is_null() | ~c.is_finite() if dtype.is_float() else c.is_null()
+
+
 def _completes(data: pl.DataFrame, record: Imputed) -> bool:
-    y = pl.col(record.y)
-    same = (y.is_null() | pl.col(c).eq_missing(y) for c in record.y_imputed)
+    y, missing = pl.col(record.y), missing_expr(record.y, data.schema[record.y])
+    same = (missing | pl.col(c).eq_missing(y) for c in record.y_imputed)
     return bool(data.select(pl.all_horizontal(*same).all()).item())
 
 
@@ -196,6 +289,9 @@ def renamed_records(
             y=renames.get(r.y, r.y),
             y_imputed=tuple(renames.get(c, c) for c in r.y_imputed),
             y_flag=None if r.y_flag is None else renames.get(r.y_flag, r.y_flag),
+            x=tuple(_renamed_term(t, renames) for t in r.x),
+            cells=tuple(renames.get(c, c) for c in r.cells),
+            draw=None if r.draw is None else renames.get(r.draw, r.draw),
         )
         for r in records
     )
@@ -205,14 +301,35 @@ def renamed_records(
 
 def imputation_columns(records: Sequence[Imputed]) -> dict[str, str]:
     """Each column the records read, with what it is."""
-    held = {c: f"imputation of {r.y!r}" for r in records for c in r.y_imputed}
+    held = {
+        c: f"used to impute {r.y!r}"
+        for r in records
+        if r._repeatable
+        for c in _own_columns(r, records)
+    }
+    held |= {c: f"imputation of {r.y!r}" for r in records for c in r.y_imputed}
     return held | {r.y_flag: f"flag of {r.y!r}" for r in records if r.y_flag is not None}
+
+
+def _own_columns(r: Imputed, records: Sequence[Imputed]) -> list[str]:
+    """What repeating the imputation of ``r`` reads besides its values.
+
+    An auxiliary that is itself imputed is read through its own record.
+    """
+    imputed = {other.y for other in records}
+    named = [r.y_flag, r.draw, *(c for c in r._inputs if c not in imputed)]
+    return [c for c in named if c is not None]
 
 
 def forget_incomplete(sample: Sample) -> None:
     """Drop the records missing an imputation, with one warning, and the flags that are gone."""
     present = set(sample._data.columns)
-    kept = [r for r in sample._imputation if present.issuperset(r.y_imputed)]
+    kept = [
+        r
+        for r in sample._imputation
+        if present.issuperset(r.y_imputed)
+        and not (r._repeatable and set(_own_columns(r, sample._imputation)) - present)
+    ]
     gone = [r.y for r in sample._imputation if r not in kept]
     sample._imputation = tuple(
         r if r.y_flag in present else msgspec.structs.replace(r, y_flag=None) for r in kept
@@ -223,8 +340,8 @@ def forget_incomplete(sample: Sample) -> None:
         DataWarning(
             code=Code.IMPUTATION_FORGOTTEN,
             title="Imputed variable forgotten",
-            detail=f"The columns removed held imputations of {', '.join(map(repr, gone))}, "
-            "which can no longer be analyzed.",
+            detail=f"The columns removed held imputations of {', '.join(map(repr, gone))} or what "
+            "they were imputed from, so the imputation can no longer be accounted for.",
             where="wrangling",
             got=gone,
         )
@@ -233,16 +350,34 @@ def forget_incomplete(sample: Sample) -> None:
 
 def refuse_imputed(sample: Sample, names: Iterable[str | None], *, where: str) -> None:
     """Raise when an analysis that ignores the imputation variance uses an imputed variable."""
-    declared = {r.y for r in sample._imputation}
-    used = sorted(declared.intersection(n for n in names if n))
+    names = set(names)
+    used = [r for r in sample._imputation if r.y in names]
+    refuse_repeatable(used, where=where)
     if used:
         raise DataError.ValueError(
             title="Analysis not available for imputed variables",
-            detail=f"{', '.join(map(repr, used))} has several imputations, and this analysis "
-            "does not combine them yet.",
+            detail=f"{', '.join(sorted(repr(r.y) for r in used))} has several imputations, and "
+            "this analysis does not combine them yet.",
             code=Code.IMPUTATION_NOT_COMBINED,
             where=where,
-            got=used,
+            got=sorted(r.y for r in used),
             hint="sample.estimation, sample.glm and sample.categorical combine them. Elsewhere, run "
             "the analysis on each imputation's column and combine the results yourself.",
+        )
+
+
+def refuse_repeatable(used: Iterable[Imputed], *, where: str) -> None:
+    """Raise when an analysis cannot repeat the imputation of a variable svy imputed."""
+    own = [r for r in used if r._repeatable]
+    if own:
+        columns = ", ".join(repr(r.y_imputed[0]) for r in own)
+        raise DataError.ValueError(
+            title="Analysis not available for imputed variables",
+            detail=f"{', '.join(repr(r.y) for r in own)} was imputed by svy, and this analysis "
+            "does not account for that yet.",
+            code=Code.IMPUTATION_NOT_COMBINED,
+            where=where,
+            got=[r.y for r in own],
+            hint="sample.estimation does, with replicate weights. To take the imputed values as "
+            f"observed, name the completed column, {columns}: the standard errors are then too small.",
         )

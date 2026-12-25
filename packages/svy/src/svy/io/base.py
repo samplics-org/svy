@@ -15,7 +15,7 @@ import msgspec
 import polars as pl
 
 from svy.core.design import Design
-from svy.core.imputed import Imputed, check_records
+from svy.core.imputed import Imputed, check_records, restored
 from svy.core.sample import Sample
 from svy.core.types import ColumnsArg
 from svy.engine.io import (
@@ -264,12 +264,12 @@ def _saved_imputation(raw: str | None, df: pl.DataFrame) -> tuple[Imputed, ...]:
     kept: list[Imputed] = []
     lost: list[str] = []
     try:
-        records = msgspec.json.decode(raw, type=tuple[Imputed, ...])
-    except msgspec.MsgspecError as e:
+        records = tuple(map(restored, msgspec.json.decode(raw, type=tuple[Imputed, ...])))
+    except (msgspec.MsgspecError, TypeError) as e:
         records, lost = (), [f"they are malformed: {e}"]
     for r in records:
         try:
-            check_records([r], df)
+            check_records([*kept, r], df)
         except DataError as e:
             lost.append(f"{r.y!r}: {e.detail}")
         else:

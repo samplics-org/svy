@@ -590,10 +590,11 @@ def _clean_names(
     """
     Clean column names and return (new_df, renames).
     """
-    from svy.core.constants import BOOKKEEPING_COLUMNS, SELECTION_COLUMNS
+    from svy.core.constants import BOOKKEEPING_COLUMNS, SELECTION_COLUMNS, SVY_OWN_PREFIX
 
     old_cols = list(data.columns)
-    RESERVED = SELECTION_COLUMNS | BOOKKEEPING_COLUMNS
+    own = {c for c in old_cols if c.startswith(SVY_OWN_PREFIX)}
+    RESERVED = SELECTION_COLUMNS | BOOKKEEPING_COLUMNS | own
 
     def _remove_non_alnum(name: str, pat: str) -> str:
         # remove per-character only if it matches `pat` AND is not alphanumeric/underscore

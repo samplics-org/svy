@@ -57,6 +57,21 @@ def test_an_imputed_variable_is_refused(sample, use, name):
     assert "sample.estimation, sample.glm and sample.categorical combine them" in str(err.value)
 
 
+def test_a_variable_svy_imputed_is_refused(sample):
+    imputed = sample.imputation.impute("y", method="hotdeck", rng=1)
+    with pytest.raises(DataError, match="(?s)'y' was imputed by svy.* 'y_imp'") as err:
+        prepare_data(
+            imputed,
+            y="y",
+            drop_nulls=False,
+            cast_y_float=True,
+            select_columns=True,
+            caller="Sample.other.analysis",
+        )
+    assert err.value.code == "IMPUTATION_NOT_COMBINED"
+    assert err.value.where == "Sample.other.analysis"
+
+
 def test_one_imputation_can_still_be_analyzed(sample):
     assert sample.categorical.tabulate("y1", "g").to_polars().height == 4
     assert sample.glm.continuous("x", x=["y1"]).coefs
