@@ -127,8 +127,9 @@ rep_mean = rep_sample.estimation.mean("income", by="sex", method="replication")
 
 `method` defaults to Taylor linearisation whenever the design has strata or
 PSUs, even if it also has replicate weights; pass `method="replication"` to
-use them. A design with only replicate weights uses replication. The
-replication df is `sample.design.rep_wgts.df`.
+use them. A design with only replicate weights uses Taylor too: svy treats each
+row as its own PSU and warns (`TAYLOR_WITHOUT_DESIGN`). The replication df is
+`sample.design.rep_wgts.df`.
 
 ## Comparing estimates
 
