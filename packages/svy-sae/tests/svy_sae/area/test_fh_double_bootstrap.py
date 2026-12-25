@@ -54,6 +54,8 @@ _rng = np.random.default_rng(3)
 X_ALL = np.column_stack([np.ones(M + M_OUT), _rng.normal(size=M + M_OUT)])
 X, X_OUT = X_ALL[:M], X_ALL[M:]
 D = _rng.uniform(0.4, 1.6, M)
+# Large enough that no refit puts it at zero, where the optimizer's stopping point is arbitrary.
+SIGMA_U = 2.0
 RING = np.zeros((M, M))
 RING[np.arange(M), np.arange(M) - 1] = RING[np.arange(M) - 1, np.arange(M)] = 0.5
 
@@ -112,26 +114,28 @@ def _assert_refits_agree(got, expected):
 
 def _fh_kernel(n_reps=R, **kw):
     kw = dict(progress_bar=False, double=True, **TIGHT) | kw
-    return mse_bootstrap_area_fh(X, D, BETA, 1.0, "REML", n_reps, KEY, **kw)
+    return mse_bootstrap_area_fh(X, D, BETA, SIGMA_U, "REML", n_reps, KEY, **kw)
 
 
 def _sar_kernel(n_reps=R, **kw):
-    fit = dict(beta=BETA, sigma_u2=1.0, rho=0.6)
+    fit = dict(beta=BETA, sigma_u2=SIGMA_U**2, rho=0.6)
     return mse_bootstrap_sar(X, D, RING, fit, n_reps, KEY, **(dict(double=True) | TIGHT | kw))
 
 
 def test_fh_matches_both_levels_written_out():
-    _assert_refits_agree(_fh_kernel(X_out=X_OUT)[0], _by_hand(_simulate_fh, _fit_fh, (BETA, 1.0)))
+    _assert_refits_agree(
+        _fh_kernel(X_out=X_OUT)[0], _by_hand(_simulate_fh, _fit_fh, (BETA, SIGMA_U))
+    )
 
 
 def test_sar_matches_both_levels_written_out():
-    expected = _by_hand(_simulate_sar, _fit_sar, (BETA, 1.0, 0.6))
+    expected = _by_hand(_simulate_sar, _fit_sar, (BETA, SIGMA_U**2, 0.6))
     _assert_refits_agree(_sar_kernel()[0], expected)
 
 
 def test_both_levels_back_transform():
     expected = _by_hand(
-        _simulate_fh, _fit_fh, (BETA, 1.0), truth=np.exp, estimate=lambda pred, y: np.exp(pred)
+        _simulate_fh, _fit_fh, (BETA, SIGMA_U), truth=np.exp, estimate=lambda pred, y: np.exp(pred)
     )
     _assert_refits_agree(_fh_kernel(X_out=X_OUT, kind="log", bt="naive")[0], expected)
 
@@ -150,7 +154,7 @@ def test_both_levels_benchmark_to_their_own_direct_estimates():
         return pred[:M] + y.mean() - pred[:M].mean()
 
     expected = _by_hand(
-        _simulate_fh, _fit_fh, (BETA, 1.0), truth=lambda theta: theta[:M], estimate=shifted
+        _simulate_fh, _fit_fh, (BETA, SIGMA_U), truth=lambda theta: theta[:M], estimate=shifted
     )
     _assert_refits_agree(_fh_kernel(benchmark=benchmark)[0], expected)
 
