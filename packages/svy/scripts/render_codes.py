@@ -108,6 +108,12 @@ def _code_refs(node: ast.AST) -> list[str]:
     ]
 
 
+def _named_for(code: str, *names: str | None) -> bool:
+    """Whether a class or constructor is named for the code, as UnknownNameError is."""
+    stems = (re.sub(r"(Error|Warning)$", "", n or "") for n in names)
+    return code.replace("_", "") in {s.replace("_", "").upper() for s in stems}
+
+
 def _defaults(tree: ast.Module, entries: dict[str, Entry]) -> None:
     """A class's ``_DEFAULT_CODE`` (or ``code`` default) is what it carries without a code."""
     for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]:
@@ -122,6 +128,8 @@ def _defaults(tree: ast.Module, entries: dict[str, Entry]) -> None:
 def collect(src: Path = SRC) -> dict[str, Entry]:
     groups = _groups()
     entries = {code: Entry(code, area) for code, area in groups.items()}
+    messages: dict[str, list[tuple[str, str]]] = {code: [] for code in entries}
+    general: dict[str, tuple[str, str]] = {}
     for path in sorted(src.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
@@ -141,9 +149,11 @@ def collect(src: Path = SRC) -> dict[str, Entry]:
             kw = {k.arg: k.value for k in node.keywords if k.arg}
             if "code" not in kw:
                 continue
-            owner = node
+            owner, func = node, None
             while owner in parents and not isinstance(owner, ast.ClassDef):
                 owner = parents[owner]
+                if isinstance(owner, ast.FunctionDef):
+                    func = owner.name
             cls = owner.name if isinstance(owner, ast.ClassDef) else None
             raised = _raised_as(node, cls)
             title, hint = _text(kw.get("title")), _text(kw.get("hint"))
@@ -156,6 +166,9 @@ def collect(src: Path = SRC) -> dict[str, Entry]:
                     entry.raised_as.add(raised)
                 entry.title = entry.title or title
                 entry.hint = entry.hint or hint
+                messages[code].append((title, hint))
+                if cls and title and _named_for(code, cls, func):
+                    general.setdefault(code, (title, hint))
         for code in tabled:
             entry = entries[code]
             for raised, title, hint in computed:
@@ -163,6 +176,10 @@ def collect(src: Path = SRC) -> dict[str, Entry]:
                     entry.raised_as.add(raised)
                 entry.title = entry.title or title
                 entry.hint = entry.hint or hint
+    # Other calls word the code for their own case: their hint fits only the same title.
+    for code, (title, hint) in general.items():
+        entries[code].title = title
+        entries[code].hint = hint or next((h for t, h in messages[code] if h and t == title), "")
     return entries
 
 

@@ -202,7 +202,7 @@ class SingletonAPIRemoved(SingletonError, AttributeError):
                 "Inspect the singletons with sample.singletons, sample.n_singletons and\n"
                 "sample.domain_singletons(by=..., where=...); read the rule with\n"
                 "sample.design.singleton. To merge PSUs themselves, recode the PSU column:\n"
-                "  sample.wrangling.recode(psu_column, {new: [old, ...]}, replace=True)"
+                "  sample.wrangling.recode(psu_column, {new: [old, ...]}, into=psu_column)"
             ),
             code=Code.SINGLETON_API_REMOVED,
             where="Sample.singleton",
