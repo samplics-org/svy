@@ -149,6 +149,9 @@ _MASK_COL = "__svy_where_mask__"
 # the fly. Carried through to Rust (not dropped), so it stays namespaced.
 _DOMAIN_MASK_COL = "__svy_domain_mask__"
 
+# The weights, when the design's weight column is also an analysis variable.
+_WGT_COL = "__svy_wgt__"
+
 # Boolean `where` predicate handed back when ``apply_where=False``.
 _WHERE_COL = "__svy_where_domain__"
 
@@ -501,6 +504,7 @@ def prepare_data(
         needed.extend(by)
     if extra_cols:
         needed.extend(extra_cols)
+    _variables = set(needed)
     where_cols = extract_where_cols(where)
     needed.extend(where_cols)
     refuse_imputed(sample, needed, where=caller)
@@ -752,6 +756,10 @@ def prepare_data(
 
     # ── Weight column ────────────────────────────────────────────────────
     weight_col = design.wgt if design.wgt else "__svy_ones__"
+    if design.wgt in _variables:
+        # Zeroing the rows left out must not change the variable.
+        weight_col = _WGT_COL
+        df = df.with_columns(pl.col(design.wgt).alias(weight_col))
 
     # Rep weight columns that actually exist in df after select/singleton.
     # `df.columns` rebuilds the whole name list on every access, so testing it
@@ -882,9 +890,10 @@ def prepare_data(
                     if c in df.columns and df.schema[c].is_numeric() and c not in _fill_targets
                 )
             _fill_targets.extend(c for c in _fill_extra_cols if c not in _fill_targets)
+            fills: list[pl.Expr] = []
             if factor_y and df.schema[y_col] in (pl.Float32, pl.Float64):
                 _bad = pl.col(y_col).is_nan() | pl.col(y_col).is_infinite()
-                exprs.append(pl.when(_bad).then(None).otherwise(pl.col(y_col)).alias(y_col))
+                fills.append(pl.when(_bad).then(None).otherwise(pl.col(y_col)).alias(y_col))
             for c in _fill_targets:
                 if c not in df.columns:
                     continue
@@ -893,16 +902,18 @@ def prepare_data(
                     _miss_c = _miss_c | pl.col(c).is_nan() | pl.col(c).is_infinite()
                 if df.schema[c].is_integer():
                     # Kept integer: a Cat level names its dummy, and 2 must not become "2.0".
-                    exprs.append(
+                    fills.append(
                         pl.when(_miss_c)
                         .then(pl.lit(0, dtype=df.schema[c]))
                         .otherwise(pl.col(c))
                         .alias(c)
                     )
                     continue
-                exprs.append(
+                fills.append(
                     pl.when(_miss_c).then(0.0).otherwise(pl.col(c).cast(pl.Float64)).alias(c)
                 )
+            # On its own: a replicate weight can be the variable, and `exprs` writes it too.
+            df = df.with_columns(fills)
 
         df = df.with_columns(exprs).drop(_MASK_COL)
         domain_col = "__svy_domain__"

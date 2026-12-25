@@ -1485,11 +1485,11 @@ class GLM:
                     code=Code.GLM_ROWS_DROPPED,
                     title="Rows with invalid weights dropped",
                     detail=(
-                        f"{_n_before - df.height} row(s) dropped: weight column {w_col!r} is "
+                        f"{_n_before - df.height} row(s) dropped: weight column {design0.wgt!r} is "
                         "null, non-finite or negative there."
                     ),
                     where=caller,
-                    param=w_col,
+                    param=design0.wgt,
                     got=_n_before - df.height,
                 )
             )
