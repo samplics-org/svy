@@ -430,3 +430,18 @@ def test_poststratified_domain_se_includes_other_districts():
     ]
     np.testing.assert_allclose([c.se for c in fit.coefs], expected, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(fit.stats.theta_se, 0.16987570027039106, rtol=RTOL, atol=ATOL)
+
+
+def test_theta_se_is_nan_when_the_domain_has_only_singleton_strata(api):
+    # Strata H and M have one PSU each, so scale has no variance to scale from.
+    df = api.with_columns(
+        cluster=pl.when(pl.col("stype") == "E").then(pl.col("dnum")).otherwise(0)
+    )
+    design = Design(wgt="pw", stratum="stype", psu="cluster", singleton="scale")
+    fit = Sample(df, design).glm.count(
+        y=Y, x=X_COLS, family="negative_binomial", where=svy.col("stype") != "E"
+    )
+
+    assert fit.stats.theta > 0
+    assert np.isnan([c.se for c in fit.coefs]).all()
+    assert np.isnan(fit.stats.theta_se)

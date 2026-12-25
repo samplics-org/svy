@@ -13,8 +13,8 @@ use crate::estimation::taylor::{
     taylor_covariance_apply_in, taylor_variance_apply_in,
 };
 use crate::estimation::{
-    point_estimate_mean, point_estimate_total, scores_mean, scores_total, singleton_domain_rows,
-    srs_variance_mean,
+    point_estimate_mean, point_estimate_total, scores_mean, scores_total, se_from_variance,
+    singleton_domain_rows, srs_variance_mean,
 };
 use rustc_hash::FxHashMap;
 
@@ -358,12 +358,12 @@ pub(crate) fn estimate_proportions(
     Ok((levels, proportions, ses, cov, deff_vec, tab.df))
 }
 
-/// SE of a cell share, NaN when the share is: `f64::max` turns a NaN variance into 0.
+/// SE of a cell share, NaN when the share or its variance is.
 pub(crate) fn cell_se(estimate: f64, variance: f64) -> f64 {
     if estimate.is_nan() {
         f64::NAN
     } else {
-        variance.max(0.0).sqrt()
+        se_from_variance(variance)
     }
 }
 
@@ -419,7 +419,7 @@ pub(crate) fn estimate_totals(
             .collect();
         let var = tab.variance(&scores);
         totals.push(est);
-        total_ses.push(var.max(0.0).sqrt());
+        total_ses.push(se_from_variance(var));
     }
 
     Ok((totals, total_ses))

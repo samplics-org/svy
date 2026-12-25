@@ -7,6 +7,7 @@ use polars::prelude::*;
 
 use crate::categorical::replicate::RepSpec;
 use crate::estimation::calib_sweep::{CalibSweep, sweep_scores};
+use crate::estimation::se_from_variance;
 use crate::estimation::taylor::{
     degrees_of_freedom, point_estimate_mean, point_estimate_mean_domain, scores_mean,
     scores_mean_domain, singleton_domain_rows, singleton_rows, taylor_variance_in,
@@ -107,7 +108,7 @@ pub(crate) fn ttest_one_sample(
         singleton_method,
         active.as_deref(),
     )?;
-    let se = variance.max(0.0).sqrt();
+    let se = se_from_variance(variance);
 
     let design_df = degrees_of_freedom(weights, strata, psu)? as f64;
     let df = (design_df - 1.0).max(1.0);
@@ -162,7 +163,7 @@ pub(crate) fn ttest_one_sample_domain(
         singleton_method,
         active.as_deref(),
     )?;
-    let se = variance.max(0.0).sqrt();
+    let se = se_from_variance(variance);
 
     // df from the full design, not the domain subset.
     let design_df = degrees_of_freedom(weights, strata, psu)? as f64;
@@ -328,7 +329,7 @@ fn compute_per_group_ses(
             singleton_method,
             active.as_deref(),
         )?;
-        ses.push(var.max(0.0).sqrt());
+        ses.push(se_from_variance(var));
     }
 
     Ok(ses)
@@ -360,7 +361,7 @@ pub(crate) fn ttest_one_sample_rep(
         }
     }
     let (estimate, reps) = spec.means(&y_arr, &w_arr, &mask);
-    let se = spec.cov(&[estimate], &[reps])[0][0].max(0.0).sqrt();
+    let se = se_from_variance(spec.cov(&[estimate], &[reps])[0][0]);
     let df = (spec.df - 1.0).max(1.0);
     let diff = estimate - null_value;
     let t_stat = if se > 0.0 { diff / se } else { f64::NAN };
@@ -405,7 +406,7 @@ pub(crate) fn ttest_two_sample_rep(
         &[means[0], means[1], diff],
         &[reps[0].clone(), reps[1].clone(), diff_reps],
     );
-    let se_diff = cov[2][2].max(0.0).sqrt();
+    let se_diff = se_from_variance(cov[2][2]);
     let t_stat = if se_diff > 0.0 {
         (diff - null_value) / se_diff
     } else {
@@ -420,7 +421,7 @@ pub(crate) fn ttest_two_sample_rep(
         p_value: crate::categorical::ranktest::two_sided_t_pvalue(t_stat, df),
         levels,
         group_means: means,
-        group_ses: vec![cov[0][0].max(0.0).sqrt(), cov[1][1].max(0.0).sqrt()],
+        group_ses: vec![se_from_variance(cov[0][0]), se_from_variance(cov[1][1])],
         n_obs: group_ns.iter().sum(),
         group_ns,
     })
@@ -430,6 +431,7 @@ pub(crate) fn ttest_two_sample_rep(
 #[allow(clippy::excessive_precision)] // as R prints them
 mod tests {
     use super::*;
+    use crate::estimation::replication::VarianceCenter;
     use crate::test_fixtures::{G2, N, W, Y, floats, psu, strata};
     use approx::assert_relative_eq;
 
@@ -484,5 +486,62 @@ mod tests {
         assert_relative_eq!(r.t_stat, 3.0969258648989153, max_relative = 1e-13);
         assert_eq!(r.df, 2.0);
         assert_relative_eq!(r.p_value, 0.090356340868573512, max_relative = 1e-12);
+    }
+
+    // Group 1 has no weight in the first replicate, so its mean there is 0/0.
+    fn spec_missing_group_one() -> RepSpec {
+        RepSpec {
+            weights: vec![
+                vec![1.0, 2.0, 1.0, 0.0, 0.0, 0.0],
+                vec![1.0, 1.0, 1.0, 2.0, 0.0, 1.0],
+                vec![0.0, 1.0, 2.0, 1.0, 1.0, 1.0],
+            ],
+            coefs: vec![1.0 / 3.0; 3],
+            center: VarianceCenter::ReplicateMean,
+            df: 2.0,
+        }
+    }
+    const Y_REP: [f64; 6] = [1.0, 2.0, 4.0, 3.0, 5.0, 9.0];
+    const G_REP: [u32; 6] = [0, 0, 0, 1, 1, 1];
+
+    #[test]
+    fn two_sample_group_without_weight_in_a_replicate_has_no_se() {
+        let r = ttest_two_sample_rep(
+            &Y_REP,
+            &G_REP,
+            &[1.0; 6],
+            vec!["0".into(), "1".into()],
+            0.0,
+            &[true; 6],
+            &spec_missing_group_one(),
+        )
+        .unwrap();
+        // Group 0's replicate means are 9/4, 7/3 and 10/3: variance 157/648.
+        assert_relative_eq!(
+            r.group_ses[0],
+            (157.0_f64 / 648.0).sqrt(),
+            max_relative = 1e-14
+        );
+        assert_relative_eq!(r.diff, 10.0 / 3.0, max_relative = 1e-14);
+        for v in [r.group_ses[1], r.se_diff, r.t_stat, r.p_value] {
+            assert!(v.is_nan(), "{v}");
+        }
+    }
+
+    #[test]
+    fn one_sample_domain_without_weight_in_a_replicate_has_no_se() {
+        let domain = BooleanChunked::from_slice("d".into(), &G_REP.map(|g| g == 1));
+        let r = ttest_one_sample_rep(
+            &floats("y", &Y_REP),
+            &floats("w", &[1.0; 6]),
+            Some(&domain),
+            0.0,
+            &spec_missing_group_one(),
+        )
+        .unwrap();
+        assert_relative_eq!(r.estimate, 17.0 / 3.0, max_relative = 1e-14);
+        for v in [r.se, r.se_diff, r.t_stat, r.p_value] {
+            assert!(v.is_nan(), "{v}");
+        }
     }
 }
