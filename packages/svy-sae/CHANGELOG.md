@@ -95,6 +95,15 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   `compare()` gives null for `mean_cv`, `max_cv` and `n_cv_above`. Code that does
   arithmetic on these fields after `n_reps=0` needs to handle `None`. Estimates are
   unchanged.
+- **Results decoded from JSON give their tables again.** For every fit,
+  `to_polars("predictions")`, `"diagnostics"`, `"units"` and `"neighbors"`, and
+  `compare(by="area")`, raised after decoding, because the type of the area ids came back
+  as text. Files written by earlier releases work too.
+- **A weighted `ebp` fit can be decoded from JSON.** Its coefficients have no standard
+  errors, and the NaN that stood for them could not be read back. `se`, `t_score`,
+  `p_value`, `lci` and `uci` are now `None` in `fixed_effects` and null in
+  `to_polars("fixed")`, so `np.isnan(f.se)` becomes `f.se is None`. Estimates are
+  unchanged.
 - **The MSE of `ebp` under `transformation="boxcox"` includes the uncertainty in lambda**:
   each bootstrap replicate re-estimates it, where it was taken as known. The MSE of bounded
   indicators usually rises by up to 4%, more with few small areas (15% for a poverty gap
