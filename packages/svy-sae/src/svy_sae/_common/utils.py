@@ -10,6 +10,7 @@ import polars as pl
 from svy.core.terms import Cat, Feature
 from svy.errors import ModelError, ModelWarning, UsageError
 from svy.utils import seed_from_rng
+from svy_sae.kernels.bootstrap import dominant_share
 
 
 _PACKAGE_DIR = str(Path(__file__).parents[1])
@@ -104,8 +105,7 @@ def warn_unconverged_refits(n_failed: int, n_reps: int, hint: str = _CONVERGENCE
 
 
 def warn_dominant_replicate(top_share: dict[str, float], n_reps: int, hint: str) -> None:
-    # In simulation, no replicate of a stable indicator had 12 times its equal share.
-    dominated = {k: s for k, s in top_share.items() if s > max(0.25, 12 / n_reps)}
+    dominated = {k: s for k, s in top_share.items() if s > dominant_share(n_reps)}
     if not dominated:
         return
     shares = ", ".join(f"{share:.0%} for {name}" for name, share in dominated.items())
@@ -114,6 +114,20 @@ def warn_dominant_replicate(top_share: dict[str, float], n_reps: int, hint: str)
             title="Bootstrap MSE unreliable: one replicate dominates",
             detail=f"A single one of {n_reps} bootstrap replicates makes up much of the MSE "
             f"summed over areas ({shares}), which is then likely far too big.",
+            hint=hint,
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
+
+
+def warn_uncorrected(names: list[str], n_reps: int, hint: str) -> None:
+    if not names:
+        return
+    warnings.warn(
+        ModelWarning(
+            title="Double bootstrap left out",
+            detail=f"A single one of {n_reps} replicates makes up much of the first or second "
+            f"bootstrap for {', '.join(names)}: the MSE there is that of mse='bootstrap'.",
             hint=hint,
         ),
         skip_file_prefixes=(_PACKAGE_DIR,),

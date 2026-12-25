@@ -52,7 +52,7 @@ class _Measured(Exception):
 )
 def test_replicates_held_at_once_need_under_a_gigabyte(monkeypatch, sizes, options):
     def measure(
-        model, params, data, options, keys, *, batch_size, max_threads=None, progress=None
+        model, params, data, options, keys, *, batch_size, max_threads=None, progress=None, double
     ):
         batch = keys[:batch_size]
         lowered = _run_batch.lower(batch, np.ones(len(batch), bool), params, data, model, options)

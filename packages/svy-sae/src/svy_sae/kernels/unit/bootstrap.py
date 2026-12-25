@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import jax.scipy.linalg as jla
 import numpy as np
 
-from svy_sae.kernels.bootstrap import BootstrapModel, bootstrap_mse
+from svy_sae.kernels.bootstrap import BootstrapModel, bootstrap_mse, dominant_share
 from svy_sae.kernels.unit.boxcox import inverse_transform
 from svy_sae.kernels.unit.ebp import (
     _SIM_BYTES_BUDGET,
@@ -264,18 +264,19 @@ def _refit_bhf(sample, data, options):
     y, generating = sample
     beta, sigma_u, sigma_e, converged = _refit_lmm(y, generating, data, options.has_intercept)
     beta, u_hat, _ = _predict_effects(y, beta, sigma_u, sigma_e, data)
+    refitted = beta, sigma_u, sigma_e
 
     X_pop_means, N_i, n_i = data["X_pop_means"], data["N_i"], data["n_i"]
     n_pop = N_i.shape[0]
     u_hat = _to_population(u_hat, data, n_pop)
     if not options.exact:
-        return X_pop_means @ beta + u_hat, converged
+        return X_pop_means @ beta + u_hat, converged, refitted
     n_safe = jnp.maximum(n_i, 1.0)
     f_i = _to_population(n_i, data, n_pop) / jnp.maximum(N_i, 1.0)
     y_bar = _to_population(jnp.sum(y * data["mask_smp"], axis=1) / n_safe, data, n_pop)
     X_bar = _to_population(data["sum_X"] / n_safe[:, None], data, n_pop)
     estimate = f_i * y_bar + (X_pop_means - f_i[:, None] * X_bar) @ beta + (1.0 - f_i) * u_hat
-    return estimate, converged
+    return estimate, converged, refitted
 
 
 _BHF = BootstrapModel(_simulate_bhf, _refit_bhf, vectorize=True)
@@ -288,7 +289,7 @@ class _EbpOptions(NamedTuple):
 
 
 def _simulate_ebp(params, keys, data, options):
-    beta, sigma_u, sigma_e = params
+    beta, sigma_u, sigma_e, lmbda = params
     k_gen_u, k_gen_e, k_sim = keys
     N_i, idx = data["N_i"], data["smp_area_idx"]
     n_pop, (n_smp, width) = N_i.shape[0], data["mask_smp"].shape
@@ -314,19 +315,21 @@ def _simulate_ebp(params, keys, data, options):
     for (b_idx, b_X, b_mask), b_obs in zip(data["pop_buckets"], data["obs_buckets"]):
         y_pop = jnp.einsum("ijk,k->ij", b_X, beta) + u[b_idx, None]
         y_pop = y_pop + errors(e_keys[b_idx], b_X.shape[1])
-        y_pop = inverse_transform(y_pop, data["lmbda"], options.transformation) - data["shift"]
+        y_pop = inverse_transform(y_pop, lmbda, options.transformation) - data["shift"]
         y_pop = jnp.where(jnp.isfinite(y_pop), y_pop, 0.0)
         values = eval_indicators(y_pop, b_mask, N_i[b_idx], data["z"], options.indicator_fns)
         truth = truth.at[:, b_idx].set(jnp.stack(values))
         observed.append(None if b_obs is None else y_pop)
-    return truth, (y, (sigma_e, sigma_u), k_sim, observed)
+    return truth, (y, (sigma_e, sigma_u), lmbda, k_sim, observed)
 
 
 def _refit_ebp(sample, data, options):
-    y, generating, k_sim, observed = sample
-    lmbda, lambda_converged = data["lmbda"], True
+    y, generating, lmbda, k_sim, observed = sample
+    lambda_converged = True
     if data["lmbda_bounds"] is not None:
-        y, generating, lmbda, lambda_converged = _refit_lambda(y, generating, data)
+        y, generating, lmbda, lambda_converged = _refit_lambda(
+            y, generating, data | {"lmbda": lmbda}
+        )
     beta, sigma_u, sigma_e, converged = _refit_lmm(y, generating, data)
     beta, u_hat, gamma = _predict_effects(y, beta, sigma_u, sigma_e, data)
 
@@ -358,7 +361,7 @@ def _refit_ebp(sample, data, options):
             bytes_budget=_EBP_REPLICATE_BYTES,
         )
         estimate = estimate.at[:, b_idx].set(jnp.stack(values))
-    return estimate, converged & lambda_converged
+    return estimate, converged & lambda_converged, (beta, sigma_u, sigma_e, lmbda)
 
 
 _EBP = BootstrapModel(_simulate_ebp, _refit_ebp, vectorize=False)
@@ -397,6 +400,7 @@ def mse_bootstrap_bhf(
     has_intercept=True,
     exact=False,
     w_smp=None,  # survey weights in the sample layout: the pseudo-EBLUP
+    double=False,
 ) -> tuple[np.ndarray, int]:
     """Parametric bootstrap MSE of the EBLUP, and the number of refits that did not converge."""
     if batch_size is None:
@@ -414,7 +418,7 @@ def mse_bootstrap_bhf(
         infinite_pop=infinite_pop,
         **_sample_arrays(X_smp_padded, mask_smp, smp_area_idx_in_pop, w_smp),
     )
-    mse, n_failed, _ = bootstrap_mse(
+    mse, n_failed, *_ = bootstrap_mse(
         _BHF,
         (beta_hat, sigma_u, sigma_e),
         data,
@@ -422,6 +426,7 @@ def mse_bootstrap_bhf(
         _replicate_keys(rng_key, n_reps),
         batch_size=batch_size,
         progress="BHF bootstrap" if progress_bar else None,
+        double=double,
     )
     return mse, n_failed
 
@@ -451,20 +456,23 @@ def mse_bootstrap_ebp(
     N_i=None,
     obs_buckets=None,
     lambda_bounds=None,  # where each replicate re-estimates lambda; None takes it as known
-) -> tuple[dict[str, np.ndarray], int, dict[str, float]]:
-    """Parametric bootstrap MSE of each indicator, how many refits failed, and each top share."""
+    double=False,
+) -> tuple[dict[str, np.ndarray], int, dict[str, float], list[str]]:
+    """Parametric bootstrap MSE of each indicator, how many refits failed, and each top share.
+
+    Last come the indicators that `double` leaves uncorrected.
+    """
     if N_i is None:
         N_i = jnp.sum(mask_pop, axis=1)
     if pop_buckets is None:
         pop_buckets = ((jnp.arange(mask_pop.shape[0]), X_pop_padded, mask_pop),)
         obs_buckets = None if obs_pop is None else (obs_pop,)
     if not indicators:
-        return {}, 0, {}
+        return {}, 0, {}, []
 
     names, fns = zip(*indicators)
     data = dict(
         N_i=N_i,
-        lmbda=lambda_param,
         lmbda_bounds=lambda_bounds,
         shift=shift,
         z=z,
@@ -474,14 +482,23 @@ def mse_bootstrap_ebp(
         obs_buckets=(None,) * len(pop_buckets) if obs_buckets is None else obs_buckets,
         **_sample_arrays(X_smp_padded, mask_smp, smp_area_idx_in_pop, w_smp),
     )
-    mse, n_failed, top_share = bootstrap_mse(
+    result = bootstrap_mse(
         _EBP,
-        (beta_hat, sigma_u, sigma_e),
+        (beta_hat, sigma_u, sigma_e, lambda_param),
         data,
         _EbpOptions(n_mc, fns, transformation),
         _replicate_keys(rng_key, n_reps),
         batch_size=batch_size,
         max_threads=_ebp_threads([b_mask.shape for _, _, b_mask in pop_buckets], n_mc),
         progress="EBP bootstrap" if progress_bar else None,
+        double=double,
     )
-    return dict(zip(names, mse)), n_failed, dict(zip(names, top_share.tolist()))
+    mse, skipped = result.mse, np.zeros(len(names), bool)
+    if double:
+        # One huge replicate at the first level would inflate the ratio, at the second shrink it.
+        top = np.maximum(result.top_share, result.inner_top_share)
+        skipped = top > dominant_share(n_reps)
+        mse = np.where(skipped[:, None], result.uncorrected, mse)
+    top_share = dict(zip(names, result.top_share.tolist()))
+    uncorrected = [name for name, skip in zip(names, skipped) if skip]
+    return dict(zip(names, mse)), result.n_failed, top_share, uncorrected
