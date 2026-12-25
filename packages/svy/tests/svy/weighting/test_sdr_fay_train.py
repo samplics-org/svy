@@ -136,6 +136,8 @@ def test_sdr_stratified_weights_do_not_depend_on_the_row_order():
         pytest.param([8, 3], 8, id="one-unit-more-than-rows"),
         pytest.param([48, 95, 47, 200], 48, id="long-strata"),
         pytest.param([2, 3, 4, 5, 10], 4, id="default-n_reps"),
+        pytest.param([5] * 12, 28, id="28-replicates"),
+        pytest.param([3, 200, 41], 160, id="160-replicates"),
     ],
 )
 def test_sdr_stratified_variance_of_a_total_is_unbiased(sizes, n_reps):
