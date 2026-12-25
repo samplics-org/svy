@@ -17,13 +17,14 @@ Two tests, because the loose one alone would not have caught it:
 
 from pathlib import Path
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import polars as pl
 import pytest
 
 from svy_sae import UnitLevel
-from svy_sae.kernels.unit.bootstrap import fit_lmm_reml_newton_batched
+from svy_sae.kernels.unit.bootstrap import fit_lmm_reml_newton
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -73,7 +74,7 @@ def test_bootstrap_objective_depends_on_the_resampled_data():
 
     def fit(scale):
         y = rng.normal(size=(n_areas * per_area,)) * scale
-        return fit_lmm_reml_newton_batched(
+        return jax.vmap(fit_lmm_reml_newton, in_axes=(0, 0, None, None, 0, 0, None))(
             init,
             jnp.array(np.tile(X.T @ y, (batch, 1))),
             Xt_X,

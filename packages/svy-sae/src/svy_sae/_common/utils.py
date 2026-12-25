@@ -1,13 +1,19 @@
 import math
+import warnings
 
+from pathlib import Path
 from typing import List, Sequence, Tuple, Union
 
 import numpy as np
 import polars as pl
 
 from svy.core.terms import Cat, Feature
-from svy.errors import ModelError, UsageError
+from svy.errors import ModelError, ModelWarning, UsageError
 from svy.utils import seed_from_rng
+
+
+_PACKAGE_DIR = str(Path(__file__).parents[1])
+_CONVERGENCE_HINT = "Raise max_iter, rescale the outcome, or drop collinear covariates."
 
 
 def resolve_model_features(
@@ -83,12 +89,26 @@ def check_identified(X: np.ndarray, names: Sequence[str]) -> None:
         )
 
 
+def warn_unconverged_refits(n_failed: int, n_reps: int, hint: str = _CONVERGENCE_HINT) -> None:
+    if n_failed == 0:
+        return
+    warnings.warn(
+        ModelWarning(
+            title="Bootstrap refits did not converge",
+            detail=f"{n_failed} of {n_reps} bootstrap refits did not converge; "
+            "they are still averaged into the MSE.",
+            hint=hint,
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
+
+
 def optimization_failed() -> ModelError:
     """The error an area-level fit raises when its optimizer does not converge."""
     return ModelError(
         title="Optimization failed",
         detail="The optimizer did not converge, so the variance components are unreliable.",
-        hint="Raise max_iter, rescale the outcome, or drop collinear covariates.",
+        hint=_CONVERGENCE_HINT,
     )
 
 

@@ -86,7 +86,7 @@ def _ebp_mse(X_smp, mask_smp, X_pop, mask_pop, smp_areas, beta):
     from svy_sae.kernels.unit.bootstrap import mse_bootstrap_ebp
     from svy_sae.kernels.unit.ebp import calc_headcount, calc_mean
 
-    mse = mse_bootstrap_ebp(
+    mse, _ = mse_bootstrap_ebp(
         jax.random.PRNGKey(3),
         6,
         8,
@@ -135,7 +135,7 @@ def test_padding_the_sample_leaves_the_ebp_bootstrap_unchanged():
 
 
 def test_ebp_refits_within_a_bucket_reuse_the_compiled_bootstrap(sample_df, census_df):
-    from svy_sae.kernels.unit.bootstrap import _run_bootstrap_ebp_batch
+    from svy_sae.kernels.bootstrap import _run_batch
 
     def fit(smp, x):
         UnitLevel(smp).ebp(
@@ -151,7 +151,7 @@ def test_ebp_refits_within_a_bucket_reuse_the_compiled_bootstrap(sample_df, cens
         )
 
     fit(sample_df, ["age", "education"])
-    compiled = _run_bootstrap_ebp_batch._cache_size()
+    compiled = _run_batch._cache_size()
     fit(sample_df.filter(pl.col("county_id") != 1), ["age", "education"])
     fit(sample_df, ["age", "education", "sex"])
-    assert _run_bootstrap_ebp_batch._cache_size() == compiled
+    assert _run_batch._cache_size() == compiled

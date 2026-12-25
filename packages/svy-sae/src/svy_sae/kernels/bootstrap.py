@@ -42,7 +42,8 @@ def _run_batch(keys, valid, params, data, model, options):
             lambda slot: jax.lax.cond(slot[1], replicate, lambda _: skipped, slot[0]),
             (keys, valid),
         )
-    sum_sq = jnp.sum(jnp.where(valid[:, None], errors, 0.0), axis=0)
+    counted = jnp.expand_dims(valid, tuple(range(1, errors.ndim)))
+    sum_sq = jnp.sum(jnp.where(counted, errors, 0.0), axis=0)
     return sum_sq, jnp.sum(valid & ~converged)
 
 
