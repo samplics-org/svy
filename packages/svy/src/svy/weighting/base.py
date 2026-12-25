@@ -303,7 +303,7 @@ class Weighting:
         drop_nulls: bool = False,
         inplace: bool = False,
     ) -> Sample:
-        """Create successive difference replication (SDR) weights.
+        """Create successive difference replication (SDR) weights, by stratum if the design has any.
 
         Parameters
         ----------
