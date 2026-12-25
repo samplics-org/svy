@@ -890,7 +890,7 @@ def prepare_data(
         # untouched (rank tests read them).
         if _miss_checks:
             _fill_targets = [y_col] if cast_y_float else []
-            if x:
+            if x and x not in _fill_targets:
                 _fill_targets.append(x)
             if null_zero_cols:
                 # Numeric caller-designated columns only: string/categorical
@@ -984,7 +984,7 @@ def prepare_data(
             casts.append(pl.col(y_col).cast(pl.Float64))
     if x:
         _require_numeric(df, x, param="x")
-        if df[x].dtype != pl.Float64:
+        if df[x].dtype != pl.Float64 and not (cast_y_float and x == y_col):
             casts.append(pl.col(x).cast(pl.Float64))
     # Design columns → String, EXCEPT the Phase C integer code columns, which
     # must stay UInt32 so the Rust kernel takes its integer fast path.
