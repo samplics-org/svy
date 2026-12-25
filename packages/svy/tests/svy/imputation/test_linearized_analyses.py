@@ -566,20 +566,20 @@ def test_glm_downstream_predict_margins_term_test():
 
 
 @pytest.mark.parametrize(
-    ("family", "link", "y_col", "scale_y"),
+    ("call", "scale_y"),
     [
-        ("gaussian", "identity", "x", 1.0),
-        ("binomial", "logit", "bin", 10.0),
-        ("poisson", "log", "k", 10.0),
+        (lambda g: g.continuous("x", x=["y"], tol=1e-12), 1.0),
+        (lambda g: g.binary("bin", x=["y"], link="logit", tol=1e-12), 10.0),
+        (lambda g: g.count("k", x=["y"], family="poisson", tol=1e-12), 10.0),
     ],
     ids=["gaussian_identity", "binomial_logit", "poisson_log"],
 )
-def test_glm_canonical_links_match_full_irls_finite_difference(family, link, y_col, scale_y):
+def test_glm_canonical_links_match_full_irls_finite_difference(call, scale_y):
     """Canonical links: Fisher bread equals observed Hessian, so full-IRLS weight perturbation matches."""
     frame = DATA.with_columns(y=pl.col("y") / scale_y)
     how = IMPUTERS["mean"]
     sample = _impute(_sample(frame), y=how)
-    fit = sample.glm.fit(y_col, x=["y"], family=family, link=link, tol=1e-12)
+    fit = call(sample.glm)
 
     w0 = frame["w"].to_numpy().astype(float)
     y_raw = frame["y"].to_numpy()
@@ -596,7 +596,7 @@ def test_glm_canonical_links_match_full_irls_finite_difference(family, link, y_c
             y_filled[take] = np.average(y_raw[give], weights=weights_arr[give])
         df_w = frame.with_columns(pl.Series("y", y_filled), pl.Series("w", weights_arr))
         s_w = svy.Sample(df_w, svy.Design(wgt="w"))
-        f_w = s_w.glm.fit(y_col, x=["y"], family=family, link=link, tol=1e-12)
+        f_w = call(s_w.glm)
         return np.array([c.est for c in f_w.coefs])
 
     # Every row's total influence w_i * d(beta)/dw_i via central finite difference.
