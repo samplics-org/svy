@@ -8,6 +8,7 @@ use polars::prelude::*;
 
 use crate::categorical::replicate::RepSpec;
 use crate::estimation::calib_sweep::CalibSweep;
+use crate::estimation::se_from_variance;
 use crate::estimation::taylor::{degrees_of_freedom, singleton_rows};
 use crate::regression::glm::norm_cdf;
 use crate::regression::wols::{fit_wols, influence_covariance, influence_se};
@@ -459,7 +460,7 @@ pub(crate) fn ranktest_two_sample_rep(
     spec: &RepSpec,
 ) -> CResult<RankTestTwoResult> {
     let (beta, cov) = rep_fit(y, g, w, n, 2, score_method, rows, spec)?;
-    let ses: Vec<f64> = (0..2).map(|j| cov[j][j].max(0.0).sqrt()).collect();
+    let ses: Vec<f64> = (0..2).map(|j| se_from_variance(cov[j][j])).collect();
     let delta = beta[1];
     let t_stat = if ses[1] > 0.0 {
         delta / ses[1]

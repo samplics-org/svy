@@ -20,6 +20,14 @@ pub(crate) use taylor::{
 use crate::estimation::error::EResult;
 use polars::prelude::{ChunkSort, ChunkUnique, StringChunked};
 
+/// Standard error of a variance: a rounding negative is 0, but NaN stays NaN (`f64::max` drops it).
+pub(crate) fn se_from_variance(variance: f64) -> f64 {
+    if variance.is_nan() {
+        return f64::NAN;
+    }
+    variance.max(0.0).sqrt()
+}
+
 /// Unique by-group levels, sorted: `unique()` is hash-ordered and varies by process.
 pub(crate) fn sorted_groups(by: &StringChunked) -> EResult<StringChunked> {
     Ok(by.unique()?.sort(false))
@@ -36,5 +44,13 @@ mod tests {
         let groups = sorted_groups(&by).unwrap();
         let got: Vec<&str> = groups.iter().flatten().collect();
         assert_eq!(got, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn se_keeps_an_undefined_variance_and_zeroes_a_rounding_negative() {
+        assert!(se_from_variance(f64::NAN).is_nan());
+        assert_eq!(se_from_variance(-1e-18), 0.0);
+        assert_eq!(se_from_variance(0.0), 0.0);
+        assert_eq!(se_from_variance(2.25), 1.5);
     }
 }

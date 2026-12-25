@@ -8,6 +8,7 @@ use faer::Mat;
 use polars::prelude::*;
 
 use crate::estimation::calib_sweep::CalibSweep;
+use crate::estimation::se_from_variance;
 use crate::estimation::taylor::SingletonRule;
 use crate::regression::glm::{
     GlmResult, Link, check_lengths, design_codes, design_vcov_of_totals, fit_glm_domain,
@@ -439,7 +440,7 @@ fn joint_vcov(
             beta_block[a * k + b] = vcov[a * p + b];
         }
     }
-    Ok((beta_block, vcov[k * p + k].max(0.0).sqrt()))
+    Ok((beta_block, se_from_variance(vcov[k * p + k])))
 }
 
 #[cfg(test)]
