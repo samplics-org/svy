@@ -1,9 +1,12 @@
 //! PyO3 wrappers for the multinomial fits in `svy_core::regression::multinomial`.
 
+use polars::prelude::*;
 use pyo3::prelude::*;
 use pyo3_polars::PyDataFrame;
+use rayon::prelude::*;
 use svy_core::estimation::calib_sweep::make_calib;
 use svy_core::estimation::taylor::SingletonRule;
+use svy_core::regression::error::RegressionError;
 use svy_core::regression::multinomial::{fit_multinomial, fit_multinomial_reps};
 
 use super::api::{column_to_series, optional_column_to_series};
@@ -181,4 +184,99 @@ pub(crate) fn fit_multinomial_reps_rs(
             Err(e) => (None, false, None, Some(e.to_string())),
         })
         .collect())
+}
+
+/// Refit a multinomial model in parallel across distinct per-replicate DataFrames.
+#[pyfunction]
+#[pyo3(signature = (
+    y_name,
+    x_names,
+    n_levels,
+    base,
+    weight_name,
+    frames,
+    start,
+    intercept=true,
+    where_col=None,
+    tol=1e-8,
+    max_iter=100,
+))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fit_multinomial_reps_frames_rs(
+    py: Python,
+    y_name: String,
+    x_names: Vec<String>,
+    n_levels: usize,
+    base: usize,
+    weight_name: String,
+    frames: Vec<PyDataFrame>,
+    start: Vec<f64>,
+    intercept: bool,
+    where_col: Option<String>,
+    tol: f64,
+    max_iter: usize,
+) -> PyResult<Vec<MultinomialRepFit>> {
+    let dfs: Vec<DataFrame> = frames.into_iter().map(into_contiguous).collect();
+    let fits: Vec<MultinomialRepFit> = py.detach(|| {
+        dfs.par_iter()
+            .map(|df| {
+                let run = (|| -> Result<_, RegressionError> {
+                    let y = df
+                        .column(&y_name)
+                        .map_err(RegressionError::InputColumn)?
+                        .as_materialized_series()
+                        .clone();
+                    let w = df
+                        .column(&weight_name)
+                        .map_err(RegressionError::InputColumn)?
+                        .as_materialized_series()
+                        .clone();
+                    let x_cols = x_names
+                        .iter()
+                        .map(|n| {
+                            df.column(n)
+                                .map_err(RegressionError::InputColumn)
+                                .map(|c| c.as_materialized_series().clone())
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let mask: Option<Vec<bool>> = match &where_col {
+                        Some(n) => {
+                            let cast = df
+                                .column(n)
+                                .map_err(RegressionError::InputColumn)?
+                                .as_materialized_series()
+                                .cast(&DataType::Boolean)
+                                .map_err(RegressionError::InputColumn)?;
+                            let ca = cast.bool().map_err(RegressionError::InputColumn)?;
+                            Some(ca.iter().map(|v| v.unwrap_or(false)).collect())
+                        }
+                        None => None,
+                    };
+                    let mut single = fit_multinomial_reps(
+                        &y,
+                        &x_cols,
+                        n_levels,
+                        base,
+                        intercept,
+                        &[w],
+                        mask.as_deref(),
+                        &start,
+                        tol,
+                        max_iter,
+                    )?;
+                    single.pop().unwrap_or(Err(RegressionError::MissingData))
+                })();
+                match run {
+                    Ok(r) => (
+                        Some(r.params),
+                        r.converged,
+                        r.separation.map(|s| (s.boundary_rows, s.gram)),
+                        None,
+                    ),
+                    Err(e) => (None, false, None, Some(e.to_string())),
+                }
+            })
+            .collect()
+    });
+    Ok(fits)
 }

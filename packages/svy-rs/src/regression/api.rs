@@ -2,18 +2,24 @@
 //!
 //! - Without `by_col` or `where_col` the result is one element with level "", so Python handles every case alike.
 
+use std::sync::Arc;
+
 use crate::errors::to_py_err;
+use crate::imputation::{ImputerKernel, to_usize_vec, to_vec_1d};
+use numpy::{PyReadonlyArray1, PyReadonlyArray2};
 use polars::prelude::*;
 use pyo3::prelude::*;
 use pyo3_polars::PyDataFrame;
+use rayon::prelude::*;
+use svy_core::imputation::reimpute_est::ImputerRef;
 use svy_core::regression::error::RegressionError;
 
 use crate::estimation::into_contiguous;
 use svy_core::estimation::calib_sweep::make_calib;
 use svy_core::estimation::taylor::SingletonRule;
 use svy_core::regression::glm::{
-    GlmResult, design_codes, design_vcov_of_totals, fit_glm_by, fit_glm_reps, fit_glm_where,
-    fit_one,
+    GlmResult, design_codes, design_vcov_of_totals, fit_glm_by, fit_glm_reps, fit_glm_reps_imputed,
+    fit_glm_where, fit_one,
 };
 
 type GlmTuple = (
@@ -70,6 +76,255 @@ pub(super) fn optional_column_to_series(
 
 /// One replicate refit: coefficients and separation record, or the error.
 type RepFit = (Option<Vec<f64>>, Option<(usize, Vec<f64>)>, Option<String>);
+
+type ImputedGlmRepsPyOut = (Vec<RepFit>, Vec<bool>, Vec<Vec<bool>>, Vec<bool>);
+
+fn rep_fit_tuple(f: Result<GlmResult, RegressionError>) -> RepFit {
+    match f {
+        Ok(r) => (
+            Some(r.params),
+            r.separation.map(|s| (s.boundary_rows, s.gram)),
+            None,
+        ),
+        Err(e) => (None, None, Some(e.to_string())),
+    }
+}
+
+/// Fused replicate reimputation and GLM refits in parallel over replicates.
+#[pyfunction]
+#[pyo3(signature = (
+    y_base,
+    y_name,
+    x_base,
+    x_names,
+    offset_base,
+    base_valid,
+    rep_weights,
+    redraw,
+    domain_mask=None,
+    y_kernel=None,
+    y_scope=None,
+    x_imputers=vec![],
+    offset_kernel=None,
+    offset_scope=None,
+    family="gaussian".to_string(),
+    link="identity".to_string(),
+    theta=None,
+    tol=1e-8,
+    max_iter=100,
+))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fit_glm_reps_imputed_rs<'py>(
+    py: Python<'py>,
+    y_base: PyReadonlyArray1<'py, f64>,
+    y_name: String,
+    x_base: PyReadonlyArray2<'py, f64>,
+    x_names: Vec<String>,
+    offset_base: PyReadonlyArray1<'py, f64>,
+    base_valid: PyReadonlyArray1<'py, bool>,
+    rep_weights: PyReadonlyArray2<'py, f64>,
+    redraw: bool,
+    domain_mask: Option<PyReadonlyArray1<'py, bool>>,
+    y_kernel: Option<PyRef<'py, ImputerKernel>>,
+    y_scope: Option<PyReadonlyArray1<'py, i64>>,
+    x_imputers: Vec<(usize, PyRef<'py, ImputerKernel>, PyReadonlyArray1<'py, i64>)>,
+    offset_kernel: Option<PyRef<'py, ImputerKernel>>,
+    offset_scope: Option<PyReadonlyArray1<'py, i64>>,
+    family: String,
+    link: String,
+    theta: Option<f64>,
+    tol: f64,
+    max_iter: usize,
+) -> PyResult<ImputedGlmRepsPyOut> {
+    let yb = to_vec_1d(y_base);
+    let x_view = x_base.as_array();
+    let n = x_view.nrows();
+    let k = x_view.ncols();
+    // Convert (n, k) row-major numpy matrix into column-major n * k slice for IRLS.
+    let mut xb = vec![0.0f64; n * k];
+    for j in 0..k {
+        let col = &mut xb[j * n..(j + 1) * n];
+        for i in 0..n {
+            col[i] = x_view[(i, j)];
+        }
+    }
+    let off = to_vec_1d(offset_base);
+    let valid = to_vec_1d(base_valid);
+    let dom = domain_mask.map(to_vec_1d);
+    let rw = rep_weights.as_array().to_owned();
+
+    let y_pair = match (y_kernel, y_scope) {
+        (Some(krn), Some(sc)) => Some((Arc::clone(&krn.inner), to_usize_vec(sc, "y_scope")?)),
+        (None, None) => None,
+        _ => {
+            return Err(to_py_err(&RegressionError::DimensionMismatch {
+                what: "y_kernel/y_scope",
+                expected: 1,
+                got: 0,
+            }));
+        }
+    };
+    let mut x_pairs = Vec::with_capacity(x_imputers.len());
+    for (col_j, krn, sc) in x_imputers {
+        x_pairs.push((col_j, Arc::clone(&krn.inner), to_usize_vec(sc, "x_scope")?));
+    }
+    let off_pair = match (offset_kernel, offset_scope) {
+        (Some(krn), Some(sc)) => Some((Arc::clone(&krn.inner), to_usize_vec(sc, "offset_scope")?)),
+        (None, None) => None,
+        _ => {
+            return Err(to_py_err(&RegressionError::DimensionMismatch {
+                what: "offset_kernel/offset_scope",
+                expected: 1,
+                got: 0,
+            }));
+        }
+    };
+
+    let out = py
+        .detach(|| {
+            let yr = y_pair.as_ref().map(|(st, sc)| ImputerRef {
+                state: st,
+                scope: sc,
+            });
+            let xr: Vec<(usize, ImputerRef<'_>)> = x_pairs
+                .iter()
+                .map(|(j, st, sc)| {
+                    (
+                        *j,
+                        ImputerRef {
+                            state: st,
+                            scope: sc,
+                        },
+                    )
+                })
+                .collect();
+            let or_ = off_pair.as_ref().map(|(st, sc)| ImputerRef {
+                state: st,
+                scope: sc,
+            });
+            fit_glm_reps_imputed(
+                &yb,
+                &y_name,
+                &xb,
+                &x_names,
+                &off,
+                &valid,
+                dom.as_deref(),
+                rw.view(),
+                yr,
+                &xr,
+                or_,
+                redraw,
+                &family,
+                &link,
+                theta,
+                tol,
+                max_iter,
+            )
+        })
+        .map_err(|e| to_py_err(&e))?;
+
+    let fits = out.fits.into_iter().map(rep_fit_tuple).collect();
+    Ok((fits, out.lost_y, out.lost_x, out.lost_offset))
+}
+
+/// Refit a GLM in parallel across distinct per-replicate DataFrames.
+#[pyfunction]
+#[pyo3(signature = (
+    y_name,
+    x_names,
+    weight_name,
+    frames,
+    offset_name=None,
+    where_col=None,
+    family="gaussian".to_string(),
+    link="identity".to_string(),
+    theta=None,
+    tol=1e-8,
+    max_iter=100,
+))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fit_glm_reps_frames_rs(
+    py: Python,
+    y_name: String,
+    x_names: Vec<String>,
+    weight_name: String,
+    frames: Vec<PyDataFrame>,
+    offset_name: Option<String>,
+    where_col: Option<String>,
+    family: String,
+    link: String,
+    theta: Option<f64>,
+    tol: f64,
+    max_iter: usize,
+) -> PyResult<Vec<RepFit>> {
+    let dfs: Vec<DataFrame> = frames.into_iter().map(into_contiguous).collect();
+    let fits: Vec<RepFit> = py.detach(|| {
+        dfs.par_iter()
+            .map(|df| {
+                let run = (|| -> Result<GlmResult, RegressionError> {
+                    let y = df
+                        .column(&y_name)
+                        .map_err(RegressionError::InputColumn)?
+                        .as_materialized_series()
+                        .clone();
+                    let w = df
+                        .column(&weight_name)
+                        .map_err(RegressionError::InputColumn)?
+                        .as_materialized_series()
+                        .clone();
+                    let x_cols = x_names
+                        .iter()
+                        .map(|n| {
+                            df.column(n)
+                                .map_err(RegressionError::InputColumn)
+                                .map(|c| c.as_materialized_series().clone())
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let offset = match &offset_name {
+                        Some(n) => Some(
+                            df.column(n)
+                                .map_err(RegressionError::InputColumn)?
+                                .as_materialized_series()
+                                .clone(),
+                        ),
+                        None => None,
+                    };
+                    let mask: Option<Vec<bool>> = match &where_col {
+                        Some(n) => {
+                            let cast = df
+                                .column(n)
+                                .map_err(RegressionError::InputColumn)?
+                                .as_materialized_series()
+                                .cast(&DataType::Boolean)
+                                .map_err(RegressionError::InputColumn)?;
+                            let ca = cast.bool().map_err(RegressionError::InputColumn)?;
+                            Some(ca.iter().map(|v| v.unwrap_or(false)).collect())
+                        }
+                        None => None,
+                    };
+                    let mut single = fit_glm_reps(
+                        &y,
+                        &x_cols,
+                        &[w],
+                        None,
+                        None,
+                        offset.as_ref(),
+                        mask.as_deref(),
+                        &family,
+                        &link,
+                        theta,
+                        tol,
+                        max_iter,
+                    );
+                    single.pop().unwrap_or(Err(RegressionError::MissingData))
+                })();
+                rep_fit_tuple(run)
+            })
+            .collect()
+    });
+    Ok(fits)
+}
 
 /// Refit the coefficients under each replicate weight, in parallel, skipping each fit's sandwich.
 #[pyfunction]

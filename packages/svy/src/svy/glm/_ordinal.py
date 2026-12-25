@@ -263,6 +263,23 @@ def fit_ordinal(
             eng_df,
             mf.rep_f,
             refits,
+            frames_kernel=(
+                lambda frames, w_name: rs.fit_ordinal_reps_frames_rs(
+                    y_name=name,
+                    x_names=feature_names,
+                    n_levels=n_levels,
+                    weight_name=w_name,
+                    frames=frames,
+                    start=list(params_arr),
+                    offset_name=mf.off_f,
+                    where_col=mf.dom_col,
+                    link=link_str,
+                    tol=tol,
+                    max_iter=max_iter,
+                )
+            )
+            if hasattr(rs, "fit_ordinal_reps_frames_rs")
+            else None,
         )
         cov, design_df, rep_separated = glm._replicate_cov(
             mf.rep_cols,

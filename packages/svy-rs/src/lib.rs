@@ -130,10 +130,22 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(regression::api::fit_glm_rs, m)?)?;
     m.add_function(wrap_pyfunction!(regression::api::fit_glm_reps_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        regression::api::fit_glm_reps_imputed_rs,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        regression::api::fit_glm_reps_frames_rs,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(regression::api::design_vcov_rs, m)?)?;
     m.add_function(wrap_pyfunction!(regression::ordinal::fit_ordinal_rs, m)?)?;
     m.add_function(wrap_pyfunction!(
         regression::ordinal::fit_ordinal_reps_rs,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        regression::ordinal::fit_ordinal_reps_frames_rs,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(
@@ -150,6 +162,10 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(
         regression::multinomial::fit_multinomial_reps_rs,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        regression::multinomial::fit_multinomial_reps_frames_rs,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(categorical::api::ttest_rs, m)?)?;
@@ -183,5 +199,6 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<imputation::ImputerKernel>()?;
     m.add_class::<imputation::LinearizedVariance>()?;
     m.add_function(wrap_pyfunction!(imputation::impute_batch_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(imputation::reimpute_estimate_rs, m)?)?;
     Ok(())
 }

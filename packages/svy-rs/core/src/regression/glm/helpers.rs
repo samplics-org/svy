@@ -615,6 +615,11 @@ pub fn design_vcov_of_totals(
 
 /// Raise on aliased columns by R's "first columns win" pivot-free Cholesky, rather than reporting NA coefficients.
 pub(crate) fn check_rank(XtWX: &Mat<f64>, k: usize, cols: &[Series]) -> RResult<()> {
+    let names: Vec<&str> = cols.iter().map(|s| s.name().as_str()).collect();
+    check_rank_names(XtWX, k, &names)
+}
+
+pub(crate) fn check_rank_names(XtWX: &Mat<f64>, k: usize, names: &[&str]) -> RResult<()> {
     // An aliased column leaves ~1e-16 of its norm, one at R^2 = 0.999999 leaves 1e-6: five orders either side.
     const ALIAS_TOL: f64 = 1e-11;
 
@@ -648,10 +653,7 @@ pub(crate) fn check_rank(XtWX: &Mat<f64>, k: usize, cols: &[Series]) -> RResult<
         return Ok(());
     }
 
-    let listed: Vec<String> = aliased
-        .iter()
-        .map(|&j| format!("'{}'", cols[j].name()))
-        .collect();
+    let listed: Vec<String> = aliased.iter().map(|&j| format!("'{}'", names[j])).collect();
     Err(RegressionError::RankDeficient(listed.join(", ")))
 }
 

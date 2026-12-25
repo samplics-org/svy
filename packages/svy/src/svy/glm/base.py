@@ -28,7 +28,7 @@ except ImportError:
     import svy_rs as rs
 
 from svy.core.containers import FDist, TDist
-from svy.core.data_prep import PreparedData, calib_kwargs, prepare_data
+from svy.core.data_prep import PreparedData, calib_kwargs, extract_where_cols, prepare_data
 from svy.core.enumerations import DistFamily
 from svy.core.singleton import domain_singleton_findings, require_singleton_rule
 from svy.core.terms import Cat, Cross, Feature, Ord
@@ -41,6 +41,7 @@ from svy.glm._imputed import accounts_for_imputation
 from svy.glm._terms import _dummy_expr
 from svy.glm.glm import FitRows, GLMCoef, GLMFit, GLMStats
 from svy.glm.links import resolve_link
+from svy.imputation._reimpute import Replicates
 from svy.ui.printing import format_where_clause
 from svy.utils.checks import validate_alpha
 from svy.utils.deprecation import warn_deprecated
@@ -169,10 +170,14 @@ def _replicate_fits(
     data: pl.DataFrame,
     weights: list[str],
     refits: Refits | None,
+    *,
+    frames_kernel: Callable[[list[pl.DataFrame], str], list[Any]] | None = None,
 ) -> list[Any]:
     """What ``kernel`` fits under each replicate weight of ``data``, or on each of ``refits``."""
     if refits is None:
         return kernel(data, weights)
+    if frames_kernel is not None:
+        return frames_kernel(list(refits), refits.w_f)
     return [kernel(frame, [refits.w_f])[0] for frame in refits]
 
 
@@ -1225,8 +1230,22 @@ class GLM:
         # Coefficient index -> number of replicate refits it separates in.
         rep_separated: dict[int, int] = {}
         if rep_wgts is not None and rep_cols:
-            # (beta, separation, error) per replicate; older svy-rs fits one at a time.
-            if hasattr(rs, "fit_glm_reps_rs"):
+            fused_fits = self._glm_reps_imputed(
+                y=y,
+                x=x,
+                offset=offset,
+                where=where,
+                mf=mf,
+                fam_str=fam_str,
+                link_str=link_str,
+                theta=theta,
+                tol=tol,
+                max_iter=max_iter,
+                caller=caller,
+            )
+            if fused_fits is not None:
+                rep_fits = fused_fits
+            elif hasattr(rs, "fit_glm_reps_rs"):
                 rep_fits = _replicate_fits(
                     lambda data, weights: rs.fit_glm_reps_rs(
                         y_name=y,
@@ -1246,6 +1265,23 @@ class GLM:
                     eng_df,
                     rep_f,
                     mf.refits,
+                    frames_kernel=(
+                        lambda frames, w_name: rs.fit_glm_reps_frames_rs(
+                            y_name=y,
+                            x_names=feature_names,
+                            weight_name=w_name,
+                            frames=frames,
+                            offset_name=off_f,
+                            where_col=dom_col,
+                            family=fam_str,
+                            link=link_str,
+                            theta=theta,
+                            tol=tol,
+                            max_iter=max_iter,
+                        )
+                    )
+                    if hasattr(rs, "fit_glm_reps_frames_rs")
+                    else None,
                 )
             else:
                 rep_fits = []
@@ -1393,6 +1429,158 @@ class GLM:
             # with the domain column), so margins() averages over them.
             _rows=FitRows(frame=df, weight_col=w_col, domain_col=dom_col),
         )
+
+    def _glm_reps_imputed(
+        self,
+        *,
+        y: str,
+        x: Sequence[Feature] | None,
+        offset: str | None,
+        where: WhereArg,
+        mf: _ModelFrame,
+        fam_str: str,
+        link_str: str,
+        theta: float | None,
+        tol: float,
+        max_iter: int,
+        caller: str,
+    ) -> list[Any] | None:
+        """Fused Rust replicate reimputation + IRLS refit when only continuous columns are imputed."""
+        if (
+            mf.refits is None
+            or not isinstance(self._replicates, Replicates)
+            or not hasattr(rs, "fit_glm_reps_imputed_rs")
+        ):
+            return None
+        raw = self._sample._data
+        if mf.df.height != raw.height:
+            return None
+
+        replicates = self._replicates
+        reimp = replicates._reimputation
+        by_name = {imp.record.y: imp for imp in reimp.imputers}
+        imp_names = set(by_name)
+        if any(set(imp.record._inputs) & imp_names for imp in reimp.imputers):
+            return None
+        if set(extract_where_cols(where)) & imp_names:
+            return None
+
+        cat_cols = {var for var, info in mf.term_info.items() if info.get("type") == "categorical"}
+        cross_cols = {
+            c
+            for feat in (x or ())
+            if isinstance(feat, Cross)
+            for c in self._collect_feature_cols([feat], caller=caller)
+        }
+        if (cat_cols | cross_cols) & imp_names:
+            return None
+
+        feature_names = mf.feature_names
+        allowed = {y, *feature_names} | ({offset} if offset else set())
+        if not (imp_names <= allowed):
+            return None
+
+        n_rows = raw.height
+        x_cols = self._collect_feature_cols(list(x) if x else [], caller=caller)
+        non_imp_cols = [
+            c
+            for c in dict.fromkeys([y, *x_cols, *([offset] if offset else [])])
+            if c not in imp_names
+        ]
+        valid_exprs: list[pl.Expr] = [mf.refits.known]
+        for c in non_imp_cols:
+            e = pl.col(c).is_not_null()
+            if raw.schema[c] in (pl.Float32, pl.Float64):
+                e = e & pl.col(c).is_finite()
+            valid_exprs.append(e)
+        base_valid = (
+            raw.select(pl.all_horizontal(*valid_exprs).fill_null(False))
+            .to_series()
+            .to_numpy()
+            .astype(bool, copy=False)
+        )
+
+        domain_mask = (
+            raw.select(
+                self._sample.estimation._compile_where_expr(where)
+                .fill_null(False)
+                .cast(pl.Boolean)
+            )
+            .to_series()
+            .to_numpy()
+            .astype(bool, copy=False)
+            if where is not None
+            else None
+        )
+
+        y_base = (
+            raw.get_column(y)
+            .cast(pl.Float64)
+            .fill_null(float("nan"))
+            .to_numpy()
+            .astype(np.float64, copy=False)
+        )
+        x_base = np.ascontiguousarray(mf.eng_df.select(feature_names).to_numpy(), dtype=np.float64)
+        x_imputers = []
+        for j, fname in enumerate(feature_names):
+            if fname in by_name:
+                x_base[:, j] = (
+                    raw.get_column(fname)
+                    .cast(pl.Float64)
+                    .fill_null(float("nan"))
+                    .to_numpy()
+                    .astype(np.float64, copy=False)
+                )
+                imp = by_name[fname]
+                x_imputers.append((j, imp._kernel, imp._scope.astype(np.int64, copy=False)))
+        offset_base = (
+            raw.get_column(offset)
+            .cast(pl.Float64)
+            .fill_null(float("nan"))
+            .to_numpy()
+            .astype(np.float64, copy=False)
+            if offset is not None
+            else np.zeros(n_rows, dtype=np.float64)
+        )
+
+        rep_w = np.ascontiguousarray(
+            reimp._data.select(replicates._columns).cast(pl.Float64).to_numpy().T, dtype=np.float64
+        )
+        y_imp = by_name.get(y)
+        off_imp = by_name.get(offset) if offset is not None else None
+        fits, lost_y, lost_x, lost_off = rs.fit_glm_reps_imputed_rs(
+            y_base=y_base,
+            y_name=y,
+            x_base=x_base,
+            x_names=feature_names,
+            offset_base=offset_base,
+            base_valid=base_valid,
+            rep_weights=rep_w,
+            redraw=bool(replicates.rep._redraws),
+            domain_mask=domain_mask,
+            y_kernel=y_imp._kernel if y_imp is not None else None,
+            y_scope=y_imp._scope.astype(np.int64, copy=False) if y_imp is not None else None,
+            x_imputers=x_imputers,
+            offset_kernel=off_imp._kernel if off_imp is not None else None,
+            offset_scope=off_imp._scope.astype(np.int64, copy=False)
+            if off_imp is not None
+            else None,
+            family=fam_str,
+            link=link_str,
+            theta=theta,
+            tol=tol,
+            max_iter=max_iter,
+        )
+
+        replicates._lost = {}
+        if y_imp is not None and (c := sum(lost_y)):
+            replicates._lost[y] = c
+        for (j, _, _), flags in zip(x_imputers, lost_x, strict=True):
+            if c := sum(flags):
+                replicates._lost[feature_names[j]] = c
+        if off_imp is not None and offset is not None and (c := sum(lost_off)):
+            replicates._lost[offset] = c
+        return fits
 
     def _model_frame(
         self,

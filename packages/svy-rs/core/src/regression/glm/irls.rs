@@ -361,6 +361,398 @@ pub fn fit_glm_reps(
         .collect()
 }
 
+/// Pure-slice IRLS fit returning coefficients and separation without sandwich variance.
+#[allow(clippy::too_many_arguments)]
+fn fit_glm_slices_no_vcov(
+    family: Family,
+    link: Link,
+    y_vals: &[f64],
+    y_name: &str,
+    x: &mut [f64],
+    x_names: &[&str],
+    w_in: &[f64],
+    offset_vals: &[f64],
+    domain_mask: Option<&[bool]>,
+    tol: f64,
+    max_iter: usize,
+) -> RResult<GlmResult> {
+    let n = y_vals.len();
+    let k = x_names.len();
+
+    let mut w_samp = w_in.to_vec();
+    let w_sum: f64 = w_samp.iter().sum();
+    if w_sum > 0.0 {
+        let scale = (n as f64) / w_sum;
+        for wi in &mut w_samp {
+            *wi *= scale;
+        }
+    }
+
+    let n_obs = (0..n)
+        .filter(|&i| domain_mask.is_none_or(|m| m[i]) && w_samp[i] > 0.0)
+        .count();
+    if n_obs <= k {
+        return Err(RegressionError::TooFewObservations { n_obs, k });
+    }
+
+    for i in 0..n {
+        if !(domain_mask.is_none_or(|m| m[i]) && w_samp[i] > 0.0) {
+            for j in 0..k {
+                if !x[j * n + i].is_finite() {
+                    x[j * n + i] = 0.0;
+                }
+            }
+            continue;
+        }
+        if !y_vals[i].is_finite() {
+            return Err(RegressionError::NonFinite {
+                what: format!("response column '{y_name}'"),
+                row: i,
+            });
+        }
+        if !offset_vals[i].is_finite() {
+            return Err(RegressionError::NonFinite {
+                what: "offset".to_string(),
+                row: i,
+            });
+        }
+        for (j, name) in x_names.iter().enumerate() {
+            if !x[j * n + i].is_finite() {
+                return Err(RegressionError::NonFinite {
+                    what: format!("predictor column '{name}'"),
+                    row: i,
+                });
+            }
+        }
+    }
+
+    let mut beta = Mat::<f64>::zeros(k, 1);
+    let mut mu = vec![0.0; n];
+    let mut eta = vec![0.0; n];
+    for i in 0..n {
+        let in_domain = domain_mask.is_none_or(|m| m[i]);
+        let y_init = if in_domain { y_vals[i] } else { 0.5 };
+        mu[i] = family.initial_mu(y_init, w_samp[i]);
+        eta[i] = link.link(mu[i]);
+    }
+
+    let mut z_work = vec![0.0f64; n];
+    let mut w_irls = vec![0.0; n];
+    let mut dev_terms = vec![0.0f64; n];
+    let mut XtWX = Mat::<f64>::zeros(k, k);
+    let mut XtWz = Mat::<f64>::zeros(k, 1);
+    let mut iter_count = 0;
+    let mut deviance = 0.0;
+    let mut converged = false;
+
+    for iter in 0..max_iter {
+        iter_count += 1;
+        build_irls_normal_eqs(
+            family,
+            link,
+            n,
+            k,
+            y_vals,
+            x,
+            &w_samp,
+            &eta,
+            &mu,
+            offset_vals,
+            domain_mask,
+            &mut z_work,
+            &mut w_irls,
+            &mut XtWX,
+            &mut XtWz,
+        );
+        if iter == 0 {
+            check_rank_names(&XtWX, k, x_names)?;
+        }
+        let beta_new = solve_linear_system(XtWX.as_ref(), XtWz.as_ref());
+        let b_new: Vec<f64> = (0..k).map(|j| beta_new[(j, 0)]).collect();
+        for i in 0..n {
+            let mut e = offset_vals[i];
+            for (j, &bj) in b_new.iter().enumerate() {
+                if bj != 0.0 {
+                    e += x[j * n + i] * bj;
+                }
+            }
+            eta[i] = e;
+            let mu_i = link.inverse(e);
+            mu[i] = mu_i;
+            dev_terms[i] = w_samp[i] * family.unit_deviance(y_vals[i], mu_i);
+        }
+        let mut dev_new = 0.0;
+        for i in 0..n {
+            if domain_mask.is_none_or(|m| m[i]) && w_samp[i] > 0.0 {
+                dev_new += dev_terms[i];
+            }
+        }
+        let mut max_delta = 0.0;
+        for j in 0..k {
+            let d = (beta_new[(j, 0)] - beta[(j, 0)]).abs();
+            if d > max_delta {
+                max_delta = d;
+            }
+        }
+        let rel_dev = if iter > 0 {
+            (deviance - dev_new).abs() / (0.1 + dev_new.abs())
+        } else {
+            f64::INFINITY
+        };
+        beta = beta_new;
+        deviance = dev_new;
+        if iter > 0 && (rel_dev < tol || max_delta < tol) {
+            converged = true;
+            break;
+        }
+    }
+
+    for j in 0..k {
+        if !beta[(j, 0)].is_finite() {
+            return Err(RegressionError::NonFiniteCoefficients);
+        }
+    }
+
+    let separation = separation_check(
+        family,
+        n,
+        k,
+        y_vals,
+        x,
+        &w_samp,
+        &mu,
+        domain_mask,
+        deviance,
+        tol,
+    );
+    Ok(GlmResult {
+        params: (0..k).map(|i| beta[(i, 0)]).collect(),
+        cov_params: Vec::new(),
+        naive_cov: Vec::new(),
+        scale: 1.0,
+        df_resid: 1.0,
+        deviance,
+        null_deviance: 0.0,
+        iterations: iter_count as u32,
+        n_obs,
+        converged,
+        theta: None,
+        theta_se: None,
+        separation,
+    })
+}
+
+/// Output of fused replicate reimputation and GLM refits.
+pub struct ImputedGlmRepsOut {
+    pub fits: Vec<RResult<GlmResult>>,
+    pub lost_y: Vec<bool>,
+    pub lost_x: Vec<Vec<bool>>,
+    pub lost_offset: Vec<bool>,
+}
+
+/// Fused replicate reimputation and GLM IRLS refits in one parallel pass over replicates.
+#[allow(clippy::too_many_arguments)]
+pub fn fit_glm_reps_imputed(
+    y_base: &[f64],
+    y_name: &str,
+    x_base: &[f64],
+    x_names: &[String],
+    offset_base: &[f64],
+    base_valid: &[bool],
+    domain_mask: Option<&[bool]>,
+    rep_weights: ndarray::ArrayView2<'_, f64>,
+    y_imp: Option<crate::imputation::reimpute_est::ImputerRef<'_>>,
+    x_imps: &[(usize, crate::imputation::reimpute_est::ImputerRef<'_>)],
+    offset_imp: Option<crate::imputation::reimpute_est::ImputerRef<'_>>,
+    redraw: bool,
+    family_str: &str,
+    link_str: &str,
+    theta: Option<f64>,
+    tol: f64,
+    max_iter: usize,
+) -> RResult<ImputedGlmRepsOut> {
+    let family = Family::from_str(family_str, theta)?;
+    let link = Link::from_str(link_str)?;
+    let n_reps = rep_weights.nrows();
+    let n = rep_weights.ncols();
+    let k = x_names.len();
+    if y_base.len() != n
+        || x_base.len() != n * k
+        || offset_base.len() != n
+        || base_valid.len() != n
+        || domain_mask.is_some_and(|m| m.len() != n)
+    {
+        return Err(RegressionError::DimensionMismatch {
+            what: "imputed GLM replicate input",
+            expected: n,
+            got: y_base.len(),
+        });
+    }
+    let x_name_refs: Vec<&str> = x_names.iter().map(String::as_str).collect();
+    let n_x_imps = x_imps.len();
+
+    let per_rep: Vec<(RResult<GlmResult>, bool, Vec<bool>, bool)> = (0..n_reps)
+        .into_par_iter()
+        .map(|r| {
+            let row_view = rep_weights.row(r);
+            let w_owned: Vec<f64>;
+            let w_row: &[f64] = match row_view.as_slice() {
+                Some(s) => s,
+                None => {
+                    w_owned = row_view.iter().copied().collect();
+                    &w_owned
+                }
+            };
+
+            let mut w_scope = Vec::new();
+            let mut y_r = y_base.to_vec();
+            let mut x_r = x_base.to_vec();
+            let mut off_r = offset_base.to_vec();
+            let mut lost_y = false;
+            let mut lost_x = vec![false; n_x_imps];
+            let mut lost_off = false;
+
+            if let Some(imp) = &y_imp {
+                match crate::imputation::reimpute_est::reimpute_float(
+                    y_base,
+                    imp,
+                    w_row,
+                    redraw,
+                    &mut w_scope,
+                    &mut y_r,
+                ) {
+                    Ok(lost) => lost_y = lost,
+                    Err(e) => {
+                        return (
+                            Err(RegressionError::Imputation(e)),
+                            lost_y,
+                            lost_x,
+                            lost_off,
+                        );
+                    }
+                }
+            }
+
+            let mut col_buf = Vec::new();
+            for (idx, (col_j, imp)) in x_imps.iter().enumerate() {
+                let src = &x_base[*col_j * n..(*col_j + 1) * n];
+                match crate::imputation::reimpute_est::reimpute_float(
+                    src,
+                    imp,
+                    w_row,
+                    redraw,
+                    &mut w_scope,
+                    &mut col_buf,
+                ) {
+                    Ok(lost) => {
+                        lost_x[idx] = lost;
+                        x_r[*col_j * n..(*col_j + 1) * n].copy_from_slice(&col_buf);
+                    }
+                    Err(e) => {
+                        return (
+                            Err(RegressionError::Imputation(e)),
+                            lost_y,
+                            lost_x,
+                            lost_off,
+                        );
+                    }
+                }
+            }
+
+            if let Some(imp) = &offset_imp {
+                match crate::imputation::reimpute_est::reimpute_float(
+                    offset_base,
+                    imp,
+                    w_row,
+                    redraw,
+                    &mut w_scope,
+                    &mut off_r,
+                ) {
+                    Ok(lost) => lost_off = lost,
+                    Err(e) => {
+                        return (
+                            Err(RegressionError::Imputation(e)),
+                            lost_y,
+                            lost_x,
+                            lost_off,
+                        );
+                    }
+                }
+            }
+
+            // Mirror prepare_data(drop_nulls=True, null_zero_cols=x_cols): null rows get weight 0 and fill 0.
+            let mut w_r = vec![0.0; n];
+            for i in 0..n {
+                let wi = w_row[i];
+                let mut missing = !base_valid[i]
+                    || !wi.is_finite()
+                    || wi < 0.0
+                    || y_r[i].is_nan()
+                    || off_r[i].is_nan();
+                if !missing {
+                    for (col_j, _) in x_imps {
+                        if x_r[*col_j * n + i].is_nan() {
+                            missing = true;
+                            break;
+                        }
+                    }
+                }
+                if missing {
+                    w_r[i] = 0.0;
+                    if y_r[i].is_nan() {
+                        y_r[i] = 0.0;
+                    }
+                    if off_r[i].is_nan() {
+                        off_r[i] = 0.0;
+                    }
+                    for (col_j, _) in x_imps {
+                        let cell = &mut x_r[*col_j * n + i];
+                        if cell.is_nan() {
+                            *cell = 0.0;
+                        }
+                    }
+                } else {
+                    w_r[i] = wi;
+                }
+            }
+
+            let fit = fit_glm_slices_no_vcov(
+                family,
+                link,
+                &y_r,
+                y_name,
+                &mut x_r,
+                &x_name_refs,
+                &w_r,
+                &off_r,
+                domain_mask,
+                tol,
+                max_iter,
+            );
+            (fit, lost_y, lost_x, lost_off)
+        })
+        .collect();
+
+    let mut fits = Vec::with_capacity(n_reps);
+    let mut lost_y = Vec::with_capacity(n_reps);
+    let mut lost_x = vec![Vec::with_capacity(n_reps); n_x_imps];
+    let mut lost_offset = Vec::with_capacity(n_reps);
+    for (fit, ly, lx, lo) in per_rep {
+        fits.push(fit);
+        lost_y.push(ly);
+        for (j, flag) in lx.into_iter().enumerate() {
+            lost_x[j].push(flag);
+        }
+        lost_offset.push(lo);
+    }
+    Ok(ImputedGlmRepsOut {
+        fits,
+        lost_y,
+        lost_x,
+        lost_offset,
+    })
+}
+
 /// Core GLM fit: out-of-domain rows contribute 0 to IRLS and the meat, but strata and PSUs stay the full design's.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn fit_glm_domain(

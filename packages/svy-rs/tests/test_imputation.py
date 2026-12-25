@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import polars as pl
 import pytest
 import svy_rs as rs
 
@@ -213,3 +214,130 @@ def test_taylor_batch_matches_single_calls():
         )
         assert frame["est"].to_list() == pytest.approx(ref_frame["est"].to_list(), rel=1e-12)
         assert frame["var"].to_list() == pytest.approx(ref_frame["var"].to_list(), rel=1e-12)
+
+
+def test_reimpute_estimate_matches_hand_calculations():
+    # Donors 0 (y=10, w=1) and 1 (y=30, w=3); taker 2 (w=2).
+    x = np.ones((3, 1), dtype=np.float64)
+    y_obs = np.array([10.0, 30.0, 0.0], dtype=np.float64)
+    order = np.zeros(3, dtype=np.int64)
+    cell = np.zeros(3, dtype=np.int64)
+    taker = np.array([False, False, True], dtype=bool)
+    w = np.array([1.0, 3.0, 2.0], dtype=np.float64)
+    kernel = rs.ImputerKernel.from_seed(
+        "mean", False, 0, True, x, y_obs, order, cell, 1, taker, w, 0, False
+    )
+
+    y_base = np.array([10.0, 30.0, 25.0], dtype=np.float64)
+    x_base = np.array([2.0, 4.0, 6.0], dtype=np.float64)
+    grp = np.zeros(3, dtype=np.int64)
+    dom = np.ones(3, dtype=bool)
+    scope = np.array([0, 1, 2], dtype=np.int64)
+    # Rep 0: donor mean = (2*10 + 2*30)/4 = 20 -> total = 2*10 + 2*30 + 1*20 = 100.
+    # Rep 1: no donors with positive weight -> lost=True, taker keeps 25.
+    rep_w = np.array([[2.0, 2.0, 1.0], [0.0, 0.0, 2.0]], dtype=np.float64)
+
+    theta_mean, lost_y, _, _ = rs.reimpute_estimate_rs(
+        "mean",
+        1,
+        grp,
+        dom,
+        rep_w,
+        True,
+        y_f64=y_base,
+        y_kernel=kernel,
+        y_scope=scope,
+    )
+    np.testing.assert_allclose(theta_mean, [[20.0], [25.0]], rtol=1e-12)
+    assert lost_y == [False, True]
+
+    theta_tot, _, _, _ = rs.reimpute_estimate_rs(
+        "total",
+        1,
+        grp,
+        dom,
+        rep_w,
+        True,
+        y_f64=y_base,
+        y_kernel=kernel,
+        y_scope=scope,
+    )
+    np.testing.assert_allclose(theta_tot, [[100.0], [50.0]], rtol=1e-12)
+
+    theta_ratio, _, _, _ = rs.reimpute_estimate_rs(
+        "ratio",
+        1,
+        grp,
+        dom,
+        rep_w,
+        True,
+        y_f64=y_base,
+        x_f64=x_base,
+        y_kernel=kernel,
+        y_scope=scope,
+    )
+    # Rep 0: sum(w*y) = 100, sum(w*x) = 2*2 + 2*4 + 1*6 = 18.
+    np.testing.assert_allclose(theta_ratio, [[100.0 / 18.0], [50.0 / 12.0]], rtol=1e-12)
+
+    with pytest.raises(rs.KernelValueError) as exc_info:
+        rs.reimpute_estimate_rs("unknown", 1, grp, dom, rep_w, True, y_f64=y_base)
+    assert exc_info.value.code == "INVALID_VALUE"
+
+
+def test_fit_glm_reps_imputed_matches_per_replicate_fit():
+    # Six rows: last two takers imputed by cell mean; fit y ~ 1 + x1 across 2 replicates.
+    x_imp = np.ones((6, 1), dtype=np.float64)
+    y_obs = np.array([2.0, 4.0, 6.0, 8.0, 0.0, 0.0], dtype=np.float64)
+    order = np.zeros(6, dtype=np.int64)
+    cell = np.array([0, 0, 1, 1, 0, 1], dtype=np.int64)
+    taker = np.array([False, False, False, False, True, True], dtype=bool)
+    w = np.ones(6, dtype=np.float64)
+    kernel = rs.ImputerKernel.from_seed(
+        "mean", False, 0, True, x_imp, y_obs, order, cell, 2, taker, w, 0, False
+    )
+
+    y_base = np.array([2.0, 4.0, 6.0, 8.0, 3.0, 7.0], dtype=np.float64)
+    x1 = np.array([1.0, 2.0, 3.0, 4.0, 1.5, 3.5], dtype=np.float64)
+    x_mat = np.column_stack([np.ones(6), x1])
+    offset = np.zeros(6, dtype=np.float64)
+    valid = np.ones(6, dtype=bool)
+    scope = np.arange(6, dtype=np.int64)
+    rep_w = np.array(
+        [
+            [2.0, 1.0, 1.0, 2.0, 1.0, 1.0],
+            [0.0, 0.0, 1.0, 3.0, 1.0, 1.0],  # cell 0 loses donors -> taker 4 keeps 3.0
+        ],
+        dtype=np.float64,
+    )
+
+    fits, lost_y, _, _ = rs.fit_glm_reps_imputed_rs(
+        y_base=y_base,
+        y_name="y",
+        x_base=x_mat,
+        x_names=["_intercept_", "x1"],
+        offset_base=offset,
+        base_valid=valid,
+        rep_weights=rep_w,
+        redraw=True,
+        y_kernel=kernel,
+        y_scope=scope,
+        family="gaussian",
+        link="identity",
+    )
+    assert lost_y == [False, True]
+
+    frames = []
+    for r in range(2):
+        vals, _, _, _ = kernel.reimpute_one(rep_w[r], True)
+        y_r = y_base.copy()
+        y_r[taker] = vals[taker]
+        frame = pl.DataFrame({"y": y_r, "_intercept_": np.ones(6), "x1": x1, "w": rep_w[r]})
+        frames.append(frame)
+        ref = rs.fit_glm_rs("y", ["_intercept_", "x1"], "w", data=frame)[0][1]
+        assert fits[r][2] is None
+        assert fits[r][0] == pytest.approx(ref, rel=1e-12)
+
+    frame_fits = rs.fit_glm_reps_frames_rs("y", ["_intercept_", "x1"], "w", frames)
+    for r in range(2):
+        assert frame_fits[r][2] is None
+        assert frame_fits[r][0] == pytest.approx(fits[r][0], rel=1e-12)

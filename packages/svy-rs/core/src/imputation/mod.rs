@@ -5,6 +5,7 @@ pub mod error;
 pub mod imputer;
 pub mod linearize;
 pub mod model;
+pub mod reimpute_est;
 
 use error::{IResult, ImputationError};
 
