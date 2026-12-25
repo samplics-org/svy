@@ -136,6 +136,15 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   variance estimates**, as `fh` does. It was too low: it rises by 10% on average for
   corn and 7% for soybeans over the 12 counties of cornsoybean. REML fits, the
   default, and all estimates are unchanged.
+- **`fh` with `random=SAR(...)` no longer fails at random when ρ is estimated at its limit
+  of 1.** Rounding errors in the REML likelihood grew without bound there, so the same data
+  could fit on one computer and raise "Optimization failed" on another: with 20 areas on a
+  ring, changing `y` in its last digits made 73 of 400 fits fail, and put σ²ᵤ off by up to
+  1% in the others. They now all converge to the same estimates. Some bootstrap refits
+  failed for the same reason and now converge too. The standard error of ρ is now always
+  `None` at the limit, where it has no meaning; so is that of σ²ᵤ when the fit stops at
+  its lower bound, a variance of practically zero. Estimates away from the limits do not
+  change beyond the optimizer's tolerance.
 - **`fh`'s analytical MSE with `random=SAR(...)` no longer diverges when σ²ᵤ or ρ is
   estimated near its limit.** That MSE is the default, and there it came out in the
   thousands or negative, without a warning. A simpler one (Kackar–Harville) now takes
