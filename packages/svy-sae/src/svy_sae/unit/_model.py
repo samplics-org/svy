@@ -24,6 +24,7 @@ from svy_sae._common.utils import (
     resolve_seed,
     size_buckets,
     sort_predictions,
+    warn_dominant_replicate,
     warn_unconverged_refits,
 )
 from svy_sae.kernels._shapes import bucket, pad
@@ -795,7 +796,8 @@ class UnitLevel:
             returns one value per area using ``jax.numpy``; its name is its label.
             Under "boxcox", unbounded indicators such as the mean can be unstable:
             prefer "log" or "none" for them, or raise `n_mc`. When lambda is estimated
-            near 0 or below, a single replicate can make their MSE many times too big.
+            near 0 or below, a single replicate can make their MSE many times too big;
+            a warning says so.
         threshold
             The poverty line, or a function of the sampled outcomes that returns it.
             Required even when no indicator uses it.
@@ -1242,7 +1244,7 @@ class UnitLevel:
                 if w_smp is not None:
                     w_smp[area_indices, pos] = w_vec
 
-            boot_mse_map, n_failed = mse_bootstrap_ebp(
+            boot_mse_map, n_failed, top_share = mse_bootstrap_ebp(
                 mse_key,
                 n_reps,
                 n_mc,
@@ -1273,6 +1275,15 @@ class UnitLevel:
 
             mse_results.update(boot_mse_map)
             warn_unconverged_refits(n_failed, n_reps, hint="Treat this MSE as unreliable.")
+            warn_dominant_replicate(
+                top_share,
+                n_reps,
+                hint=(
+                    'Use transformation="log" for unbounded indicators such as the mean.'
+                    if transformation == "boxcox"
+                    else "Raise n_reps."
+                ),
+            )
             warn_zero_area_variance(
                 sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2),
                 "The intra-area correlation",

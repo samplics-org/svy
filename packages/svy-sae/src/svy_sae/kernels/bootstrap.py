@@ -23,9 +23,16 @@ class BootstrapModel(NamedTuple):
     vectorize: bool
 
 
+class BootstrapResult(NamedTuple):
+    mse: np.ndarray
+    n_failed: int  # refits that did not converge, averaged in all the same
+    # Largest share a single replicate has of the MSE summed over its last axis, the areas.
+    top_share: np.ndarray
+
+
 @partial(jax.jit, static_argnames=("model", "options"))
 def _run_batch(keys, valid, params, data, model, options):
-    """Summed squared errors of the `valid` replicates, and how many did not converge."""
+    """Summed squared errors of the `valid` replicates, the largest over areas, and the failures."""
 
     def replicate(key):
         truth, y = model.simulate(params, key, data, options)
@@ -43,8 +50,9 @@ def _run_batch(keys, valid, params, data, model, options):
             (keys, valid),
         )
     counted = jnp.expand_dims(valid, tuple(range(1, errors.ndim)))
-    sum_sq = jnp.sum(jnp.where(counted, errors, 0.0), axis=0)
-    return sum_sq, jnp.sum(valid & ~converged)
+    errors = jnp.where(counted, errors, 0.0)
+    largest = jnp.max(jnp.sum(errors, axis=-1), axis=0)
+    return jnp.sum(errors, axis=0), largest, jnp.sum(valid & ~converged)
 
 
 def _in_order(run, n_batches, threads):
@@ -57,11 +65,11 @@ def _in_order(run, n_batches, threads):
 
 def bootstrap_mse(
     model: BootstrapModel, params, data, options, keys, *, batch_size: int, progress=None
-) -> tuple[np.ndarray, int]:
-    """MSE over one replicate per row of `keys`, and the number of refits that failed.
+) -> BootstrapResult:
+    """MSE over one replicate per row of `keys`.
 
     `params` and `data` are pytrees of arrays, `options` the hashable choices that select
-    code. Failed refits are averaged in. `progress` names the bar; None shows none.
+    code. `progress` names the bar; None shows none.
     """
     n_reps = len(keys)
     # At least one, all padding, so that no replicates gives NaN rather than an error.
@@ -73,8 +81,10 @@ def bootstrap_mse(
 
     def run(i):
         batch = slice(i * batch_size, (i + 1) * batch_size)
-        sum_sq, failed = _run_batch(keys[batch], valid[batch], params, data, model, options)
-        return np.asarray(sum_sq), int(failed)
+        sum_sq, largest, failed = _run_batch(
+            keys[batch], valid[batch], params, data, model, options
+        )
+        return np.asarray(sum_sq), np.asarray(largest), int(failed)
 
     # process_cpu_count honours CPU affinity, but only exists from Python 3.13.
     n_cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
@@ -86,9 +96,12 @@ def bootstrap_mse(
         enabled=progress is not None,
         desc=progress,
     )
-    total, n_failed = 0.0, 0
+    total, top, n_failed = 0.0, 0.0, 0
     # Summed in batch order, so the result does not depend on which thread finishes first.
-    for _, (sum_sq, failed) in zip(batches, _in_order(run, n_batches, threads)):
+    for _, (sum_sq, largest, failed) in zip(batches, _in_order(run, n_batches, threads)):
         total = total + sum_sq
+        top = np.maximum(top, largest)
         n_failed += failed
-    return total / n_reps, n_failed
+    pooled = np.sum(total, axis=-1)
+    top_share = np.divide(top, pooled, out=np.zeros_like(pooled), where=pooled > 0)
+    return BootstrapResult(total / n_reps, n_failed, top_share)

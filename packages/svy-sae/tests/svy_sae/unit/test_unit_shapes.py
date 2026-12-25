@@ -86,7 +86,7 @@ def _ebp_mse(X_smp, mask_smp, X_pop, mask_pop, smp_areas, beta):
     from svy_sae.kernels.unit.bootstrap import mse_bootstrap_ebp
     from svy_sae.kernels.unit.ebp import calc_headcount, calc_mean
 
-    mse, _ = mse_bootstrap_ebp(
+    mse, *_ = mse_bootstrap_ebp(
         jax.random.PRNGKey(3),
         6,
         8,
