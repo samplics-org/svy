@@ -246,9 +246,13 @@ def test_an_analysis_that_needs_several_says_so(survey, analysis):
 
 
 def test_taylor_with_one_imputation_points_to_several(survey):
-    s = survey.imputation.impute("y", method="hotdeck", rng=1)
-    with pytest.raises(SvyError) as err:
-        s.estimation.mean("y")
+    s = survey.wrangling.mutate({"z": pl.when(pl.col("x") > 0).then("x")})
+    s = s.imputation.impute("y", method="hotdeck", rng=1)
+    s = s.imputation.impute("z", method="regression", x="y")
+    with pytest.raises(
+        SvyError, match="'z' was imputed by svy from another imputed variable"
+    ) as err:
+        s.estimation.mean("z")
     assert "n_imputations=5" in err.value.hint
 
 
