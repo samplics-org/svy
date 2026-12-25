@@ -70,6 +70,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Fixed
 
+- **The MSE of `ebp` under `transformation="boxcox"` includes the uncertainty in lambda**:
+  each bootstrap replicate re-estimates it, where it was taken as known. The MSE of bounded
+  indicators usually rises by up to 4%, more with few small areas (15% for a poverty gap
+  with 15 areas of 5 units). For the mean, which is unstable under Box-Cox, it can now be
+  many times too big when lambda is near 0 or below: prefer `transformation="log"`. With
+  `boxcox_param` given, lambda is known and nothing changes.
 - **The bootstrap MSE of `eblup` and `ebp` was far too big when nearly all the variation
   is between small areas**: the refits stopped far from the maximum of the likelihood. With
   100 areas of 2 units and an intra-area correlation of 0.95, it was about 50 times the

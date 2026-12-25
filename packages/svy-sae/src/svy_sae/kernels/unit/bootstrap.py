@@ -91,8 +91,8 @@ def fit_lmm_reml_newton(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, ma
 _LOGLIK_SLACK = 0.1
 
 
-def _refit_lmm(y, generating, data, has_intercept=True):
-    """REML refit of one replicate: beta, sigma_u, sigma_e, and whether it converged."""
+def _standardize(y, data, has_intercept=True):
+    """Mean and standard deviation of y, and the sufficient statistics of its standardized values."""
     X, mask = data["X_smp"], data["mask_smp"]
     n_total = jnp.sum(mask)
     # Centering the outcome is only reversible through an intercept column; a
@@ -109,11 +109,21 @@ def _refit_lmm(y, generating, data, has_intercept=True):
         jnp.sum(y_s**2),
         data["n_i"],
     )
+    return y_mean, y_sd, stats
+
+
+def _fit_standardized(generating, stats):
     # A fixed start sends Newton astray when either variance is a small share of y's. Not
     # sigma_u below sigma_e, though: the surface flattens towards 0 and Newton stalls there.
-    sigma_e, sigma_u = jnp.array(generating) / y_sd
+    sigma_e, sigma_u = generating
     start = jnp.log(jnp.array([sigma_e, jnp.maximum(sigma_u, sigma_e)]))
-    beta, sigma_e, sigma_u = fit_lmm_reml_newton(start, *stats)
+    return fit_lmm_reml_newton(start, *stats)
+
+
+def _refit_lmm(y, generating, data, has_intercept=True):
+    """REML refit of one replicate: beta, sigma_u, sigma_e, and whether it converged."""
+    y_mean, y_sd, stats = _standardize(y, data, has_intercept)
+    beta, sigma_e, sigma_u = _fit_standardized(jnp.array(generating) / y_sd, stats)
 
     # The gradient does not tell a failed refit from a sound one: it is flat where sigma_u
     # is wrongly near 0. A maximum, though, cannot be less likely than what generated the data.
@@ -125,6 +135,65 @@ def _refit_lmm(y, generating, data, has_intercept=True):
     if has_intercept:
         beta = beta.at[0].add(y_mean)
     return beta, sigma_u * y_sd, sigma_e * y_sd, converged
+
+
+#: Golden-section steps for lambda: 25 shrink the default bounds to 2e-5, far below its sampling error.
+_LAMBDA_STEPS = 25
+
+
+def _boxcox_of_log(log_y, lmbda):
+    is_zero = jnp.abs(lmbda) < 1e-6
+    safe = jnp.where(is_zero, 1.0, lmbda)
+    return jnp.where(is_zero, log_y, jnp.expm1(safe * log_y) / safe)
+
+
+def _golden_section(fn, lower, upper, n_steps):
+    """Minimizer of `fn` on an interval, and its value."""
+    ratio = (5**0.5 - 1) / 2
+
+    def value(x):
+        f = fn(x)
+        return jnp.where(jnp.isfinite(f), f, jnp.inf)
+
+    def step(state, _):
+        lower, upper, x1, x2, f1, f2 = state
+        left = f1 < f2
+        lower, upper = jnp.where(left, lower, x1), jnp.where(left, x2, upper)
+        kept, f_kept = jnp.where(left, x1, x2), jnp.where(left, f1, f2)
+        width = ratio * (upper - lower)
+        new = jnp.where(left, upper - width, lower + width)
+        f_new = value(new)
+        x1, x2 = jnp.where(left, new, kept), jnp.where(left, kept, new)
+        f1, f2 = jnp.where(left, f_new, f_kept), jnp.where(left, f_kept, f_new)
+        return (lower, upper, x1, x2, f1, f2), None
+
+    x1, x2 = upper - ratio * (upper - lower), lower + ratio * (upper - lower)
+    state = (lower, upper, x1, x2, value(x1), value(x2))
+    (_, _, x1, x2, f1, f2), _ = jax.lax.scan(step, state, None, length=n_steps)
+    return jnp.where(f1 < f2, x1, x2), jnp.minimum(f1, f2)
+
+
+def _refit_lambda(y, generating, data):
+    """Re-estimate lambda: y on its scale, starting values there, lambda, and whether it converged."""
+    mask, lmbda = data["mask_smp"], data["lmbda"]
+    is_zero = jnp.abs(lmbda) < 1e-4
+    safe = jnp.where(is_zero, 1.0, lmbda)
+    # A draw past the pole has no outcome; its mirror image does.
+    log_y = jnp.where(is_zero, y, jnp.log(jnp.abs(safe * y + 1.0)) / safe) * mask
+    # Dividing y by its geometric mean makes the Jacobian 1, so REML values compare across lambda.
+    centered = (log_y - jnp.sum(log_y) / jnp.sum(mask)) * mask
+    df = jnp.sum(mask) - jnp.sum(jnp.diag(data["Xt_X"]) > 0)
+    shares = jnp.array(generating) / _standardize(y, data)[1]
+
+    def nll(value, refit=True):
+        _, sd, stats = _standardize(_boxcox_of_log(centered, value), data)
+        sigmas = jnp.array(_fit_standardized(shares, stats)[1:]) if refit else shares
+        return _reml_nll(jnp.log(sigmas), *stats) + df * jnp.log(sd)
+
+    estimate, fitted = _golden_section(nll, *data["lmbda_bounds"], _LAMBDA_STEPS)
+    converged = fitted <= nll(lmbda, refit=False) + _LOGLIK_SLACK
+    y = _boxcox_of_log(log_y, estimate)
+    return y, shares * _standardize(y, data)[1], estimate, converged
 
 
 def _predict_effects(y, beta, sigma_u, sigma_e, data):
@@ -241,6 +310,9 @@ def _simulate_ebp(params, keys, data, options):
 
 def _refit_ebp(sample, data, options):
     y, generating, k_sim, observed = sample
+    lmbda, lambda_converged = data["lmbda"], True
+    if data["lmbda_bounds"] is not None:
+        y, generating, lmbda, lambda_converged = _refit_lambda(y, generating, data)
     beta, sigma_u, sigma_e, converged = _refit_lmm(y, generating, data)
     beta, u_hat, gamma = _predict_effects(y, beta, sigma_u, sigma_e, data)
 
@@ -260,7 +332,7 @@ def _refit_ebp(sample, data, options):
             g_pop[b_idx],
             sigma_u,
             sigma_e,
-            data["lmbda"],
+            lmbda,
             data["shift"],
             data["z"],
             indicator_fns=options.indicator_fns,
@@ -271,7 +343,7 @@ def _refit_ebp(sample, data, options):
             obs_mask=b_obs,
         )
         estimate = estimate.at[:, b_idx].set(jnp.stack(values))
-    return estimate, converged
+    return estimate, converged & lambda_converged
 
 
 _EBP = BootstrapModel(_simulate_ebp, _refit_ebp, vectorize=True)
@@ -362,6 +434,7 @@ def mse_bootstrap_ebp(
     obs_pop=None,  # 1 on sampled units, which lead each area: the EB
     N_i=None,
     obs_buckets=None,
+    lambda_bounds=None,  # where each replicate re-estimates lambda; None takes it as known
 ) -> tuple[dict[str, np.ndarray], int]:
     """Parametric bootstrap MSE of each indicator, and the number of refits that did not converge."""
     if N_i is None:
@@ -381,6 +454,7 @@ def mse_bootstrap_ebp(
     data = dict(
         N_i=N_i,
         lmbda=lambda_param,
+        lmbda_bounds=lambda_bounds,
         shift=shift,
         z=z,
         pop_buckets=pop_buckets,
