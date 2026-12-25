@@ -21,15 +21,18 @@ if TYPE_CHECKING:
 
 def check_counts(used: Sequence[Imputed], *, where: str) -> None:
     if len({r._repeatable for r in used}) > 1:
-        own, declared = ([r for r in used if r._repeatable is k] for k in (True, False))
+        once, several = (next(r for r in used if r._repeatable is k) for k in (True, False))
+        n = len(several.y_imputed)
         raise DataError.ValueError(
             title="Different kinds of imputation",
-            detail=f"{own[0].y!r} was imputed by svy and {declared[0].y!r} was declared with "
-            f"{len(declared[0].y_imputed)} imputations; no analysis accounts for both.",
+            detail=f"{once.y!r} was imputed by svy and {several.y!r} was "
+            f"{'imputed' if several.by_svy else 'declared'} with {n} imputations; no analysis "
+            "accounts for both.",
             code=Code.IMPUTATION_COUNT_MISMATCH,
             where=where,
-            hint=f"Name one completed column instead, e.g. {own[0].y_imputed[0]!r}; the standard "
-            "errors then leave out the uncertainty of that variable.",
+            hint=f"Impute {once.y!r} with n_imputations={n}. Or name one completed column instead, "
+            f"e.g. {once.y_imputed[0]!r}; the standard errors then leave out the uncertainty of "
+            "that variable.",
         )
     if len({len(r.y_imputed) for r in used}) > 1:
         shown = ", ".join(f"{r.y!r} has {len(r.y_imputed)}" for r in used)
@@ -38,7 +41,7 @@ def check_counts(used: Sequence[Imputed], *, where: str) -> None:
             detail=f"Variables used together are matched imputation by imputation, but {shown}.",
             code=Code.IMPUTATION_COUNT_MISMATCH,
             where=where,
-            hint="Declare as many columns for each.",
+            hint="Give each as many imputations.",
         )
 
 

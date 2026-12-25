@@ -118,7 +118,7 @@ def test_a_hot_deck_draws_donors_in_proportion_to_their_weight():
 def test_a_random_regression_adds_the_residual_of_a_respondent(sample):
     x = {"method": "regression", "x": svy.Cat("region")}
     fixed = np.array(_imputed(sample, "income", **x))
-    drawn = np.array(_imputed(sample, "income", random=True, rng=1, **x))
+    drawn = np.array(_imputed(sample, "income", add_residual=True, rng=1, **x))
     # The respondents are 10 and 30 around 25, 50 and 90 around 70.
     residuals = np.array([-15, 5, -20, 20])
     assert all(np.isclose(residuals, r).any() for r in drawn - fixed)
@@ -265,8 +265,12 @@ INVALID = {
     "no such cell": ({"cells": ["region", "area"]}, "MISSING_COLUMNS", "area"),
     "no such column in where": ({"where": svy.col("area") == 1}, "MISSING_COLUMNS", "area"),
     "where is not a condition": ({"where": svy.col("size")}, "INVALID_TYPE", "condition"),
-    "random mean": ({"random": True}, "METHOD_NOT_APPLICABLE", "regression"),
-    "random is not a boolean": ({"method": "regression", "random": 1}, "INVALID_TYPE", "True"),
+    "a residual with a mean": ({"add_residual": True}, "METHOD_NOT_APPLICABLE", "regression"),
+    "add_residual is not a boolean": (
+        {"method": "regression", "add_residual": 1},
+        "INVALID_TYPE",
+        "True",
+    ),
     "imputed from itself": ({"cells": "income"}, "METHOD_NOT_APPLICABLE", "from itself"),
     "missing in a cell": ({"cells": "sex"}, "MISSING_VALUES", "'sex' \\(2 rows\\)"),
     "name taken": ({"y_imputed": "size"}, "OUTPUT_COLUMN_EXISTS", "'size' is taken"),

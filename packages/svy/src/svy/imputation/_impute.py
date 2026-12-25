@@ -242,7 +242,7 @@ class Imputer:
             self._value[t] = self._number[self._source[t]]
             self._noise[t] = self._value[t] - expected
             return
-        if self.record.random:
+        if self.record.add_residual:
             residual = self._fitted[1]
             order, at = _ranked_draw(residual, w[d], donor_cell, self._draw[t], cell)
             self._noise[t] = residual[order][at]
@@ -275,7 +275,7 @@ class Imputer:
         else:
             coef, short = self._refitted(rows, w[d], moved)
             noise = self._noise[t]
-            if self.record.random and redraw:
+            if self.record.add_residual and redraw:
                 residual = self._number[d] - _predicted(x[d], coef, donor_cell)
                 order, at = _ranked_draw(residual, w[d], donor_cell, self._draw[t], cell)
                 noise = np.where(at >= 0, residual[order][at], noise)

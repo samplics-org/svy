@@ -335,8 +335,9 @@ def _needs_replication(used: Sequence[Imputed], where: str) -> EstimationError:
         where=where,
         param="method",
         hint='Pass method="replication"; sample.weighting.create_bs_wgts() makes replicate '
-        f"weights. To take the imputed values as observed, name {used[0].y_imputed[0]!r}: the "
-        "standard errors are then too small.",
+        "weights. Or call impute() with n_imputations=5, which needs none. To take the imputed "
+        f"values as observed, name {used[0].y_imputed[0]!r}: the standard errors are then too "
+        "small.",
     )
 
 

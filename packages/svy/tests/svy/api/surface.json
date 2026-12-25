@@ -25941,10 +25941,16 @@
        "annotation": "str | Sequence[str] | None"
       },
       {
-       "name": "random",
+       "name": "add_residual",
        "kind": "keyword_only",
-       "default": "False",
-       "annotation": "bool"
+       "default": "None",
+       "annotation": "bool | None"
+      },
+      {
+       "name": "n_imputations",
+       "kind": "keyword_only",
+       "default": "1",
+       "annotation": "int"
       },
       {
        "name": "where",
@@ -26016,6 +26022,12 @@
       "annotation": "str | None"
      },
      {
+      "name": "by_svy",
+      "kind": "positional_or_keyword",
+      "default": "False",
+      "annotation": "bool"
+     },
+     {
       "name": "x",
       "kind": "positional_or_keyword",
       "default": "()",
@@ -26028,7 +26040,7 @@
       "annotation": "tuple[str, ...]"
      },
      {
-      "name": "random",
+      "name": "add_residual",
       "kind": "positional_or_keyword",
       "default": "False",
       "annotation": "bool"
@@ -26042,6 +26054,14 @@
     ]
    },
    "attributes": {
+    "add_residual": {
+     "kind": "field",
+     "annotation": "bool"
+    },
+    "by_svy": {
+     "kind": "field",
+     "annotation": "bool"
+    },
     "cells": {
      "kind": "field",
      "annotation": "tuple[str, ...]"
@@ -26053,10 +26073,6 @@
     "method": {
      "kind": "field",
      "annotation": "str | None"
-    },
-    "random": {
-     "kind": "field",
-     "annotation": "bool"
     },
     "x": {
      "kind": "field",
