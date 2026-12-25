@@ -179,6 +179,29 @@ class _Constructors:
         )
 
     @classmethod
+    def _imputed_needs_replication(
+        cls, *, where: Optional[str], names: list[str], y_imputed: str
+    ) -> Self:
+        """``y_imputed`` is the completed column of the first of ``names``."""
+        return cls.ValueError(
+            title="Imputed variables need replicate weights",
+            detail=(
+                f"{', '.join(map(repr, names))} was imputed by svy. The variance then comes from "
+                "imputing again under each replicate weight, which method='taylor' does not do."
+            ),
+            code=Code.IMPUTATION_NEEDS_REPLICATION,
+            where=where,
+            param="method",
+            got=names,
+            hint=(
+                'Pass method="replication"; sample.weighting.create_bs_wgts() makes replicate '
+                "weights. Or call impute() with n_imputations=5, which needs none. To take the "
+                f"imputed values as observed, name {y_imputed!r}: the standard errors are then "
+                "too small."
+            ),
+        )
+
+    @classmethod
     def invalid_rep_prefix(cls, *, where: Optional[str], got: Any) -> Self:
         return cls.ValueError(
             title="Invalid replicate-weight prefix",

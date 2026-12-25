@@ -3,15 +3,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING
+import copy
+
+from collections.abc import Iterable, Iterator, Sequence
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import polars as pl
 
+from svy.core.design import Design
 from svy.core.imputed import Imputed
-from svy.errors import Code, DataError
+from svy.core.repwgts import RepWgts
+from svy.errors import Code, DataError, EstimationWarning
+from svy.errors._base import SvyError
 from svy.imputation._impute import Imputer
+from svy.imputation._runs import Held
 
 
 if TYPE_CHECKING:
@@ -53,7 +59,11 @@ class Reimputation:
     def __init__(self, sample: Sample, used: Sequence[Imputed], *, where: str) -> None:
         repeatable = [r for r in sample._imputation if r._repeatable]
         self.records = with_dependencies(used, repeatable)
-        self._data = completed(sample._contiguous_data(), self.records)
+        data = completed(sample._contiguous_data(), self.records)
+        own = (c for r in self.records for c in (r.y, r.y_flag, r.draw, *r._inputs))
+        read = dict.fromkeys([*own, sample._design.wgt, *sample.rep_columns])
+        # A fit keeps this, and a saved fit leaves the other columns behind.
+        self._data = data.select(c for c in read if c is not None)
         weight = weights(self._data, sample._design.wgt)
         self._imputers = [
             Imputer(r, self._data, self._data.get_column(r.y), weight) for r in self.records
@@ -75,6 +85,102 @@ class Reimputation:
             if lost:
                 short.append(y)
         return list(values.values()), short
+
+    def weight(self, column: str) -> pl.Series:
+        return self._data.get_column(column)
+
+
+class Replicates:
+    """The sample under each replicate weight, its imputed variables imputed again under it.
+
+    ``view`` is the completed sample; ``linear`` names the variables in which the
+    estimate is linear, the only ones a jackknife can follow when imputed at random.
+    """
+
+    def __init__(
+        self,
+        sample: Sample,
+        view: Sample,
+        used: Sequence[Imputed],
+        *,
+        linear: Iterable[str],
+        where: str,
+        error: type[SvyError],
+    ) -> None:
+        self.rep = cast(RepWgts, sample._design.rep_wgts)
+        self._columns = sample.rep_columns
+        self._view = view
+        self._names = {r.y for r in used}
+        self._reimputation = Reimputation(sample, used, where=where)
+        self._lost: dict[str, int] = {}
+        self._where = where
+        if not self.rep._redraws:
+            _check_moves(self._reimputation.records, set(linear), where=where, error=error)
+
+    def __iter__(self) -> Iterator[Sample]:
+        self._lost = {}
+        for column in self._columns:
+            values, lost = self._reimputation.under(column, redraw=self.rep._redraws)
+            for y in lost:
+                self._lost[y] = self._lost.get(y, 0) + 1
+            run = copy.copy(self._view)
+            run._warnings = Held()
+            run._design = Design(wgt=column)
+            run._internal_design = dict.fromkeys(self._view._internal_design)
+            run._data = self._view._data.with_columns(
+                self._reimputation.weight(column), *(v for v in values if v.name in self._names)
+            )
+            yield run
+
+    def covariance(self, full: np.ndarray, each: np.ndarray) -> np.ndarray:
+        """The covariance of the estimates ``full`` from those of ``each`` replicate, by row."""
+        center = full if self.rep.variance_center == "estimate" else each.mean(axis=0)
+        coefs = np.array(self.rep.coefficients())
+        return (each - center).T @ (coefs[:, None] * (each - center))
+
+    def report(self, sample: Sample) -> None:
+        """Warn of the replicates that left missing values without respondents."""
+        for y, count in self._lost.items():
+            sample.warn(_donors_lost(y, count, self.rep.n_reps, self._where))
+
+
+def needs_replication(
+    used: Sequence[Imputed], *, where: str, error: type[SvyError] = DataError
+) -> SvyError:
+    return error._imputed_needs_replication(
+        where=where, names=[r.y for r in used], y_imputed=used[0].y_imputed[0]
+    )
+
+
+def _check_moves(
+    records: Sequence[Imputed], linear: set[str], *, where: str, error: type[SvyError]
+) -> None:
+    """With a jackknife, a random imputation can only move with its expected value."""
+    behind = {c for r in records for c in r._inputs}
+    bad = [r.y for r in records if r._stochastic and (r.y not in linear or r.y in behind)]
+    if bad:
+        raise error.not_applicable(
+            where=where,
+            method=where.rpartition(".")[2],
+            reason=f"{', '.join(map(repr, bad))} was imputed at random; with jackknife weights "
+            "its imputation is only accounted for in a mean, a total, a ratio or a t test of it, "
+            "or as the outcome of a Gaussian model",
+            hint="Use bootstrap weights: sample.weighting.create_bs_wgts().",
+        )
+
+
+def _donors_lost(y: str, count: int, n_reps: int, where: str) -> EstimationWarning:
+    return EstimationWarning(
+        code=Code.IMPUTATION_DONORS_LOST,
+        title="Replicates without respondents to impute from",
+        detail=f"In {count} of the {n_reps} replicates, some missing values of {y!r} had no "
+        "respondent left with a positive weight in their cell, or for a level of x. They kept "
+        "their full-sample value, so the variance may be too small.",
+        where=where,
+        var=y,
+        got=count,
+        hint="Impute with fewer or larger cells.",
+    )
 
 
 def _same(new: pl.Series, stored: pl.Series) -> bool:

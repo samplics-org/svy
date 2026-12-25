@@ -15,7 +15,15 @@ from svy.core.containers import FDist
 from svy.errors import Code, ModelError, ModelWarning
 from svy.errors._findings import emit_finding, findings_to, reports_findings
 from svy.glm._imputed import wald_tests
-from svy.glm.base import _as_model_error, _not_identified, _replicate_spread, _wald_tests, rs
+from svy.glm.base import (
+    Refits,
+    _as_model_error,
+    _not_identified,
+    _replicate_fits,
+    _replicate_spread,
+    _wald_tests,
+    rs,
+)
 from svy.glm.parallel import ALL_TERMS, ParallelTest, ParallelTestRow
 from svy.imputation._rubin import pool
 
@@ -66,6 +74,7 @@ class ParallelInputs:
     tol: float
     max_iter: int
     design_df: float  # Taylor or replicate, no slope subtracted
+    refits: Refits | None = None  # set when the replicates impute again
 
     def frame(self, rows: pl.DataFrame) -> pl.DataFrame:
         """The kernel's frame, the outcome as level codes."""
@@ -193,18 +202,23 @@ def _split_fits(fit: OrdinalFit, terms: dict[str, list[int]], caller: str) -> _S
         unidentified[j] = {c for c in _not_identified(sep, m)[0] if c < k}
     rep_unidentified: dict[int, set[int]] = {}
     if inputs.rep_cols:
-        rep_fits = rs.fit_ordinal_parallel_reps_rs(
-            y_name=fit.y,
-            x_names=names,
-            n_levels=n_levels,
-            rep_weight_names=inputs.rep_f,
-            data=data,
-            start=list(params_arr),
-            offset_name=inputs.off_f,
-            where_col=inputs.dom_col,
-            link=fit.link,
-            tol=inputs.tol,
-            max_iter=inputs.max_iter,
+        rep_fits = _replicate_fits(
+            lambda data, weights: rs.fit_ordinal_parallel_reps_rs(
+                y_name=fit.y,
+                x_names=names,
+                n_levels=n_levels,
+                rep_weight_names=weights,
+                data=data,
+                start=list(params_arr),
+                offset_name=inputs.off_f,
+                where_col=inputs.dom_col,
+                link=fit.link,
+                tol=inputs.tol,
+                max_iter=inputs.max_iter,
+            ),
+            data,
+            inputs.rep_f,
+            inputs.refits,
         )
         cov, _ = _replicate_spread(
             inputs.rep_wgts,

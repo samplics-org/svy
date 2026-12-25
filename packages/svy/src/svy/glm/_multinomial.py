@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 from typing import TYPE_CHECKING, Any, Literal, Sequence
@@ -23,6 +24,7 @@ from svy.glm.base import (
     _level_labels,
     _not_identified,
     _ref_from_label,
+    _replicate_fits,
     _require_terms,
     _wald_tests,
     rs,
@@ -211,18 +213,23 @@ def fit_multinomial(
 
     rep_separated: dict[int, int] = {}
     if mf.rep_cols:
-        rep_fits = rs.fit_multinomial_reps_rs(
-            y_name=name,
-            x_names=mf.feature_names,
-            n_levels=n_levels,
-            base=base_code,
-            rep_weight_names=mf.rep_f,
-            data=eng_df,
-            start=list(params_arr),
-            intercept=intercept,
-            where_col=mf.dom_col,
-            tol=tol,
-            max_iter=max_iter,
+        rep_fits = _replicate_fits(
+            lambda data, weights: rs.fit_multinomial_reps_rs(
+                y_name=name,
+                x_names=mf.feature_names,
+                n_levels=n_levels,
+                base=base_code,
+                rep_weight_names=weights,
+                data=data,
+                start=list(params_arr),
+                intercept=intercept,
+                where_col=mf.dom_col,
+                tol=tol,
+                max_iter=max_iter,
+            ),
+            eng_df,
+            mf.rep_f,
+            mf.refits and dataclasses.replace(mf.refits, steps=(*mf.refits.steps, [to_codes])),
         )
         cov, design_df, rep_separated = glm._replicate_cov(
             mf.rep_cols,

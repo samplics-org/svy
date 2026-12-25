@@ -1,8 +1,13 @@
 # src/svy/glm/_imputed.py
-"""Models that use an imputed variable: fitted once per imputation, combined with Rubin's rules."""
+"""Models that use an imputed variable.
+
+* With several imputations: fitted once per imputation, combined with Rubin's rules.
+* Imputed once by svy: refitted under each replicate weight on values imputed again.
+"""
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import functools
 import math
@@ -15,16 +20,19 @@ import numpy as np
 
 from svy.core.containers import FDist, TDist
 from svy.core.data_prep import extract_where_cols
-from svy.core.imputed import refuse_repeatable
 from svy.core.result_list import ResultList
-from svy.errors import Code, ModelError
+from svy.core.variance_method import normalize_variance_method, resolve_variance_method
+from svy.errors import Code, DataError, ModelError
 from svy.errors._findings import merge_findings
 from svy.glm.glm import GLMCoef, GLMFit, GLMStats
+from svy.imputation._reimpute import Replicates, needs_replication
 from svy.imputation._rubin import Pooled, joint_wald, pool, pool_rows, pooled_df
 from svy.imputation._runs import Held, check_counts, under_version, views
+from svy.metadata import MetadataStore
 
 
 if TYPE_CHECKING:
+    from svy.core.imputed import Imputed
     from svy.glm.base import GLM
     from svy.glm.multinomial import MultinomialFit
     from svy.glm.ordinal import OrdinalFit
@@ -53,24 +61,65 @@ def accounts_for_imputation(fit: _F) -> _F:
         used = [r for r in records if r.y in names]
         if not used:
             return fit(glm, y, caller=caller, x=x, **given)
-        refuse_repeatable(used, where=caller)
         check_counts(used, where=caller)
+        given = {"y": y, "x": x, "caller": caller, **given}
+        if used[0]._repeatable:
+            return _reimputed(glm, fit, given, used, names)
         sample, held = glm._sample, Held()
-        fits = [
-            fit(type(glm)(view), y, caller=caller, x=x, **given)
-            for view in views(sample, used, held)
-        ]
-        for w in held:
-            sample.warn(w)
-        found = under_version((w for f in fits for w in f.findings), sample._data_version)
-        combined = _combine(fits, caller=caller)
-        changes: dict[str, Any] = {"findings": merge_findings((), found)}
-        if (inputs := getattr(combined, "_parallel", None)) is not None:
-            # The fits' own samples are gone by the time parallel_test() reports to one.
-            changes["_parallel"] = dataclasses.replace(inputs, sample=type(inputs.sample)(sample))
-        return msgspec.structs.replace(combined, **changes)
+        fits = [fit(type(glm)(view), **given) for view in views(sample, used, held)]
+        return _reported(_combine(fits, caller=caller), sample, held, fits)
 
     return wrapper  # type: ignore[return-value]
+
+
+def _reimputed(
+    glm: GLM,
+    fit: Callable[..., Fit],
+    given: dict[str, Any],
+    used: Sequence[Imputed],
+    names: set[str],
+) -> Fit:
+    """The ordinary replicate fit, each replicate's refit on the values imputed again under it."""
+    sample, held, where = glm._sample, Held(), given["caller"]
+    method = given.get("method", "taylor")
+    if normalize_variance_method(method) == "taylor":
+        raise needs_replication(used, where=where)
+    resolve_variance_method(sample, method, where=where)
+    (view,) = views(sample, used, held)
+    # A saved fit keeps this, and leaves the other columns behind.
+    rows = copy.copy(view)
+    rows._data = view._data.select(c for c in view._data.columns if c in names)
+    rows._metadata = MetadataStore()
+    run = type(glm)(view)
+    run._replicates = replicates = Replicates(
+        sample, rows, used, linear=_linear_in(given), where=where, error=DataError
+    )
+    result = fit(run, **given)
+    replicates.report(sample)
+    result = msgspec.structs.replace(result, variance=f"{result.variance} + imputation")
+    return _reported(result, sample, held, [result])
+
+
+def _linear_in(given: dict[str, Any]) -> set[str]:
+    """The outcome, if the coefficients are linear in it and nothing else uses it."""
+    from svy.glm.base import _normalize_family
+
+    family = given.get("family")
+    if family is None or _normalize_family(family, caller=given["caller"]) != "gaussian":
+        return set()
+    return {given["y"]} - {given.get("offset"), *extract_where_cols(given.get("where"))}
+
+
+def _reported(fit: Any, sample: Any, held: Held, fits: Sequence[Fit]) -> Any:
+    """``fit`` with the findings of ``fits``, which ran on views of ``sample``."""
+    for w in held:
+        sample.warn(w)
+    found = under_version((w for f in fits for w in f.findings), sample._data_version)
+    changes: dict[str, Any] = {"findings": merge_findings((), found)}
+    if (inputs := getattr(fit, "_parallel", None)) is not None:
+        # The fits' own samples are gone by the time parallel_test() reports to one.
+        changes["_parallel"] = dataclasses.replace(inputs, sample=type(inputs.sample)(sample))
+    return msgspec.structs.replace(fit, **changes)
 
 
 def pooled_of(fit: Fit) -> Pooled | None:

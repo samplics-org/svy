@@ -1,5 +1,8 @@
 # src/svy/categorical/_imputed.py
-"""Tables and tests of an imputed variable: run once per imputation, combined with Rubin's rules."""
+"""Tables and tests of an imputed variable: run once per imputation, combined with Rubin's rules.
+
+One imputation by svy is accounted for in ``_reimputed`` instead.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,7 @@ import functools
 import inspect
 import math
 
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import msgspec
@@ -19,7 +22,6 @@ from svy.categorical.table import CellEst, Table, TableStats, _level_text
 from svy.categorical.ttest import TTest
 from svy.core.containers import ChiSquare, FDist
 from svy.core.data_prep import extract_where_cols
-from svy.core.imputed import refuse_repeatable
 from svy.core.types import Category
 from svy.errors import Code
 from svy.errors._findings import merge_findings
@@ -70,18 +72,28 @@ def accounts_for_imputation(fn: _F) -> _F:
         if not used:
             return fn(self, **given)
         where = f"Sample.categorical.{fn.__name__}"
-        refuse_repeatable(used, where=where)
         check_counts(used, where=where)
         if fn.__name__ == "tabulate":
             return _tabulate(self, fn, given, used, where=where)
-        combine = _ttest if fn.__name__ == "ttest" else _ranktest
-        sample, held = self._sample, Held()
-        runs = _each(sample, fn, given, used, held, where=where)
-        return msgspec.structs.replace(
-            combine(runs, where=where), findings=_findings(sample, held, runs)
-        )
+        return _run(self._sample, fn, given, used, where)
 
     return wrapper  # type: ignore[return-value]
+
+
+def _run(
+    sample: Sample, fn: Callable[..., Any], given: dict[str, Any], used: Sequence[Any], where: str
+) -> Any:
+    from svy.categorical._reimputed import reimputed
+
+    if used[0]._repeatable:
+        return reimputed(sample, fn, given, used, where)
+    held = Held()
+    runs = _each(sample, fn, given, used, held, where=where)
+    findings = _findings(sample, held, runs)
+    if fn.__name__ == "tabulate":
+        return _table(sample, runs, given, findings)
+    combine = _ttest if fn.__name__ == "ttest" else _ranktest
+    return msgspec.structs.replace(combine(runs, where=where), findings=findings)
 
 
 def _each(
@@ -148,13 +160,13 @@ def _t_numbers(
     diff: float,
     se: float,
     df: float,
-    fmi: float,
+    fmi: float | None,
     *,
     null: float = 0.0,
     alpha: float,
     alternative: str,
-) -> dict[str, float]:
-    """The numbers of a test row from a combined difference."""
+) -> dict[str, float | None]:
+    """The numbers of a test row from a difference and its standard error."""
     from scipy import stats
 
     from svy.categorical.base import _p_value
@@ -283,9 +295,7 @@ def _tabulate(
     *,
     where: str,
 ) -> Table:
-    from scipy import stats
-
-    from svy.categorical.base import _cell_limits, _check_share_of, _norm_label
+    from svy.categorical.base import _check_share_of, _norm_label
 
     share_of = given.pop("share_of", "total")
     row, col = given["row"], given.get("col")
@@ -295,9 +305,54 @@ def _tabulate(
         units=given.get("units", "proportion"),
         count_total=given.get("count_total"),
     )
-    sample, held = cat._sample, Held()
-    runs = _each(sample, fn, given, used, held, where=where)
-    findings = _findings(sample, held, runs)
+    table = _run(cat._sample, fn, given, used, where)
+    if share_of == "total":
+        return table
+    options = {k: given[k] for k in ("where", "method", "alpha", "drop_nulls") if k in given}
+    estimates, found = cat._conditional_cells(
+        row,
+        cast(str, col),
+        share_of=share_of,
+        scale=100.0 if table.units == "percent" else 1.0,
+        norm=_norm_label,
+        **options,
+    )
+    seen = {f.code for f in table.findings}
+    return _table_with(
+        table,
+        estimates=_sorted_cells(estimates, table.row_levels, table.col_levels),
+        findings=(*table.findings, *(f for f in found if f.code not in seen)),
+        share_of=share_of,
+    )
+
+
+def _table_with(table: Table, **changes: Any) -> Table:
+    fields = {f: getattr(table, f) for f in inspect.signature(Table).parameters if f != "metadata"}
+    return Table(**{**fields, "metadata": table._metadata, **changes})
+
+
+def _sorted_cells(
+    cells: Iterable[CellEst], rows: Sequence[Category] | None, cols: Sequence[Category] | None
+) -> list[CellEst]:
+    row_pos, col_pos = (
+        {_level_text(v): i for i, v in enumerate(levels or ())} for levels in (rows, cols)
+    )
+    return sorted(
+        cells, key=lambda c: (row_pos.get(c.row, len(row_pos)), col_pos.get(c.col, len(col_pos)))
+    )
+
+
+def _table(
+    sample: Sample,
+    runs: Sequence[tuple[Table, Any]],
+    given: dict[str, Any],
+    findings: Sequence[Any],
+) -> Table:
+    from scipy import stats
+
+    from svy.categorical.base import _cell_limits, _norm_label
+
+    row, col = given["row"], given.get("col")
     first = runs[0][0]
     frames = [kept for _, kept in runs]
     totals, scale = frames[0][2:]
@@ -332,35 +387,15 @@ def _tabulate(
         )
         for j, (r, c) in enumerate(keys)
     ]
-    if share_of != "total":
-        options = {k: given[k] for k in ("where", "method", "alpha", "drop_nulls") if k in given}
-        estimates, found = cat._conditional_cells(
-            row, cast(str, col), share_of=share_of, scale=scale, norm=_norm_label, **options
-        )
-        seen = {f.code for f in findings}
-        findings = (*findings, *(f for f in found if f.code not in seen))
-
     row_levels = _all_levels(sample, row, [t.row_levels for t, _ in runs])
     col_levels = None if col is None else _all_levels(sample, col, [t.col_levels for t, _ in runs])
-    row_pos, col_pos = (
-        {_level_text(v): i for i, v in enumerate(levels or ())}
-        for levels in (row_levels, col_levels)
-    )
-    estimates.sort(
-        key=lambda c: (row_pos.get(c.row, len(row_pos)), col_pos.get(c.col, len(col_pos)))
-    )
-    return Table(
-        row=row,
-        col=col,
-        estimates=estimates,
+    return _table_with(
+        first,
+        estimates=_sorted_cells(estimates, row_levels, col_levels),
         stats=None if col is None else _rao_scott(frames, per_run, keys),
         row_levels=row_levels,
         col_levels=col_levels,
-        alpha=first.alpha,
-        metadata=first._metadata,
         findings=findings,
-        share_of=share_of,
-        units=first.units,
         variance=f"{first.variance} + MI",
     )
 
@@ -387,16 +422,26 @@ def _rao_scott(
     n_obs = min(stats["n_obs"][0] for _, stats, *_ in frames)
     nu = min(stats["nu"][0] for _, stats, *_ in frames)
 
-    def test(v: np.ndarray, df: float) -> tuple[tuple[float, ...], float]:
-        return rs.rao_scott_rs(pooled.est.tolist(), v, len(rows), len(cols), n_obs, df)
-
-    within, between = (np.array(test(v, nu)[1]) for v in (pooled.within, pooled.between))
+    test = functools.partial(
+        _table_stats, pooled.est, n_rows=len(rows), n_cols=len(cols), n_obs=n_obs
+    )
+    within, between = (np.array(test(v, nu=nu)[1]) for v in (pooled.within, pooled.between))
     nu = float(pooled_df(within, between, len(frames), nu)[0])
-    (chisq, df, p_chisq, f, df_num, df_den, p_f), _ = test(pooled.total, nu)
-    return TableStats(
+    return test(pooled.total, nu=nu)[0]
+
+
+def _table_stats(
+    prop: np.ndarray, cov: np.ndarray, n_rows: int, n_cols: int, n_obs: int, nu: float
+) -> tuple[TableStats, float]:
+    """The Rao-Scott test of proportions by row, and the trace of their design effects."""
+    (chisq, df, p_chisq, f, df_num, df_den, p_f), trace = rs.rao_scott_rs(
+        prop.tolist(), cov, n_rows, n_cols, n_obs, nu
+    )
+    stats = TableStats(
         chisq=ChiSquare(df=int(df), value=chisq, p_value=p_chisq),
         f=FDist(df_num=df_num, df_den=df_den, value=f, p_value=p_f),
     )
+    return stats, trace
 
 
 def _all_levels(sample: Sample, var: str, per_run: Sequence[Sequence[Category]]) -> list[Category]:

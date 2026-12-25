@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 from typing import TYPE_CHECKING, Any, Literal, Sequence
@@ -23,6 +24,7 @@ from svy.glm.base import (
     _check_controls,
     _level_labels,
     _not_identified,
+    _replicate_fits,
     _wald_tests,
     rs,
 )
@@ -191,6 +193,7 @@ def fit_ordinal(
     n_levels = len(levels)
     to_codes = _code_expr(name, levels, mf.df.schema[name])
     eng_df = mf.eng_df.with_columns(to_codes)
+    refits = mf.refits and dataclasses.replace(mf.refits, steps=(*mf.refits.steps, [to_codes]))
 
     value_labels = glm._sample.meta._resolve(name)
     level_text = (
@@ -243,18 +246,23 @@ def fit_ordinal(
 
     rep_separated: dict[int, int] = {}
     if mf.rep_cols:
-        rep_fits = rs.fit_ordinal_reps_rs(
-            y_name=name,
-            x_names=feature_names,
-            n_levels=n_levels,
-            rep_weight_names=mf.rep_f,
-            data=eng_df,
-            start=list(params_arr),
-            offset_name=mf.off_f,
-            where_col=mf.dom_col,
-            link=link_str,
-            tol=tol,
-            max_iter=max_iter,
+        rep_fits = _replicate_fits(
+            lambda data, weights: rs.fit_ordinal_reps_rs(
+                y_name=name,
+                x_names=feature_names,
+                n_levels=n_levels,
+                rep_weight_names=weights,
+                data=data,
+                start=list(params_arr),
+                offset_name=mf.off_f,
+                where_col=mf.dom_col,
+                link=link_str,
+                tol=tol,
+                max_iter=max_iter,
+            ),
+            eng_df,
+            mf.rep_f,
+            refits,
         )
         cov, design_df, rep_separated = glm._replicate_cov(
             mf.rep_cols,
@@ -380,5 +388,6 @@ def fit_ordinal(
             tol=tol,
             max_iter=max_iter,
             design_df=design_df,
+            refits=refits,
         ),
     )
