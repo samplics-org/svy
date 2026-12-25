@@ -59,9 +59,9 @@ class Linearized:
         self, sample: Sample, view: Sample, used: Sequence[Imputed], *, by, where, caller: str
     ) -> None:
         self._caller = caller
-        nn = [r for r in used if r.method == "nn"]
-        if nn:
-            raise self._refusal(nn, " by nearest-neighbour matching")
+        knn = [r for r in used if r.method == "knn"]
+        if knn:
+            raise self._refusal(knn, " by k-nearest-neighbour matching")
         imputed = {r.y for r in sample._imputation}
         chained = [r for r in used if imputed.intersection(r._inputs)]
         if chained:

@@ -260,7 +260,7 @@ impl ImputerState {
         let mut value = vec![0.0; n_scope];
         let mut noise = vec![0.0; n_scope];
 
-        if method == ImputerMethod::Nn {
+        if method == ImputerMethod::Knn {
             let picked = nn_match_and_draw(
                 x.view(),
                 &donors,
@@ -587,7 +587,7 @@ impl ImputerState {
         let as_donors = self.method.from_donors() && redraw;
 
         if as_donors {
-            if self.method == ImputerMethod::Nn {
+            if self.method == ImputerMethod::Knn {
                 let picked = nn_match_and_draw(
                     x,
                     donors,
@@ -947,7 +947,7 @@ mod tests {
         ];
         let y = vec![10.0, 20.0, 30.0, 40.0, 0.0];
         let st = ImputerState::fit(
-            ImputerMethod::Nn,
+            ImputerMethod::Knn,
             false,
             1,
             true,

@@ -940,20 +940,20 @@ REFUSED = {
         lambda s: s.glm.continuous("y", x=["x"]),
         "from another imputed",
     ),
-    "glm_nn": (
-        lambda: _impute(_sample(), y={"method": "nn", "x": "x", "rng": 1}),
+    "glm_knn": (
+        lambda: _impute(_sample(), y={"method": "knn", "x": "x", "rng": 1}),
         lambda s: s.glm.continuous("y", x=["x"]),
-        "nearest-neighbour",
+        "k-nearest-neighbour",
     ),
-    "ttest_nn": (
-        lambda: _impute(_sample(), y={"method": "nn", "x": "x", "rng": 1}),
+    "ttest_knn": (
+        lambda: _impute(_sample(), y={"method": "knn", "x": "x", "rng": 1}),
         lambda s: s.categorical.ttest("y", group="bin"),
-        "nearest-neighbour",
+        "k-nearest-neighbour",
     ),
-    "tabulate_nn": (
-        lambda: _impute(_sample(), e={"method": "nn", "x": "x", "rng": 1}),
+    "tabulate_knn": (
+        lambda: _impute(_sample(), e={"method": "knn", "x": "x", "rng": 1}),
         lambda s: s.categorical.tabulate("e", "bin"),
-        "nearest-neighbour",
+        "k-nearest-neighbour",
     ),
     "glm_ordinal": (
         lambda: _impute(_sample(), y=IMPUTERS["mean"]),

@@ -16,15 +16,17 @@ from svy.core.imputed import (
     DONOR_METHODS,
     IMPUTE,
     NUMBER,
+    ImputationMethod,
     Imputed,
-    ImputerMethod,
     forget_dependents,
     missing_expr,
+    normalize_imputation_method,
     term_columns,
 )
 from svy.core.terms import Cat, Cross, Feature, Ord, Term
 from svy.core.types import RNGLike, WhereArg
-from svy.errors import Code, DataError
+from svy.errors import Code, DataError, DataWarning
+from svy.errors._findings import check_on_finding, finding_level
 from svy.glm.base import _ref_from_label
 from svy.imputation._impute import Imputer, categorical_terms
 from svy.imputation._reimpute import completed, weights, with_dependencies
@@ -43,7 +45,7 @@ def imputed(
     sample: Sample,
     y: str,
     *,
-    method: ImputerMethod,
+    method: ImputationMethod,
     x: Feature | Sequence[Feature] | None,
     cells: str | Sequence[str] | None,
     add_residual: bool | None,
@@ -53,8 +55,10 @@ def imputed(
     y_imputed: str | None,
     y_flag: str | None,
     rng: RNGLike,
+    on_existing: str = "warn",
 ) -> Sample:
     """A copy of ``sample`` with ``y`` imputed, and the record of it."""
+    check_on_finding(on_existing, param="on_existing", where=IMPUTE)
     data = sample._without_bookkeeping(sample._data)
     if not isinstance(y, str):
         raise DataError.invalid_type(where=IMPUTE, param="y", got=y, expected="a column name")
@@ -65,13 +69,30 @@ def imputed(
         "1 is one completed column; 5 is common with Rubin's rules.",
     )
     if n_donors is not None:
-        _check_count("n_donors", n_donors, "5 is the default.")
+        _check_count(
+            "n_donors",
+            n_donors,
+            "1 by default for single-imputation knn; 5 for pmm and multiple-imputation knn.",
+        )
+    method = normalize_imputation_method(method)
     if add_residual is None:
         add_residual = method == "regression" and n_imputations > 1
     _check_method(y, data.schema[y], method, add_residual, n_donors, n_imputations)
     terms, cells = _terms(method, x), _names(cells)
 
     earlier = next((r for r in sample._imputation if r.y == y), None)
+    if earlier is not None and on_existing == "error":
+        raise DataError.ValueError(
+            title="Variable is already imputed",
+            detail=f"{y!r} already has an imputation record "
+            f"({', '.join(map(repr, earlier.y_imputed))}).",
+            code=Code.IMPUTATION_REPLACED,
+            where=IMPUTE,
+            param="y",
+            got=y,
+            hint='Pass on_existing="warn" or "ignore" to replace it, or call '
+            f"sample.imputation.detach({y!r}) first.",
+        )
     others = tuple(r for r in sample._imputation if r.y != y)
     own = _written(earlier) if earlier is not None and earlier.by_svy else set()
     names, flag, draw = _new_names(y, y_imputed, y_flag, n_imputations, set(data.columns) - own)
@@ -86,7 +107,7 @@ def imputed(
         add_residual=add_residual,
         n_donors=(
             (n_donors if n_donors is not None else (1 if n_imputations == 1 else 5))
-            if method == "nn"
+            if method == "knn"
             else (n_donors or 5)
             if method == "pmm"
             else None
@@ -153,6 +174,18 @@ def imputed(
     mutate(out, written, inplace=True)
     if earlier is not None:
         forget_dependents(out, y)
+        out.warn(
+            DataWarning(
+                code=Code.IMPUTATION_REPLACED,
+                title="Imputation replaced",
+                detail=f"{y!r} was already {'imputed' if earlier.by_svy else 'declared'}; "
+                f"the earlier imputation ({', '.join(map(repr, earlier.y_imputed))}) was replaced.",
+                where=IMPUTE,
+                level=finding_level(on_existing),
+                got=y,
+                hint='Pass on_existing="ignore" to silence this warning, or "error" to refuse.',
+            )
+        )
     out._imputation = (*out._imputation, record)
     _label(out, record)
     return out
@@ -190,9 +223,9 @@ def _check_method(
     n_donors: int | None,
     n_imputations: int,
 ) -> None:
-    if method not in get_args(ImputerMethod):
+    if method not in get_args(ImputationMethod):
         raise DataError.invalid_choice(
-            where=IMPUTE, param="method", got=method, allowed=get_args(ImputerMethod)
+            where=IMPUTE, param="method", got=method, allowed=get_args(ImputationMethod)
         )
     if not isinstance(add_residual, bool):
         raise DataError.invalid_type(
@@ -207,14 +240,14 @@ def _check_method(
             hint='Leave it out: method="hotdeck" and method="pmm" always draw at random, and '
             'method="mean" and method="ratio" never do.',
         )
-    if n_donors is not None and method not in ("pmm", "nn"):
+    if n_donors is not None and method not in ("pmm", "knn"):
         raise DataError.not_applicable(
             where=IMPUTE,
             method=method,
             param="n_donors",
-            reason="n_donors is how many of the closest respondents nearest-neighbour or "
+            reason="n_donors is how many of the closest respondents k-nearest-neighbour or "
             "predictive mean matching draws from",
-            hint='Leave it out, or use method="pmm" or "nn".',
+            hint='Leave it out, or use method="pmm" or "knn".',
         )
     if n_imputations == 1 and method == "pmm":
         raise DataError.not_applicable(
@@ -232,7 +265,7 @@ def _check_method(
             param="n_imputations",
             reason=f"a {method} draws nothing at random, so several imputations would not show how "
             "uncertain the values are",
-            hint='Use method="hotdeck", "nn", "regression" or "pmm", or one imputation.',
+            hint='Use method="hotdeck", "knn", "regression" or "pmm", or one imputation.',
         )
     if n_imputations > 1 and method == "regression" and not add_residual:
         raise DataError.not_applicable(
@@ -243,7 +276,7 @@ def _check_method(
             "values are",
             hint="Leave add_residual out: several imputations always have one.",
         )
-    if dtype.is_nested() or (method not in ("hotdeck", "nn") and not dtype.is_numeric()):
+    if dtype.is_nested() or (method not in ("hotdeck", "knn") and not dtype.is_numeric()):
         raise DataError.TypeError(
             title="Column is not numeric",
             detail=f"{y!r} is {dtype}; method={method!r} cannot impute it.",
@@ -251,7 +284,7 @@ def _check_method(
             where=IMPUTE,
             param="y",
             got=str(dtype),
-            hint='method="hotdeck" and method="nn" impute text, categories and dates as well as numbers.',
+            hint='method="hotdeck" and method="knn" impute text, categories and dates as well as numbers.',
         )
 
 
@@ -438,7 +471,7 @@ def _check_values(data: pl.DataFrame, record: Imputed) -> None:
                 param="x",
                 got=str(dtype),
                 hint=f"Wrap a categorical predictor in svy.Cat({name!r})."
-                if record.method in ("regression", "pmm", "nn")
+                if record.method in ("regression", "pmm", "knn")
                 else None,
             )
     counts = data.select(

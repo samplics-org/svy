@@ -192,12 +192,39 @@ def test_the_columns_can_be_named(sample):
 
 def test_imputing_again_replaces_the_columns(sample):
     first = sample.imputation.impute("income", method="mean", y_imputed="inc")
-    again = first.imputation.impute("income", method="hotdeck", cells="region", rng=1)
+    with pytest.warns(svy.errors.DataWarning, match="already imputed") as caught:
+        again = first.imputation.impute("income", method="hotdeck", cells="region", rng=1)
+    assert [w.message.code for w in caught] == ["IMPUTATION_REPLACED"]
     assert "inc" not in again.data.columns
     assert [r.method for r in again.imputation.records] == ["hotdeck"]
-    same = again.imputation.impute("income", method="mean")
+    same = again.imputation.impute("income", method="mean", on_existing="ignore")
     assert same.data.columns == again.data.columns
     assert same.data["income_imp"][2] == pytest.approx(47.5)
+
+
+def test_on_existing_controls_reimputation(sample):
+    first = sample.imputation.impute("income", method="mean")
+    with pytest.raises(DataError, match="already has an imputation") as err:
+        first.imputation.impute("income", method="hotdeck", rng=1, on_existing="error")
+    assert err.value.code == "IMPUTATION_REPLACED"
+    assert err.value.where == "Sample.imputation.impute"
+
+    with pytest.warns(svy.errors.DataWarning, match="already imputed") as caught:
+        warned = first.imputation.impute("income", method="hotdeck", rng=1, on_existing="warn")
+    assert [w.message.code for w in caught] == ["IMPUTATION_REPLACED"]
+    assert warned.imputation.records[0].method == "hotdeck"
+
+    import warnings
+
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        silent = first.imputation.impute("income", method="hotdeck", rng=1, on_existing="ignore")
+    assert not [w for w in seen if issubclass(w.category, svy.errors.DataWarning)]
+    assert silent.imputation.records[0].method == "hotdeck"
+
+    with pytest.raises(svy.errors.UsageError) as uerr:
+        first.imputation.impute("income", method="hotdeck", on_existing="overwrite")  # type: ignore[arg-type]
+    assert uerr.value.code == "INVALID_CHOICE"
 
 
 def test_imputing_a_declared_variable_replaces_the_record(sample):
@@ -205,7 +232,9 @@ def test_imputing_a_declared_variable_replaces_the_record(sample):
         {"i1": pl.col("income").fill_null(1.0), "i2": pl.col("income").fill_null(2.0)}
     )
     s = s.imputation.declare("income", y_imputed=["i1", "i2"])
-    out = s.imputation.impute("income", method="mean")
+    with pytest.warns(svy.errors.DataWarning, match="already declared") as caught:
+        out = s.imputation.impute("income", method="mean")
+    assert [w.message.code for w in caught] == ["IMPUTATION_REPLACED"]
     assert [r.y_imputed for r in out.imputation.records] == [("income_imp",)]
     assert {"i1", "i2"} <= set(out.data.columns)
 

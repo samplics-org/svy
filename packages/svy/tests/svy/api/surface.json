@@ -7982,6 +7982,7 @@
     "IMPUTATION_NO_DONORS": "'IMPUTATION_NO_DONORS'",
     "IMPUTATION_NOT_COMBINED": "'IMPUTATION_NOT_COMBINED'",
     "IMPUTATION_OUTDATED": "'IMPUTATION_OUTDATED'",
+    "IMPUTATION_REPLACED": "'IMPUTATION_REPLACED'",
     "JOIN_COLUMN_EXISTS": "'JOIN_COLUMN_EXISTS'",
     "OUTPUT_COLUMN_EXISTS": "'OUTPUT_COLUMN_EXISTS'",
     "JOIN_INTO_NOT_BROUGHT": "'JOIN_INTO_NOT_BROUGHT'",
@@ -25898,13 +25899,32 @@
        "name": "method",
        "kind": "keyword_only",
        "default": "None",
-       "annotation": "ImputationMethod | None"
+       "annotation": "DeclaredMethod | None"
       },
       {
        "name": "y_flag",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
+      },
+      {
+       "name": "inplace",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
+      }
+     ],
+     "returns": "Sample",
+     "experimental": true
+    },
+    "detach": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "y",
+       "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | Sequence[str] | None"
       },
       {
        "name": "inplace",
@@ -25927,7 +25947,7 @@
       {
        "name": "method",
        "kind": "keyword_only",
-       "annotation": "ImputerMethod"
+       "annotation": "ImputationMethod"
       },
       {
        "name": "x",
@@ -25982,6 +26002,12 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "RNGLike"
+      },
+      {
+       "name": "on_existing",
+       "kind": "keyword_only",
+       "default": "'warn'",
+       "annotation": "Literal['error', 'warn', 'ignore']"
       },
       {
        "name": "inplace",

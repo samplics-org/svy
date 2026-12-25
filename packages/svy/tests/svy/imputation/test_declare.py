@@ -110,11 +110,44 @@ def test_a_pattern_that_is_not_a_set_of_imputations_is_refused(names, says):
 
 
 @pytest.mark.parametrize(
-    "method", ["plausible_values", "regression", "hotdeck", "pmm", "chained_equations", "other"]
+    "method",
+    ["plausible_values", "regression", "hotdeck", "knn", "pmm", "chained_equations", "other"],
 )
 def test_methods(plain, method):
     s = plain.imputation.declare("sex", y_imputed="sex_{}", method=method)
     assert s.imputation.records[0].method == method
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("pv", "plausible_values"),
+        ("PVS", "plausible_values"),
+        ("Plausible-Values", "plausible_values"),
+        ("plausible values", "plausible_values"),
+        ("mice", "chained_equations"),
+        ("FCS", "chained_equations"),
+        ("chained-equations", "chained_equations"),
+        ("hot_deck", "hotdeck"),
+        ("Hot-Deck", "hotdeck"),
+        ("k_nn", "knn"),
+        ("K-NN", "knn"),
+        ("k nearest neighbor", "knn"),
+        ("k-nearest-neighbours", "knn"),
+        ("predictive_mean_matching", "pmm"),
+        ("Predictive Mean Matching", "pmm"),
+    ],
+)
+def test_method_aliases_normalize_to_canonical(plain, given, expected):
+    s = plain.imputation.declare("sex", y_imputed="sex_{}", method=given)
+    assert s.imputation.records[0].method == expected
+
+
+@pytest.mark.parametrize("bad", ["nn", "nearest_neighbor", "mean", "ratio"])
+def test_unclaimed_or_non_mi_methods_refused(plain, bad):
+    with pytest.raises(DataError) as err:
+        plain.imputation.declare("sex", y_imputed="sex_{}", method=bad)
+    assert err.value.code == "INVALID_CHOICE"
 
 
 def test_the_design_does_not_change(plain, sample):
@@ -154,7 +187,7 @@ def test_the_sample_prints_its_imputed_variables(plain, sample):
         ({"y": 3}, "INVALID_TYPE", "a variable name"),
         ({"y": ""}, "IMPUTATION_COLUMNS_INVALID", "needs a name"),
         ({"method": 1}, "INVALID_TYPE", "text"),
-        ({"method": "hot deck"}, "INVALID_CHOICE", "'hotdeck'"),
+        ({"method": "bogus"}, "INVALID_CHOICE", "'hotdeck'"),
         ({"y_flag": ""}, "INVALID_TYPE", "text"),
         ({"y_flag": "nope"}, "MISSING_COLUMNS", "nope"),
         ({"y_flag": "inc_1"}, "IMPUTATION_COLUMNS_INVALID", "both the flag"),

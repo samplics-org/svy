@@ -53,10 +53,10 @@ def linearized(
             reason=", and negative binomial dispersion is estimated",
         )
 
-    nn = [r for r in used if r.method == "nn"]
-    if nn:
+    knn = [r for r in used if r.method == "knn"]
+    if knn:
         raise needs_replication(
-            nn, where=where, error=DataError, reason=" by nearest-neighbour matching"
+            knn, where=where, error=DataError, reason=" by k-nearest-neighbour matching"
         )
     imputed = {r.y for r in sample._imputation}
     chained = [r for r in used if imputed.intersection(r._inputs)]

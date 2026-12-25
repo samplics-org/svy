@@ -18,21 +18,80 @@ from svy.errors import Code, DataError, DataWarning
 if TYPE_CHECKING:
     from svy.core.sample import Sample
 
-ImputationMethod = Literal[
-    "plausible_values", "regression", "hotdeck", "nn", "pmm", "chained_equations", "other"
+DeclaredMethod = Literal[
+    "plausible_values", "regression", "hotdeck", "knn", "pmm", "chained_equations", "other"
 ]
 #: What impute() can do itself.
-ImputerMethod = Literal["mean", "ratio", "regression", "hotdeck", "nn", "pmm"]
+ImputationMethod = Literal["mean", "ratio", "regression", "hotdeck", "knn", "pmm"]
 #: Those that give a row the value of a respondent.
-DONOR_METHODS = ("hotdeck", "nn", "pmm")
+DONOR_METHODS = ("hotdeck", "knn", "pmm")
 
 DECLARE = "Sample.imputation.declare"
 IMPUTE = "Sample.imputation.impute"
+DETACH = "Sample.imputation.detach"
 NUMBER = "{}"  # stands for the imputation number in a column pattern
 _HINT = (
-    'Give one column per imputation: a list, or a pattern such as "PV{}MATH", '
+    'Give one column per imputation: a list, or a pattern such as "PV{}MATH" or "PVLIT{}", '
     "where {} stands for the imputation number."
 )
+
+_COMMON_METHOD_ALIASES: dict[str, str] = {
+    "hot_deck": "hotdeck",
+    "k_nn": "knn",
+    "k_nearest_neighbor": "knn",
+    "k_nearest_neighbors": "knn",
+    "k_nearest_neighbour": "knn",
+    "k_nearest_neighbours": "knn",
+    "predictive_mean_matching": "pmm",
+}
+
+_DECLARED_METHOD_ALIASES: dict[str, str] = {
+    **_COMMON_METHOD_ALIASES,
+    "pv": "plausible_values",
+    "pvs": "plausible_values",
+    "mice": "chained_equations",
+    "fcs": "chained_equations",
+}
+
+
+def _normalize_method_key(value: str) -> str:
+    return re.sub(r"[\s\-]+", "_", value.strip().lower())
+
+
+def normalize_imputation_method(method: Any) -> ImputationMethod:
+    """Normalize an ``impute(method=...)`` string to its canonical spelling."""
+    if not isinstance(method, str) or not method.strip():
+        raise DataError.invalid_choice(
+            where=IMPUTE, param="method", got=method, allowed=get_args(ImputationMethod)
+        )
+    key = _normalize_method_key(method)
+    resolved = _COMMON_METHOD_ALIASES.get(key, key)
+    if resolved not in get_args(ImputationMethod):
+        raise DataError.invalid_choice(
+            where=IMPUTE, param="method", got=method, allowed=get_args(ImputationMethod)
+        )
+    return resolved  # type: ignore[return-value]
+
+
+def normalize_declared_method(method: Any) -> DeclaredMethod | None:
+    """Normalize a ``declare(method=...)`` string to its canonical spelling."""
+    if method is None:
+        return None
+    if not isinstance(method, str) or not method.strip():
+        raise DataError.invalid_type(
+            where=DECLARE, param="method", got=method, expected="text, or None when unknown"
+        )
+    key = _normalize_method_key(method)
+    resolved = _DECLARED_METHOD_ALIASES.get(key, key)
+    if resolved not in get_args(DeclaredMethod):
+        raise DataError.invalid_choice(
+            where=DECLARE,
+            param="method",
+            got=method,
+            allowed=get_args(DeclaredMethod),
+            hint='Use "other" for a method not listed, or leave it out when unknown.',
+        )
+    return resolved  # type: ignore[return-value]
 
 
 class Imputed(msgspec.Struct, frozen=True, repr_omit_defaults=True):
@@ -40,14 +99,14 @@ class Imputed(msgspec.Struct, frozen=True, repr_omit_defaults=True):
 
     y: str
     y_imputed: tuple[str, ...]  # one per imputation, in order
-    # Not ImputationMethod: a file saved by a later svy may name one this version lacks.
+    # Not DeclaredMethod: a file saved by a later svy may name one this version lacks.
     method: str | None = None
     y_flag: str | None = None  # column true on the imputed rows
     by_svy: bool = False  # whether impute() wrote the columns
     x: tuple[Any, ...] = ()  # auxiliaries: names and terms
     cells: tuple[str, ...] = ()
     add_residual: bool = False
-    n_donors: int | None = None  # respondents a value is drawn from, for "pmm"
+    n_donors: int | None = None  # respondents a value is drawn from, for "knn" and "pmm"
     # Column of each row's random draw, null outside where=. With it an analysis repeats the
     # imputation in each replicate; with several imputations it has no need to.
     draw: str | None = None
@@ -136,18 +195,10 @@ def _numbered(pattern: str, available: Sequence[str]) -> list[str]:
 def make_record(
     y: Any, y_imputed: Any, method: Any, y_flag: Any, *, available: Sequence[str]
 ) -> Imputed:
-    for param, value in (("method", method), ("y_flag", y_flag)):
-        if value is not None and (not isinstance(value, str) or not value):
-            raise DataError.invalid_type(
-                where=DECLARE, param=param, got=value, expected="text, or None when unknown"
-            )
-    if method is not None and method not in get_args(ImputationMethod):
-        raise DataError.invalid_choice(
-            where=DECLARE,
-            param="method",
-            got=method,
-            allowed=get_args(ImputationMethod),
-            hint='Use "other" for a method not listed, or leave it out when unknown.',
+    method = normalize_declared_method(method)
+    if y_flag is not None and (not isinstance(y_flag, str) or not y_flag):
+        raise DataError.invalid_type(
+            where=DECLARE, param="y_flag", got=y_flag, expected="text, or None when unknown"
         )
     if not isinstance(y, str):
         raise DataError.invalid_type(where=DECLARE, param="y", got=y, expected="a variable name")
