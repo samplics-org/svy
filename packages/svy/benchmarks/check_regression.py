@@ -43,7 +43,15 @@ from pathlib import Path
 
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_BASELINE = HERE / "baselines" / "kernel.json"
+SUITES: dict[str, tuple[str, Path, list[int]]] = {
+    "kernel": ("bench_kernel.py", HERE / "baselines" / "kernel.json", [250_000, 1_000_000]),
+    "imputation": (
+        "bench_imputation.py",
+        HERE / "baselines" / "imputation.json",
+        [32_000, 150_000],
+    ),
+}
+DEFAULT_BASELINE = SUITES["kernel"][1]
 
 #: A real regression hits one or two cases. A debug build hits EVERYTHING, by
 #: roughly the same large factor -- `maturin develop` defaults to the debug
@@ -57,10 +65,9 @@ DEBUG_BUILD_MEDIAN_RATIO = 3.0
 DEFAULT_THRESHOLD = 1.25
 
 
-def run_bench(rows: list[int], reps: int | None) -> str:
+def run_bench(script: str, rows: list[int], reps: int | None) -> str:
     """Run the harness and return its stdout."""
-    # bench_kernel's --rows is nargs="+", so every size goes after one flag.
-    cmd = [sys.executable, str(HERE / "bench_kernel.py"), "--rows", *[str(n) for n in rows]]
+    cmd = [sys.executable, str(HERE / script), "--rows", *[str(n) for n in rows]]
     if reps:
         cmd += ["--reps", str(reps)]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -181,8 +188,9 @@ def compare(before: dict, after: dict, threshold: float) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--suite", choices=sorted(SUITES), default="kernel")
     ap.add_argument("--record", action="store_true", help="write a new baseline")
-    ap.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    ap.add_argument("--baseline", type=Path, default=None)
     ap.add_argument("--before", type=Path, help="a saved BENCH output to use as baseline")
     ap.add_argument("--after", type=Path, help="a saved BENCH output to check")
     ap.add_argument("--rows", type=int, action="append", help="row counts (repeatable)")
@@ -191,11 +199,9 @@ def main() -> int:
     ap.add_argument("--note", default="release build", help="recorded with the baseline")
     args = ap.parse_args()
 
-    # 250k is the sweet spot: spread is 1-5% there versus up to 25% at 32k,
-    # where fixed overheads dominate, while the whole suite still runs in a
-    # few seconds. 1M is included because it is only ~7s and exercises the
-    # scaling behaviour the small size cannot.
-    rows = args.rows or [250_000, 1_000_000]
+    script, default_baseline, default_rows = SUITES[args.suite]
+    baseline = args.baseline or default_baseline
+    rows = args.rows or default_rows
 
     if args.before and args.after:
         before = parse_bench(args.before.read_text())
@@ -203,23 +209,23 @@ def main() -> int:
         return compare(before, after, args.threshold)
 
     if args.record:
-        print(f"Recording baseline at {', '.join(f'{n:,}' for n in rows)} rows...")
-        results = parse_bench(run_bench(rows, args.reps))
-        record(args.baseline, results, args.note)
+        print(f"Recording {args.suite} baseline at {', '.join(f'{n:,}' for n in rows)} rows...")
+        results = parse_bench(run_bench(script, rows, args.reps))
+        record(baseline, results, args.note)
         return 0
 
-    if not args.baseline.exists():
-        print(f"No baseline at {args.baseline}. Create one with --record.")
+    if not baseline.exists():
+        print(f"No baseline at {baseline}. Create one with --record.")
         return 1
 
-    payload = json.loads(args.baseline.read_text())
+    payload = json.loads(baseline.read_text())
     print(f"Baseline: svy {payload.get('svy_version')} on {payload.get('machine')}")
     if payload.get("machine") != machine_id():
         print(f"  WARNING: this machine is {machine_id()}.")
         print("  Absolute timings are not comparable across machines; treat")
         print("  any difference below as unreliable.")
-    print(f"Running benchmarks at {', '.join(f'{n:,}' for n in rows)} rows...")
-    after = parse_bench(run_bench(rows, args.reps))
+    print(f"Running {args.suite} benchmarks at {', '.join(f'{n:,}' for n in rows)} rows...")
+    after = parse_bench(run_bench(script, rows, args.reps))
     return compare(payload["results"], after, args.threshold)
 
 
