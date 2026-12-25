@@ -1,3 +1,7 @@
+import os
+import threading
+import time
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -103,6 +107,31 @@ def test_padding_is_not_refitted_when_replicates_run_one_by_one():
     _run(BootstrapModel(_simulate, refit, vectorize=False), 5, 4)
     jax.effects_barrier()
     assert sorted(refits) == [1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+@pytest.mark.parametrize("max_threads", [1, 3])
+def test_no_more_replicates_run_at_once_than_max_threads(max_threads, monkeypatch):
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 8, raising=False)
+    lock, running, peak = threading.Lock(), 0, 0
+
+    def hold(y):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+        return y
+
+    def refit(y, data, options):
+        return _refit(jax.pure_callback(hold, y, y), data, options)
+
+    model = BootstrapModel(_simulate, refit, vectorize=False)
+    mse, _ = _run(model, 16, 1, max_threads=max_threads)
+    mean_sq = sum((i + 1) ** 2 for i in range(1, 17)) / 16
+    np.testing.assert_allclose(mse, [mean_sq, 4 * mean_sq], rtol=1e-14)
+    assert 1 <= peak <= max_threads
 
 
 @MODELS

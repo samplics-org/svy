@@ -145,10 +145,12 @@ def _generate_synthetic_population(
 _SIM_BYTES_BUDGET = 64 * 1024 * 1024
 
 
-def _mc_batch_size(n_areas: int, max_N: int, n_mc: int) -> int:
+def _mc_batch_size(
+    n_areas: int, max_N: int, n_mc: int, bytes_budget: int = _SIM_BYTES_BUDGET
+) -> int:
     """Monte Carlo draws to hold at once; 4 bytes per cell, as the simulation is float32."""
     per_draw = max(n_areas * max_N * 4, 1)
-    cap = int(min(n_mc, max(1, _SIM_BYTES_BUDGET // per_draw)))
+    cap = int(min(n_mc, max(1, bytes_budget // per_draw)))
     if cap >= n_mc:
         return cap
     # Even batches: the scan pads the last one with draws it simulates and discards.
@@ -158,7 +160,7 @@ def _mc_batch_size(n_areas: int, max_N: int, n_mc: int) -> int:
 
 @partial(
     jax.jit,
-    static_argnames=["n_mc", "indicator_fns", "transformation", "n_areas_total"],
+    static_argnames=["n_mc", "indicator_fns", "transformation", "n_areas_total", "bytes_budget"],
 )
 def simulate_ebp_padded(
     rng_key,
@@ -179,6 +181,7 @@ def simulate_ebp_padded(
     n_areas_total: int | None = None,
     y_obs=None,  # observed outcomes on the original scale, in the population layout
     obs_mask=None,  # 1 where y_obs replaces the draw
+    bytes_budget: int = _SIM_BYTES_BUDGET,
 ):
     """EBP Monte Carlo simulation, batched so memory does not grow with n_mc.
 
@@ -237,7 +240,7 @@ def simulate_ebp_padded(
             y_sim = jnp.where(obs_mask > 0, y_obs, y_sim)
         return eval_indicators(y_sim, mask_pop, N_i, threshold, indicator_fns)
 
-    batch = _mc_batch_size(n_areas, max_N, n_mc)
+    batch = _mc_batch_size(n_areas, max_N, n_mc, bytes_budget)
     if batch >= n_mc:
         # Small enough to do in one pass; keep the direct vmap. The mean over
         # draws is taken in float64, like the scan accumulator below.

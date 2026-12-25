@@ -112,6 +112,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   rises by about 1% with 40 to 60 areas, and by 4% on average on the 11 areas and 3
   periods of R's `spacetime` data. R's `sae2` leaves the term out. REML fits and
   all estimates are unchanged.
+- **The bootstrap MSE of `ebp` no longer needs more memory for more replicates.**
+  Replicates ran together, and the memory that each needs for its `n_mc` draws was
+  undercounted. With 50 areas of 400 units, `n_mc=200` and 100 replicates, the peak falls
+  from 13.6 GB to about 1.1 GB, and on a ten-core laptop the bootstrap takes less than
+  half the time. Estimates are unchanged; MSEs for a given seed change by rounding, at
+  most 0.03% in the cases compared.
 - **`ebp` estimates the Box–Cox λ by REML of the transform scaled by the geometric
   mean**, the criterion of the data-driven transformations literature and of R's
   `emdi::ebp`, and to a tolerance of 1e-7 instead of 1e-3. Its own criterion
