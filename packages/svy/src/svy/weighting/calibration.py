@@ -68,7 +68,10 @@ from svy.weighting._engine import (
     _cells_to_cols,
     _where_mask,
     build_cells,
+    check_imputed_auxiliaries,
+    collect_weighting_cols,
     control_name,
+    record_imputed_auxiliaries,
     record_null_rows,
     record_trim_cycle,
     unreachable_controls,
@@ -119,6 +122,7 @@ def build_aux_matrix(
     where = "Sample.weighting.build_aux_matrix"
 
     check_na_option(na, where=where)
+    check_imputed_auxiliaries(sample, collect_weighting_cols(x, by), where=where)
     by_n = _cells_to_cols(by, where=where, param="by")
     if by_n is not None:
         missing_by = [c for c in by_n if c not in df.columns]
@@ -255,24 +259,6 @@ def calibrate(
     check_on_finding(on_nonconvergence, param="on_nonconvergence", where=ctx)
     bounded_solve(bounds, tol, max_iter, trimming, where=ctx, distance="linear")
 
-    scope = _where_mask(sample._data, where, where=ctx)
-    if scope is not None:
-        return _calibrate_scoped(
-            sample,
-            scope,
-            controls=controls,
-            by=by,
-            scale=scale,
-            bounds=bounds,
-            tol=tol,
-            max_iter=max_iter,
-            wgt_name=wgt_name,
-            update_design_wgts=update_design_wgts,
-            ignore_reps=ignore_reps,
-            on_nonconvergence=on_nonconvergence,
-            trimming=trimming,
-        )
-
     if not isinstance(controls, Mapping):
         raise WeightingError.targets_type(
             where=ctx,
@@ -300,6 +286,29 @@ def calibrate(
                 hint="When by= is set, controls values must be dicts keyed by domain.",
             )
         terms = list(first_domain_val.keys())
+
+    aux_cols = collect_weighting_cols(terms, by, where=where)
+    check_imputed_auxiliaries(sample, aux_cols, where=ctx)
+
+    scope = _where_mask(sample._data, where, where=ctx)
+    if scope is not None:
+        out = _calibrate_scoped(
+            sample,
+            scope,
+            controls=controls,
+            by=by,
+            scale=scale,
+            bounds=bounds,
+            tol=tol,
+            max_iter=max_iter,
+            wgt_name=wgt_name,
+            update_design_wgts=update_design_wgts,
+            ignore_reps=ignore_reps,
+            on_nonconvergence=on_nonconvergence,
+            trimming=trimming,
+        )
+        record_imputed_auxiliaries(out, aux_cols, where=ctx, param="controls", wgt_name=wgt_name)
+        return out
 
     if not is_global:
         by_cols_ = _cells_to_cols(by, where=ctx, param="by") or []
@@ -375,7 +384,7 @@ def calibrate(
             # Ordered list (not a label-keyed dict): aligned with X columns
             final_control_arg[domain] = flat_targets
 
-    return calibrate_matrix(
+    out = calibrate_matrix(
         sample,
         aux_vars=X,
         controls=final_control_arg,
@@ -392,6 +401,8 @@ def calibrate(
         trimming=trimming,
         _names=x_names,
     )
+    record_imputed_auxiliaries(out, aux_cols, where=ctx, param="controls", wgt_name=wgt_name)
+    return out
 
 
 def _control_display(term: Feature, label: Category) -> str:
@@ -574,6 +585,9 @@ def calibrate_matrix(
         where=where,
         method="calibrate" if _names is not None else "calibrate_matrix",
     )
+    by_aux_cols = collect_weighting_cols(by) if _names is None else []
+    if by_aux_cols:
+        check_imputed_auxiliaries(sample, by_aux_cols, where=where)
     w = df.get_column(wgt_col).to_numpy().astype(np.float64)
 
     X = np.asarray(aux_vars, dtype=float)
@@ -1061,4 +1075,6 @@ def calibrate_matrix(
                 extra=err.extra,
             )
         )
+    if by_aux_cols:
+        record_imputed_auxiliaries(sample, by_aux_cols, where=where, param="by", wgt_name=wgt_name)
     return sample

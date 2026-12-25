@@ -42,7 +42,10 @@ from svy.weighting._engine import (
     AUX_PREFIX,
     CELLS_PREFIX,
     _where_mask,
+    check_imputed_auxiliaries,
+    collect_weighting_cols,
     control_name,
+    record_imputed_auxiliaries,
     record_trim_cycle,
     unit_bounds,
     unreachable_cells,
@@ -141,6 +144,7 @@ def rake_template(
                 got=col,
                 expected="a column name or a sequence of them",
             )
+    check_imputed_auxiliaries(sample, cols, where=where)
     missing = [col for col in cols if col not in df.columns]
     if missing:
         raise WeightingError.missing_columns(
@@ -390,6 +394,9 @@ def rake(
                 where=ctx, param=f"{param} keys", term=c, use=f"the column name {c.name!r}"
             )
 
+    aux_cols = collect_weighting_cols(rake_cols, where=where)
+    check_imputed_auxiliaries(sample, aux_cols, where=ctx)
+
     unknown = [c for c in rake_cols if not isinstance(c, str) or c not in df.columns]
     if unknown:
         raise WeightingError.missing_columns(
@@ -472,7 +479,7 @@ def rake(
         )
 
     if solve is not None:
-        return _rake_bounded(
+        out = _rake_bounded(
             sample,
             solve,
             w0=w0,
@@ -485,6 +492,8 @@ def rake(
             update_design_wgts=update_design_wgts,
             on_nonconvergence=on_nonconvergence,
         )
+        record_imputed_auxiliaries(out, aux_cols, where=ctx, param=param, wgt_name=wgt_name)
+        return out
 
     assert rust_rake is not None  # noqa: S101
 
@@ -715,4 +724,5 @@ def rake(
                 hint=hint,
             )
         )
+    record_imputed_auxiliaries(sample, aux_cols, where=ctx, param=param, wgt_name=wgt_name)
     return sample
