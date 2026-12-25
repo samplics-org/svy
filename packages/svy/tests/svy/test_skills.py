@@ -122,6 +122,7 @@ def example_files(tmp_path, monkeypatch):
     return {"data": data, "frame": frame, "listing": listing}
 
 
+@pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
 @pytest.mark.parametrize("md", SKILL_FILES, ids=lambda p: p.name)
 def test_skill_code_blocks_run(md, example_files, capsys):
     namespace = dict(example_files)

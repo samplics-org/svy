@@ -14,6 +14,7 @@ from svy.core.constants import SVY_OWN_PREFIX
 from svy.core.data_prep import extract_where_cols
 from svy.core.enumerations import MeasurementType, MetadataSource
 from svy.core.imputed import (
+    DONOR_METHODS,
     IMPUTE,
     NUMBER,
     Imputed,
@@ -47,6 +48,7 @@ def imputed(
     x: Feature | Sequence[Feature] | None,
     cells: str | Sequence[str] | None,
     add_residual: bool | None,
+    n_donors: int | None,
     n_imputations: int,
     where: WhereArg,
     y_imputed: str | None,
@@ -58,10 +60,16 @@ def imputed(
     if not isinstance(y, str):
         raise DataError.invalid_type(where=IMPUTE, param="y", got=y, expected="a column name")
     _require(data, [y], param="y")
-    _check_count(n_imputations)
+    _check_count(
+        "n_imputations",
+        n_imputations,
+        "1 is one completed column; 5 is common with Rubin's rules.",
+    )
+    if n_donors is not None:
+        _check_count("n_donors", n_donors, "5 is the default.")
     if add_residual is None:
         add_residual = method == "regression" and n_imputations > 1
-    _check_method(y, data.schema[y], method, add_residual, n_imputations)
+    _check_method(y, data.schema[y], method, add_residual, n_donors, n_imputations)
     terms, cells = _terms(method, x), _names(cells)
 
     earlier = next((r for r in sample._imputation if r.y == y), None)
@@ -77,6 +85,7 @@ def imputed(
         x=terms,
         cells=cells,
         add_residual=add_residual,
+        n_donors=(n_donors or 5) if method == "pmm" else None,
         draw=draw,
     )
     _require(data, term_columns(terms), param="x")
@@ -127,19 +136,13 @@ def _written(record: Imputed) -> set[str]:
     return {c for c in (*record.y_imputed, record.y_flag, record.draw) if c is not None}
 
 
-def _check_count(n_imputations: Any) -> None:
-    if isinstance(n_imputations, bool) or not isinstance(n_imputations, int):
+def _check_count(param: str, count: Any, hint: str) -> None:
+    if isinstance(count, bool) or not isinstance(count, int):
         raise DataError.invalid_type(
-            where=IMPUTE, param="n_imputations", got=n_imputations, expected="an integer >= 1"
+            where=IMPUTE, param=param, got=count, expected="an integer >= 1"
         )
-    if n_imputations < 1:
-        raise DataError.invalid_range(
-            where=IMPUTE,
-            param="n_imputations",
-            got=n_imputations,
-            min_=1,
-            hint="1 is one completed column; 5 or more are combined with Rubin's rules.",
-        )
+    if count < 1:
+        raise DataError.invalid_range(where=IMPUTE, param=param, got=count, min_=1, hint=hint)
 
 
 def _require(data: pl.DataFrame, names: Iterable[str], *, param: str) -> None:
@@ -154,7 +157,12 @@ def _require(data: pl.DataFrame, names: Iterable[str], *, param: str) -> None:
 
 
 def _check_method(
-    y: str, dtype: pl.DataType, method: str, add_residual: bool, n_imputations: int
+    y: str,
+    dtype: pl.DataType,
+    method: str,
+    add_residual: bool,
+    n_donors: int | None,
+    n_imputations: int,
 ) -> None:
     if method not in get_args(ImputerMethod):
         raise DataError.invalid_choice(
@@ -170,8 +178,26 @@ def _check_method(
             method=method,
             param="add_residual",
             reason="add_residual=True adds a respondent's residual to the prediction of a regression",
-            hint='Leave it out: method="hotdeck" always draws at random, and method="mean" and '
-            'method="ratio" never do.',
+            hint='Leave it out: method="hotdeck" and method="pmm" always draw at random, and '
+            'method="mean" and method="ratio" never do.',
+        )
+    if n_donors is not None and method != "pmm":
+        raise DataError.not_applicable(
+            where=IMPUTE,
+            method=method,
+            param="n_donors",
+            reason="n_donors is how many of the closest respondents predictive mean matching draws "
+            "from",
+            hint='Leave it out, or use method="pmm".',
+        )
+    if n_imputations == 1 and method == "pmm":
+        raise DataError.not_applicable(
+            where=IMPUTE,
+            method=method,
+            param="n_imputations",
+            reason="matching again under each replicate weight does not give a valid standard "
+            "error, so it needs several imputations",
+            hint="Pass n_imputations=5.",
         )
     if n_imputations > 1 and method in ("mean", "ratio"):
         raise DataError.not_applicable(
@@ -180,7 +206,7 @@ def _check_method(
             param="n_imputations",
             reason=f"a {method} draws nothing at random, so several imputations would not show how "
             "uncertain the values are",
-            hint='Use method="hotdeck" or method="regression", or one imputation.',
+            hint='Use method="hotdeck", "regression" or "pmm", or one imputation.',
         )
     if n_imputations > 1 and method == "regression" and not add_residual:
         raise DataError.not_applicable(
@@ -320,7 +346,7 @@ def _check_dependencies(record: Imputed, records: Sequence[Imputed]) -> None:
                 if have == 1
                 else f"Pass n_imputations={have}, or name one column, e.g. {source.y_imputed[0]!r}.",
             )
-        if source.by_svy and name in categories and source.method != "hotdeck":
+        if source.by_svy and name in categories and source.method not in DONOR_METHODS:
             raise DataError.not_applicable(
                 where=IMPUTE,
                 method=method,
@@ -437,7 +463,7 @@ def _label(sample: Sample, record: Imputed) -> None:
         return
     label = source.label or record.y
     changes: dict[str, Any] = {"source": MetadataSource.USER}
-    if record.method != "hotdeck":
+    if record.method not in DONOR_METHODS:
         # A mean or a prediction is not one of the codes.
         changes |= {"value_labels": None, "scheme_ref": None, "categories": None}
         changes["mtype"] = MeasurementType.CONTINUOUS

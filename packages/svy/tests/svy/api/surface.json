@@ -25947,6 +25947,12 @@
        "annotation": "bool | None"
       },
       {
+       "name": "n_donors",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "int | None"
+      },
+      {
        "name": "n_imputations",
        "kind": "keyword_only",
        "default": "1",
@@ -26046,6 +26052,12 @@
       "annotation": "bool"
      },
      {
+      "name": "n_donors",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "int | None"
+     },
+     {
       "name": "draw",
       "kind": "positional_or_keyword",
       "default": "None",
@@ -26073,6 +26085,10 @@
     "method": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "n_donors": {
+     "kind": "field",
+     "annotation": "int | None"
     },
     "x": {
      "kind": "field",

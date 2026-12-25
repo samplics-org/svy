@@ -112,8 +112,10 @@ completed.estimation.mean("pay", by="sex")
 ```
 
 `method="regression"` with `x=` imputes from predictors, written as in
-`sample.glm`. Impute once the weights are final. With `n_imputations=1` only
-`sample.estimation` takes the variable, with `method="replication"`.
+`sample.glm`. `method="pmm"` does too, but only gives values that respondents
+reported, so it suits incomes and counts. Impute once the weights are final.
+With `n_imputations=1` only `sample.estimation` takes the variable, with
+`method="replication"`.
 
 ## Replicate-weight variance
 
