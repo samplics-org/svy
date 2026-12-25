@@ -413,6 +413,14 @@ class Categorical:
             col=[col],
             where=where_cols,
         )
+        if col == row:
+            raise EstimationError.invalid_value(
+                where="Sample.categorical.tabulate",
+                param="col",
+                got=col,
+                detail=f"row= and col= are the same variable, {row!r}.",
+                hint=f"Drop col= for a one-way table of {row!r}, or pass another variable.",
+            )
 
         # required columns
         key_cols = [row] + ([col] if col else [])
