@@ -33,6 +33,15 @@ class BootstrapResult(NamedTuple):
     n_failed: int  # refits that did not converge, at any level, averaged in all the same
     # Largest share a single replicate has of the MSE summed over its last axis, the areas.
     top_share: np.ndarray
+    # Of the double bootstrap: the MSE before the correction, and the second level's top share.
+    uncorrected: np.ndarray | None = None
+    inner_top_share: np.ndarray | None = None
+
+
+def dominant_share(n_reps: int) -> float:
+    """Top share above which a single replicate decides an MSE."""
+    # In simulation, no replicate of a stable indicator had 12 times its equal share.
+    return max(0.25, 12 / n_reps)
 
 
 @partial(jax.jit, static_argnames=("model", "options"))
@@ -41,22 +50,24 @@ def _run_batch(keys, valid, params, data, model, options, inner_keys=None):
 
     The first axis of the errors is the level; `inner_keys` adds the second one.
     """
-    levels = (keys,) if inner_keys is None else (keys, inner_keys)
+    levels = keys[:, None] if inner_keys is None else jnp.stack([keys, inner_keys], axis=1)
+
+    def level(level_params, key):
+        truth, y = model.simulate(level_params, key, data, options)
+        estimate, converged, *refitted = model.refit(y, data, options)
+        return refitted[0] if refitted else None, ((estimate - truth) ** 2, converged)
 
     def replicate(level_keys):
-        level_params, errors, converged = params, [], []
-        for key in level_keys:
-            truth, y = model.simulate(level_params, key, data, options)
-            estimate, ok, *refitted = model.refit(y, data, options)
-            errors.append((estimate - truth) ** 2)
-            converged.append(ok)
-            level_params = refitted[0] if refitted else None
-        return jnp.stack(errors), jnp.array(converged)
+        if inner_keys is None:
+            _, (errors, converged) = level(params, level_keys[0])
+            return errors[None], jnp.asarray(converged)[None]
+        # A loop, so that the second level reuses the first one's memory and compiled code.
+        return jax.lax.scan(level, params, level_keys)[1]
 
     if model.vectorize:
         errors, converged = jax.vmap(replicate)(levels)
     else:
-        shapes = jax.eval_shape(replicate, tuple(k[0] for k in levels))
+        shapes = jax.eval_shape(replicate, levels[0])
         skipped = jax.tree.map(lambda a: jnp.zeros(a.shape, a.dtype), shapes)
         # Padding skips the refit: under lax.map only the taken branch runs.
         errors, converged = jax.lax.map(
@@ -136,11 +147,11 @@ def bootstrap_mse(
         total = total + sum_sq
         top = np.maximum(top, largest)
         n_failed += failed
-    pooled = np.sum(total[0], axis=-1)
-    top_share = np.divide(top[0], pooled, out=np.zeros_like(pooled), where=pooled > 0)
-    mse = total[0] / n_reps
-    if double:
-        inner = total[1] / n_reps
-        # A ratio, unlike 2 mse - inner, cannot go negative.
-        mse = np.divide(mse**2, inner, out=np.zeros_like(mse), where=inner != 0)
-    return BootstrapResult(mse, n_failed, top_share)
+    pooled = np.sum(total, axis=-1)
+    top_share = np.divide(top, pooled, out=np.zeros_like(pooled), where=pooled > 0)
+    mse = total / n_reps
+    if not double:
+        return BootstrapResult(mse[0], n_failed, top_share[0])
+    # A ratio, unlike 2 mse[0] - mse[1], cannot go negative.
+    corrected = np.divide(mse[0] ** 2, mse[1], out=np.zeros_like(mse[0]), where=mse[1] != 0)
+    return BootstrapResult(corrected, n_failed, top_share[0], mse[0], top_share[1])

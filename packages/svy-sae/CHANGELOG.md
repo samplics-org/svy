@@ -58,8 +58,16 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   areas, from about 17% to 8% below. Under the log, areas without a direct estimate went
   from 11% above to 3% below, but sampled areas stayed 4% to 5% below. It refits twice as
   often, and the MSE of one data set varies a little more. When the area variance is
-  estimated at zero the correction is left out, and the warning says so. `eblup` and
-  `ebp` do not have it yet.
+  estimated at zero the correction is left out, and the warning says so.
+- **`mse="double_bootstrap"` in `eblup` and `ebp`**, which now takes `mse=`; its default is
+  still `"bootstrap"`. In simulation with 15 areas and an intra-area correlation of 0.1,
+  the average MSE went from 10% to 3% below the true one for `eblup` (2 to 6 units per
+  area), and from 11% to 5% below for the headcount of `ebp` (8 units per area). With a
+  correlation of 0.02 the bootstrap MSE of that `eblup` was already 22% too high, and the
+  correction made it 27%. Use `n_reps` near 1000 with it: at 100, the default of `ebp`, the
+  Monte Carlo error of an area's MSE is 16% to 20%. Under Box–Cox, one replicate can
+  dominate either bootstrap of an unbounded indicator such as the mean. That indicator
+  then keeps the MSE of `"bootstrap"`, with a warning.
 - **`random=Dynamic()` in `fh`: the dynamic panel model, random walk included
   (experimental).** The area effect is multiplied by ρ each period and the time
   effect starts at zero, so ρ has no bound, while `AR1()` (Rao–Yu) needs it below 1.

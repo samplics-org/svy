@@ -11,7 +11,7 @@ import pytest
 from scipy.stats import chi2
 
 from svy.errors import ModelWarning, UsageError
-from svy_sae import AR1, SAR, AreaLevel, LogTransform, PairsProx, UnitLevel
+from svy_sae import AR1, SAR, AreaLevel, LogTransform, PairsProx
 from svy_sae.kernels.area.bootstrap import mse_bootstrap_area_fh
 from svy_sae.kernels.area.fit import fit_fay_herriot_reml
 from svy_sae.kernels.area.spatial import fit_sar, mse_bootstrap_sar
@@ -272,13 +272,3 @@ def test_crude_back_transform_with_sar_is_refused():
 def test_temporal_effects_are_refused():
     with pytest.raises(UsageError, match="No bootstrap MSE with random=AR1"):
         _fit("fh", random=AR1(), time="x")
-
-
-def test_eblup_is_refused():
-    data = pl.DataFrame(
-        {"area": [1, 1, 2, 2], "x": [1.0, 2.0, 3.0, 5.0], "y": [1.0, 2.0, 2.0, 4.0]}
-    )
-    with pytest.raises(UsageError, match="No double bootstrap for eblup yet"):
-        UnitLevel(data).eblup(
-            y="y", x="x", area="area", pop_data=data.drop("y"), mse="double_bootstrap"
-        )
