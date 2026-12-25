@@ -26,6 +26,7 @@ from svy_sae._common.utils import (
     sort_predictions,
     warn_dominant_replicate,
     warn_unconverged_refits,
+    warn_uncorrected,
 )
 from svy_sae.kernels._shapes import bucket, pad
 from svy_sae.kernels.unit.bootstrap import mse_bootstrap_bhf, mse_bootstrap_ebp
@@ -40,6 +41,7 @@ from svy_sae.kernels.unit.mse import (
 )
 from svy_sae.kernels.unit.pseudo import analytical_mse_pseudo, pseudo_eblup, pseudo_moments
 from svy_sae.results import (
+    BOUNDARY_TOL,
     DiagTest,
     FitSettings,
     FixedEffect,
@@ -119,7 +121,7 @@ class UnitLevel:
         pop_size: str | None = None,
         method: Literal["reml", "ml"] = "reml",
         intercept: bool = True,
-        mse: Literal["analytical", "bootstrap"] = "analytical",
+        mse: Literal["analytical", "bootstrap", "double_bootstrap"] = "analytical",
         # Vmapped replicates are nearly free, and fewer leave visible Monte Carlo error.
         n_reps: int = 1000,
         drop_nulls: bool = False,
@@ -154,9 +156,11 @@ class UnitLevel:
         intercept
             Include an intercept.
         mse
-            "analytical" (Prasad-Rao) or "bootstrap" (parametric).
+            "analytical" (Prasad-Rao) or "bootstrap" (parametric). "double_bootstrap"
+            bootstraps each replicate once more to correct part of its bias, which is
+            largest with few areas; it refits twice as often and is a little noisier.
         n_reps
-            Bootstrap replicates; used with ``mse="bootstrap"``.
+            Bootstrap replicates; used with either bootstrap.
         drop_nulls
             Drop rows with nulls in the model's columns. Otherwise a null raises.
         rng
@@ -198,16 +202,11 @@ class UnitLevel:
 
         method = options.normalize(method, options.METHOD, "method")
         mse_type = options.normalize(mse, options.MSE, "mse")
-        if mse_type == "double_bootstrap":
-            raise UsageError(
-                title="No double bootstrap for eblup yet",
-                detail="Only AreaLevel.fh has it.",
-                param="mse",
-                got=mse,
-                expected="'analytical' or 'bootstrap'",
-            )
         check_control_params(
-            tol=tol, max_iter=max_iter, n_reps=n_reps if mse_type == "bootstrap" else None
+            tol=tol,
+            max_iter=max_iter,
+            n_reps=n_reps if options.is_bootstrap(mse_type) else None,
+            min_reps=2 if mse_type == "double_bootstrap" else 1,
         )
         predictor = options.normalize(predictor, options.PREDICTOR, "predictor")
         if unit_id is not None and predictor == "ceb":
@@ -504,7 +503,7 @@ class UnitLevel:
 
         mse_est = np.zeros(n_pop_areas)
 
-        if mse_type == "bootstrap":
+        if options.is_bootstrap(mse_type):
             log.info(f"Computing Parametric Bootstrap MSE (BHF) with {n_reps} reps...")
 
             seed_val = resolve_seed(rng)
@@ -539,6 +538,9 @@ class UnitLevel:
                 if w_smp is not None:
                     w_smp[area_indices, pos] = w_vec
 
+            icc = sigma_u_raw**2 / (sigma_u_raw**2 + sigma_e_raw**2)
+            # Refits from a zero variance only move up, so correcting would shrink the MSE further.
+            double = mse_type == "double_bootstrap" and icc >= BOUNDARY_TOL
             mse_vals, n_failed = mse_bootstrap_bhf(
                 rng_key,
                 n_reps,
@@ -554,13 +556,15 @@ class UnitLevel:
                 has_intercept=intercept,
                 exact=exact,
                 w_smp=None if w_smp is None else jnp.array(w_smp),
+                double=double,
             )
             mse_est = mse_vals[:n_pop_areas]
-            warn_unconverged_refits(n_failed, n_reps, hint=USE_ANALYTICAL)
+            warn_unconverged_refits(n_failed, 2 * n_reps if double else n_reps, USE_ANALYTICAL)
             warn_zero_area_variance(
-                sigma_u_raw**2 / (sigma_u_raw**2 + sigma_e_raw**2),
+                icc,
                 "The intra-area correlation",
                 hint=USE_ANALYTICAL,
+                double=mse_type == "double_bootstrap",
             )
 
         else:
@@ -688,7 +692,7 @@ class UnitLevel:
         results = SAEResults(
             level="Unit Level",
             y=y,
-            model_type=f"BHF (EBLUP{', weighted' if weights else ''}) - MSE: {mse_type.title()}",
+            model_type=f"BHF (EBLUP{', weighted' if weights else ''}) - MSE: {mse_type.replace('_', ' ').title()}",
             stats=SAEStats(
                 method=method,
                 n_obs=n_obs,
@@ -719,8 +723,8 @@ class UnitLevel:
                 settings=FitSettings(
                     method=method.lower(),
                     mse=mse_type,
-                    n_reps=n_reps if mse_type == "bootstrap" else None,
-                    seed=int(seed_val) if mse_type == "bootstrap" else None,
+                    n_reps=n_reps if options.is_bootstrap(mse_type) else None,
+                    seed=int(seed_val) if options.is_bootstrap(mse_type) else None,
                 ),
             ),
             _area_dtype=labels.schema[_LABEL],
@@ -750,6 +754,7 @@ class UnitLevel:
         n_mc: int = 200,
         # Lower than eblup's: each EBP replicate reruns the whole simulation.
         n_reps: int = 100,
+        mse: Literal["bootstrap", "double_bootstrap"] = "bootstrap",
         weights: str | None = None,
         drop_nulls: bool = False,
         rng: int | RNGLike | None = None,
@@ -811,10 +816,15 @@ class UnitLevel:
             Simulated populations the indicators are averaged over.
         n_reps
             Bootstrap replicates for the MSE; each reruns the simulation. 0 skips
-            the bootstrap. The bootstrap takes the sample to be part of `pop_data`,
+            the bootstrap, leaving the MSE, CV and interval missing.
+            The bootstrap takes the sample to be part of `pop_data`,
             as when the survey was drawn from the census; for a survey drawn apart
             from it, the MSE is too small by a margin that grows with the sampling
             fraction.
+        mse
+            "double_bootstrap" bootstraps each replicate once more to correct part of the
+            bias of "bootstrap", which is largest with few areas. It doubles the time. Use
+            it with `n_reps` near 1000: at 100, Monte Carlo error exceeds that bias.
         weights
             Column of survey weights for the pseudo-EBP of Guadarrama, Molina and
             Rao (2018), which guards against informative sampling; the variance
@@ -834,8 +844,22 @@ class UnitLevel:
         from scipy import stats
 
         area_col = area.name if hasattr(area, "name") else str(area)
+        mse = options.normalize(mse, options.MSE, "mse")
+        if mse == "analytical":
+            raise UsageError(
+                title="No analytical MSE for ebp",
+                detail="The indicators are not linear in the outcome, so it has only a bootstrap.",
+                param="mse",
+                got="analytical",
+                expected=["bootstrap", "double_bootstrap"],
+                hint="Drop mse=, or pass n_reps=0 to skip the MSE.",
+            )
         check_control_params(
-            tol=tol, max_iter=max_iter, n_reps=n_reps, min_reps=0, n_mc=n_mc
+            tol=tol,
+            max_iter=max_iter,
+            n_reps=n_reps,
+            min_reps=2 if mse == "double_bootstrap" and n_reps != 0 else 0,
+            n_mc=n_mc,
         )
         transformation = options.normalize(
             transformation, options.TRANSFORMATION, "transformation"
@@ -1215,7 +1239,7 @@ class UnitLevel:
                     "a larger n_mc. See the `indicators` parameter of UnitLevel.ebp."
                 )
 
-        mse_results = {name: np.zeros(n_pop_areas) for name in resolved_names}
+        mse_results: dict[str, np.ndarray] = {}
 
         # Skip the bootstrap entirely when no MSE was asked for: it is the
         # expensive half of an EBP fit.
@@ -1250,7 +1274,10 @@ class UnitLevel:
                 if w_smp is not None:
                     w_smp[area_indices, pos] = w_vec
 
-            boot_mse_map, n_failed, top_share = mse_bootstrap_ebp(
+            icc = sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2)
+            # Refits from a zero variance only move up, so correcting would shrink the MSE further.
+            double = mse == "double_bootstrap" and icc >= BOUNDARY_TOL
+            boot_mse_map, n_failed, top_share, uncorrected = mse_bootstrap_ebp(
                 mse_key,
                 n_reps,
                 n_mc,
@@ -1277,23 +1304,24 @@ class UnitLevel:
                 lambda_bounds=(
                     boxcox_bounds if transformation == "boxcox" and boxcox_param is None else None
                 ),
+                double=double,
             )
 
             mse_results.update(boot_mse_map)
-            warn_unconverged_refits(n_failed, n_reps, hint="Treat this MSE as unreliable.")
-            warn_dominant_replicate(
-                top_share,
-                n_reps,
-                hint=(
-                    'Use transformation="log" for unbounded indicators such as the mean.'
-                    if transformation == "boxcox"
-                    else "Raise n_reps."
-                ),
+            n_refits = 2 * n_reps if double else n_reps
+            warn_unconverged_refits(n_failed, n_refits, hint="Treat this MSE as unreliable.")
+            unstable_hint = (
+                'Use transformation="log" for unbounded indicators such as the mean.'
+                if transformation == "boxcox"
+                else "Raise n_reps."
             )
+            warn_dominant_replicate(top_share, n_reps, hint=unstable_hint)
+            warn_uncorrected(uncorrected, n_reps, hint=unstable_hint)
             warn_zero_area_variance(
-                sigma_u_trans**2 / (sigma_u_trans**2 + sigma_e_trans**2),
+                icc,
                 "The intra-area correlation",
                 hint="Check the covariates.",
+                double=mse == "double_bootstrap",
             )
 
         area_label = _label_map(labels, area_col)
@@ -1303,17 +1331,21 @@ class UnitLevel:
             for name in resolved_names:
                 if name in results_map:
                     val = float(results_map[name][i])
-                    mse_val = float(mse_results[name][i])
-                    rmse = np.sqrt(mse_val)
+                    mse_val = cv = lci = uci = None
+                    if name in mse_results:
+                        mse_val = float(mse_results[name][i])
+                        rmse = np.sqrt(mse_val)
+                        cv = float(rmse / val) if val > 0 else 0.0
+                        lci, uci = float(val - 1.96 * rmse), float(val + 1.96 * rmse)
                     predictions.append(
                         SAEPred(
                             area=area_label[area_name],
                             indicator=name,
                             pred=val,
                             mse=mse_val,
-                            cv=float(rmse / val) if val > 0 else 0.0,
-                            lci=float(val - 1.96 * rmse),
-                            uci=float(val + 1.96 * rmse),
+                            cv=cv,
+                            lci=lci,
+                            uci=uci,
                             in_sample=area_name in sampled,
                         )
                     )
@@ -1346,7 +1378,7 @@ class UnitLevel:
                 f"EBP ({transformation}"
                 f"{f', lambda={est_lambda:.4g}' if transformation == 'boxcox' else ''}"
                 f"{', weighted' if weights else ''})"
-                f" - MSE: {'Bootstrap' if n_reps > 0 else 'None'}"
+                f" - MSE: {mse.replace('_', ' ').title() if n_reps > 0 else 'None'}"
             ),
             stats=SAEStats(
                 method="REML",
@@ -1377,7 +1409,7 @@ class UnitLevel:
                 sigma_u2=sigma_u_trans**2,
                 settings=FitSettings(
                     method="reml",
-                    mse="bootstrap" if n_reps > 0 else "none",
+                    mse=mse if n_reps > 0 else "none",
                     n_reps=n_reps or None,
                     seed=int(seed_val),
                     transformation=None if transformation == "none" else transformation,

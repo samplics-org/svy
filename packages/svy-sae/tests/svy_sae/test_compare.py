@@ -138,7 +138,7 @@ def _hand_fit(cvs, data_key="k", method="ML"):
         ([0.1, 0.25, -0.4], 0.2, 0.25, 0.4, 2),
         ([0.1, 0.25, -0.4], 0.25, 0.25, 0.4, 1),  # strictly above, as the CV finding
         ([0.2, None, 0.4], 0.3, 0.3, 0.4, 1),  # an MSE that failed is left out
-        ([None, None, None], 0.3, None, None, 0),
+        ([None, None, None], 0.3, None, None, None),
         ([0.0, 0.0, 0.0], 0.0, 0.0, 0.0, 0),
     ],
 )

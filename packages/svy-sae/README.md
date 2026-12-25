@@ -100,7 +100,7 @@ for pred in result.prediction[:4]:
     print(pred.area, pred.indicator, round(pred.pred, 4))
 ```
 
-Pass `n_reps` to add a parametric bootstrap MSE for each indicator.
+A parametric bootstrap with `n_reps` replicates gives the MSE of each indicator. `mse="double_bootstrap"` corrects part of its bias; use it with `n_reps` near 1000.
 
 The default `predictor="ceb"` (census EB, as in emdi) simulates every census unit and uses the sample only to fit the model, so the survey need not belong to the census, nor come from the same year. `predictor="eb"` is the EB of `sae::ebBHF`: sampled units keep their observed outcomes and only the others are simulated. It needs `pop_data` to hold only out-of-sample units, or a `unit_id` column in both frames to drop the sampled rows.
 
@@ -109,8 +109,8 @@ The default `predictor="ceb"` (census EB, as in emdi) simulates every census uni
 | | |
 |---|---|
 | **Area level** | Fay–Herriot (REML, ML) with out-of-sample areas and log, arcsin or logit transformations; analytical (second-order, with or without a transformation), parametric bootstrap and double bootstrap MSE; variance smoothing (GVF); benchmarking; diagnostics |
-| **Unit level** | Battese–Harter–Fuller EBLUP (REML, ML), optionally with survey weights (You–Rao), analytical and bootstrap MSE |
-| **Non-linear** | Molina–Rao EBP with Box–Cox, log, or no transformation |
+| **Unit level** | Battese–Harter–Fuller EBLUP (REML, ML), optionally with survey weights (You–Rao), analytical, parametric bootstrap and double bootstrap MSE |
+| **Non-linear** | Molina–Rao EBP with Box–Cox, log, or no transformation; parametric bootstrap and double bootstrap MSE |
 | **Indicators** | Mean, poverty headcount, poverty gap, poverty severity, Gini, quintile share ratio, plus custom callables |
 | **Inputs** | Polars frames or a `svy.Sample`, with the survey design carried through |
 | **Reproducibility** | Explicit `rng` seeds; typed, serializable result objects |
