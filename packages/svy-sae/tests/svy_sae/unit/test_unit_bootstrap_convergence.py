@@ -15,12 +15,12 @@ from svy_sae.kernels.unit import bootstrap
 SIZES = np.array([2, 3, 5, 1, 4, 3, 2, 6])
 
 
-def _sample(icc, seed):
+def _sample(icc, seed, slope=0.5):
     rng = np.random.default_rng(seed)
     area = np.repeat(np.arange(len(SIZES)), SIZES)
     X = np.column_stack([np.ones(len(area)), rng.normal(size=len(area))])
     u = rng.normal(size=len(SIZES)) * np.sqrt(icc)
-    y = X @ [1.0, 0.5] + u[area] + rng.normal(size=len(area)) * np.sqrt(1 - icc)
+    y = X @ [1.0, slope] + u[area] + rng.normal(size=len(area)) * np.sqrt(1 - icc)
     return area, X, y
 
 
@@ -51,6 +51,39 @@ def test_the_refit_reaches_the_dense_reml_maximum(icc):
     )
     assert _dense_reml_nll(sigma_e, sigma_u, *sample) == pytest.approx(best, abs=1e-3)
     assert converged
+
+
+# A slope of 10 or 100 makes the residual variance 1% or 0.01% of the outcome's.
+@pytest.mark.parametrize("slope", [0.5, 10.0, 100.0])
+@pytest.mark.parametrize("icc", [0.0, 0.5, 0.95, 0.999])
+def test_the_refit_reaches_the_maximum_however_the_variance_splits(icc, slope):
+    generating = np.sqrt(1 - icc), np.sqrt(icc)
+    for seed in range(5):
+        sample = _sample(icc, seed, slope)
+        _, sigma_u, sigma_e, converged = _refit(generating, *sample)
+        best = min(
+            minimize(lambda t: _dense_reml_nll(*np.exp(t), *sample), t0, method="Nelder-Mead").fun
+            for t0 in (np.log([generating[0], s]) for s in (1.0, 0.1, 0.001))
+        )
+        # Newton creeps towards sigma_u = 0, where the likelihood is nearly flat.
+        assert _dense_reml_nll(sigma_e, sigma_u, *sample) == pytest.approx(best, abs=0.03)
+        assert converged
+
+
+def test_eblup_bootstrap_and_analytical_mse_agree_at_a_high_intra_area_correlation():
+    rng = np.random.default_rng(5)
+    area, x = np.repeat(np.arange(100), 2), rng.normal(size=200)
+    y = 1 + 0.5 * x + (rng.normal(size=100) * 0.95**0.5)[area] + rng.normal(size=200) * 0.05**0.5
+    means = pl.DataFrame({"area": np.arange(100), "x": rng.normal(size=100) * 0.3})
+
+    def mean_mse(mse):
+        res = UnitLevel(pl.DataFrame({"area": area, "x": x, "y": y})).eblup(
+            y="y", x="x", area="area", pop_data=means, mse=mse, n_reps=500, rng=1
+        )
+        return np.mean([p.mse for p in res.prediction])
+
+    # 500 replicates of 100 areas leave under 1% of Monte Carlo error in the mean.
+    assert mean_mse("bootstrap") == pytest.approx(mean_mse("analytical"), rel=0.03)
 
 
 # The refit is forced to sigma_e = sigma_u = sd(y); the truth then ranges from worse to better.

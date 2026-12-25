@@ -48,7 +48,7 @@ def _gls(theta, Xt_y, Xt_X, sum_X, sum_y, n_i):
     sigma_u = jnp.exp(jnp.clip(theta[1], -10, 10))
     var_e, var_u = sigma_e**2, sigma_u**2
     denom = var_e + n_i * var_u
-    factor = var_u / (var_e * denom + 1e-10)
+    factor = var_u / (var_e * denom)
 
     # Padded covariates are all-zero columns: a unit diagonal there keeps the
     # Cholesky defined, their beta 0 and the log-determinant unchanged.
@@ -109,7 +109,11 @@ def _refit_lmm(y, generating, data, has_intercept=True):
         jnp.sum(y_s**2),
         data["n_i"],
     )
-    beta, sigma_e, sigma_u = fit_lmm_reml_newton(jnp.full(2, -0.5), *stats)
+    # A fixed start sends Newton astray when either variance is a small share of y's. Not
+    # sigma_u below sigma_e, though: the surface flattens towards 0 and Newton stalls there.
+    sigma_e, sigma_u = jnp.array(generating) / y_sd
+    start = jnp.log(jnp.array([sigma_e, jnp.maximum(sigma_u, sigma_e)]))
+    beta, sigma_e, sigma_u = fit_lmm_reml_newton(start, *stats)
 
     # The gradient does not tell a failed refit from a sound one: it is flat where sigma_u
     # is wrongly near 0. A maximum, though, cannot be less likely than what generated the data.

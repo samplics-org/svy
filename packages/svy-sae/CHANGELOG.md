@@ -40,9 +40,7 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   a quarter of the MSE. An estimate that would be zero or negative is replaced by the
   one without that correction. `mse="bootstrap"` is the alternative.
 - **`eblup` and `ebp` warn when bootstrap refits do not converge**, with their count, as
-  `fh` does. This happens when nearly all the variation is between small areas. The
-  bootstrap MSE can then be many times too big: with 100 areas of 2 units and an
-  intra-area correlation of 0.95, it was 1.14 against 0.022 for the analytical one.
+  `fh` does.
 - **A warning when a bootstrap MSE is likely too small** because the area variance is
   estimated at zero, in `fh`, `eblup` and `ebp`. The bootstrap then simulates areas
   without effects: in simulation with 15 to 40 areas it gave 20% to 40% of the true MSE
@@ -72,6 +70,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Fixed
 
+- **The bootstrap MSE of `eblup` and `ebp` was far too big when nearly all the variation
+  is between small areas**: the refits stopped far from the maximum of the likelihood. With
+  100 areas of 2 units and an intra-area correlation of 0.95, it was about 50 times the
+  analytical MSE; the two now agree. Covariates that explain 99% of the variance or more
+  could also put it off by up to 14% when the area effects are weak. Elsewhere it moves by
+  a fraction of a percent, less than its Monte Carlo error.
 - **`eblup`'s analytical MSE targets the finite population mean when area sizes
   are known**, as its bootstrap and R's `pbmseBHF` do. It ignored the units' own
   errors and the share of them in the sample, an error of the order of the
