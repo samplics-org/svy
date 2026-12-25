@@ -317,7 +317,7 @@ def mse_bootstrap_sar(
     data |= dict(rows=data["w"] > 0, y_scale=y_scale, tol=tol, max_iter=max_iter, **arrays)
     beta = pad(fit["beta"], (data["X"].shape[1],))
     B_inv = pad(np.linalg.inv(np.eye(m) - fit["rho"] * W), (mb, mb))
-    mse, n_failed = bootstrap_mse(
+    mse, n_failed, _ = bootstrap_mse(
         _MODEL,
         (beta, fit["sigma_u2"], B_inv),
         data,

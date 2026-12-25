@@ -313,7 +313,7 @@ def test_bucketed_ebp_bootstrap_matches_unbucketed():
     beta = jnp.array([1.0, 0.3])
     inds = [("Mean", calc_mean), ("Gini Coefficient", calc_gini)]
 
-    unbucketed, _ = mse_bootstrap_ebp(
+    unbucketed, *_ = mse_bootstrap_ebp(
         jax.random.PRNGKey(9),
         4,
         6,
@@ -340,7 +340,7 @@ def test_bucketed_ebp_bootstrap_matches_unbucketed():
         (jnp.array(b0), jnp.array(X_pop[b0, :5, :]), jnp.array(mask_pop[b0, :5])),
         (jnp.array(b1), jnp.array(X_pop[b1, :12, :]), jnp.array(mask_pop[b1, :12])),
     )
-    bucketed, _ = mse_bootstrap_ebp(
+    bucketed, *_ = mse_bootstrap_ebp(
         jax.random.PRNGKey(9),
         4,
         6,

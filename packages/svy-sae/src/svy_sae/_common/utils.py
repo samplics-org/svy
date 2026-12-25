@@ -103,6 +103,23 @@ def warn_unconverged_refits(n_failed: int, n_reps: int, hint: str = _CONVERGENCE
     )
 
 
+def warn_dominant_replicate(top_share: dict[str, float], n_reps: int, hint: str) -> None:
+    # In simulation, no replicate of a stable indicator had 12 times its equal share.
+    dominated = {k: s for k, s in top_share.items() if s > max(0.25, 12 / n_reps)}
+    if not dominated:
+        return
+    shares = ", ".join(f"{share:.0%} for {name}" for name, share in dominated.items())
+    warnings.warn(
+        ModelWarning(
+            title="Bootstrap MSE unreliable: one replicate dominates",
+            detail=f"A single one of {n_reps} bootstrap replicates makes up much of the MSE "
+            f"summed over areas ({shares}), which is then likely far too big.",
+            hint=hint,
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
+
+
 def optimization_failed() -> ModelError:
     """The error an area-level fit raises when its optimizer does not converge."""
     return ModelError(
@@ -121,7 +138,11 @@ def check_control_params(
     n_mc: int | None = None,
 ) -> None:
     """Validate optimizer and simulation counts before entering compiled kernels."""
-    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not (math.isfinite(tol) and tol > 0):
+    if (
+        isinstance(tol, bool)
+        or not isinstance(tol, (int, float))
+        or not (math.isfinite(tol) and tol > 0)
+    ):
         raise UsageError(
             title="Invalid tolerance",
             detail=f"tol must be positive and finite, got {tol!r}.",

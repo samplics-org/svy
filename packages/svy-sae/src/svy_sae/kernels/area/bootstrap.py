@@ -103,7 +103,7 @@ def mse_bootstrap_area_fh(
         max_iter=max_iter,
         **arrays,
     )
-    mse, n_failed = bootstrap_mse(
+    mse, n_failed, _ = bootstrap_mse(
         _MODEL,
         (pad(beta_hat, (pb,)), sigma_u),
         data,

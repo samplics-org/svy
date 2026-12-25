@@ -399,7 +399,7 @@ def mse_bootstrap_bhf(
         infinite_pop=infinite_pop,
         **_sample_arrays(X_smp_padded, mask_smp, smp_area_idx_in_pop, w_smp),
     )
-    return bootstrap_mse(
+    mse, n_failed, _ = bootstrap_mse(
         _BHF,
         (beta_hat, sigma_u, sigma_e),
         data,
@@ -408,6 +408,7 @@ def mse_bootstrap_bhf(
         batch_size=batch_size,
         progress="BHF bootstrap" if progress_bar else None,
     )
+    return mse, n_failed
 
 
 def mse_bootstrap_ebp(
@@ -435,8 +436,8 @@ def mse_bootstrap_ebp(
     N_i=None,
     obs_buckets=None,
     lambda_bounds=None,  # where each replicate re-estimates lambda; None takes it as known
-) -> tuple[dict[str, np.ndarray], int]:
-    """Parametric bootstrap MSE of each indicator, and the number of refits that did not converge."""
+) -> tuple[dict[str, np.ndarray], int, dict[str, float]]:
+    """Parametric bootstrap MSE of each indicator, how many refits failed, and each top share."""
     if N_i is None:
         N_i = jnp.sum(mask_pop, axis=1)
     if pop_buckets is None:
@@ -448,7 +449,7 @@ def mse_bootstrap_ebp(
     if batch_size is None:
         batch_size = _bootstrap_batch_size(*pop_shape, n_reps, n_mc)
     if not indicators:
-        return {}, 0
+        return {}, 0, {}
 
     names, fns = zip(*indicators)
     data = dict(
@@ -461,7 +462,7 @@ def mse_bootstrap_ebp(
         obs_buckets=(None,) * len(pop_buckets) if obs_buckets is None else obs_buckets,
         **_sample_arrays(X_smp_padded, mask_smp, smp_area_idx_in_pop, w_smp),
     )
-    mse, n_failed = bootstrap_mse(
+    mse, n_failed, top_share = bootstrap_mse(
         _EBP,
         (beta_hat, sigma_u, sigma_e),
         data,
@@ -470,4 +471,4 @@ def mse_bootstrap_ebp(
         batch_size=batch_size,
         progress="EBP bootstrap" if progress_bar else None,
     )
-    return dict(zip(names, mse)), n_failed
+    return dict(zip(names, mse)), n_failed, dict(zip(names, top_share.tolist()))

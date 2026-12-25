@@ -24,7 +24,7 @@ def _run(model, n_reps, batch_size, **kwargs):
     keys = np.zeros((n_reps, 2), dtype=np.uint32)
     keys[:, 0] = np.arange(1, n_reps + 1)
     data = {"slope": np.array([1.0, -2.0])}
-    return bootstrap_mse(model, 1.0, data, None, keys, batch_size=batch_size, **kwargs)
+    return bootstrap_mse(model, 1.0, data, None, keys, batch_size=batch_size, **kwargs)[:2]
 
 
 @MODELS
@@ -49,6 +49,31 @@ def test_errors_with_several_axes_are_averaged_over_replicates_only(vectorize):
     mse, _ = _run(model, 5, 4)
     rows = [[sum((c * i + 1) ** 2 for i in range(1, 6)) / 5] * 3 for c in (1, 2)]
     np.testing.assert_allclose(mse, rows, rtol=1e-14)
+
+
+@MODELS
+@pytest.mark.parametrize("batch_size", [1, 4, 100])
+def test_top_share_is_the_largest_replicate_over_the_sum_across_areas(model, batch_size):
+    keys = np.zeros((5, 2), dtype=np.uint32)
+    keys[:, 0] = [3, 9, 1, 2, 4]
+    data = {"slope": np.array([1.0, -2.0])}
+    result = bootstrap_mse(model, 1.0, data, None, keys, batch_size=batch_size)
+    # Replicate i adds 5 (i + 1)^2 over the two areas.
+    assert result.top_share == pytest.approx(100 / (16 + 100 + 4 + 9 + 25), rel=1e-14)
+
+
+@pytest.mark.filterwarnings("error")
+def test_errors_of_zero_have_a_top_share_of_zero():
+    def simulate(params, key, data, options):
+        return jnp.zeros((2, 3)), jnp.array([[0.0], [1.0]]) * jnp.ones(3)
+
+    def refit(y, data, options):
+        return y, True
+
+    keys = np.zeros((4, 2), dtype=np.uint32)
+    model = BootstrapModel(simulate, refit, vectorize=True)
+    result = bootstrap_mse(model, 1.0, {}, None, keys, batch_size=4)
+    np.testing.assert_allclose(result.top_share, [0.0, 0.25], rtol=1e-14)
 
 
 @MODELS
