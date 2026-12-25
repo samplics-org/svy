@@ -27,3 +27,7 @@ criterion = { version = "0.8", features = ["html_reports"] }
 [[bench]]
 name = "kernel_bench"
 harness = false
+
+[[bench]]
+name = "imputation_bench"
+harness = false
