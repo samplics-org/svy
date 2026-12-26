@@ -1709,7 +1709,9 @@ Builds on [`svy-rs`](../svy-rs/CHANGELOG.md) 0.11.0 and [`svy-io`](../svy-io/CHA
 
 First release tracked in this changelog. For the history prior to 0.18.2, see the [Git tags](https://github.com/samplics-org/svy/tags) and [GitHub Releases](https://github.com/samplics-org/svy/releases).
 
-[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.1.1...HEAD
+[Unreleased]: https://github.com/samplics-org/svy/compare/svy-v2026.3...HEAD
+[2026.3]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.3
+[2026.2]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.2
 [2026.1.1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.1.1
 [2026.1]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.1
 [2026.0]: https://github.com/samplics-org/svy/releases/tag/svy-v2026.0
