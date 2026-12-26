@@ -256,7 +256,9 @@ def _eblup(icc=0.4, mse="double_bootstrap", **kwargs):
 
 def _ebp(icc=0.4, mse="double_bootstrap", **kwargs):
     data = _data(icc)
-    options = dict(indicators=FGT(line=15.0), transformation="log", n_mc=10, n_reps=12, rng=1)
+    options = dict(
+        indicators=FGT(line=15.0, alpha=[0, 1]), transformation="log", n_mc=10, n_reps=12, rng=1
+    )
     options |= dict(progress_bar=False) | kwargs
     census = data.drop("y")
     return UnitLevel(data).ebp(y="y", x="x", area="area", pop_data=census, mse=mse, **options)

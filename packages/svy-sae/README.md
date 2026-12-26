@@ -100,7 +100,7 @@ result = UnitLevel(sample).ebp(
     transformation="log",       # "boxcox" (default), "log", or "none"
     # Foster-Greer-Thorbecke measures. The line is a number, or a function of the
     # outcomes for e.g. 0.6 x median.
-    indicators=["mean", FGT(line=100.0, measures="headcount")],
+    indicators=["mean", FGT(line=100.0, alpha=0)],
     n_mc=200,
     rng=42,
 )

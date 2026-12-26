@@ -90,7 +90,7 @@ def test_mean_matches_its_expectation_given_the_sample(smp, pop, ref, transforma
 
 
 def test_linked_census_and_out_of_sample_frame_agree(smp, pop, nonsample):
-    poverty = FGT(line=30000.0, measures="headcount")
+    poverty = FGT(line=30000.0, alpha=0)
     kw = dict(indicators=["mean", poverty], n_mc=20, n_reps=4)
     linked = _ebp(smp, pop, **LINKED, **kw)
     excluded = _ebp(smp, nonsample, **EXCLUDED, **kw)

@@ -45,7 +45,7 @@ def ebp():
         pop_data=pop,
         transformation="none",
         # Nobody is poor in the richest areas.
-        indicators=["mean", FGT(line=-3.0, measures="headcount")],
+        indicators=["mean", FGT(line=-3.0, alpha=0)],
         n_mc=10,
         n_reps=10,
         rng=1,

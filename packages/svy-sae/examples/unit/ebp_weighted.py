@@ -16,7 +16,7 @@ model = dict(
     x=["age", "education"],
     area="county_id",
     pop_data=census,
-    indicators=["mean", FGT(line=30000.0, measures="headcount")],
+    indicators=["mean", FGT(line=30000.0, alpha=0)],
     transformation="log",  # weights work with "none" or "log"
     n_mc=200,
     n_reps=100,

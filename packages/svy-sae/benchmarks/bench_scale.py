@@ -47,7 +47,7 @@ if cfg["rows"] and cfg["rows"] < cen.height:
 t0 = time.perf_counter()
 UnitLevel(smp).ebp(
     y="log_pc", x=["hhsize", "rooms"], area=cfg["area"], pop_data=cen,
-    transformation="none", indicators=FGT(line=8.0),
+    transformation="none", indicators=FGT(line=8.0, alpha=[0, 1]),
     n_mc=cfg["n_mc"], n_reps=cfg["n_reps"], rng=1,
 )
 print(json.dumps({
