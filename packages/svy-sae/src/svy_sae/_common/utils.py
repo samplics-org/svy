@@ -7,7 +7,7 @@ from typing import List, Sequence, Tuple, Union
 import numpy as np
 import polars as pl
 
-from svy.core.terms import Cat, Feature
+from svy.core.terms import Cat, Feature, Ord
 from svy.errors import Code, ModelError, ModelWarning, UsageError
 from svy.utils import seed_from_rng
 from svy_sae.kernels.bootstrap import dominant_share
@@ -20,7 +20,7 @@ _CONVERGENCE_HINT = "Raise max_iter, rescale the outcome, or drop collinear cova
 def resolve_model_features(
     x: Union[str, Feature, Sequence[Union[str, Feature]]], df_lazy: pl.LazyFrame
 ) -> Tuple[List[pl.Expr], List[str]]:
-    """Expressions and column names for `x`, expanding each Cat into dummies."""
+    """Expressions and column names for `x`, expanding each Cat or Ord into dummies."""
     if isinstance(x, (str, Cat)):
         x = [x]
     elif not isinstance(x, (list, tuple)):
@@ -35,17 +35,20 @@ def resolve_model_features(
             feature_names.append(feat)
             feature_exprs.append(pl.col(feat))
         elif hasattr(feat, "name"):
-            if isinstance(feat, Cat):
+            if isinstance(feat, (Cat, Ord)):
                 try:
-                    unique_vals_df = df_lazy.select(feat.name).unique().collect()
-                    levels = sorted(unique_vals_df.get_column(feat.name).drop_nulls().to_list())
+                    # Sorted by polars, not Python, so an Enum keeps its declared order.
+                    levels_df = df_lazy.select(pl.col(feat.name).drop_nulls().unique().sort())
+                    levels = levels_df.collect().to_series().to_list()
                 except Exception as e:
                     raise ModelError(title="Categorical Resolution Error", detail=str(e))
+                if isinstance(feat, Ord):
+                    levels = feat._order(levels, where="svy_sae")
 
                 if len(levels) < 2:
                     continue
 
-                ref_val = feat.ref
+                ref_val = feat.ref if isinstance(feat, Cat) else None
                 if ref_val is not None:
                     if ref_val not in levels:
                         raise _reference_not_found(feat, levels)
@@ -98,7 +101,7 @@ def population_features(
     expanded = []
     for term in x if isinstance(x, (list, tuple)) else [x]:
         term_exprs, names = resolve_model_features(term, sample)
-        if isinstance(term, Cat):
+        if isinstance(term, (Cat, Ord)):
             # Area means hold a category as the shares of its levels, named like the dummies.
             shares = bool(names) and set(names) <= set(pop_cols)
             if term.name in pop_cols and not (area_means and shares):
