@@ -884,7 +884,7 @@ def _warn_psu_ignored(
 ) -> None:
     """Warn when a PSU holds several rows, which SDR treats as separate units."""
     psu_cols = _colspec_to_list(psu)
-    if not psu_cols or not set(psu_cols) <= set(data.columns):
+    if not psu_cols:
         return
     # PSU codes may repeat across strata.
     keys = dict.fromkeys([*_colspec_to_list(sample._design.stratum), *psu_cols])
@@ -927,14 +927,15 @@ def create_sdr_wgts(
     df = sample._data
     design = sample._design
     order_cols = [order_by] if isinstance(order_by, str) else list(order_by or [])
-    missing = [c for c in order_cols if c not in df.columns]
-    if missing:
-        raise WeightingError.missing_columns(
-            where="Sample.weighting.create_sdr_wgts",
-            param="order_by",
-            missing=missing,
-            available=list(df.columns),
-        )
+    for name, cols in (("order_by", order_cols), ("psu", _colspec_to_list(psu))):
+        missing = [c for c in cols if c not in df.columns]
+        if missing:
+            raise WeightingError.missing_columns(
+                where="Sample.weighting.create_sdr_wgts",
+                param=name,
+                missing=missing,
+                available=list(df.columns),
+            )
 
     if n_reps < 2:
         raise WeightingError.invalid_range(
