@@ -20,6 +20,7 @@ from svy_sae._common.utils import (
     check_identified,
     covariate_matrix,
     data_key,
+    population_features,
     resolve_model_features,
     resolve_seed,
     size_buckets,
@@ -148,7 +149,8 @@ class UnitLevel:
             Column of area identifiers, in `data` and `pop_data`.
         pop_data
             The population: one row per unit, or one row per area with its
-            covariate means when `pop_size` is given.
+            covariate means when `pop_size` is given. The means of a category are
+            the shares of its levels, in columns named like ``region_north``.
         pop_size
             Column of area population sizes, for `pop_data` given as area means.
         method
@@ -368,7 +370,9 @@ class UnitLevel:
         try:
             lf_pop = pop_data.lazy().select(
                 [pl.col(area_col)]
-                + [pl.col(f) for f in feature_names]
+                + population_features(
+                    x, self._data, pop_data.lazy(), drop_nulls, area_means=bool(pop_size)
+                )
                 + ([pl.col(pop_size)] if pop_size else [])
                 + ([pl.col(unit_id)] if unit_id else [])
             )
@@ -1071,7 +1075,9 @@ class UnitLevel:
 
         try:
             lf_pop = pop_data.lazy().select(
-                [pl.col(area_col)] + ([pl.col(unit_id)] if unit_id else []) + feature_exprs
+                [pl.col(area_col)]
+                + ([pl.col(unit_id)] if unit_id else [])
+                + population_features(x, self._data, pop_data.lazy(), drop_nulls)
             )
             lf_pop = _standardize_area_col(lf_pop, area_col)
 

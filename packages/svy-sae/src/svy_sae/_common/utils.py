@@ -64,6 +64,58 @@ def resolve_model_features(
     return feature_exprs, feature_names
 
 
+def population_features(
+    x: Union[str, Feature, Sequence[Union[str, Feature]]],
+    sample: pl.LazyFrame,
+    pop: pl.LazyFrame,
+    drop_nulls: bool,
+    area_means: bool = False,
+) -> List[pl.Expr]:
+    """Expressions giving `pop` the columns that `resolve_model_features` gives `sample`.
+
+    A category absent from `sample` raises: its dummies would all be zero, as for the reference.
+    """
+    pop_cols = pop.collect_schema().names()
+    exprs: List[pl.Expr] = []
+    expanded = []
+    for term in x if isinstance(x, (list, tuple)) else [x]:
+        term_exprs, names = resolve_model_features(term, sample)
+        if isinstance(term, Cat):
+            # Area means hold a category as the shares of its levels, named like the dummies.
+            shares = bool(names) and set(names) <= set(pop_cols)
+            if term.name in pop_cols and not (area_means and shares):
+                hint = "Merge them with a sampled category in both frames, or drop those units."
+                if area_means:
+                    hint = f"Area means need the share of each category, in columns {names}."
+                expanded.append((term.name, hint))
+            elif area_means or shares:
+                term_exprs = [pl.col(name) for name in names]
+        exprs.extend(term_exprs)
+    if drop_nulls and exprs:
+        pop = pop.filter(pl.all_horizontal([e.is_not_null() for e in exprs]))
+    for name, hint in expanded:
+        _check_categories(name, sample, pop, hint)
+    return exprs
+
+
+def _check_categories(name: str, sample: pl.LazyFrame, pop: pl.LazyFrame, hint: str) -> None:
+    levels, pop_levels = (
+        lf.select(pl.col(name).drop_nulls().unique().sort()).collect()[name].to_list()
+        for lf in (sample, pop)
+    )
+    absent = [v for v in pop_levels if v not in levels]
+    if absent:
+        raise ModelError(
+            title="Category absent from the sample",
+            detail=(
+                f"{name!r} has categories in pop_data that no sampled unit has, so their "
+                f"coefficients cannot be estimated: {absent[:5]}"
+                + (f" and {len(absent) - 5} more." if len(absent) > 5 else ".")
+            ),
+            hint=hint,
+        )
+
+
 def covariate_matrix(df: pl.DataFrame, names: Sequence[str]) -> np.ndarray:
     """Columns `names` of `df` as an (n, len(names)) array."""
     # A frame with no columns has height 0, so select([]) alone would lose the rows.

@@ -88,6 +88,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Fixed
 
+- **`eblup` takes a category with unit-level `pop_data`.** `x=[svy.Cat("region")]` raised
+  "unable to find column", or used any column of `pop_data` named like an indicator, such
+  as `region_north`, whatever it held. The category is now expanded in the population as in
+  the sample. Area means still give it as the shares of its levels, in columns so named.
+- **`eblup` and `ebp` raise when `pop_data` has a category that no sampled unit has.** `ebp`
+  silently predicted it as the reference category; `fh` already raised.
 - **`ebp(n_reps=0)` reports its MSE, CV and interval as missing.** With the bootstrap
   skipped, every area and indicator had an MSE and CV of 0 and an interval equal to the
   estimate, as if it had no error. `mse`, `cv`, `lci` and `uci` are now `None` in
