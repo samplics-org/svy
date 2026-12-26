@@ -4,7 +4,7 @@ from pathlib import Path
 
 import polars as pl
 
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
@@ -16,7 +16,7 @@ model = dict(
     x=["age", "education"],
     area="county_id",
     pop_data=census,
-    indicators=["mean", FGT(line=30000.0, alpha=0)],
+    indicators=["mean", Indicator.FGT(line=30000.0, alpha=0)],
     transformation="log",  # weights work with "none" or "log"
     n_mc=200,
     n_reps=100,

@@ -5,7 +5,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import polars as pl
 
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
@@ -34,7 +34,7 @@ ebp = UnitLevel(sample).ebp(
     x=x,
     area="county_id",
     pop_data=census,
-    indicators=FGT(line=30000.0),
+    indicators=Indicator.FGT(line=30000.0),
     n_mc=50,
     n_reps=0,
 )

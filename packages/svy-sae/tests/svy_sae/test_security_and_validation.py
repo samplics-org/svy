@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelError, UsageError
-from svy_sae import FGT, SAR, AreaLevel, DistanceProx, UnitLevel
+from svy_sae import SAR, AreaLevel, DistanceProx, Indicator, UnitLevel
 from svy_sae.kernels.area.mse_transformed import estimate_mse_transformed
 
 
@@ -155,10 +155,10 @@ def test_unit_rejects_inf_pop_nulls_and_bad_controls():
         UnitLevel(smp).eblup(y="y", x="x", area="area", pop_data=pop_null, drop_nulls=False)
 
     with pytest.raises(UsageError, match="n_mc"):
-        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, indicators=FGT(line=1.0), n_mc=0, n_reps=0)
+        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, indicators=Indicator.FGT(line=1.0), n_mc=0, n_reps=0)
 
     with pytest.raises(UsageError, match="n_reps"):
-        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, indicators=FGT(line=1.0), n_mc=5, n_reps=-1)
+        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, indicators=Indicator.FGT(line=1.0), n_mc=5, n_reps=-1)
 
 
 def test_distance_prox_lonlat_beyond_half_circumference_links_antipodes():
@@ -233,7 +233,7 @@ def test_unit_pop_inf_and_eblup_bad_controls():
     with pytest.raises(ModelError, match="finite"):
         UnitLevel(smp).eblup(y="y", x="x", area="area", pop_data=pop_inf)
     with pytest.raises(ModelError, match="finite"):
-        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop_inf, indicators=FGT(line=1.0), n_mc=5, n_reps=0)
+        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop_inf, indicators=Indicator.FGT(line=1.0), n_mc=5, n_reps=0)
     with pytest.raises(UsageError, match="n_reps"):
         UnitLevel(smp).eblup(y="y", x="x", area="area", pop_data=pop, mse="bootstrap", n_reps=0)
     with pytest.raises(UsageError, match="tol"):

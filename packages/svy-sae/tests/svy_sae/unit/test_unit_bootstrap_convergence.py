@@ -8,7 +8,7 @@ import pytest
 
 from scipy.optimize import minimize
 
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae.kernels.unit import bootstrap
 
 
@@ -119,7 +119,7 @@ def _ebp(icc, **kwargs):
         x="x",
         area="area",
         pop_data=smp.select("area", "x"),
-        indicators=FGT(line=1.0),
+        indicators=Indicator.FGT(line=1.0),
         transformation="none",
         n_mc=5,
         n_reps=7,

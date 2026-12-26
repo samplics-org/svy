@@ -25,6 +25,11 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the bootstrap refits then all use maximum likelihood, so `compare` can give the AIC and
   BIC of models with different covariates; with Box–Cox, give them the same
   `boxcox_param`. REML remains the default. Fits match R's `nlme`.
+- **`Indicator.Custom(fn, label=[...])` for `ebp`: functions that return several
+  values.** A function can return a tuple of arrays, such as the 10th and 90th
+  percentiles, and each one gets its own name, estimates and MSE. What the values have in
+  common is computed once. It also names a function that returns one value, such as a
+  lambda; functions can still be passed on their own.
 - **`predictor=` and `unit_id=` on `eblup`, as on `ebp`.** `predictor="eb"` keeps
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
@@ -94,8 +99,8 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 ### Changed
 
 - **BREAKING: the poverty line of `ebp` belongs to its indicators.** `threshold=` is
-  gone: pass `indicators=FGT(line=1500)`, which gives the headcount, the gap and the
-  severity. `alpha=` selects among them (0, 1 and 2) or gives another
+  gone: pass `indicators=Indicator.FGT(line=1500)`, which gives the headcount, the gap
+  and the severity. `alpha=` selects among them (0, 1 and 2) or gives another
   Foster-Greer-Thorbecke measure, and `label=` names each one in the results, so a fit
   can use several lines. Indicators that need no line, such as the mean or the Gini, no
   longer ask for one. The line is still a number or a function of the sampled outcomes.

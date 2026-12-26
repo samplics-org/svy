@@ -8,7 +8,7 @@ import pytest
 
 from scipy.optimize import minimize_scalar
 
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae.kernels.unit import bootstrap
 from svy_sae.kernels.unit.ebp import calc_poverty_gap
 
@@ -113,7 +113,7 @@ def _ebp(sample, census, n_reps=30, **kwargs):
         x="x",
         area="area",
         pop_data=census,
-        indicators=FGT(line=40.0, alpha=0),
+        indicators=Indicator.FGT(line=40.0, alpha=0),
         n_mc=20,
         n_reps=n_reps,
         rng=1,
@@ -161,7 +161,7 @@ def test_lambda_adds_to_the_mse_what_it_adds_in_simulation():
             x="x",
             area="area",
             pop_data=census,
-            indicators=FGT(line=line, alpha=1),
+            indicators=Indicator.FGT(line=line, alpha=1),
             n_mc=50,
             n_reps=0,
             rng=1,

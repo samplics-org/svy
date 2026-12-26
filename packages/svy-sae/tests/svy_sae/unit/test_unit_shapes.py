@@ -4,7 +4,7 @@ import pytest
 
 from scipy.optimize import minimize
 
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae.kernels.unit.lmm import _fit_jit
 
 
@@ -142,7 +142,7 @@ def test_ebp_refits_within_a_bucket_reuse_the_compiled_bootstrap(sample_df, cens
             x=x,
             area="county_id",
             pop_data=census_df,
-            indicators=FGT(line=30000.0),
+            indicators=Indicator.FGT(line=30000.0),
             transformation="none",
             n_mc=5,
             n_reps=4,

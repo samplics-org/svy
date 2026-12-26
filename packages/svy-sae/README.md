@@ -87,10 +87,10 @@ print(result.component("residual").est) # 297.7133  (R: 297.7128)
 
 ## Non-linear indicators: Molina–Rao EBP
 
-Poverty and inequality measures are not linear in the outcome, so they cannot be obtained by back-transforming a predicted mean. EBP simulates populations from the fitted model and computes the indicator on each:
+Poverty and inequality measures are not linear in the outcome, so they cannot be obtained by back-transforming a predicted mean. EBP simulates populations from the fitted model and computes the indicator on each: `Indicator` holds the indicators available: `MEAN`, `MEDIAN`, `GINI` and `QSR`, `FGT(line=...)` for the poverty measures, and `Custom(fn, label=...)` for functions of your own.
 
 ```python
-from svy_sae import FGT
+from svy_sae import Indicator
 
 result = UnitLevel(sample).ebp(
     y="CornHec",
@@ -100,7 +100,7 @@ result = UnitLevel(sample).ebp(
     transformation="log",       # "boxcox" (default), "log", or "none"
     # Foster-Greer-Thorbecke measures. The line is a number, or a function of the
     # outcomes for e.g. 0.6 x median.
-    indicators=["mean", FGT(line=100.0, alpha=0)],
+    indicators=["mean", Indicator.FGT(line=100.0, alpha=0)],
     n_mc=200,
     rng=42,
 )
