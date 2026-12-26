@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 
 from svy.core.terms import Cat, Feature, Ord
-from svy.errors import Code, ModelError, ModelWarning, UsageError
+from svy.errors import Code, ModelError, ModelWarning, UsageError, UsageWarning
 from svy.utils import seed_from_rng
 from svy_sae.kernels.bootstrap import dominant_share
 
@@ -161,6 +161,37 @@ def check_identified(X: np.ndarray, names: Sequence[str]) -> None:
                 "Drop them; a constant covariate duplicates the intercept."
             ),
         )
+
+
+def check_unit_level(areas: pl.Series, exact: bool) -> None:
+    """Refuse a census of one row per area; the EB may have one unit left in each, so it warns."""
+    n_areas = areas.n_unique()
+    if n_areas == 0 or n_areas < len(areas):
+        return
+    detail = (
+        f"pop_data has one row for each of its {n_areas} areas. ebp simulates every row as "
+        "one population unit, so area means give wrong indicators"
+    )
+    if not exact:
+        raise UsageError(
+            title="pop_data is not unit-level",
+            detail=f"{detail}, such as a Gini of 0.",
+            param="pop_data",
+            got=f"{len(areas)} rows, {n_areas} areas",
+            expected="one row per population unit",
+            hint="Pass unit-level census records, or use eblup(pop_size=) to predict the "
+            "mean from area means.",
+        )
+    warnings.warn(
+        UsageWarning(
+            title="pop_data may not be unit-level",
+            detail=f"{detail}.",
+            param="pop_data",
+            hint="Ignore this if one unit per area is out of the sample; the full census "
+            "with unit_id= avoids the question.",
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
 
 
 def warn_unconverged_refits(n_failed: int, n_reps: int, hint: str = _CONVERGENCE_HINT) -> None:

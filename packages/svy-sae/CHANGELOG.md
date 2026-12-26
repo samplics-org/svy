@@ -88,6 +88,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Fixed
 
+- **`ebp` raises when `pop_data` has one row for every area**, the area means `eblup`
+  takes with `pop_size=`. Each area was simulated as a population of one unit, so its
+  Gini was 0 and its other indicators wrong. A census where only some areas have one
+  unit still runs. `predictor="eb"` without `unit_id` warns instead, as one unit per
+  area may be all that is out of the sample.
+- **An unknown name in `indicators` raises, listing the valid ones.** `ebp` left it out
+  of the results with only a log message.
 - **`eblup` takes a category with unit-level `pop_data`.** `x=[svy.Cat("region")]` raised
   "unable to find column", or used any column of `pop_data` named like an indicator, such
   as `region_north`, whatever it held. The category is now expanded in the population as in
