@@ -97,7 +97,8 @@ def test_detach_forgets_dependents_with_warning(base_sample):
     ).imputation.impute("spend", method="regression", x="income")
     with pytest.warns(DataWarning, match="spend") as caught:
         detached = chained.imputation.detach("income")
-    assert [w.message.code for w in caught] == ["IMPUTATION_FORGOTTEN"]
+    codes = [w.message.code for w in caught if not isinstance(w.message, ExperimentalWarning)]
+    assert codes == ["IMPUTATION_FORGOTTEN"]
     assert detached.imputation.records == ()
     assert {"income_imp", "spend_imp"} <= set(detached.data.columns)
     assert not any(c.startswith(f"{SVY_OWN_PREFIX}draw_") for c in detached._data.columns)

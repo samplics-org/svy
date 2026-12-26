@@ -7,7 +7,7 @@ import pytest
 
 import svy
 
-from svy.errors import DataError, DataWarning, SvyError
+from svy.errors import DataError, DataWarning, ExperimentalWarning, SvyError
 
 
 pytestmark = pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
@@ -325,7 +325,8 @@ def test_replacing_an_auxiliary_forgets_what_was_imputed_from_it(sample, how):
             out = s.imputation.impute("sex", **twice | {"rng": 2, "on_existing": "ignore"})
         else:
             out = s.imputation.declare("sex", y_imputed=["sex_imp2", "sex_imp1"])
-    assert caught[0].message.code == "IMPUTATION_FORGOTTEN"
+    codes = [w.message.code for w in caught if not isinstance(w.message, ExperimentalWarning)]
+    assert codes[0] == "IMPUTATION_FORGOTTEN"
     assert [r.y for r in out.imputation.records] == ["sex"]
     assert [r.y for r in s.imputation.records] == ["sex", "income"]
 
