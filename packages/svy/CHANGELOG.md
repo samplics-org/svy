@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Changed
+
+- **The agent skill points to `svy-sae` for small area estimation.** `svy-skills` installs the skill of `svy-sae` too, from the release that ships one.
+
 ## [2026.3] — 2026-12-26
 
 Item nonresponse imputation and plausible values across `estimation`, `categorical` and `glm` (experimental), backed by Rust kernels and parallel batching, plus `svy.viz.set_options()` and BRR/SDR replicate-weight fixes. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.24.0; `svy-io` is unchanged (`0.10.0`).

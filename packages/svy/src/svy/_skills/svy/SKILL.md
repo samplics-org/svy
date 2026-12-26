@@ -24,6 +24,11 @@ method, e.g. [estimation.md](estimation.md).
 | `sample.imputation`                 | Impute missing values, or declare the imputations in the data; analyses then combine them    | [imputation.md](imputation.md)   |
 | `sample.sampling`, `svy.SampleSize` | Select a sample from a frame; sample size and allocation                                     | [sampling.md](sampling.md)       |
 
+Estimates for areas with too few sampled units (districts, municipalities) and
+poverty maps from a survey and a census need small area models: use the separate
+package `svy-sae` and its own `svy-sae` skill. If the skill is missing, install
+the package and run `svy-skills` again.
+
 `sample.meta` holds variable and value labels (see [wrangling.md](wrangling.md)).
 Methods that change a sample (`wrangling`, `weighting`, `imputation`,
 `sampling`) return a new `Sample`; rebind it: `sample = sample.wrangling.mutate(...)`.

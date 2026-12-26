@@ -55,6 +55,9 @@ svy = { workspace = true }
 [project.scripts]
 svy-sae = "svy_sae.__main__:main"
 
+[project.entry-points."svy.skills"]
+svy-sae = "svy_sae._skills"
+
 [project.optional-dependencies]
 spatial = [
     "polars-st>=0.11.0",

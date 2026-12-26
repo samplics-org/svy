@@ -29,6 +29,14 @@ pip install "svy-sae[spatial]"   # spatial neighbours from polygons (polars-st)
 
 Requires Python 3.12–3.15. A pure-Python wheel; it runs wherever JAX does. Supported Python and dependency versions follow [SPEC 0](https://scientific-python.org/specs/spec-0000/), and CI tests the oldest versions allowed.
 
+**Coding agents.** svy-sae ships an agent skill: guidance for coding agents such as Claude Code, matching the installed version. svy's installer finds it, together with svy's own. Run this once per project, from the project folder:
+
+```bash
+uv run svy-skills
+```
+
+Run it again after adding svy-sae to a project that already has svy's skill.
+
 ## Area level: Fay–Herriot
 
 When you have direct estimates per area and their sampling variances:

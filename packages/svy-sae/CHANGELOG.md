@@ -16,6 +16,11 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Added
 
+- **svy-sae ships an agent skill.** It guides coding agents, matching the installed
+  version: how to choose between the area-level and unit-level models, prepare the
+  direct estimates and their variances, get the estimates out and check a fit, with
+  the names agents often get wrong. `svy-skills`, svy's command, installs it next to
+  svy's own; run it again in projects where svy's skill is already installed.
 - **`predictor=` and `unit_id=` on `eblup`, as on `ebp`.** `predictor="eb"` keeps
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default

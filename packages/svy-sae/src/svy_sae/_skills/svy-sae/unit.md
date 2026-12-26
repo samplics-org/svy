@@ -1,0 +1,150 @@
+# `UnitLevel`: EBLUP and EBP
+
+If you have not read [SKILL.md](SKILL.md), read it first: it helps choose the
+model, shows how to get the estimates out and states the rules.
+
+The examples assume three polars DataFrames: `survey`, one row per sampled
+household with `hh_id`, `district`, `region`, `weight`, `income`, `urban`,
+`hhsize` and `educ`; `census`, one row per household of the country with the
+same columns except `weight` and `income`; and `districts`, one row per district
+with the census means of the covariates and `n_hh`, its number of households.
+Replace them with the user's own names.
+
+Both methods fit a linear model with one random effect per area. The covariates
+must have the same name, definition and coding in the survey and the census.
+
+```python
+import numpy as np
+import polars as pl
+import svy
+
+from svy_sae import Indicator, UnitLevel
+
+model = UnitLevel(survey)  # for a svy Sample, its .data
+```
+
+## `eblup`: area means
+
+```python
+means = model.eblup(
+    y="income",
+    x=["urban", "hhsize", "educ"],
+    area="district",
+    pop_data=districts,
+    pop_size="n_hh",
+)
+means.to_polars("predictions")
+
+from_census = model.eblup(
+    y="income", x=["urban", svy.Cat("region")], area="district", pop_data=census
+)
+```
+
+- `pop_data` is one row per area with the population means of the covariates and
+  `pop_size=` naming its size, or one row per population unit without
+  `pop_size`. The two give the same estimates.
+- With area means, a category enters as the share of each level, in columns named
+  like `region_South`.
+- `mse=` is `"analytical"` (default), `"bootstrap"` or `"double_bootstrap"`; the
+  last corrects part of the bootstrap's bias when there are few areas.
+- The outcome is not transformed. For a skewed one such as income, check the
+  findings; `ebp` with the mean as the indicator is the alternative.
+
+## `ebp`: poverty, inequality and other indicators
+
+`ebp` fits the model on a transformed scale, simulates the outcome of every
+census unit `n_mc` times and averages each indicator over the simulations.
+
+```python
+poverty = model.ebp(
+    y="income",
+    x=["urban", "hhsize", "educ"],
+    area="district",
+    pop_data=census,
+    transformation="log",
+    indicators=[Indicator.POVERTY_HEADCOUNT, Indicator.POVERTY_GAP, Indicator.MEAN],
+    threshold=400,  # the poverty line, in the units of y
+    n_reps=100,
+    rng=1,
+    progress_bar=False,
+)
+headcount = poverty.to_polars("predictions").filter(
+    pl.col("indicator") == str(Indicator.POVERTY_HEADCOUNT)
+)
+```
+
+- `pop_data` must have one row per census unit. One row per area runs without an
+  error and gives wrong results, such as a Gini of 0.
+- `threshold` is required, also when no indicator uses it. A function of the
+  sampled outcomes gives a relative line: `lambda y: 0.6 * np.median(y)`. It is
+  unweighted; compute a weighted line with svy and pass the number.
+- Indicators: `MEAN`, `MEDIAN`, `POVERTY_HEADCOUNT`, `POVERTY_GAP`,
+  `POVERTY_SEVERITY`, `GINI`, `QSR`. Use the `Indicator` members: a misspelled
+  string is skipped with only a log message. Without `indicators=`, `ebp` returns
+  the headcount and the gap.
+- `transformation` is `"boxcox"` (default, lambda estimated from the data),
+  `"log"` or `"none"`. For the mean and other unbounded indicators prefer
+  `"log"`: under Box-Cox their MSE can be unstable. Zero or negative outcomes
+  raise; `transform_shift=` adds a constant first.
+- The MSE is a bootstrap, and takes most of the time. Use `n_reps=0` while
+  developing (the MSE is then null) and 100 or more for results. With
+  `mse="double_bootstrap"` use about 1000.
+- Averages of indicators across areas need the areas' population sizes as
+  weights, and their MSE is not the average of the MSEs.
+
+A custom indicator is a function written with `jax.numpy` that returns one value
+per area; its name labels the rows:
+
+```python
+def share_above_double(y, mask, n, threshold):
+    # y: one row per area, padded to the largest; mask is 1 for real units.
+    return ((y > 2 * threshold) * mask).sum(axis=1) / n
+
+
+model.ebp(
+    y="income",
+    x=["urban", "hhsize", "educ"],
+    area="district",
+    pop_data=census,
+    transformation="log",
+    indicators=[share_above_double],
+    threshold=lambda y: 0.6 * np.median(y),
+    n_reps=0,
+    rng=1,
+)
+```
+
+## Arguments of both
+
+```python
+weighted = model.eblup(
+    y="income",
+    x=["urban", "hhsize", "educ"],
+    area="district",
+    pop_data=census,
+    weights="weight",
+)
+kept = model.eblup(
+    y="income",
+    x=["urban", "hhsize", "educ"],
+    area="district",
+    pop_data=census,
+    predictor="eb",
+    unit_id="hh_id",
+)
+```
+
+- `weights=` protects against a sample whose selection depends on the outcome
+  beyond the covariates. With `ebp` it needs `transformation="log"` or `"none"`.
+  Compare with the unweighted fit and report large differences.
+- `predictor="ceb"` (default) predicts every census unit, so the sampled units
+  need not be identified in the census. `"eb"` keeps the observed outcomes of
+  the sampled units: pass `unit_id=`, a column that identifies units in both
+  frames. Without it, unit-level `pop_data` must hold only units outside the
+  sample.
+- `drop_nulls=True` drops rows with nulls; otherwise they raise.
+- Areas of `pop_data` without sampled units are predicted from the covariates
+  (`in_sample = False`). A sampled area missing from `pop_data` is not predicted
+  under `"ceb"`.
+- The first call compiles the model and takes a few seconds more. To compile
+  ahead of time, call `svy_sae.warmup()`.
