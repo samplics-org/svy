@@ -11,7 +11,7 @@ import pytest
 from scipy.stats import chi2
 
 from svy.errors import ModelWarning
-from svy_sae import Poverty, UnitLevel, compare
+from svy_sae import FGT, UnitLevel, compare
 from svy_sae.kernels.unit import bootstrap
 
 
@@ -106,7 +106,7 @@ def test_the_bootstrap_refits_with_the_method_of_the_fit(monkeypatch, predictor,
     df = df.with_columns(y=pl.col("y") + pl.Series(rng.normal(size=40)))
     options = dict(mse="bootstrap", method=method, n_reps=2)
     if predictor == "ebp":
-        options |= dict(transformation="none", indicators=Poverty(9.0), n_mc=2)
+        options |= dict(transformation="none", indicators=FGT(9.0), n_mc=2)
     with pytest.raises(Seen) as seen:
         getattr(UnitLevel(df), predictor)("y", x="x", area="area", pop_data=df, **options)
     assert seen.value.args == (method.upper(),)

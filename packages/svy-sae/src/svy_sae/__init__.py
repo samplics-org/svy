@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from .smoothing import smooth_variance
     from .specs import (
         AR1,
+        FGT,
         SAR,
         ArcsinTransform,
         Benchmark,
@@ -61,7 +62,6 @@ if TYPE_CHECKING:
         Indicator,
         LogitTransform,
         LogTransform,
-        Poverty,
     )
     from .unit import UnitLevel
     from .warmup import warmup
@@ -78,7 +78,7 @@ _LAZY_NAMES = {
     "ArcsinTransform": ".specs",
     "LogitTransform": ".specs",
     "Indicator": ".specs",
-    "Poverty": ".specs",
+    "FGT": ".specs",
     "Independent": ".specs",
     "AR1": ".specs",
     "Dynamic": ".specs",
@@ -126,7 +126,7 @@ __all__ = [
     "ArcsinTransform",
     "LogitTransform",
     "Indicator",
-    "Poverty",
+    "FGT",
     "Independent",
     "AR1",
     "Dynamic",

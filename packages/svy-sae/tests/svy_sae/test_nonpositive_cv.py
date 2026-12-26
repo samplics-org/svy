@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import AreaLevel, Poverty, UnitLevel, compare
+from svy_sae import FGT, AreaLevel, UnitLevel, compare
 from svy_sae.specs import ArcsinTransform
 
 
@@ -45,7 +45,7 @@ def ebp():
         pop_data=pop,
         transformation="none",
         # Nobody is poor in the richest areas.
-        indicators=["mean", Poverty(line=-3.0, measures="headcount")],
+        indicators=["mean", FGT(line=-3.0, measures="headcount")],
         n_mc=10,
         n_reps=10,
         rng=1,

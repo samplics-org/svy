@@ -52,7 +52,7 @@ from svy_sae.results import (
     SAEStats,
     VarianceComponent,
 )
-from svy_sae.specs import Indicator, Poverty
+from svy_sae.specs import FGT, Indicator
 from svy_sae.unit._diagnostics import unit_diagnostics
 
 
@@ -66,7 +66,7 @@ _LABEL = "_svy_sae_area_label"
 _ROW = "_svy_sae_row"
 _WEIGHT = "_svy_sae_weight"
 
-_IndicatorLike = str | Indicator | Poverty | Callable
+_IndicatorLike = str | Indicator | FGT | Callable
 
 
 def _standardize_area_col(lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
@@ -810,7 +810,7 @@ class UnitLevel:
             the likelihoods of models with different covariates are comparable, for
             Box-Cox at the same `boxcox_param`.
         indicators
-            One or several of: `Poverty`, for poverty measures at a given line; "mean",
+            One or several of: `FGT`, for poverty measures at a given line; "mean",
             "median", "gini" or "qsr", or their `Indicator` members; and functions. A
             function receives the simulated outcomes of all areas, padded to the
             largest one, a mask that is 1 for real units and the number of units per
@@ -1414,13 +1414,13 @@ class UnitLevel:
 
 def _resolve_indicators(
     indicators: _IndicatorLike | Sequence[_IndicatorLike],
-) -> tuple[list[str], tuple[Callable, ...], list[Poverty | None]]:
-    """Result name, function and `Poverty` (None for the others) of each indicator."""
+) -> tuple[list[str], tuple[Callable, ...], list[FGT | None]]:
+    """Result name, function and `FGT` (None for the others) of each indicator."""
     given = list(indicators) if isinstance(indicators, (list, tuple)) else [indicators]
-    resolved: list[tuple[str, Callable, Poverty | None]] = []
+    resolved: list[tuple[str, Callable, FGT | None]] = []
     unknown = []
     for ind in given:
-        if isinstance(ind, Poverty):
+        if isinstance(ind, FGT):
             suffix = f" ({ind.label})" if ind.label else ""
             for measure in ind.measures:
                 name = options.INDICATOR[measure]
@@ -1436,7 +1436,7 @@ def _resolve_indicators(
                 detail=f"{str(ind)!r} depends on the poverty line.",
                 param="indicators",
                 got=str(ind),
-                hint=f'Pass Poverty(line=..., measures="{options.POVERTY_MEASURE[key]}").',
+                hint=f'Pass FGT(line=..., measures="{options.POVERTY_MEASURE[key]}").',
             )
         name = options.INDICATOR.get(key, str(ind))
         if name in INDICATOR_REGISTRY:
@@ -1455,7 +1455,7 @@ def _resolve_indicators(
             param="indicators",
             got=unknown,
             expected=list(INDICATOR_REGISTRY),
-            hint="Use the members of svy_sae.Indicator, Poverty(line=...) for the poverty ones, "
+            hint="Use the members of svy_sae.Indicator, FGT(line=...) for the poverty ones, "
             "or a function of your own.",
         )
 
@@ -1467,7 +1467,7 @@ def _resolve_indicators(
             detail=f"Repeated: {', '.join(repeated)}.",
             param="indicators",
             got=list(names),
-            hint="Give each Poverty with the same measures its own label=.",
+            hint="Give each FGT with the same measures its own label=.",
         )
     return list(names), fns, list(poverty)
 

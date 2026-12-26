@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import UsageError
-from svy_sae import AreaLevel, Poverty, UnitLevel
+from svy_sae import FGT, AreaLevel, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -59,7 +59,7 @@ def fits(smp, pop, ref):
             x=X,
             area="county_id",
             pop_data=pop,
-            indicators=Poverty(line=30000.0),
+            indicators=FGT(line=30000.0),
             transformation="boxcox",
             boxcox_param=lam,
             n_mc=5,

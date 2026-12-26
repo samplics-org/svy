@@ -94,7 +94,7 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 ### Changed
 
 - **BREAKING: the poverty line of `ebp` belongs to its indicators.** `threshold=` is
-  gone: pass `indicators=Poverty(line=1500, measures=["headcount", "gap", "severity"])`.
+  gone: pass `indicators=FGT(line=1500, measures=["headcount", "gap", "severity"])`.
   A fit can use several lines, told apart by `label=`, and indicators that need no
   line, such as the mean or the Gini, no longer ask for one. The line is still a number
   or a function of the sampled outcomes. Results keep the names of the indicators, and

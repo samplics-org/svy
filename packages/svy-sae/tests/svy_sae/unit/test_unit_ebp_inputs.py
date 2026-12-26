@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import SvyWarning, UsageError, UsageWarning
-from svy_sae import Indicator, Poverty, UnitLevel
+from svy_sae import FGT, Indicator, UnitLevel
 
 
 INDICATORS = [
@@ -130,6 +130,6 @@ def test_listed_names_and_aliases_are_accepted(sample, census, spelling):
     want |= {"poverty-gap": "Poverty Gap"}
     name = want.get(spelling, spelling)
     got = _ebp(
-        sample, census, indicators=Poverty(9.0, spelling) if "Poverty" in name else spelling
+        sample, census, indicators=FGT(9.0, spelling) if "Poverty" in name else spelling
     )
     assert got["indicator"].unique().to_list() == [name]
