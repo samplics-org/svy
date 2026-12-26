@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 
 from svy.core.terms import Cat, Feature
-from svy.errors import ModelError, ModelWarning, UsageError
+from svy.errors import Code, ModelError, ModelWarning, UsageError
 from svy.utils import seed_from_rng
 from svy_sae.kernels.bootstrap import dominant_share
 
@@ -46,7 +46,9 @@ def resolve_model_features(
                     continue
 
                 ref_val = feat.ref
-                if ref_val is not None and ref_val in levels:
+                if ref_val is not None:
+                    if ref_val not in levels:
+                        raise _reference_not_found(feat, levels)
                     levels = [ref_val] + [v for v in levels if v != ref_val]
 
                 for level in levels[1:]:
@@ -62,6 +64,22 @@ def resolve_model_features(
             feature_exprs.append(pl.col(str(feat)))
 
     return feature_exprs, feature_names
+
+
+def _reference_not_found(term: Cat, levels: list) -> ModelError:
+    more = f" and {len(levels) - 5} more" if len(levels) > 5 else ""
+    return ModelError.ValueError(
+        title="Reference level not found",
+        detail=(
+            f"{term!r}: the reference level is not among the observed levels "
+            f"{levels[:5]}{more}. Every coefficient of {term.name!r} is relative to it."
+        ),
+        code=Code.CAT_REF_NOT_FOUND,
+        param=term.name,
+        got=term.ref,
+        expected=levels,
+        hint="Check the level's value and dtype (e.g. 1 vs '1').",
+    )
 
 
 def population_features(

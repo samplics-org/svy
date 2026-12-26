@@ -94,6 +94,11 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   the sample. Area means still give it as the shares of its levels, in columns so named.
 - **`eblup` and `ebp` raise when `pop_data` has a category that no sampled unit has.** `ebp`
   silently predicted it as the reference category; `fh` already raised.
+- **A reference level that is not in the data raises.** `svy.Cat("region", ref="nroth")`
+  silently used the first level instead, so every coefficient of `region` was relative to
+  another category than the one asked for. `fh`, `stepwise`, `influence`, `eblup` and `ebp`
+  now raise as `svy`'s regressions do, naming the levels observed. Predictions were not
+  affected.
 - **`ebp(n_reps=0)` reports its MSE, CV and interval as missing.** With the bootstrap
   skipped, every area and indicator had an MSE and CV of 0 and an interval equal to the
   estimate, as if it had no error. `mse`, `cv`, `lci` and `uci` are now `None` in
