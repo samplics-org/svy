@@ -241,6 +241,7 @@ def test_missing_replicate_weight_raises_for_an_imputed_variable(data):
 
 
 @pytest.mark.parametrize("create", ["create_jk_wgts", "create_bs_wgts", "create_sdr_wgts"])
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 def test_svy_replicates_miss_only_where_the_main_weight_does(data, create):
     s = Sample(_set(data, "wgt", None), Design(stratum="stratum", psu="psu", wgt="wgt"))
     s = getattr(s.weighting, create)()

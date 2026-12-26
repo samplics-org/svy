@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`create_sdr_wgts()` warns when a PSU holds more than one row.** SDR compares neighboring rows and does not use the PSUs, so on a clustered sample its standard errors are usually too small. The warning is `PSU_IGNORED_IN_REPLICATES`; the weights are unchanged.
+
 ### Changed
 
 - **The agent skill points to `svy-sae` for small area estimation.** `svy-skills` installs the skill of `svy-sae` too, from the release that ships one.

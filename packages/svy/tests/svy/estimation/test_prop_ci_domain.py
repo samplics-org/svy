@@ -336,6 +336,7 @@ REP_N_D = {"jackknife": 40, "bootstrap": 40, "sdr": 40, "brr": 20}
 
 
 @pytest.mark.parametrize("kind", list(REP_N_D))
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 class TestReplication:
     @pytest.mark.parametrize(
         "kwargs, by_level, n_d_scale",

@@ -246,6 +246,7 @@ def test_with_replacement(strat):
     ],
     ids=["jackknife", "bootstrap", "sdr"],
 )
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 def test_replicates_svy_created(base, make):
     _assert_rebuilds(make(base), y="api00", by="sch.wide", cat="stype")
 

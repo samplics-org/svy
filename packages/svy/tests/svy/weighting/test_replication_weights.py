@@ -502,6 +502,7 @@ class TestBootstrapAdjustment:
             assert f"nr_wgt{i}" in sample.data.columns
 
 
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 class TestSDRWeights:
     def test_sdr_basic(self, simple_stratified_sample):
         sample = simple_stratified_sample.weighting.create_sdr_wgts(n_reps=4)
@@ -918,6 +919,7 @@ class TestCustomRepPrefix:
         for col in sample.design.rep_wgts.columns:
             assert col.startswith("jk_rep")
 
+    @pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
     def test_sdr_custom_prefix(self, simple_stratified_sample):
         sample = simple_stratified_sample.weighting.create_sdr_wgts(
             n_reps=4,
