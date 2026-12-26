@@ -53,7 +53,6 @@ def _fit(kind, dtype):
     return UnitLevel(sample).ebp(
         **MODEL,
         pop_data=pop,
-        threshold=20.0,
         indicators=["mean"],
         transformation="none",
         n_mc=10,

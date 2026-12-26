@@ -18,6 +18,7 @@ from svy_sae import (
     Indicator,
     LogTransform,
     PairsProx,
+    Poverty,
     SAEResults,
     UnitLevel,
     compare,
@@ -237,7 +238,7 @@ def test_ebp_has_a_row_per_indicator():
     pop = pl.read_csv(DATA_DIR / "sae_census_20251230.csv")
     fit = UnitLevel(smp).ebp(
         y="income", x=["age", "education"], area="county_id", pop_data=pop,
-        indicators=[Indicator.MEAN, Indicator.POVERTY_HEADCOUNT], threshold=30000.0,
+        indicators=[Indicator.MEAN, Poverty(line=30000.0, measures="headcount")],
         n_mc=5, n_reps=0,
     )  # fmt: skip
     table = compare(fit, fit.refit(transformation="log"), labels=["boxcox", "log"])

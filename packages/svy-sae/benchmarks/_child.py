@@ -113,17 +113,17 @@ def case_ebp(scale: int, reps: int) -> float:
     """
     import polars as pl
 
-    from svy_sae import UnitLevel
+    from svy_sae import Poverty, UnitLevel
 
     survey_pq, _ = _fixtures.prepare()
     smp = pl.read_parquet(survey_pq)
     cen = pl.read_parquet(_fixtures.census_slice(scale))
-    threshold = 0.6 * smp[_fixtures.OUTCOME].median()
+    line = 0.6 * smp[_fixtures.OUTCOME].median()
 
     t0 = time.perf_counter()
     UnitLevel(smp).ebp(
         y=_fixtures.OUTCOME, x=_fixtures.COVARIATES, area="geo2", pop_data=cen,
-        transformation="boxcox", threshold=threshold, n_mc=reps, n_reps=0,
+        transformation="boxcox", indicators=Poverty(line=line), n_mc=reps, n_reps=0,
         rng=42, max_iter=200, tol=1e-4,
     )
     return time.perf_counter() - t0

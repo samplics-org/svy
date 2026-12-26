@@ -10,7 +10,7 @@ from scipy.optimize import minimize, minimize_scalar
 from scipy.stats import chi2
 
 from svy.errors import ModelWarning, UsageError
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 from svy_sae.kernels.bootstrap import BootstrapResult, _run_batch
 from svy_sae.kernels.unit import bootstrap
 from svy_sae.kernels.unit.ebp import calc_poverty_gap
@@ -203,8 +203,7 @@ def test_ebp_matches_both_levels_written_out(transformation, lmbda, options, mon
             sigma_e,
             lmbda,
             0.0,
-            5.0,
-            [("gap", calc_poverty_gap)],
+            [("gap", calc_poverty_gap, 5.0)],
             progress_bar=False,
             transformation=transformation,
             **options,
@@ -248,8 +247,8 @@ def _eblup(icc=0.4, mse="double_bootstrap", **kwargs):
 
 def _ebp(icc=0.4, mse="double_bootstrap", **kwargs):
     data = _data(icc)
-    options = dict(threshold=15.0, transformation="log", n_mc=10, n_reps=12, rng=1)
-    options |= dict(indicators=["headcount", "gap"], progress_bar=False) | kwargs
+    options = dict(indicators=Poverty(line=15.0), transformation="log", n_mc=10, n_reps=12, rng=1)
+    options |= dict(progress_bar=False) | kwargs
     census = data.drop("y")
     return UnitLevel(data).ebp(y="y", x="x", area="area", pop_data=census, mse=mse, **options)
 
@@ -388,7 +387,7 @@ def test_the_second_level_reuses_the_memory_of_the_first(monkeypatch, sizes):
             x="x",
             area="area",
             pop_data=census,
-            threshold=15.0,
+            indicators=Poverty(line=15.0),
             transformation="log",
             n_mc=200,
             rng=1,

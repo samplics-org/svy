@@ -4,7 +4,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelError
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -21,7 +21,7 @@ def frames():
 
 @pytest.mark.parametrize(
     "predictor, kw",
-    [("eblup", {}), ("ebp", dict(threshold=30000.0, n_mc=10, n_reps=0))],
+    [("eblup", {}), ("ebp", dict(indicators=Poverty(line=30000.0), n_mc=10, n_reps=0))],
 )
 def test_non_convergence_names_the_predictor_that_failed(frames, predictor, kw):
     sample, census = frames

@@ -118,3 +118,10 @@ INDICATOR: dict[str, str] = {
     "qsr": "Quintile Share Ratio",
     "quintile_share_ratio": "Quintile Share Ratio",
 }
+
+#: Measures of `Poverty`, with the same spellings.
+POVERTY_MEASURE: dict[str, str] = {
+    key: name.removeprefix("Poverty ").lower()
+    for key, name in INDICATOR.items()
+    if name.startswith("Poverty ")
+}

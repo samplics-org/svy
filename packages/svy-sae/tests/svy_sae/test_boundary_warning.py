@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelWarning
-from svy_sae import SAR, AreaLevel, LogTransform, PairsProx, UnitLevel
+from svy_sae import SAR, AreaLevel, LogTransform, PairsProx, Poverty, UnitLevel
 
 
 M, SIDE = 25, 5
@@ -60,7 +60,7 @@ def _ebp(sd_area, **kw):
         area="area",
         pop_data=pop,
         transformation="none",
-        threshold=24.0,
+        indicators=Poverty(line=24.0),
         **kw,
     )
 

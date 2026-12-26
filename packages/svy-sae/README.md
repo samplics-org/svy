@@ -90,7 +90,7 @@ print(result.component("residual").est) # 297.7133  (R: 297.7128)
 Poverty and inequality measures are not linear in the outcome, so they cannot be obtained by back-transforming a predicted mean. EBP simulates populations from the fitted model and computes the indicator on each:
 
 ```python
-from svy_sae import Indicator
+from svy_sae import Poverty
 
 result = UnitLevel(sample).ebp(
     y="CornHec",
@@ -98,8 +98,8 @@ result = UnitLevel(sample).ebp(
     area="County",
     pop_data=census,
     transformation="log",       # "boxcox" (default), "log", or "none"
-    indicators=[Indicator.MEAN, Indicator.POVERTY_HEADCOUNT],
-    threshold=100.0,            # absolute; pass a callable for e.g. 0.6 x median
+    # The line is a number, or a function of the outcomes for e.g. 0.6 x median.
+    indicators=["mean", Poverty(line=100.0, measures="headcount")],
     n_mc=200,
     rng=42,
 )

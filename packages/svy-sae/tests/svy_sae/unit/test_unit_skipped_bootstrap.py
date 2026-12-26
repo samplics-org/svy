@@ -3,7 +3,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import SAEResults, UnitLevel, compare
+from svy_sae import Poverty, SAEResults, UnitLevel, compare
 from svy_sae.results import enc_hook
 
 
@@ -30,8 +30,8 @@ def fit(frames):
         **MODEL,
         pop_data=pop,
         transformation="none",
-        indicators=["mean", "headcount"],
-        threshold=-1e6,  # nobody is poor: every headcount is exactly 0
+        # Nobody is poor: every headcount is exactly 0.
+        indicators=["mean", Poverty(line=-1e6, measures="headcount")],
         n_mc=10,
         n_reps=0,
         rng=1,

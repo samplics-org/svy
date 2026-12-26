@@ -121,6 +121,7 @@ Never copy numbers from the printed summary. All frames are polars.
 | `vardir=`, `se=`, `domain=`, `formula=` | `variance=`, `area=`, `y=` with `x=[...]` |
 | `variance="se"` | a column with the squared SE; no error tells them apart |
 | `B=`, `L=`, `seed=` | `n_reps=`, `n_mc=`, `rng=` |
+| `threshold=` in `ebp` | `indicators=Poverty(line=...)` |
 | `result.predictions`, `result.to_polars()` for the estimates | `result.to_polars("predictions")` |
 
 These files match the installed svy-sae. Where memory disagrees, trust them,

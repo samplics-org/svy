@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 from svy_sae.kernels.bootstrap import _run_batch
 from svy_sae.kernels.unit import bootstrap
 from svy_sae.kernels.unit.ebp import (
@@ -28,7 +28,7 @@ def _ebp(sizes, n_sampled=5, n_covariates=1, **kwargs):
     x = [f"x{k}" for k in range(n_covariates)]
     census = pl.DataFrame({"id": np.arange(n), "area": area}).hstack(pl.DataFrame(X, schema=x))
     sample = census.with_columns(y=pl.Series(y)).filter(position < n_sampled)
-    options = dict(threshold=15.0, transformation="log", indicators=["headcount", "gap"], rng=1)
+    options = dict(indicators=Poverty(line=15.0), transformation="log", rng=1)
     return UnitLevel(sample).ebp(y="y", x=x, area="area", pop_data=census, **(options | kwargs))
 
 
@@ -98,7 +98,7 @@ def test_simulated_indicators_do_not_depend_on_the_memory_budget(n_mc, draws_hel
             0.8,
             0.0,
             0.0,
-            1.0,
+            (1.0, 1.0, None),
             indicator_fns=(calc_headcount, calc_poverty_gap, INDICATOR_REGISTRY["Median"]),
             transformation="log",
             **budget,

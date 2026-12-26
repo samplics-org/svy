@@ -18,7 +18,7 @@ import numpy as np
 import polars as pl
 import svy
 
-from svy_sae import Indicator, UnitLevel
+from svy_sae import Indicator, Poverty, UnitLevel
 
 model = UnitLevel(survey)  # for a svy Sample, its .data
 ```
@@ -62,8 +62,8 @@ poverty = model.ebp(
     area="district",
     pop_data=census,
     transformation="log",
-    indicators=[Indicator.POVERTY_HEADCOUNT, Indicator.POVERTY_GAP, Indicator.MEAN],
-    threshold=400,  # the poverty line, in the units of y
+    # line is the poverty line, in the units of y.
+    indicators=[Poverty(line=400, measures=["headcount", "gap"]), Indicator.MEAN],
     n_reps=100,
     rng=1,
     progress_bar=False,
@@ -73,15 +73,17 @@ headcount = poverty.to_polars("predictions").filter(
 )
 ```
 
-- `pop_data` must have one row per census unit. One row per area runs without an
-  error and gives wrong results, such as a Gini of 0.
-- `threshold` is required, also when no indicator uses it. A function of the
-  sampled outcomes gives a relative line: `lambda y: 0.6 * np.median(y)`. It is
-  unweighted; compute a weighted line with svy and pass the number.
-- Indicators: `MEAN`, `MEDIAN`, `POVERTY_HEADCOUNT`, `POVERTY_GAP`,
-  `POVERTY_SEVERITY`, `GINI`, `QSR`. Use the `Indicator` members: a misspelled
-  string is skipped with only a log message. Without `indicators=`, `ebp` returns
-  the headcount and the gap.
+- `pop_data` must have one row per census unit, because the indicators describe
+  the distribution within each area. One row for every area raises an error, or a
+  warning with `predictor="eb"`. With area means only, use `eblup` with `pop_size=`.
+- `Poverty` gives the `"headcount"`, the `"gap"` and the `"severity"` at one line.
+  For several lines pass one `Poverty` per line, each with a `label=`, which is
+  added to the name in the results: `"Poverty Headcount (extreme)"`.
+- `line` can be a function of the sampled outcomes, for a relative line:
+  `lambda y: 0.6 * np.median(y)`. It is unweighted; compute a weighted line with
+  svy and pass the number. The MSE takes the line as known either way.
+- The other indicators are `Indicator.MEAN`, `MEDIAN`, `GINI` and `QSR`. The
+  `Indicator.POVERTY_*` members only name rows of the results.
 - `transformation` is `"boxcox"` (default, lambda estimated from the data),
   `"log"` or `"none"`. For the mean and other unbounded indicators prefer
   `"log"`: under Box-Cox their MSE can be unstable. Zero or negative outcomes
@@ -96,9 +98,9 @@ A custom indicator is a function written with `jax.numpy` that returns one value
 per area; its name labels the rows:
 
 ```python
-def share_above_double(y, mask, n, threshold):
+def share_above_1000(y, mask, n):
     # y: one row per area, padded to the largest; mask is 1 for real units.
-    return ((y > 2 * threshold) * mask).sum(axis=1) / n
+    return ((y > 1000) * mask).sum(axis=1) / n
 
 
 model.ebp(
@@ -107,8 +109,7 @@ model.ebp(
     area="district",
     pop_data=census,
     transformation="log",
-    indicators=[share_above_double],
-    threshold=lambda y: 0.6 * np.median(y),
+    indicators=[share_above_1000],
     n_reps=0,
     rng=1,
 )

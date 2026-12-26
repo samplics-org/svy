@@ -9,7 +9,7 @@ import jax.numpy as jnp
 from svy_sae.kernels.unit.boxcox import inverse_transform
 
 
-def calc_mean(y, mask, N_i, threshold=None):
+def calc_mean(y, mask, N_i):
     """Mean over each area's units."""
     return jnp.sum(y * mask, axis=1) / jnp.maximum(N_i, 1.0)
 
@@ -21,27 +21,27 @@ def _median_sorted(y_sorted, N_i):
     return jnp.where(N_i > 0, 0.5 * (lo + hi), 0.0)
 
 
-def calc_median(y, mask, N_i, threshold=None):
+def calc_median(y, mask, N_i):
     """Median of the valid units; even counts average the two middle values."""
     y_safe = jnp.where(mask > 0, y, jnp.inf)
     return _median_sorted(jnp.sort(y_safe, axis=1), N_i)
 
 
-def calc_headcount(y, mask, N_i, threshold):
+def calc_headcount(y, mask, N_i, line):
     """Poverty Headcount (FGT0)."""
-    is_poor = (y < threshold) * mask
+    is_poor = (y < line) * mask
     return jnp.sum(is_poor, axis=1) / jnp.maximum(N_i, 1.0)
 
 
-def calc_poverty_gap(y, mask, N_i, threshold):
+def calc_poverty_gap(y, mask, N_i, line):
     """Poverty Gap (FGT1)."""
-    gap = jnp.clip(1.0 - y / threshold, 0.0, None) * mask
+    gap = jnp.clip(1.0 - y / line, 0.0, None) * mask
     return jnp.sum(gap, axis=1) / jnp.maximum(N_i, 1.0)
 
 
-def calc_poverty_severity(y, mask, N_i, threshold):
+def calc_poverty_severity(y, mask, N_i, line):
     """Poverty Severity (FGT2)."""
-    gap = jnp.clip(1.0 - y / threshold, 0.0, None)
+    gap = jnp.clip(1.0 - y / line, 0.0, None)
     gap_sq = gap * gap * mask
     return jnp.sum(gap_sq, axis=1) / jnp.maximum(N_i, 1.0)
 
@@ -58,7 +58,7 @@ def _gini_sorted(y_sorted, N_i):
     return jnp.where(denominator > 1e-10, 2.0 * weighted_sum / denominator - (N_i + 1.0) / N_i, 0.0)
 
 
-def calc_gini(y, mask, N_i, threshold=None):
+def calc_gini(y, mask, N_i):
     """Gini coefficient of each area's units."""
     y_safe = jnp.where(mask > 0, y, jnp.inf)
     return _gini_sorted(jnp.sort(y_safe, axis=1), N_i)
@@ -82,7 +82,7 @@ def _qsr_sorted(y_sorted, N_i):
     return jnp.where((mean_bot > 1e-6) & (n_top > 0), mean_top / mean_bot, 0.0)
 
 
-def calc_qsr(y, mask, N_i, threshold=None):
+def calc_qsr(y, mask, N_i):
     """Quintile share ratio (S80/S20) of each area's units."""
     y_safe = jnp.where(mask > 0, y, jnp.inf)
     return _qsr_sorted(jnp.sort(y_safe, axis=1), N_i)
@@ -95,16 +95,21 @@ _SORTED_INDICATORS = {
 }
 
 
-def eval_indicators(y, mask, N_i, threshold, indicator_fns):
-    """Evaluate all indicators, sorting `y` at most once when rank indicators are present."""
+def eval_indicators(y, mask, N_i, lines, indicator_fns):
+    """Evaluate all indicators, sorting `y` at most once when rank indicators are present.
+
+    `lines` has one entry per indicator: its poverty line, or None if it takes none.
+    """
     y_sorted = None
     if any(fn in _SORTED_INDICATORS for fn in indicator_fns):
         y_sorted = jnp.sort(jnp.where(mask > 0, y, jnp.inf), axis=1)
     return tuple(
         _SORTED_INDICATORS[fn](y_sorted, N_i)
         if fn in _SORTED_INDICATORS
-        else fn(y, mask, N_i, threshold)
-        for fn in indicator_fns
+        else fn(y, mask, N_i)
+        if line is None
+        else fn(y, mask, N_i, line)
+        for fn, line in zip(indicator_fns, lines, strict=True)
     )
 
 
@@ -174,7 +179,7 @@ def simulate_ebp_padded(
     sigma_e: float,
     lmbda: float,
     shift: float,
-    threshold: float,
+    lines: tuple[float | None, ...],  # traced, so a new line does not recompile
     indicator_fns: Sequence[Callable],
     transformation: str = "boxcox",
     area_idx=None,
@@ -201,7 +206,7 @@ def simulate_ebp_padded(
     sigma_e = jnp.asarray(sigma_e, f32)
     lmbda = jnp.asarray(lmbda, f32)
     shift = jnp.asarray(shift, f32)
-    threshold = jnp.asarray(threshold, f32)
+    lines = tuple(None if line is None else jnp.asarray(line, f32) for line in lines)
     if obs_mask is not None:
         y_obs = y_obs.astype(f32)
         obs_mask = obs_mask.astype(f32)
@@ -238,7 +243,7 @@ def simulate_ebp_padded(
             # Sampled units keep their draws but discard them, so every other unit
             # draws the same numbers as when the whole census is simulated.
             y_sim = jnp.where(obs_mask > 0, y_obs, y_sim)
-        return eval_indicators(y_sim, mask_pop, N_i, threshold, indicator_fns)
+        return eval_indicators(y_sim, mask_pop, N_i, lines, indicator_fns)
 
     batch = _mc_batch_size(n_areas, max_N, n_mc, bytes_budget)
     if batch >= n_mc:

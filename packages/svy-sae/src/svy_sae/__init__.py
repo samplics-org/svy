@@ -61,6 +61,7 @@ if TYPE_CHECKING:
         Indicator,
         LogitTransform,
         LogTransform,
+        Poverty,
     )
     from .unit import UnitLevel
     from .warmup import warmup
@@ -77,6 +78,7 @@ _LAZY_NAMES = {
     "ArcsinTransform": ".specs",
     "LogitTransform": ".specs",
     "Indicator": ".specs",
+    "Poverty": ".specs",
     "Independent": ".specs",
     "AR1": ".specs",
     "Dynamic": ".specs",
@@ -124,6 +126,7 @@ __all__ = [
     "ArcsinTransform",
     "LogitTransform",
     "Indicator",
+    "Poverty",
     "Independent",
     "AR1",
     "Dynamic",

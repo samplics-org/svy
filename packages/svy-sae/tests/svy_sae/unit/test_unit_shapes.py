@@ -4,7 +4,7 @@ import pytest
 
 from scipy.optimize import minimize
 
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 from svy_sae.kernels.unit.lmm import _fit_jit
 
 
@@ -100,8 +100,7 @@ def _ebp_mse(X_smp, mask_smp, X_pop, mask_pop, smp_areas, beta):
         1.1,
         0.0,
         0.0,
-        1.5,
-        indicators=[("Mean", calc_mean), ("Headcount", calc_headcount)],
+        indicators=[("Mean", calc_mean, None), ("Headcount", calc_headcount, 1.5)],
         progress_bar=False,
         transformation="none",
     )
@@ -143,7 +142,7 @@ def test_ebp_refits_within_a_bucket_reuse_the_compiled_bootstrap(sample_df, cens
             x=x,
             area="county_id",
             pop_data=census_df,
-            threshold=30000.0,
+            indicators=Poverty(line=30000.0),
             transformation="none",
             n_mc=5,
             n_reps=4,

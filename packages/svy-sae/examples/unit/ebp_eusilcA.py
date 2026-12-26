@@ -5,7 +5,7 @@ import polars as pl
 
 import svy
 
-from svy_sae import Indicator, UnitLevel
+from svy_sae import Indicator, Poverty, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "data"
@@ -47,8 +47,7 @@ results = model.ebp(
     transformation="boxcox",  # ebBHF usually implies Box-Cox/Log-Shift
     transform_shift=300.0,  # Matches R 'constant=3600'
     boxcox_param=None,  # Let model estimate Lambda (like ebBHF default)
-    indicators=[Indicator.POVERTY_GAP],  # Matches R 'povgap'
-    threshold=poverty_line,
+    indicators=Poverty(line=poverty_line, measures="gap"),  # Matches R 'povgap'
     n_reps=50,
     n_mc=20,
     rng=99,

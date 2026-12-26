@@ -13,9 +13,7 @@ from svy_sae import Indicator, UnitLevel
 N_AREAS, N_PER_AREA = 20, 30
 CAT = [svy.Cat("zone", ref="rural"), "z"]
 CODED = ["zone_town", "zone_urban", "z"]
-EBP = dict(
-    transformation="none", indicators=Indicator.MEAN, threshold=1.0, n_reps=0, n_mc=20, rng=1
-)
+EBP = dict(transformation="none", indicators=Indicator.MEAN, n_reps=0, n_mc=20, rng=1)
 
 
 @pytest.fixture(scope="module")

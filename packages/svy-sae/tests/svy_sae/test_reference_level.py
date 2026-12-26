@@ -38,7 +38,6 @@ def _ebp(units, areas, x):
         pop_data=units,
         transformation="none",
         indicators=Indicator.MEAN,
-        threshold=1.0,
         n_reps=0,
         n_mc=5,
         rng=1,

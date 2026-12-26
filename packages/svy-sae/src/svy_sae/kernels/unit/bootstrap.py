@@ -317,7 +317,7 @@ def _simulate_ebp(params, keys, data, options):
         y_pop = y_pop + errors(e_keys[b_idx], b_X.shape[1])
         y_pop = inverse_transform(y_pop, lmbda, options.transformation) - data["shift"]
         y_pop = jnp.where(jnp.isfinite(y_pop), y_pop, 0.0)
-        values = eval_indicators(y_pop, b_mask, N_i[b_idx], data["z"], options.indicator_fns)
+        values = eval_indicators(y_pop, b_mask, N_i[b_idx], data["lines"], options.indicator_fns)
         truth = truth.at[:, b_idx].set(jnp.stack(values))
         observed.append(None if b_obs is None else y_pop)
     return truth, (y, (sigma_e, sigma_u), lmbda, k_sim, observed)
@@ -351,7 +351,7 @@ def _refit_ebp(sample, data, options):
             sigma_e,
             lmbda,
             data["shift"],
-            data["z"],
+            data["lines"],
             indicator_fns=options.indicator_fns,
             transformation=options.transformation,
             area_idx=b_idx,
@@ -445,8 +445,7 @@ def mse_bootstrap_ebp(
     sigma_e,
     lambda_param,
     shift,
-    z,
-    indicators: Sequence[tuple[str, Callable]],  # (name, function), resolved by the caller
+    indicators: Sequence[tuple[str, Callable, float | None]],  # name, function and poverty line
     batch_size=1,
     progress_bar=True,
     transformation: str = "boxcox",
@@ -470,12 +469,12 @@ def mse_bootstrap_ebp(
     if not indicators:
         return {}, 0, {}, []
 
-    names, fns = zip(*indicators)
+    names, fns, lines = zip(*indicators)
     data = dict(
         N_i=N_i,
         lmbda_bounds=lambda_bounds,
         shift=shift,
-        z=z,
+        lines=lines,
         pop_buckets=pop_buckets,
         # The simulation's float32 design, cast once: each replicate would hold its own copy.
         X_sim=tuple(jnp.asarray(np.asarray(b_X, np.float32)) for _, b_X, _ in pop_buckets),

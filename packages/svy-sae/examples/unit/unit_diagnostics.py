@@ -5,7 +5,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import polars as pl
 
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "tests" / "svy_sae" / "data"
@@ -30,7 +30,13 @@ print("\n--- Areas: random effects and influence ---")
 print(bhf.to_polars("diagnostics").sort("cooks_d", descending=True, nulls_last=True).head())
 
 ebp = UnitLevel(sample).ebp(
-    y="income", x=x, area="county_id", pop_data=census, threshold=30000.0, n_mc=50, n_reps=0
+    y="income",
+    x=x,
+    area="county_id",
+    pop_data=census,
+    indicators=Poverty(line=30000.0),
+    n_mc=50,
+    n_reps=0,
 )
 print("\n--- EBP (Box-Cox) ---")
 print(ebp.to_polars("tests").filter(pl.col("applies_to") != "residuals"))

@@ -52,7 +52,7 @@ from svy_sae.results import (
     SAEStats,
     VarianceComponent,
 )
-from svy_sae.specs import Indicator
+from svy_sae.specs import Indicator, Poverty
 from svy_sae.unit._diagnostics import unit_diagnostics
 
 
@@ -65,6 +65,8 @@ _POP_BUCKETS = 4
 _LABEL = "_svy_sae_area_label"
 _ROW = "_svy_sae_row"
 _WEIGHT = "_svy_sae_weight"
+
+_IndicatorLike = str | Indicator | Poverty | Callable
 
 
 def _standardize_area_col(lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
@@ -749,12 +751,7 @@ class UnitLevel:
         boxcox_param: float | None = None,
         boxcox_bounds: tuple[float, float] = (-2.0, 2.0),
         transform_shift: float = 0.0,
-        # Bounded by default: unbounded ones are fragile under Box-Cox (see the docstring).
-        indicators: str | Indicator | Callable | Sequence[str | Indicator | Callable] = (
-            Indicator.POVERTY_HEADCOUNT,
-            Indicator.POVERTY_GAP,
-        ),
-        threshold: float | Callable[[np.ndarray], float],
+        indicators: _IndicatorLike | Sequence[_IndicatorLike],
         # Fewer leave about a percentage point of Monte Carlo error on skewed data.
         n_mc: int = 200,
         # Lower than eblup's: each EBP replicate reruns the whole simulation.
@@ -807,17 +804,16 @@ class UnitLevel:
             Added to `y` before the log or Box-Cox transformation, so every value is
             positive.
         indicators
-            Names or `Indicator` members, or functions. A function receives the
-            simulated outcomes of all areas, padded to the largest one, a mask that
-            is 1 for real units, the number of units per area and `threshold`, and
-            returns one value per area using ``jax.numpy``; its name is its label.
+            One or several of: `Poverty`, for poverty measures at a given line; "mean",
+            "median", "gini" or "qsr", or their `Indicator` members; and functions. A
+            function receives the simulated outcomes of all areas, padded to the
+            largest one, a mask that is 1 for real units and the number of units per
+            area, and returns one value per area using ``jax.numpy``; its name is its
+            label.
             Under "boxcox", unbounded indicators such as the mean can be unstable:
             prefer "log" or "none" for them, or raise `n_mc`. When lambda is estimated
             near 0 or below, a single replicate can make their MSE many times too big;
             a warning says so.
-        threshold
-            The poverty line, or a function of the sampled outcomes that returns it.
-            Required even when no indicator uses it.
         n_mc
             Simulated populations the indicators are averaged over.
         n_reps
@@ -896,44 +892,7 @@ class UnitLevel:
             )
         exact = predictor == "eb"
 
-        if not isinstance(indicators, (list, tuple)):
-            indicators = [indicators]
-        else:
-            indicators = list(indicators)
-
-        resolved_fns = []
-        resolved_names = []
-        unknown = []
-        for ind in indicators:
-            if callable(ind):
-                resolved_fns.append(ind)
-                name = getattr(ind, "__name__", f"custom_{len(resolved_names)}")
-                resolved_names.append(name)
-            else:
-                ind_str = options.INDICATOR.get(
-                    str(ind).strip().lower().replace(" ", "_"), str(ind)
-                )
-                if ind_str in INDICATOR_REGISTRY:
-                    resolved_fns.append(INDICATOR_REGISTRY[ind_str])
-                    resolved_names.append(ind_str)
-                else:
-                    unknown.append(ind)
-
-        if unknown or not resolved_fns:
-            raise UsageError.ValueError(
-                title="Unknown indicator" if unknown else "No indicator",
-                detail=(
-                    f"ebp has no indicator named {', '.join(map(repr, unknown))}."
-                    if unknown
-                    else "ebp needs at least one indicator."
-                ),
-                param="indicators",
-                got=unknown,
-                expected=list(INDICATOR_REGISTRY),
-                hint="Use the members of svy_sae.Indicator, or pass a function of your own.",
-            )
-
-        indicator_fns_tuple = tuple(resolved_fns)
+        resolved_names, indicator_fns_tuple, poverty = _resolve_indicators(indicators)
 
         try:
             # The row index ties each unit's diagnostics back to the caller's data.
@@ -982,6 +941,7 @@ class UnitLevel:
         check_identified(
             np.column_stack((np.ones(len(y_vec)), X_raw)), ["Intercept"] + feature_names
         )
+        lines = tuple(None if p is None else p._line_for(y_vec) for p in poverty)
 
         unique_sample_areas = np.unique(area_vec)
         n_sample_areas = len(unique_sample_areas)
@@ -1212,7 +1172,6 @@ class UnitLevel:
         rng_key = jax.random.PRNGKey(seed_val)
 
         sim_key, mse_key = jax.random.split(rng_key)
-        z_val = float(threshold(y_vec)) if callable(threshold) else float(threshold)
 
         # Each bucket simulates only its own areas, but the RNG keys are split over
         # every area and indexed — an area's draws must not depend on which bucket
@@ -1231,7 +1190,7 @@ class UnitLevel:
                 sigma_e_trans,
                 est_lambda,
                 transform_shift,
-                z_val,
+                lines,
                 indicator_fns=indicator_fns_tuple,
                 transformation=transformation,
                 area_idx=jnp.array(idx),
@@ -1314,8 +1273,7 @@ class UnitLevel:
                 sigma_e_trans,
                 est_lambda,
                 transform_shift,
-                z_val,
-                indicators=list(zip(resolved_names, resolved_fns)),
+                indicators=list(zip(resolved_names, indicator_fns_tuple, lines)),
                 progress_bar=progress_bar,
                 transformation=transformation,
                 pop_buckets=tuple(
@@ -1441,6 +1399,66 @@ class UnitLevel:
             _area_dtype=labels.schema[_LABEL],
         )
         return call.attach(results)
+
+
+def _resolve_indicators(
+    indicators: _IndicatorLike | Sequence[_IndicatorLike],
+) -> tuple[list[str], tuple[Callable, ...], list[Poverty | None]]:
+    """Result name, function and `Poverty` (None for the others) of each indicator."""
+    given = list(indicators) if isinstance(indicators, (list, tuple)) else [indicators]
+    resolved: list[tuple[str, Callable, Poverty | None]] = []
+    unknown = []
+    for ind in given:
+        if isinstance(ind, Poverty):
+            suffix = f" ({ind.label})" if ind.label else ""
+            for measure in ind.measures:
+                name = options.INDICATOR[measure]
+                resolved.append((name + suffix, INDICATOR_REGISTRY[name], ind))
+            continue
+        if callable(ind):
+            resolved.append((getattr(ind, "__name__", f"custom_{len(resolved)}"), ind, None))
+            continue
+        key = str(ind).strip().lower().replace(" ", "_")
+        if key in options.POVERTY_MEASURE:
+            raise UsageError(
+                title="Poverty indicators need a line",
+                detail=f"{str(ind)!r} depends on the poverty line.",
+                param="indicators",
+                got=str(ind),
+                hint=f'Pass Poverty(line=..., measures="{options.POVERTY_MEASURE[key]}").',
+            )
+        name = options.INDICATOR.get(key, str(ind))
+        if name in INDICATOR_REGISTRY:
+            resolved.append((name, INDICATOR_REGISTRY[name], None))
+        else:
+            unknown.append(ind)
+
+    if unknown or not resolved:
+        raise UsageError.ValueError(
+            title="Unknown indicator" if unknown else "No indicator",
+            detail=(
+                f"ebp has no indicator named {', '.join(map(repr, unknown))}."
+                if unknown
+                else "ebp needs at least one indicator."
+            ),
+            param="indicators",
+            got=unknown,
+            expected=list(INDICATOR_REGISTRY),
+            hint="Use the members of svy_sae.Indicator, Poverty(line=...) for the poverty ones, "
+            "or a function of your own.",
+        )
+
+    names, fns, poverty = zip(*resolved)
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise UsageError(
+            title="Indicator names must be unique",
+            detail=f"Repeated: {', '.join(repeated)}.",
+            param="indicators",
+            got=list(names),
+            hint="Give each Poverty with the same measures its own label=.",
+        )
+    return list(names), fns, list(poverty)
 
 
 def _components(sigma_u, sigma_e) -> list[VarianceComponent]:
