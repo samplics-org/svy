@@ -65,7 +65,7 @@ from svy.weighting import Threshold, TrimConfig
 # Ensure no “No handlers could be found” warnings in user apps
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
-__version__ = "2026.2"
+__version__ = "2026.3"
 
 __all__ = [
     # --- Modules ---
