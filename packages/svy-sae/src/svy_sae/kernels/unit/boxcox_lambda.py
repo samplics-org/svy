@@ -5,6 +5,7 @@ from svy_sae.kernels.unit.lmm import (
     _fit_from_stats,
     _padded_design_stats,
     _padded_response_stats,
+    lmm_loss_ml,
     lmm_loss_reml,
 )
 
@@ -24,8 +25,9 @@ def estimate_boxcox_lambda(
     interval: tuple = (-2.0, 2.0),
     tol: float = 1e-5,
     max_iter: int = 100,
+    method: str = "REML",
 ) -> float:
-    """Box-Cox lambda maximizing the REML likelihood of the geometric-mean-scaled transform."""
+    """Box-Cox lambda maximizing the likelihood of the geometric-mean-scaled transform."""
     from scipy.optimize import minimize_scalar
 
     X_np = np.asarray(X_mat, dtype=np.float64)
@@ -33,7 +35,7 @@ def estimate_boxcox_lambda(
     idx_np = np.asarray(area_indices)
 
     n_obs = len(y_np)
-    reml_df = n_obs - np.linalg.matrix_rank(X_np)
+    df = n_obs - np.linalg.matrix_rank(X_np) if method == "REML" else n_obs
     log_gm = float(np.mean(np.log(y_np)))
 
     # Design sufficient stats do not depend on lambda; compute once outside the 1D search.
@@ -57,10 +59,10 @@ def estimate_boxcox_lambda(
             n_obs,
             p,
             pb,
-            lmm_loss_reml,
+            lmm_loss_reml if method == "REML" else lmm_loss_ml,
             tol,
             max_iter,
-            "REML",
+            method,
             compute_hessian=False,
         )
 
@@ -69,10 +71,10 @@ def estimate_boxcox_lambda(
 
         neg_2_ll_scaled = float(opt_result.fun)
 
-        # Dividing the transform by gm^(lambda - 1) makes its Jacobian 1, so REML values
-        # compare across lambda; scaling data by c lowers REML by (n - rank X) log c.
+        # Dividing the transform by gm^(lambda - 1) makes its Jacobian 1, so likelihoods
+        # compare across lambda; scaling data by c lowers them by df log c.
         log_scale = np.log(yt_std_safe) - (lmbda - 1.0) * log_gm
-        profile_ll = -0.5 * neg_2_ll_scaled - reml_df * log_scale
+        profile_ll = -0.5 * neg_2_ll_scaled - df * log_scale
 
         return -float(profile_ll)
 

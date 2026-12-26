@@ -143,6 +143,8 @@ kept = model.eblup(
   the sampled units: pass `unit_id=`, a column that identifies units in both
   frames. Without it, unit-level `pop_data` must hold only units outside the
   sample.
+- `method="reml"` is the default; use `"ml"` to compare models with different
+  covariates. In `ebp` with `"boxcox"`, also give the fits the same `boxcox_param=`.
 - `drop_nulls=True` drops rows with nulls; otherwise they raise.
 - Areas of `pop_data` without sampled units are predicted from the covariates
   (`in_sample = False`). A sampled area missing from `pop_data` is not predicted

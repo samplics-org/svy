@@ -73,8 +73,8 @@ OBSERVED = (np.arange(N_POP) < N) * np.ones((M, 1))
 BETA, SIGMA_U, SIGMA_E = np.array([2.0, 0.5]), 0.8, 0.7
 
 
-def _dense(theta, y):
-    """REML criterion and beta from full matrices, given log sigma_u and log sigma_e."""
+def _dense(theta, y, method="REML"):
+    """Likelihood criterion and beta from full matrices, given log sigma_u and log sigma_e."""
     X_flat = X.reshape(-1, 2)
     same = AREA[:, None] == AREA[None, :]
     V = np.exp(2 * theta[0]) * same + np.exp(2 * theta[1]) * np.eye(M * N)
@@ -82,12 +82,14 @@ def _dense(theta, y):
     A = X_flat.T @ ViX
     beta = np.linalg.solve(A, X_flat.T @ Viy)
     quad = (y - X_flat @ beta) @ Viy
-    return 0.5 * (np.linalg.slogdet(V)[1] + np.linalg.slogdet(A)[1] + quad), beta
+    log_det_A = np.linalg.slogdet(A)[1] if method == "REML" else 0.0
+    return 0.5 * (np.linalg.slogdet(V)[1] + log_det_A + quad), beta
 
 
-def _dense_fit(y, weights=None):
+def _dense_fit(y, weights=None, method="REML"):
     options = dict(method="Nelder-Mead", options=dict(xatol=1e-9, fatol=1e-13, maxiter=2000))
-    fit = minimize(lambda t: _dense(t, y.ravel())[0], np.log([SIGMA_U, SIGMA_E]), **options)
+    start = np.log([SIGMA_U, SIGMA_E])
+    fit = minimize(lambda t: _dense(t, y.ravel(), method)[0], start, **options)
     sigma_u, sigma_e = np.exp(fit.x)
     beta = _dense(fit.x, y.ravel())[1]
     if weights is not None:
@@ -107,18 +109,20 @@ def _boxcox(y, lmbda):
     return np.log(y) if abs(lmbda) < 1e-9 else (y**lmbda - 1) / lmbda
 
 
-def _dense_boxcox_fit(t, lmbda):
+def _dense_boxcox_fit(t, lmbda, method="REML"):
     y = (lmbda * t + 1) ** (1 / lmbda)
     scaled = y / np.exp(np.log(y).mean())  # makes the Jacobian 1
     profile = minimize_scalar(
         lambda value: _dense(
-            np.log(_dense_fit(_boxcox(scaled, value))[1:]), _boxcox(scaled, value).ravel()
+            np.log(_dense_fit(_boxcox(scaled, value), method=method)[1:]),
+            _boxcox(scaled, value).ravel(),
+            method,
         )[0],
         bounds=(-2, 2),
         method="bounded",
         options=dict(xatol=1e-6),
     )
-    return *_dense_fit(_boxcox(y, profile.x)), profile.x
+    return *_dense_fit(_boxcox(y, profile.x), method=method), profile.x
 
 
 def _written_out(kernel, simulate, fit, params, monkeypatch):
@@ -141,7 +145,8 @@ def _normal(key, shape):
 
 @pytest.mark.parametrize("weights", [None, W], ids=["unweighted", "weighted"])
 @pytest.mark.parametrize("exact", [False, True], ids=["ceb", "eb"])
-def test_eblup_matches_both_levels_written_out(exact, weights, monkeypatch):
+@pytest.mark.parametrize("method", ["REML", "ML"])
+def test_eblup_matches_both_levels_written_out(method, exact, weights, monkeypatch):
     def kernel(params, key, n_reps, **kwargs):
         beta, sigma_u, sigma_e = params
         mse, n_failed = bootstrap.mse_bootstrap_bhf(
@@ -158,6 +163,7 @@ def test_eblup_matches_both_levels_written_out(exact, weights, monkeypatch):
             progress_bar=False,
             exact=exact,
             w_smp=None if weights is None else jnp.array(weights),
+            method=method,
             **kwargs,
         )
         return mse, n_failed
@@ -169,9 +175,9 @@ def test_eblup_matches_both_levels_written_out(exact, weights, monkeypatch):
 
     params = (BETA, SIGMA_U, SIGMA_E)
     mse, _ = kernel(params, KEY, R, double=True, batch_size=2)
-    fit = lambda y: _dense_fit(y, weights)  # noqa: E731
+    fit = lambda y: _dense_fit(y, weights, method)  # noqa: E731
     expected = _written_out(kernel, simulate, fit, params, monkeypatch)
-    # The kernel's Newton steps stop within about 1e-6 of the REML maximum.
+    # The kernel's Newton steps stop within about 1e-6 of the maximum.
     np.testing.assert_allclose(mse, expected, rtol=1e-4)
 
 
@@ -183,8 +189,10 @@ def test_eblup_matches_both_levels_written_out(exact, weights, monkeypatch):
         ("log", 0.0, dict(obs_pop=jnp.array(OBSERVED))),
         ("boxcox", 0.4, dict(lambda_bounds=(-2.0, 2.0))),
         ("boxcox", 0.4, {}),
+        ("log", 0.0, dict(method="ML")),
+        ("boxcox", 0.4, dict(lambda_bounds=(-2.0, 2.0), method="ML")),
     ],
-    ids=["log", "weighted", "eb", "lambda-estimated", "lambda-known"],
+    ids=["log", "weighted", "eb", "lambda-estimated", "lambda-known", "log-ml", "lambda-ml"],
 )
 def test_ebp_matches_both_levels_written_out(transformation, lmbda, options, monkeypatch):
     def kernel(params, key, n_reps, **kwargs):
@@ -217,9 +225,10 @@ def test_ebp_matches_both_levels_written_out(transformation, lmbda, options, mon
         return X @ beta + _normal(key[0], (M,))[:, None] * sigma_u + errors
 
     def fit(y):
+        method = options.get("method", "REML")
         if "lambda_bounds" in options:
-            return _dense_boxcox_fit(y, lmbda)
-        return *_dense_fit(y, options.get("w_smp")), lmbda
+            return _dense_boxcox_fit(y, lmbda, method)
+        return *_dense_fit(y, options.get("w_smp"), method), lmbda
 
     params = (BETA, SIGMA_U, SIGMA_E, lmbda)
     mse, n_failed, _, uncorrected = kernel(params, KEY, R, double=True)
