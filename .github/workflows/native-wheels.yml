@@ -36,6 +36,7 @@ jobs:
         with:
           version: "latest"
           python-version: "3.12"
+          enable-cache: false
       - name: Build svy-rs
         if: steps.svy-rs.outputs.cache-hit != 'true'
         run: uv build --package svy-rs --wheel --out-dir wheels/svy-rs

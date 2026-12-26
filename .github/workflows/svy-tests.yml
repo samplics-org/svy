@@ -55,7 +55,8 @@ jobs:
       - name: Run tests
         env:
           UV_NO_SYNC: "1"  # a sync would rebuild svy-rs and svy-io from source
-        run: make test-svy
+        working-directory: packages/svy
+        run: uv run pytest -n logical
 
   # Main only: building the native wheels takes ~10 minutes per platform when they change.
   native-other-os:
@@ -93,9 +94,8 @@ jobs:
         run: |
           uv sync --all-packages --no-install-package svy-rs --no-install-package svy-io
           uv pip install --python .venv --no-deps wheels/*/*.whl
-      # make is not on the Windows runners.
       - name: Run tests
         env:
           UV_NO_SYNC: "1"
         working-directory: packages/svy
-        run: uv run pytest
+        run: uv run pytest -n logical

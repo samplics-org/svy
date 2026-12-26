@@ -82,7 +82,7 @@ exclude = '''
 # target-version = ["py312", "py313"]
 
 [tool.pytest.ini_options]
-addopts = "--import-mode=importlib -m 'not slow' -n auto"
+addopts = "--import-mode=importlib -m 'not slow' -n auto --dist loadfile"
 testpaths = ["tests"]
 markers = [
     "optional: mark test as optional (e.g. requires extra dependencies like rich)",

@@ -5,9 +5,12 @@ name: Rust checks
 on:
   push:
     branches: [main]
-  # No path filter on PRs, matching svy-tests.yml: if this becomes a required
-  # status check on main, a path-filtered check would leave every non-matching
-  # PR stuck waiting for a run that never starts.
+    paths:
+      - "packages/svy-rs/**"
+      - "packages/svy-io/**"
+      - ".github/workflows/rust.yml"
+  # No path filter on PRs: these jobs are required checks on main, so they must
+  # report on every PR; unchanged crates short-circuit below.
   pull_request:
     branches: [main]
 concurrency:
@@ -30,24 +33,50 @@ jobs:
           # Without the default extension-module feature the tests link libpython.
           - crate: svy-rs
             dir: packages/svy-rs
+            watch: packages/svy-rs
             features: --no-default-features
           - crate: svy-io
             dir: packages/svy-io/native/svyreadstat_rs
+            watch: packages/svy-io
             features: ""
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Check crate changes
+        id: changes
+        working-directory: .
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only HEAD^1 HEAD -- "${{ matrix.watch }}" .github/workflows/rust.yml | grep -q .; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.run == 'true'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "latest"
           python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+          # This job never syncs Python deps; caching an empty uv cache would overwrite py3.12's.
+          enable-cache: false
+      - if: steps.changes.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt, clippy
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -56,20 +85,24 @@ jobs:
           key: rust-${{ matrix.crate }}-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles(format('{0}/Cargo.lock', matrix.dir)) }}
       # PyO3 builds against this interpreter; the tests load its shared libpython.
       - name: Point PyO3 at Python
+        if: steps.changes.outputs.run == 'true'
         run: |
           uv python install 3.12
           py="$(uv python find 3.12)"
           echo "PYO3_PYTHON=$py" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$("$py" -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" >> "$GITHUB_ENV"
       - name: Format
+        if: steps.changes.outputs.run == 'true'
         run: cargo fmt --all -- --check
       - name: Format readstat-sys
-        if: matrix.crate == 'svy-io'
+        if: steps.changes.outputs.run == 'true' && matrix.crate == 'svy-io'
         run: cargo fmt --manifest-path ../readstat-sys/Cargo.toml -- --check
       - name: Clippy
+        if: steps.changes.outputs.run == 'true'
         run: cargo clippy --all-targets ${{ matrix.features }} -- -D warnings
       - name: Clippy readstat-sys
-        if: matrix.crate == 'svy-io'
+        if: steps.changes.outputs.run == 'true' && matrix.crate == 'svy-io'
         run: cargo clippy -p readstat-sys --all-targets -- -D warnings
       - name: Test
+        if: steps.changes.outputs.run == 'true'
         run: cargo test ${{ matrix.features }}

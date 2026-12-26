@@ -8,11 +8,15 @@ on:
       - "uv.lock"
       - ".github/workflows/svy-io-tests.yml"
       - ".github/workflows/native-wheels.yml"
-  # No path filter on PRs, matching svy-tests.yml: if this becomes a required
-  # status check on main, a path-filtered check would leave every non-matching
-  # PR stuck waiting for a run that never starts.
+  # Not a required check, so path filters are safe on pull requests too.
   pull_request:
     branches: [main]
+    paths:
+      - "packages/svy-io/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/svy-io-tests.yml"
+      - ".github/workflows/native-wheels.yml"
 concurrency:
   group: ci-${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: true
