@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import AreaLevel, Poverty, UnitLevel
+from svy_sae import FGT, AreaLevel, UnitLevel
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +29,7 @@ def _fits(sample, pop):
             x="x",
             area="area",
             pop_data=pop,
-            indicators=Poverty(line=5.0),
+            indicators=FGT(line=5.0),
             n_mc=10,
             n_reps=0,
         ),

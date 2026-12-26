@@ -2,7 +2,7 @@ from pathlib import Path
 
 import polars as pl
 
-from svy_sae import Poverty, UnitLevel
+from svy_sae import FGT, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "data"
@@ -26,7 +26,7 @@ results = model.ebp(
     predictor="eb",  # Xoutsamp holds only the out-of-sample units
     transformation="log",
     transform_shift=3600.0,
-    indicators=Poverty(line=poverty_line, measures="gap"),
+    indicators=FGT(line=poverty_line, measures="gap"),
     n_reps=500,
     n_mc=200,
     rng=123,

@@ -311,7 +311,7 @@ def _require_columns(frame: pl.DataFrame, cols: list[str], name: str) -> None:
 class Indicator(StrEnum):
     """Names of the built-in indicators of `UnitLevel.ebp`, as its results report them.
 
-    The poverty ones need a line, so they are requested with `Poverty`.
+    The poverty ones need a line, so they are requested with `FGT`.
     """
 
     MEAN = "Mean"
@@ -330,8 +330,8 @@ class Indicator(StrEnum):
 
 
 @dataclass(frozen=True)
-class Poverty:
-    """Poverty measures for `UnitLevel.ebp` that share a poverty line.
+class FGT:
+    """Foster-Greer-Thorbecke poverty measures for `UnitLevel.ebp`, at one poverty line.
 
     Parameters
     ----------
@@ -359,7 +359,7 @@ class Poverty:
         measures = tuple(options.normalize(m, options.POVERTY_MEASURE, "measures") for m in given)
         if not measures:
             raise UsageError(
-                title="Poverty needs a measure",
+                title="FGT needs a measure",
                 detail="measures is empty.",
                 param="measures",
                 expected=["headcount", "gap", "severity"],

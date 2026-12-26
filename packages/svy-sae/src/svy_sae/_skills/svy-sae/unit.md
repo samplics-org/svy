@@ -18,7 +18,7 @@ import numpy as np
 import polars as pl
 import svy
 
-from svy_sae import Indicator, Poverty, UnitLevel
+from svy_sae import FGT, Indicator, UnitLevel
 
 model = UnitLevel(survey)  # for a svy Sample, its .data
 ```
@@ -63,7 +63,7 @@ poverty = model.ebp(
     pop_data=census,
     transformation="log",
     # line is the poverty line, in the units of y.
-    indicators=[Poverty(line=400, measures=["headcount", "gap"]), Indicator.MEAN],
+    indicators=[FGT(line=400, measures=["headcount", "gap"]), Indicator.MEAN],
     n_reps=100,
     rng=1,
     progress_bar=False,
@@ -76,8 +76,9 @@ headcount = poverty.to_polars("predictions").filter(
 - `pop_data` must have one row per census unit, because the indicators describe
   the distribution within each area. One row for every area raises an error, or a
   warning with `predictor="eb"`. With area means only, use `eblup` with `pop_size=`.
-- `Poverty` gives the `"headcount"`, the `"gap"` and the `"severity"` at one line.
-  For several lines pass one `Poverty` per line, each with a `label=`, which is
+- `FGT` gives the Foster-Greer-Thorbecke measures at one line: the `"headcount"`,
+  the `"gap"` and the `"severity"`.
+  For several lines pass one `FGT` per line, each with a `label=`, which is
   added to the name in the results: `"Poverty Headcount (extreme)"`.
 - `line` can be a function of the sampled outcomes, for a relative line:
   `lambda y: 0.6 * np.median(y)`. It is unweighted; compute a weighted line with
