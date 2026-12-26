@@ -238,6 +238,52 @@ def warn_uncorrected(names: list[str], n_reps: int, hint: str) -> None:
     )
 
 
+def _format_areas(areas: Sequence, mask: np.ndarray, limit: int = 5) -> str:
+    bad = [a.item() if isinstance(a, np.generic) else a for a, m in zip(areas, mask) if m]
+    more = f" and {len(bad) - limit} more" if len(bad) > limit else ""
+    label = "area" if len(bad) == 1 else "areas"
+    return f"{label} {bad[:limit]}{more}"
+
+
+def warn_nonfinite_indicators(
+    estimates: dict[str, np.ndarray],
+    mse: dict[str, np.ndarray],
+    areas: Sequence,
+    *,
+    hint: str,
+) -> None:
+    """Warn when any indicator has NaN or infinite estimates or bootstrap MSEs."""
+    parts = []
+    for name, est in estimates.items():
+        bad_pred = ~np.isfinite(est)
+        bad_mse = ~np.isfinite(mse[name]) if name in mse else np.zeros(len(est), dtype=bool)
+        if bad_pred.any() and bad_mse.any():
+            if np.array_equal(bad_pred, bad_mse):
+                parts.append(f"{name} (estimates and MSE in {_format_areas(areas, bad_pred)})")
+            else:
+                parts.append(
+                    f"{name} (estimates in {_format_areas(areas, bad_pred)}; "
+                    f"MSE in {_format_areas(areas, bad_mse)})"
+                )
+        elif bad_pred.any():
+            parts.append(f"{name} (estimates in {_format_areas(areas, bad_pred)})")
+        elif bad_mse.any():
+            parts.append(f"{name} (MSE in {_format_areas(areas, bad_mse)})")
+    if not parts:
+        return
+    warnings.warn(
+        ModelWarning(
+            title="Non-finite indicator values",
+            detail=(
+                f"Some simulated values were NaN or infinite: {', '.join(parts)}. "
+                "One non-finite draw makes an area's estimate or MSE non-finite."
+            ),
+            hint=hint,
+        ),
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
+
+
 def optimization_failed() -> ModelError:
     """The error an area-level fit raises when its optimizer does not converge."""
     return ModelError(
