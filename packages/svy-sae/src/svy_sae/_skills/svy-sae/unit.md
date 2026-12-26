@@ -18,7 +18,7 @@ import numpy as np
 import polars as pl
 import svy
 
-from svy_sae import Indicator, Poverty, UnitLevel
+from svy_sae import FGT, Indicator, UnitLevel
 
 model = UnitLevel(survey)  # for a svy Sample, its .data
 ```
@@ -63,7 +63,7 @@ poverty = model.ebp(
     pop_data=census,
     transformation="log",
     # line is the poverty line, in the units of y.
-    indicators=[Poverty(line=400, measures=["headcount", "gap"]), Indicator.MEAN],
+    indicators=[FGT(line=400), Indicator.MEAN],
     n_reps=100,
     rng=1,
     progress_bar=False,
@@ -76,9 +76,11 @@ headcount = poverty.to_polars("predictions").filter(
 - `pop_data` must have one row per census unit, because the indicators describe
   the distribution within each area. One row for every area raises an error, or a
   warning with `predictor="eb"`. With area means only, use `eblup` with `pop_size=`.
-- `Poverty` gives the `"headcount"`, the `"gap"` and the `"severity"` at one line.
-  For several lines pass one `Poverty` per line, each with a `label=`, which is
-  added to the name in the results: `"Poverty Headcount (extreme)"`.
+- `FGT` gives the Foster-Greer-Thorbecke measures at one line: the headcount
+  (`alpha=0`), the gap (1) and the severity (2), all three by default. Any other
+  `alpha` from 0 up works too.
+- For several lines pass one `FGT` per line. Names must be unique, so give the
+  others a `label=`, one per `alpha`: `FGT(line=200, alpha=0, label="Extreme poverty")`.
 - `line` can be a function of the sampled outcomes, for a relative line:
   `lambda y: 0.6 * np.median(y)`. It is unweighted; compute a weighted line with
   svy and pass the number. The MSE takes the line as known either way.
@@ -143,6 +145,8 @@ kept = model.eblup(
   the sampled units: pass `unit_id=`, a column that identifies units in both
   frames. Without it, unit-level `pop_data` must hold only units outside the
   sample.
+- `method="reml"` is the default; use `"ml"` to compare models with different
+  covariates. In `ebp` with `"boxcox"`, also give the fits the same `boxcox_param=`.
 - `drop_nulls=True` drops rows with nulls; otherwise they raise.
 - Areas of `pop_data` without sampled units are predicted from the covariates
   (`in_sample = False`). A sampled area missing from `pop_data` is not predicted

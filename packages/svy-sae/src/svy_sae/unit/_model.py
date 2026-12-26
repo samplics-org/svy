@@ -36,7 +36,7 @@ from svy_sae.kernels._shapes import bucket, pad
 from svy_sae.kernels.unit.bootstrap import mse_bootstrap_bhf, mse_bootstrap_ebp
 from svy_sae.kernels.unit.boxcox import boxcox_transform
 from svy_sae.kernels.unit.boxcox_lambda import estimate_boxcox_lambda
-from svy_sae.kernels.unit.ebp import INDICATOR_REGISTRY, simulate_ebp_padded
+from svy_sae.kernels.unit.ebp import INDICATOR_REGISTRY, fgt_measure, simulate_ebp_padded
 from svy_sae.kernels.unit.lmm import evaluate_lmm_stats, fit_lmm_ml, fit_lmm_reml
 from svy_sae.kernels.unit.mse import (
     analytical_mse_bhf,
@@ -54,7 +54,7 @@ from svy_sae.results import (
     SAEStats,
     VarianceComponent,
 )
-from svy_sae.specs import Indicator, Poverty
+from svy_sae.specs import FGT, Indicator
 from svy_sae.unit._diagnostics import unit_diagnostics
 
 
@@ -68,7 +68,7 @@ _LABEL = "_svy_sae_area_label"
 _ROW = "_svy_sae_row"
 _WEIGHT = "_svy_sae_weight"
 
-_IndicatorLike = str | Indicator | Poverty | Callable
+_IndicatorLike = str | Indicator | FGT | Callable
 
 
 def _standardize_area_col(lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
@@ -566,6 +566,7 @@ class UnitLevel:
                 exact=exact,
                 w_smp=None if w_smp is None else jnp.array(w_smp),
                 double=double,
+                method=method,
             )
             mse_est = mse_vals[:n_pop_areas]
             warn_unconverged_refits(n_failed, 2 * n_reps if double else n_reps, USE_ANALYTICAL)
@@ -753,6 +754,7 @@ class UnitLevel:
         boxcox_param: float | None = None,
         boxcox_bounds: tuple[float, float] = (-2.0, 2.0),
         transform_shift: float = 0.0,
+        method: Literal["reml", "ml"] = "reml",
         indicators: _IndicatorLike | Sequence[_IndicatorLike],
         # Fewer leave about a percentage point of Monte Carlo error on skewed data.
         n_mc: int = 200,
@@ -805,8 +807,12 @@ class UnitLevel:
         transform_shift
             Added to `y` before the log or Box-Cox transformation, so every value is
             positive.
+        method
+            Estimation of the variance components and of lambda: REML or ML. Under ML
+            the likelihoods of models with different covariates are comparable, for
+            Box-Cox at the same `boxcox_param`.
         indicators
-            One or several of: `Poverty`, for poverty measures at a given line; "mean",
+            One or several of: `FGT`, for poverty measures at a given line; "mean",
             "median", "gini" or "qsr", or their `Indicator` members; and functions. A
             function receives the simulated outcomes of all areas, padded to the
             largest one, a mask that is 1 for real units and the number of units per
@@ -865,6 +871,7 @@ class UnitLevel:
             min_reps=2 if mse == "double_bootstrap" and n_reps != 0 else 0,
             n_mc=n_mc,
         )
+        method = options.normalize(method, options.METHOD, "method")
         transformation = options.normalize(
             transformation, options.TRANSFORMATION, "transformation"
         )
@@ -982,6 +989,7 @@ class UnitLevel:
                 jnp.array(area_indices),
                 n_sample_areas,
                 interval=boxcox_bounds,
+                method=method,
             )
 
         # lambda is traced, so "log" and "none" still need a real float here.
@@ -1001,7 +1009,8 @@ class UnitLevel:
 
         X_fit = np.column_stack((np.ones(len(y_fit)), (X_raw - X_m) / X_s))
 
-        opt = fit_lmm_reml(
+        fit_func = fit_lmm_reml if method == "REML" else fit_lmm_ml
+        opt = fit_func(
             jnp.array([-0.5, -0.5]),
             jnp.array(X_fit),
             jnp.array(y_fit),
@@ -1015,7 +1024,7 @@ class UnitLevel:
             raise ModelError(
                 title="Optimization failed",
                 detail=(
-                    "The REML optimizer did not converge on the transformed outcome, so "
+                    "The optimizer did not converge on the transformed outcome, so "
                     "the variance components are unreliable: sigma_u tends to collapse to "
                     "zero, leaving the EBP with no area effects. Try another "
                     "transformation or transform_shift, dropping collinear covariates, "
@@ -1033,7 +1042,7 @@ class UnitLevel:
             jnp.array(y_trans),
             jnp.array(area_indices),
             n_sample_areas,
-            method="REML",
+            method=method,
         )
         beta_hat = np.array(beta_hat)
         beta_se = np.sqrt(np.diag(np.array(beta_cov)))
@@ -1041,8 +1050,9 @@ class UnitLevel:
         n_obs = len(y_vec)
         n_params = len(beta_hat) + 2
 
-        n_params_fixed = X_model_trans.shape[1]
-        const_term = (n_obs - n_params_fixed) * np.log(2 * np.pi)
+        # As in eblup, the 2*pi constant the kernel omits depends on the method.
+        n_eff = n_obs - X_model_trans.shape[1] if method == "REML" else n_obs
+        const_term = n_eff * np.log(2 * np.pi)
         corrected_neg_2_ll = float(neg_2_ll + const_term)
         log_ll = corrected_neg_2_ll * -0.5
         aic = corrected_neg_2_ll + 2 * n_params
@@ -1288,6 +1298,7 @@ class UnitLevel:
                     boxcox_bounds if transformation == "boxcox" and boxcox_param is None else None
                 ),
                 double=double,
+                method=method,
             )
 
             mse_results.update(boot_mse_map)
@@ -1374,7 +1385,7 @@ class UnitLevel:
                 f" - MSE: {mse.replace('_', ' ').title() if n_reps > 0 else 'None'}"
             ),
             stats=SAEStats(
-                method="REML",
+                method=method,
                 n_obs=len(y_vec),
                 n_areas=len(unique_sample_areas),
                 log_likelihood=float(log_ll),
@@ -1401,7 +1412,7 @@ class UnitLevel:
                 sigma_e2=sigma_e_trans**2,
                 sigma_u2=sigma_u_trans**2,
                 settings=FitSettings(
-                    method="reml",
+                    method=method.lower(),
                     mse=mse if n_reps > 0 else "none",
                     n_reps=n_reps or None,
                     seed=int(seed_val),
@@ -1498,18 +1509,15 @@ def _validate_custom_indicator(name: str, fn: Callable) -> None:
 
 def _resolve_indicators(
     indicators: _IndicatorLike | Sequence[_IndicatorLike],
-) -> tuple[list[str], tuple[Callable, ...], list[Poverty | None]]:
-    """Result name, function and `Poverty` (None for the others) of each indicator."""
+) -> tuple[list[str], tuple[Callable, ...], list[FGT | None]]:
+    """Result name, function and `FGT` (None for the others) of each indicator."""
     given = list(indicators) if isinstance(indicators, (list, tuple)) else [indicators]
-    resolved: list[tuple[str, Callable, Poverty | None]] = []
+    resolved: list[tuple[str, Callable, FGT | None]] = []
     custom: list[tuple[str, Callable]] = []
     unknown = []
     for ind in given:
-        if isinstance(ind, Poverty):
-            suffix = f" ({ind.label})" if ind.label else ""
-            for measure in ind.measures:
-                name = options.INDICATOR[measure]
-                resolved.append((name + suffix, INDICATOR_REGISTRY[name], ind))
+        if isinstance(ind, FGT):
+            resolved += [(name, fgt_measure(alpha), ind) for name, alpha in ind._measures()]
             continue
         if callable(ind):
             name = getattr(ind, "__name__", f"custom_{len(resolved)}")
@@ -1517,13 +1525,13 @@ def _resolve_indicators(
             custom.append((name, ind))
             continue
         key = str(ind).strip().lower().replace(" ", "_")
-        if key in options.POVERTY_MEASURE:
+        if key in options.FGT_ALPHA:
             raise UsageError(
                 title="Poverty indicators need a line",
                 detail=f"{str(ind)!r} depends on the poverty line.",
                 param="indicators",
                 got=str(ind),
-                hint=f'Pass Poverty(line=..., measures="{options.POVERTY_MEASURE[key]}").',
+                hint=f"Pass FGT(line=..., alpha={options.FGT_ALPHA[key]:g}).",
             )
         name = options.INDICATOR.get(key, str(ind))
         if name in INDICATOR_REGISTRY:
@@ -1542,7 +1550,7 @@ def _resolve_indicators(
             param="indicators",
             got=unknown,
             expected=list(INDICATOR_REGISTRY),
-            hint="Use the members of svy_sae.Indicator, Poverty(line=...) for the poverty ones, "
+            hint="Use the members of svy_sae.Indicator, FGT(line=...) for the poverty ones, "
             "or a function of your own.",
         )
 
@@ -1554,7 +1562,7 @@ def _resolve_indicators(
             detail=f"Repeated: {', '.join(repeated)}.",
             param="indicators",
             got=list(names),
-            hint="Give each Poverty with the same measures its own label=.",
+            hint="Name the measures of an FGT with label=.",
         )
     for name, fn in custom:
         _validate_custom_indicator(name, fn)

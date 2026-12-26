@@ -6,9 +6,17 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+### Added
+
+- **`create_sdr_wgts()` warns when a PSU holds more than one row.** SDR compares neighboring rows and does not use the PSUs, so on a clustered sample its standard errors are usually too small. The warning is `PSU_IGNORED_IN_REPLICATES`; the weights are unchanged.
+
 ### Changed
 
 - **The agent skill points to `svy-sae` for small area estimation.** `svy-skills` installs the skill of `svy-sae` too, from the release that ships one.
+
+### Fixed
+
+- **`impute(method="knn", n_imputations=)` uses Approximate Bayesian Bootstrap within cells.** Previously, strictly positive `Exp(1)` weights kept the same `n_donors` nearest neighbours in every imputation, leaving multiple-imputation variances around 0.85 of the true variance in SRS simulations. Resampling each cell's respondents with replacement lets the neighbour pool vary across imputations (raising SRS variance ratios from ~0.86 to ~0.99 and 95% interval coverage from ~92% to ~95%). Needs the next `svy-rs` release.
 
 ## [2026.3] — 2026-12-26
 

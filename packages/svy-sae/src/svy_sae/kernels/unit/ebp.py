@@ -1,6 +1,6 @@
 """Monte Carlo simulation and area indicators for the EBP."""
 
-from functools import partial
+from functools import lru_cache, partial
 from typing import Callable, Sequence
 
 import jax
@@ -44,6 +44,20 @@ def calc_poverty_severity(y, mask, N_i, line):
     gap = jnp.clip(1.0 - y / line, 0.0, None)
     gap_sq = gap * gap * mask
     return jnp.sum(gap_sq, axis=1) / jnp.maximum(N_i, 1.0)
+
+
+@lru_cache  # the compiled simulation is reused only for the same function object
+def fgt_measure(alpha: float) -> Callable:
+    """The Foster-Greer-Thorbecke measure with this alpha."""
+    named = {0.0: calc_headcount, 1.0: calc_poverty_gap, 2.0: calc_poverty_severity}
+    if alpha in named:
+        return named[alpha]
+
+    def calc_fgt(y, mask, N_i, line):
+        gap = jnp.clip(1.0 - y / line, 0.0, None)
+        return jnp.sum((y < line) * gap**alpha * mask, axis=1) / jnp.maximum(N_i, 1.0)
+
+    return calc_fgt
 
 
 def _gini_sorted(y_sorted, N_i):

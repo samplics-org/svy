@@ -8,7 +8,7 @@ import pytest
 
 from scipy.optimize import minimize_scalar
 
-from svy_sae import Poverty, UnitLevel
+from svy_sae import FGT, UnitLevel
 from svy_sae.kernels.unit import bootstrap
 from svy_sae.kernels.unit.ebp import calc_poverty_gap
 
@@ -28,18 +28,18 @@ def _transformed(lmbda, seed):
     return X, X @ [center, 0.3] + u[AREA] + rng.normal(size=len(AREA)) * SIGMAS[0]
 
 
-def _refit_lambda(X, y, lmbda, bounds=(-2.0, 2.0)):
+def _refit_lambda(X, y, lmbda, bounds=(-2.0, 2.0), method="REML"):
     shape = len(SIZES), SIZES.max()
     y_padded, mask, X_padded = np.zeros(shape), np.zeros(shape), np.zeros((*shape, 2))
     y_padded[AREA, POSITION], mask[AREA, POSITION], X_padded[AREA, POSITION] = y, 1.0, X
     data = bootstrap._sample_arrays(jnp.array(X_padded), jnp.array(mask), None, None)
     data |= {"lmbda": lmbda, "lmbda_bounds": bounds}
-    *_, estimate, converged = bootstrap._refit_lambda(jnp.array(y_padded), SIGMAS, data)
+    *_, estimate, converged = bootstrap._refit_lambda(jnp.array(y_padded), SIGMAS, data, method)
     return float(estimate), bool(converged)
 
 
-def _dense_profile_nll(lmbda, X, log_y):
-    """REML criterion at lambda, from dense matrices, with both variances maximized out."""
+def _dense_profile_nll(lmbda, X, log_y, method):
+    """Likelihood criterion at lambda, from dense matrices, with both variances maximized out."""
     c = log_y - log_y.mean()
     z = c if abs(lmbda) < 1e-9 else np.expm1(lmbda * c) / lmbda
 
@@ -48,6 +48,8 @@ def _dense_profile_nll(lmbda, X, log_y):
         Vi = np.linalg.inv(V)
         A = X.T @ Vi @ X
         r = z - X @ np.linalg.solve(A, X.T @ Vi @ z)
+        if method == "ML":
+            return 0.5 * (np.linalg.slogdet(V)[1] + len(z) * np.log(r @ Vi @ r))
         logdets = np.linalg.slogdet(V)[1] + np.linalg.slogdet(A)[1]
         return 0.5 * (logdets + (len(z) - X.shape[1]) * np.log(r @ Vi @ r))
 
@@ -55,22 +57,24 @@ def _dense_profile_nll(lmbda, X, log_y):
     return min(at(0.0), interior.fun)
 
 
+@pytest.mark.parametrize("method", ["REML", "ML"])
 @pytest.mark.parametrize("lmbda", [-0.5, 0.0, 0.3, 1.0])
-def test_the_refit_lambda_maximizes_the_dense_reml_likelihood(lmbda):
+def test_the_refit_lambda_maximizes_the_dense_likelihood(lmbda, method):
     for seed in range(2):
         X, y = _transformed(lmbda, seed)
         log_y = y if lmbda == 0 else np.log(lmbda * y + 1) / lmbda
-        estimate, converged = _refit_lambda(X, y, lmbda)
+        estimate, converged = _refit_lambda(X, y, lmbda, method=method)
         grid = np.linspace(-2, 2, 21)
-        center = grid[np.argmin([_dense_profile_nll(v, X, log_y) for v in grid])]
+        center = grid[np.argmin([_dense_profile_nll(v, X, log_y, method) for v in grid])]
         best = minimize_scalar(
             _dense_profile_nll,
             bounds=(max(center - 0.2, -2), min(center + 0.2, 2)),
-            args=(X, log_y),
+            args=(X, log_y, method),
             method="bounded",
         ).fun
         # Losing 1e-4 of log-likelihood puts lambda within 0.015 of its standard errors.
-        assert _dense_profile_nll(estimate, X, log_y) == pytest.approx(best, abs=1e-4)
+        loss = _dense_profile_nll(estimate, X, log_y, method)
+        assert loss == pytest.approx(best, abs=1e-4)
         assert converged
 
 
@@ -109,7 +113,7 @@ def _ebp(sample, census, n_reps=30, **kwargs):
         x="x",
         area="area",
         pop_data=census,
-        indicators=Poverty(line=40.0, measures="headcount"),
+        indicators=FGT(line=40.0, alpha=0),
         n_mc=20,
         n_reps=n_reps,
         rng=1,
@@ -157,7 +161,7 @@ def test_lambda_adds_to_the_mse_what_it_adds_in_simulation():
             x="x",
             area="area",
             pop_data=census,
-            indicators=Poverty(line=line, measures="gap"),
+            indicators=FGT(line=line, alpha=1),
             n_mc=50,
             n_reps=0,
             rng=1,

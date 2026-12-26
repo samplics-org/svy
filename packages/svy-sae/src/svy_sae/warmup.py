@@ -74,7 +74,7 @@ def warmup(
     import polars as pl
 
     from svy.errors import UsageError
-    from svy_sae import AreaLevel, Poverty, UnitLevel
+    from svy_sae import FGT, AreaLevel, UnitLevel
 
     if data is None:
         if pop_data is not None or y is not None:
@@ -94,7 +94,7 @@ def warmup(
 
     smp = data.collect() if isinstance(data, pl.LazyFrame) else data
     x = [x] if isinstance(x, str) else list(x)
-    poverty = Poverty(line=0.6 * float(smp[y].median()))
+    poverty = FGT(line=0.6 * float(smp[y].median()))
 
     timings: dict[str, float] = {}
 

@@ -119,9 +119,17 @@ INDICATOR: dict[str, str] = {
     "quintile_share_ratio": "Quintile Share Ratio",
 }
 
-#: Measures of `Poverty`, with the same spellings.
-POVERTY_MEASURE: dict[str, str] = {
-    key: name.removeprefix("Poverty ").lower()
+#: Names of the FGT measures that have one, by alpha.
+FGT_NAME: dict[float, str] = {
+    0.0: "Poverty Headcount",
+    1.0: "Poverty Gap",
+    2.0: "Poverty Severity",
+}
+
+#: Their alpha, by the spellings of `INDICATOR`.
+FGT_ALPHA: dict[str, float] = {
+    key: alpha
     for key, name in INDICATOR.items()
-    if name.startswith("Poverty ")
+    for alpha, fgt_name in FGT_NAME.items()
+    if name == fgt_name
 }

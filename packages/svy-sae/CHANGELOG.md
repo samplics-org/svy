@@ -21,6 +21,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   direct estimates and their variances, get the estimates out and check a fit, with
   the names agents often get wrong. `svy-skills`, svy's command, installs it next to
   svy's own; run it again in projects where svy's skill is already installed.
+- **`method="ml"` in `ebp`, as in `eblup`.** The variance components, the Box–Cox λ and
+  the bootstrap refits then all use maximum likelihood, so `compare` can give the AIC and
+  BIC of models with different covariates; with Box–Cox, give them the same
+  `boxcox_param`. REML remains the default. Fits match R's `nlme`.
 - **`predictor=` and `unit_id=` on `eblup`, as on `ebp`.** `predictor="eb"` keeps
   the observed outcomes of the sampled units and predicts only the rest, as R's
   `sae::eblupBHF` does; the analytical and bootstrap MSE follow. The default
@@ -90,11 +94,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 ### Changed
 
 - **BREAKING: the poverty line of `ebp` belongs to its indicators.** `threshold=` is
-  gone: pass `indicators=Poverty(line=1500, measures=["headcount", "gap", "severity"])`.
-  A fit can use several lines, told apart by `label=`, and indicators that need no
-  line, such as the mean or the Gini, no longer ask for one. The line is still a number
-  or a function of the sampled outcomes. Results keep the names of the indicators, and
-  the same line and seed give the same numbers. Also:
+  gone: pass `indicators=FGT(line=1500)`, which gives the headcount, the gap and the
+  severity. `alpha=` selects among them (0, 1 and 2) or gives another
+  Foster-Greer-Thorbecke measure, and `label=` names each one in the results, so a fit
+  can use several lines. Indicators that need no line, such as the mean or the Gini, no
+  longer ask for one. The line is still a number or a function of the sampled outcomes.
+  Without labels the results keep the names of the indicators, and the same line and
+  seed give the same numbers. Also:
   - `indicators=` is required: its default, the headcount and the gap, needs a line;
   - functions passed as indicators take `(y, mask, n)`, without the threshold;
   - two indicators with the same name raise. One used to overwrite the other;
@@ -182,6 +188,10 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   errors and the share of them in the sample, an error of the order of the
   sampling fraction: under 0.5% on cornsoybean, but 54% too high on average at
   sampling fractions of 18% to 62%. Without sizes it still targets the area mean.
+- **The bootstrap MSE of `eblup` with `method="ml"` refits by ML.** It refitted each
+  replicate by REML, which made the MSE slightly too low: it rises by 2% on average for
+  corn and for soybeans over the 12 counties of cornsoybean. REML fits, the default, and
+  all estimates are unchanged.
 - **`eblup`'s analytical MSE with `method="ml"` corrects for the bias of the ML
   variance estimates**, as `fh` does. It was too low: it rises by 10% on average for
   corn and 7% for soybeans over the 12 counties of cornsoybean. REML fits, the

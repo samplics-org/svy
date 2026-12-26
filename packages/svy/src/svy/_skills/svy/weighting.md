@@ -131,7 +131,7 @@ Normalising changes totals. Use it only when the user asks for it, and use
 | `create_jk_wgts()` | delete-one-PSU jackknife |
 | `create_bs_wgts(n_reps=..., rng=...)` | Rao-Wu bootstrap |
 | `create_brr_wgts()` | BRR; strata with more than two PSUs are paired into variance strata |
-| `create_sdr_wgts(n_reps=...)` | successive difference, for systematic samples |
+| `create_sdr_wgts(n_reps=...)` | successive difference, for systematic samples; ignores the PSUs and warns `PSU_IGNORED_IN_REPLICATES` when one holds several rows |
 
 Pass `rng=` to any random method so the replicates are reproducible.
 

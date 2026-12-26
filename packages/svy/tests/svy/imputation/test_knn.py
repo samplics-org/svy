@@ -26,12 +26,15 @@ SURVEY_DATA = pl.read_csv(
 
 
 def drawn(data, *, n=60, design=None, rng=1, **kwargs):
-    """For each missing row, its imputed values across ``n`` imputations."""
-    s = svy.Sample(data, design or svy.Design())
-    s = s.imputation.impute(
-        "y", **{"method": "knn", "x": "x", "n_imputations": n, "rng": rng, **kwargs}
-    )
-    return s.data.filter("y_flag").select(s.imputation.records[0].y_imputed).rows()
+    """For each missing row, its imputed values across ``n`` single-imputation draws."""
+    base = svy.Sample(data, design or svy.Design())
+    cols = [
+        base.imputation.impute("y", **{"method": "knn", "x": "x", "rng": rng + i, **kwargs})
+        .data.filter("y_flag")["y_imp"]
+        .to_list()
+        for i in range(n)
+    ]
+    return list(zip(*cols, strict=True))
 
 
 # ── Nearest-neighbour matching & tie rules ───────────────────────────────────
@@ -290,6 +293,28 @@ def test_replicates_losing_donors_warn_once():
     with pytest.warns(svy.errors.EstimationWarning, match="In 2 of the 20 replicates") as caught:
         sample.estimation.mean("y", method="replication")
     assert [w.message.code for w in caught] == ["IMPUTATION_DONORS_LOST"]
+
+
+def test_mi_abb_varies_donor_neighborhood_and_excludes_zero_weight():
+    # With ABB resampling, even n_donors=1 varies beyond the single closest donor across draws,
+    # while zero-weight respondents are still never drawn and cell boundaries are respected.
+    data = LINE.with_columns(w=pl.Series([1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]))
+    s = svy.Sample(data, svy.Design(wgt="w")).imputation.impute(
+        "y", method="knn", x="x", n_donors=1, n_imputations=60, rng=1
+    )
+    rows = s.data.filter("y_flag").select(s.imputation.records[0].y_imputed).rows()
+    for row in rows:
+        vals = set(row)
+        assert 4.0 not in vals  # row 1 has weight 0
+        assert len(vals) >= 2  # ABB drops the single closest donor in ~37% of draws
+
+    # Weight scaling leaves ABB multiple imputations identical.
+    s10 = svy.Sample(
+        data.with_columns(w=pl.col("w") * 10.0), svy.Design(wgt="w")
+    ).imputation.impute("y", method="knn", x="x", n_donors=1, n_imputations=60, rng=1)
+    assert s.data.select(s.imputation.records[0].y_imputed).equals(
+        s10.data.select(s10.imputation.records[0].y_imputed)
+    )
 
 
 def test_multiple_imputation_combines_as_declared_and_persists(tmp_path):

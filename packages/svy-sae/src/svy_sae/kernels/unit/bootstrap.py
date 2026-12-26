@@ -73,25 +73,26 @@ def _gls(theta, Xt_y, Xt_X, sum_X, sum_y, n_i):
     return var_e, denom, factor, Xt_Vinv_y, jla.cho_factor(Xt_Vinv_X)
 
 
-def _reml_nll(theta, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i):
+def _nll(theta, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, method="REML"):
     var_e, denom, factor, Xt_Vinv_y, L = _gls(theta, Xt_y, Xt_X, sum_X, sum_y, n_i)
-    log_det_V = jnp.sum(jnp.where(n_i > 0, (n_i - 1.0) * jnp.log(var_e) + jnp.log(denom), 0.0))
-    log_det_XtVinvX = 2.0 * jnp.sum(jnp.log(jnp.diag(L[0])))
+    log_dets = jnp.sum(jnp.where(n_i > 0, (n_i - 1.0) * jnp.log(var_e) + jnp.log(denom), 0.0))
+    if method == "REML":
+        log_dets = log_dets + 2.0 * jnp.sum(jnp.log(jnp.diag(L[0])))
 
     # y'Py: without it the criterion ignores y and every replicate gets the same
-    # variance components. Same REML criterion as lmm_core_calc in kernels/unit/lmm.py.
+    # variance components. Same criterion as lmm_core_calc in kernels/unit/lmm.py.
     yPy = (y_sq_sum / var_e) - jnp.sum(factor * sum_y**2)
     rss = yPy - Xt_Vinv_y @ jla.cho_solve(L, Xt_Vinv_y)
-    return 0.5 * (log_det_V + log_det_XtVinvX + rss)
+    return 0.5 * (log_dets + rss)
 
 
-def fit_lmm_reml_newton(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, max_iter=8):
+def _fit_lmm_newton(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, method, max_iter=8):
     """beta, sigma_e and sigma_u after `max_iter` damped Newton steps on (log sigma_e, log sigma_u)."""
-    stats = (Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i)
+    stats = (Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, method)
 
     def step(theta, _):
         # Single linearized pass gives both g and H without computing grad twice.
-        g, jvp_fn = jax.linearize(lambda t: jax.grad(_reml_nll)(t, *stats), theta)
+        g, jvp_fn = jax.linearize(lambda t: jax.grad(_nll)(t, *stats), theta)
         H = jax.vmap(jvp_fn)(jnp.eye(2))
         delta = jnp.linalg.solve(H + 1e-3 * jnp.eye(2), g)
         return theta - jnp.minimum(1.0, 1.0 / (jnp.max(jnp.abs(delta)) + 1e-6)) * delta, None
@@ -99,6 +100,14 @@ def fit_lmm_reml_newton(init_params, Xt_y, Xt_X, sum_X, sum_y, y_sq_sum, n_i, ma
     theta, _ = jax.lax.scan(step, init_params, None, length=max_iter)
     *_, Xt_Vinv_y, L = _gls(theta, Xt_y, Xt_X, sum_X, sum_y, n_i)
     return jla.cho_solve(L, Xt_Vinv_y), jnp.exp(theta[0]), jnp.exp(theta[1])
+
+
+def fit_lmm_reml_newton(init_params, *stats):
+    return _fit_lmm_newton(init_params, *stats, method="REML")
+
+
+def fit_lmm_ml_newton(init_params, *stats):
+    return _fit_lmm_newton(init_params, *stats, method="ML")
 
 
 #: Log-likelihood a refit may lose to the generating values: stopping early near sigma_u = 0 costs less.
@@ -126,23 +135,24 @@ def _standardize(y, data, has_intercept=True):
     return y_mean, y_sd, stats
 
 
-def _fit_standardized(generating, stats):
+def _fit_standardized(generating, stats, method):
     # A fixed start sends Newton astray when either variance is a small share of y's. Not
     # sigma_u below sigma_e, though: the surface flattens towards 0 and Newton stalls there.
     sigma_e, sigma_u = generating
     start = jnp.log(jnp.array([sigma_e, jnp.maximum(sigma_u, sigma_e)]))
-    return fit_lmm_reml_newton(start, *stats)
+    fit = fit_lmm_reml_newton if method == "REML" else fit_lmm_ml_newton
+    return fit(start, *stats)
 
 
-def _refit_lmm(y, generating, data, has_intercept=True):
-    """REML refit of one replicate: beta, sigma_u, sigma_e, and whether it converged."""
+def _refit_lmm(y, generating, data, has_intercept=True, method="REML"):
+    """Refit of one replicate: beta, sigma_u, sigma_e, and whether it converged."""
     y_mean, y_sd, stats = _standardize(y, data, has_intercept)
-    beta, sigma_e, sigma_u = _fit_standardized(jnp.array(generating) / y_sd, stats)
+    beta, sigma_e, sigma_u = _fit_standardized(jnp.array(generating) / y_sd, stats, method)
 
     # The gradient does not tell a failed refit from a sound one: it is flat where sigma_u
     # is wrongly near 0. A maximum, though, cannot be less likely than what generated the data.
-    fitted = _reml_nll(jnp.log(jnp.array([sigma_e, sigma_u])), *stats)
-    reference = _reml_nll(jnp.log(jnp.array(generating) / y_sd), *stats)
+    fitted = _nll(jnp.log(jnp.array([sigma_e, sigma_u])), *stats, method=method)
+    reference = _nll(jnp.log(jnp.array(generating) / y_sd), *stats, method=method)
     converged = fitted <= reference + _LOGLIK_SLACK
 
     beta = beta * y_sd
@@ -187,22 +197,24 @@ def _golden_section(fn, lower, upper, n_steps):
     return jnp.where(f1 < f2, x1, x2), jnp.minimum(f1, f2)
 
 
-def _refit_lambda(y, generating, data):
+def _refit_lambda(y, generating, data, method="REML"):
     """Re-estimate lambda: y on its scale, starting values there, lambda, and whether it converged."""
     mask, lmbda = data["mask_smp"], data["lmbda"]
     is_zero = jnp.abs(lmbda) < 1e-4
     safe = jnp.where(is_zero, 1.0, lmbda)
     # A draw past the pole has no outcome; its mirror image does.
     log_y = jnp.where(is_zero, y, jnp.log(jnp.abs(safe * y + 1.0)) / safe) * mask
-    # Dividing y by its geometric mean makes the Jacobian 1, so REML values compare across lambda.
+    # Dividing y by its geometric mean makes the Jacobian 1, so likelihoods compare across lambda.
     centered = (log_y - jnp.sum(log_y) / jnp.sum(mask)) * mask
-    df = jnp.sum(mask) - jnp.sum(jnp.diag(data["Xt_X"]) > 0)
+    df = jnp.sum(mask)
+    if method == "REML":
+        df = df - jnp.sum(jnp.diag(data["Xt_X"]) > 0)
     shares = jnp.array(generating) / _standardize(y, data)[1]
 
     def nll(value, refit=True):
         _, sd, stats = _standardize(_boxcox_of_log(centered, value), data)
-        sigmas = jnp.array(_fit_standardized(shares, stats)[1:]) if refit else shares
-        return _reml_nll(jnp.log(sigmas), *stats) + df * jnp.log(sd)
+        sigmas = jnp.array(_fit_standardized(shares, stats, method)[1:]) if refit else shares
+        return _nll(jnp.log(sigmas), *stats, method=method) + df * jnp.log(sd)
 
     estimate, fitted = _golden_section(nll, *data["lmbda_bounds"], _LAMBDA_STEPS)
     converged = fitted <= nll(lmbda, refit=False) + _LOGLIK_SLACK
@@ -230,6 +242,7 @@ def _to_population(values, data, n_pop):
 class _BhfOptions(NamedTuple):
     has_intercept: bool
     exact: bool
+    method: str
 
 
 def _simulate_bhf(params, keys, data, options):
@@ -262,7 +275,9 @@ def _simulate_bhf(params, keys, data, options):
 
 def _refit_bhf(sample, data, options):
     y, generating = sample
-    beta, sigma_u, sigma_e, converged = _refit_lmm(y, generating, data, options.has_intercept)
+    beta, sigma_u, sigma_e, converged = _refit_lmm(
+        y, generating, data, options.has_intercept, options.method
+    )
     beta, u_hat, _ = _predict_effects(y, beta, sigma_u, sigma_e, data)
     refitted = beta, sigma_u, sigma_e
 
@@ -286,6 +301,7 @@ class _EbpOptions(NamedTuple):
     n_mc: int
     indicator_fns: tuple[Callable, ...]
     transformation: str
+    method: str
 
 
 def _simulate_ebp(params, keys, data, options):
@@ -328,9 +344,9 @@ def _refit_ebp(sample, data, options):
     lambda_converged = True
     if data["lmbda_bounds"] is not None:
         y, generating, lmbda, lambda_converged = _refit_lambda(
-            y, generating, data | {"lmbda": lmbda}
+            y, generating, data | {"lmbda": lmbda}, options.method
         )
-    beta, sigma_u, sigma_e, converged = _refit_lmm(y, generating, data)
+    beta, sigma_u, sigma_e, converged = _refit_lmm(y, generating, data, method=options.method)
     beta, u_hat, gamma = _predict_effects(y, beta, sigma_u, sigma_e, data)
 
     n_pop = data["N_i"].shape[0]
@@ -401,6 +417,7 @@ def mse_bootstrap_bhf(
     exact=False,
     w_smp=None,  # survey weights in the sample layout: the pseudo-EBLUP
     double=False,
+    method="REML",  # of the refits
 ) -> tuple[np.ndarray, int]:
     """Parametric bootstrap MSE of the EBLUP, and the number of refits that did not converge."""
     if batch_size is None:
@@ -422,7 +439,7 @@ def mse_bootstrap_bhf(
         _BHF,
         (beta_hat, sigma_u, sigma_e),
         data,
-        _BhfOptions(has_intercept, exact),
+        _BhfOptions(has_intercept, exact, method),
         _replicate_keys(rng_key, n_reps),
         batch_size=batch_size,
         progress="BHF bootstrap" if progress_bar else None,
@@ -456,6 +473,7 @@ def mse_bootstrap_ebp(
     obs_buckets=None,
     lambda_bounds=None,  # where each replicate re-estimates lambda; None takes it as known
     double=False,
+    method="REML",  # of the refits
 ) -> tuple[dict[str, np.ndarray], int, dict[str, float], list[str]]:
     """Parametric bootstrap MSE of each indicator, how many refits failed, and each top share.
 
@@ -485,7 +503,7 @@ def mse_bootstrap_ebp(
         _EBP,
         (beta_hat, sigma_u, sigma_e, lambda_param),
         data,
-        _EbpOptions(n_mc, fns, transformation),
+        _EbpOptions(n_mc, fns, transformation, method),
         _replicate_keys(rng_key, n_reps),
         batch_size=batch_size,
         max_threads=_ebp_threads([b_mask.shape for _, _, b_mask in pop_buckets], n_mc),

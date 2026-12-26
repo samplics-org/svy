@@ -90,7 +90,7 @@ print(result.component("residual").est) # 297.7133  (R: 297.7128)
 Poverty and inequality measures are not linear in the outcome, so they cannot be obtained by back-transforming a predicted mean. EBP simulates populations from the fitted model and computes the indicator on each:
 
 ```python
-from svy_sae import Poverty
+from svy_sae import FGT
 
 result = UnitLevel(sample).ebp(
     y="CornHec",
@@ -98,8 +98,9 @@ result = UnitLevel(sample).ebp(
     area="County",
     pop_data=census,
     transformation="log",       # "boxcox" (default), "log", or "none"
-    # The line is a number, or a function of the outcomes for e.g. 0.6 x median.
-    indicators=["mean", Poverty(line=100.0, measures="headcount")],
+    # Foster-Greer-Thorbecke measures. The line is a number, or a function of the
+    # outcomes for e.g. 0.6 x median.
+    indicators=["mean", FGT(line=100.0, alpha=0)],
     n_mc=200,
     rng=42,
 )
@@ -118,7 +119,7 @@ The default `predictor="ceb"` (census EB, as in emdi) simulates every census uni
 |---|---|
 | **Area level** | Fay–Herriot (REML, ML) with out-of-sample areas and log, arcsin or logit transformations; analytical (second-order, with or without a transformation), parametric bootstrap and double bootstrap MSE; variance smoothing (GVF); benchmarking; diagnostics |
 | **Unit level** | Battese–Harter–Fuller EBLUP (REML, ML), optionally with survey weights (You–Rao), analytical, parametric bootstrap and double bootstrap MSE |
-| **Non-linear** | Molina–Rao EBP with Box–Cox, log, or no transformation; parametric bootstrap and double bootstrap MSE |
+| **Non-linear** | Molina–Rao EBP (REML, ML) with Box–Cox, log, or no transformation; parametric bootstrap and double bootstrap MSE |
 | **Indicators** | Mean, poverty headcount, poverty gap, poverty severity, Gini, quintile share ratio, plus custom callables |
 | **Inputs** | Polars frames or a `svy.Sample`, with the survey design carried through |
 | **Reproducibility** | Explicit `rng` seeds; typed, serializable result objects |

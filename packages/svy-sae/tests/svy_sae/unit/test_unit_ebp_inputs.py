@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import SvyWarning, UsageError, UsageWarning
-from svy_sae import Indicator, Poverty, UnitLevel
+from svy_sae import FGT, Indicator, UnitLevel
 
 
 INDICATORS = [
@@ -124,12 +124,11 @@ def test_no_indicator_raises(sample, census, indicators):
     assert isinstance(err.value, ValueError)
 
 
-@pytest.mark.parametrize("spelling", INDICATORS + ["fgt0", " QSR ", "poverty-gap"])
+@pytest.mark.parametrize("spelling", INDICATORS + [" QSR "])
 def test_listed_names_and_aliases_are_accepted(sample, census, spelling):
-    want = {"fgt0": "Poverty Headcount", " QSR ": "Quintile Share Ratio"}
-    want |= {"poverty-gap": "Poverty Gap"}
-    name = want.get(spelling, spelling)
+    name = {" QSR ": "Quintile Share Ratio"}.get(spelling, spelling)
+    alpha = {"Poverty Headcount": 0, "Poverty Gap": 1, "Poverty Severity": 2}
     got = _ebp(
-        sample, census, indicators=Poverty(9.0, spelling) if "Poverty" in name else spelling
+        sample, census, indicators=FGT(9.0, alpha[name]) if name in alpha else spelling
     )
     assert got["indicator"].unique().to_list() == [name]
