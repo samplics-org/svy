@@ -546,6 +546,21 @@ class TestSDRWeights:
             simple_stratified_sample.weighting.create_sdr_wgts(n_reps=n_reps)
         assert (exc.value.code, exc.value.param) == ("INVALID_RANGE", "n_reps")
 
+    @pytest.mark.parametrize("inplace", [False, True])
+    def test_sdr_unknown_psu_raises(self, simple_stratified_sample, inplace):
+        sample = simple_stratified_sample
+        with pytest.raises(WeightingError, match="`psu` names .*'pus'.*not found") as exc:
+            sample.weighting.create_sdr_wgts(4, psu="pus", inplace=inplace)
+        err = exc.value
+        assert (err.code, err.param, err.got) == ("MISSING_COLUMNS", "psu", ["pus"])
+        assert err.where == "Sample.weighting.create_sdr_wgts"
+        assert "Did you mean 'pus' -> 'psu'?" in err.hint
+        assert sample.design.rep_wgts is None
+
+    def test_sdr_known_psu_is_recorded(self, simple_stratified_sample):
+        out = simple_stratified_sample.weighting.create_sdr_wgts(4, psu="id")
+        assert out.design.rep_wgts.psu == "id"
+
 
 class TestVarianceStrataPairing:
     """Pairing is now a step inside the generators, not a public pre-step.

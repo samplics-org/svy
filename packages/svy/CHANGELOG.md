@@ -16,6 +16,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **`create_sdr_wgts()` raises when `psu=` names a column that is not in the data.** It recorded the name on the replicate weights instead. The error is `MISSING_COLUMNS`, as for the other replicate methods.
 - **`impute(method="knn", n_imputations=)` uses Approximate Bayesian Bootstrap within cells.** Previously, strictly positive `Exp(1)` weights kept the same `n_donors` nearest neighbours in every imputation, leaving multiple-imputation variances around 0.85 of the true variance in SRS simulations. Resampling each cell's respondents with replacement lets the neighbour pool vary across imputations (raising SRS variance ratios from ~0.86 to ~0.99 and 95% interval coverage from ~92% to ~95%). Needs the next `svy-rs` release.
 
 ## [2026.3] — 2026-12-26
