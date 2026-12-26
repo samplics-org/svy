@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import math
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, ClassVar, Literal
 
 from svy.utils import experimental
+from svy_sae._common import options
 
 
 if TYPE_CHECKING:
+    import numpy as np
     import polars as pl
 
     from svy_sae.proximity import Prox
@@ -306,7 +309,10 @@ def _require_columns(frame: pl.DataFrame, cols: list[str], name: str) -> None:
 
 @unique
 class Indicator(StrEnum):
-    """Built-in indicators for `UnitLevel.ebp`."""
+    """Names of the built-in indicators of `UnitLevel.ebp`, as its results report them.
+
+    The poverty ones need a line, so they are requested with `Poverty`.
+    """
 
     MEAN = "Mean"
     MEDIAN = "Median"
@@ -321,3 +327,64 @@ class Indicator(StrEnum):
 
     def __str__(self):
         return self.value
+
+
+@dataclass(frozen=True)
+class Poverty:
+    """Poverty measures for `UnitLevel.ebp` that share a poverty line.
+
+    Parameters
+    ----------
+    line
+        The poverty line in the units of the outcome, or a function of the sampled
+        outcomes that returns it. The MSE takes the line as known, so it leaves out
+        the sampling error of a line computed from the sample.
+    measures
+        One or several of "headcount", the share of units below the line; "gap", the
+        average shortfall as a share of the line; and "severity", the average of the
+        squared shortfalls.
+    label
+        Added to the names of the indicators, as in "Poverty Headcount (label)", to
+        tell apart the same measure at several lines.
+    """
+
+    line: float | Callable[[np.ndarray], float]
+    measures: str | Sequence[str] = ("headcount", "gap")
+    label: str | None = None
+
+    def __post_init__(self):
+        from svy.errors import UsageError
+
+        given = [self.measures] if isinstance(self.measures, str) else list(self.measures)
+        measures = tuple(options.normalize(m, options.POVERTY_MEASURE, "measures") for m in given)
+        if not measures:
+            raise UsageError(
+                title="Poverty needs a measure",
+                detail="measures is empty.",
+                param="measures",
+                expected=["headcount", "gap", "severity"],
+            )
+        object.__setattr__(self, "measures", measures)
+        if not callable(self.line):
+            object.__setattr__(self, "line", self._checked(self.line))
+
+    def _line_for(self, y: np.ndarray) -> float:
+        return self._checked(self.line(y)) if callable(self.line) else self.line
+
+    def _checked(self, value) -> float:
+        from svy.errors import UsageError
+
+        try:
+            line = float(value)
+        except (TypeError, ValueError):
+            line = math.nan
+        # Shortfalls are divided by the line; the headcount only compares with it.
+        if math.isfinite(line) and (line > 0 or set(self.measures) == {"headcount"}):
+            return line
+        raise UsageError(
+            title="Invalid poverty line",
+            detail=f"The line is {value!r}.",
+            param="line",
+            got=value,
+            expected="a finite number, positive for the gap and the severity",
+        )

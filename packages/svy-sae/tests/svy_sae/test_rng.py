@@ -44,7 +44,6 @@ def _ebp(**kw):
         x=["x"],
         area="area",
         pop_data=pop,
-        threshold=0.0,
         indicators=["mean"],
         transformation="none",
         n_mc=5,

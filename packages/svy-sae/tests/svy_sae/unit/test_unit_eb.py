@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelError, UsageError
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -44,7 +44,6 @@ def _ebp(smp, pop, **kw):
         x=X,
         area="county_id",
         pop_data=pop,
-        threshold=30000.0,
         indicators=["mean"],
         n_mc=N_MC,
         n_reps=0,
@@ -91,7 +90,8 @@ def test_mean_matches_its_expectation_given_the_sample(smp, pop, ref, transforma
 
 
 def test_linked_census_and_out_of_sample_frame_agree(smp, pop, nonsample):
-    kw = dict(indicators=["mean", "poverty_headcount"], n_mc=20, n_reps=4)
+    poverty = Poverty(line=30000.0, measures="headcount")
+    kw = dict(indicators=["mean", poverty], n_mc=20, n_reps=4)
     linked = _ebp(smp, pop, **LINKED, **kw)
     excluded = _ebp(smp, nonsample, **EXCLUDED, **kw)
     np.testing.assert_array_equal(linked["pred"], excluded["pred"])

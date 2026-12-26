@@ -121,7 +121,6 @@ def test_ebp_without_covariates_matches_nlme(ref, sample_df, census_df):
         x=[],
         area="county_id",
         pop_data=census_df,
-        threshold=30000.0,
         indicators=["mean"],
         transformation="none",
         n_mc=N_MC,

@@ -34,7 +34,6 @@ def _lambda(data, **spec):
         pop_data=data,
         transformation="boxcox",
         indicators=[Indicator.MEAN],
-        threshold=1.0,
         n_mc=2,
         n_reps=0,
         rng=1,

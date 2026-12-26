@@ -45,7 +45,6 @@ def warmup(
     area: str | None = None,
     pop_data=None,
     transformations: Sequence[str] = ("boxcox",),
-    threshold=None,
     n_mc: int = 200,
     rng: int = 0,
     verbose: bool = True,
@@ -64,8 +63,6 @@ def warmup(
         aggregated to areas.
     transformations
         Transformations of the EBP paths to warm.
-    threshold
-        Poverty line of the EBP paths. None takes 0.6 times the median of `y`.
     n_mc
         As for `UnitLevel.ebp`. It is compiled into the simulation kernels, so pass
         the value the real fits will use.
@@ -77,7 +74,7 @@ def warmup(
     import polars as pl
 
     from svy.errors import UsageError
-    from svy_sae import AreaLevel, UnitLevel
+    from svy_sae import AreaLevel, Poverty, UnitLevel
 
     if data is None:
         if pop_data is not None or y is not None:
@@ -97,8 +94,7 @@ def warmup(
 
     smp = data.collect() if isinstance(data, pl.LazyFrame) else data
     x = [x] if isinstance(x, str) else list(x)
-    if threshold is None:
-        threshold = 0.6 * float(smp[y].median())
+    poverty = Poverty(line=0.6 * float(smp[y].median()))
 
     timings: dict[str, float] = {}
 
@@ -163,7 +159,7 @@ def warmup(
                 area=area,
                 pop_data=pop_data,
                 transformation=tr,
-                threshold=threshold,
+                indicators=poverty,
                 n_mc=n_mc,
                 n_reps=_WARM_REPS,
                 rng=rng,

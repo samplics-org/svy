@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelError, UsageError
-from svy_sae import UnitLevel
+from svy_sae import Poverty, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -37,7 +37,6 @@ def _ebp(smp, pop, **kw):
         x=X,
         area="county_id",
         pop_data=pop,
-        threshold=30000.0,
         indicators=["mean"],
         n_mc=N_MC,
         n_reps=0,
@@ -91,7 +90,8 @@ def test_mean_matches_its_expectation_under_emdis_parameters(smp, pop, ref, tran
 
 def test_equal_weights_reproduce_the_unweighted_ebp(smp, pop):
     # With constant weights the pseudo-EBLUP is the BHF predictor, bootstrap included.
-    kw = dict(indicators=["mean", "poverty_headcount"], n_mc=20, n_reps=8)
+    poverty = Poverty(line=30000.0, measures="headcount")
+    kw = dict(indicators=["mean", poverty], n_mc=20, n_reps=8)
     plain = _ebp(smp, pop, weights=None, **kw).to_polars("predictions").sort("area", "indicator")
     equal = _ebp(smp.with_columns(survey_weight=pl.lit(3.0)), pop, **kw)
     equal = equal.to_polars("predictions").sort("area", "indicator")

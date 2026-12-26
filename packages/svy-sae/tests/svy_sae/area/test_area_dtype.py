@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import AreaLevel, UnitLevel
+from svy_sae import AreaLevel, Poverty, UnitLevel
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,15 @@ def _fits(sample, pop):
     direct = sample.group_by("area").agg(pl.mean("y"), pl.mean("x")).with_columns(v=pl.lit(0.1))
     return {
         "eblup": unit.eblup(y="y", x="x", area="area", pop_data=pop),
-        "ebp": unit.ebp("y", x="x", area="area", pop_data=pop, threshold=5.0, n_mc=10, n_reps=0),
+        "ebp": unit.ebp(
+            "y",
+            x="x",
+            area="area",
+            pop_data=pop,
+            indicators=Poverty(line=5.0),
+            n_mc=10,
+            n_reps=0,
+        ),
         "fh": AreaLevel(direct).fh(y="y", x="x", area="area", variance="v"),
     }
 

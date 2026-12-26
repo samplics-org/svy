@@ -89,6 +89,16 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Changed
 
+- **BREAKING: the poverty line of `ebp` belongs to its indicators.** `threshold=` is
+  gone: pass `indicators=Poverty(line=1500, measures=["headcount", "gap", "severity"])`.
+  A fit can use several lines, told apart by `label=`, and indicators that need no
+  line, such as the mean or the Gini, no longer ask for one. The line is still a number
+  or a function of the sampled outcomes. Results keep the names of the indicators, and
+  the same line and seed give the same numbers. Also:
+  - `indicators=` is required: its default, the headcount and the gap, needs a line;
+  - functions passed as indicators take `(y, mask, n)`, without the threshold;
+  - two indicators with the same name raise. One used to overwrite the other;
+  - `warmup` has no `threshold=` either.
 - **svy-sae needs svy 2026.2 or later.**
 
 ### Fixed

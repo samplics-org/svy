@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelError, UsageError
-from svy_sae import SAR, AreaLevel, DistanceProx, UnitLevel
+from svy_sae import SAR, AreaLevel, DistanceProx, Poverty, UnitLevel
 from svy_sae.kernels.area.mse_transformed import estimate_mse_transformed
 
 
@@ -155,10 +155,10 @@ def test_unit_rejects_inf_pop_nulls_and_bad_controls():
         UnitLevel(smp).eblup(y="y", x="x", area="area", pop_data=pop_null, drop_nulls=False)
 
     with pytest.raises(UsageError, match="n_mc"):
-        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, threshold=1.0, n_mc=0, n_reps=0)
+        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, indicators=Poverty(line=1.0), n_mc=0, n_reps=0)
 
     with pytest.raises(UsageError, match="n_reps"):
-        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, threshold=1.0, n_mc=5, n_reps=-1)
+        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop, indicators=Poverty(line=1.0), n_mc=5, n_reps=-1)
 
 
 def test_distance_prox_lonlat_beyond_half_circumference_links_antipodes():
@@ -181,7 +181,7 @@ def test_rich_console_escapes_markup_in_term_names():
 def test_ebp_combined_rank_indicators_match_individual_calls():
     smp, pop = _unit_frames()
     m = UnitLevel(smp)
-    kw = dict(y="y", x="x", area="area", pop_data=pop, transformation="log", threshold=1.0, n_mc=20, n_reps=0, rng=7)
+    kw = dict(y="y", x="x", area="area", pop_data=pop, transformation="log", n_mc=20, n_reps=0, rng=7)
     combined = m.ebp(**kw, indicators=["median", "gini", "qsr"]).to_polars("predictions")
     for ind, label in [("median", "Median"), ("gini", "Gini Coefficient"), ("qsr", "Quintile Share Ratio")]:
         single = m.ebp(**kw, indicators=[ind]).to_polars("predictions")
@@ -233,7 +233,7 @@ def test_unit_pop_inf_and_eblup_bad_controls():
     with pytest.raises(ModelError, match="finite"):
         UnitLevel(smp).eblup(y="y", x="x", area="area", pop_data=pop_inf)
     with pytest.raises(ModelError, match="finite"):
-        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop_inf, threshold=1.0, n_mc=5, n_reps=0)
+        UnitLevel(smp).ebp(y="y", x="x", area="area", pop_data=pop_inf, indicators=Poverty(line=1.0), n_mc=5, n_reps=0)
     with pytest.raises(UsageError, match="n_reps"):
         UnitLevel(smp).eblup(y="y", x="x", area="area", pop_data=pop, mse="bootstrap", n_reps=0)
     with pytest.raises(UsageError, match="tol"):
@@ -311,7 +311,7 @@ def test_bucketed_ebp_bootstrap_matches_unbucketed():
     mask_smp = np.ones((4, 3))
     smp_idx = np.arange(4)
     beta = jnp.array([1.0, 0.3])
-    inds = [("Mean", calc_mean), ("Gini Coefficient", calc_gini)]
+    inds = [("Mean", calc_mean, None), ("Gini Coefficient", calc_gini, None)]
 
     unbucketed, *_ = mse_bootstrap_ebp(
         jax.random.PRNGKey(9),
@@ -327,7 +327,6 @@ def test_bucketed_ebp_bootstrap_matches_unbucketed():
         0.8,
         0.0,
         0.0,
-        1.0,
         indicators=inds,
         batch_size=2,
         progress_bar=False,
@@ -354,7 +353,6 @@ def test_bucketed_ebp_bootstrap_matches_unbucketed():
         0.8,
         0.0,
         0.0,
-        1.0,
         indicators=inds,
         batch_size=2,
         progress_bar=False,

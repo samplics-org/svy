@@ -27,7 +27,6 @@ def _mse(smp, pop, rng):
         x=["x"],
         area="area",
         pop_data=pop,
-        threshold=0.0,
         indicators=["mean"],
         n_mc=20,
         n_reps=N_REPS,

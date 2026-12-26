@@ -2,7 +2,7 @@ from pathlib import Path
 
 import polars as pl
 
-from svy_sae import Indicator, UnitLevel
+from svy_sae import Poverty, UnitLevel
 
 
 DATA_DIR = Path(__file__).parents[2] / "data"
@@ -26,8 +26,7 @@ results = model.ebp(
     predictor="eb",  # Xoutsamp holds only the out-of-sample units
     transformation="log",
     transform_shift=3600.0,
-    indicators=[Indicator.POVERTY_GAP],
-    threshold=poverty_line,
+    indicators=Poverty(line=poverty_line, measures="gap"),
     n_reps=500,
     n_mc=200,
     rng=123,
@@ -35,7 +34,6 @@ results = model.ebp(
 
 print(
     results.to_polars(component="predictions")
-    .filter(pl.col("indicator") == str(Indicator.POVERTY_GAP))
     # Areas with no out-of-sample units are fully observed: their MSE is zero.
     .filter(pl.col("area").is_in(df_pop["prov"].unique().implode()))
     .select(pl.col("area").alias("prov"), pl.col("pred").alias("poverty_gap"), "mse", "cv")
