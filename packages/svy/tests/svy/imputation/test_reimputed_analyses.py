@@ -20,7 +20,7 @@ from scipy import stats
 
 import svy
 
-from svy.errors import DataError, ModelError, SvyError
+from svy.errors import DataError, ExperimentalWarning, ModelError, SvyError
 
 
 pytestmark = pytest.mark.filterwarnings("ignore::svy.errors.ExperimentalWarning")
@@ -660,8 +660,9 @@ def test_replicates_without_donors_are_reported_once(where):
     sample = _sample(data=data).imputation.impute("y", method="hotdeck", cells="g", rng=1)
     with pytest.warns(svy.errors.EstimationWarning, match="In 2 of the 20 replicates") as caught:
         LOSES_DONORS[where](sample)
-    assert [w.message.code for w in caught] == ["IMPUTATION_DONORS_LOST"]
-    assert caught[0].message.where == where
+    # The experimental notice comes once per process, so only when an analysis runs first.
+    (lost,) = [w.message for w in caught if not isinstance(w.message, ExperimentalWarning)]
+    assert (lost.code, lost.where) == ("IMPUTATION_DONORS_LOST", where)
 
 
 # ── Refusals ─────────────────────────────────────────────────────────────────

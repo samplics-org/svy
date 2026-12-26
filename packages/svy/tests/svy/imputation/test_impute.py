@@ -234,7 +234,8 @@ def test_imputing_a_declared_variable_replaces_the_record(sample):
     s = s.imputation.declare("income", y_imputed=["i1", "i2"])
     with pytest.warns(svy.errors.DataWarning, match="already declared") as caught:
         out = s.imputation.impute("income", method="mean")
-    assert [w.message.code for w in caught] == ["IMPUTATION_REPLACED"]
+    codes = [w.message.code for w in caught if not isinstance(w.message, ExperimentalWarning)]
+    assert codes == ["IMPUTATION_REPLACED"]
     assert [r.y_imputed for r in out.imputation.records] == [("income_imp",)]
     assert {"i1", "i2"} <= set(out.data.columns)
 
