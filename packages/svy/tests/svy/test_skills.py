@@ -134,7 +134,8 @@ def test_skill_code_blocks_run(md, example_files, capsys):
 
 
 @pytest.mark.parametrize(
-    "namespace", ["wrangling", "estimation", "categorical", "glm", "weighting", "sampling"]
+    "namespace",
+    ["wrangling", "estimation", "categorical", "glm", "weighting", "imputation", "sampling"],
 )
 def test_every_public_method_is_in_its_file(namespace):
     sample = svy.Sample(pl.DataFrame({"y": [1.0, 2.0]}))

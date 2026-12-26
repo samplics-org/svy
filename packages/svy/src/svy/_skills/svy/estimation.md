@@ -74,50 +74,13 @@ is the number of rows used.
 
 ## Imputed variables
 
-When the data hold several imputations of a variable (plausible values, or
-`income_1` to `income_5`), declare them once and use the name in any
-estimate. Do not average the columns or analyze only one: both understate the
-standard error.
-
-```python
-imputed_sample = sample.wrangling.mutate(
-    {
-        "income_1": svy.col("income"),
-        "income_2": svy.col("income") * 1.02,
-        "income_3": svy.col("income") * 0.99,
-    }
-).imputation.declare("income_mi", y_imputed="income_{}")  # or a list of names
-mi_income = imputed_sample.estimation.mean("income_mi", by="sex")
-mi_income.to_polars()  # adds fmi, the fraction of missing information
-```
-
-`{}` stands for the imputation number, which must run from 1 without a gap.
-svy runs the estimate once per imputation and combines the results with
-Rubin's rules; `method=` still chooses Taylor or replication. Variables used
-together need the same number of imputations and are matched in order.
-`sample.categorical` and `sample.glm` take a declared variable the same way.
-`imputed_sample.imputation.records` lists what is declared.
-
-When values are missing and nobody imputed them, `impute()` does, and the
-estimates then take the variable's own name:
-
-```python
-with_missing = sample.wrangling.mutate(
-    {"pay": svy.when(svy.col("age") < 30).then(None).otherwise(svy.col("income"))}
-)
-completed = with_missing.imputation.impute(
-    "pay", method="hotdeck", cells="sex", n_imputations=5, rng=1
-)  # adds pay_imp1 to pay_imp5 and pay_flag
-completed.estimation.mean("pay", by="sex")
-```
-
-`method="regression"` with `x=` imputes from predictors, written as in
-`sample.glm`. `method="pmm"` does too, but only gives values that respondents
-reported, so it suits incomes and counts. Impute once the weights are final.
-With `n_imputations=1`, `sample.estimation` includes the imputation in its
-Taylor standard errors. `sample.glm` and `sample.categorical`, and shares,
-quantiles or domains of values that come from a mean, a ratio or a regression,
-need replicate weights: pass `method="replication"`.
+If a variable was registered with `sample.imputation.declare()` or completed
+with `sample.imputation.impute()`, pass its name as any ordinary variable:
+`sample.estimation` automatically accounts for the imputation variance (Rubin's
+rules for multiple imputations/plausible values, and linearized Taylor or
+re-imputation variance for single imputation). Do not average plausible values
+or analyze only one column. See [imputation.md](imputation.md) for methods,
+options and variance rules.
 
 ## Replicate-weight variance
 
