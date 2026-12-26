@@ -51,10 +51,15 @@ def test_values_come_from_the_closest_respondents(n_donors, expected):
     assert [set(row) for row in drawn(LINE, n=200, n_donors=n_donors)] == expected
 
 
-def test_default_n_donors_is_one_for_single_and_five_for_multiple():
+def test_default_n_donors_is_five_for_single_and_multiple():
     s1 = svy.Sample(LINE, svy.Design()).imputation.impute("y", method="knn", x="x", rng=1)
-    assert s1.imputation.records[0].n_donors == 1
-    assert s1.data.filter("y_flag")["y_imp"].to_list() == [4.0, 2.0, 32.0]
+    assert s1.imputation.records[0].n_donors == 5
+
+    s1_one = svy.Sample(LINE, svy.Design()).imputation.impute(
+        "y", method="knn", x="x", n_donors=1, rng=1
+    )
+    assert s1_one.imputation.records[0].n_donors == 1
+    assert s1_one.data.filter("y_flag")["y_imp"].to_list() == [4.0, 2.0, 32.0]
 
     s5 = svy.Sample(LINE, svy.Design()).imputation.impute(
         "y", method="knn", x="x", n_imputations=5, rng=1
@@ -118,7 +123,7 @@ def test_closeness_is_in_standardized_x_not_in_y_prediction():
         }
     )
     s_knn = svy.Sample(data, svy.Design()).imputation.impute(
-        "y", method="knn", x=["x", "z"], rng=1
+        "y", method="knn", x=["x", "z"], n_donors=1, rng=1
     )
     s_pmm = svy.Sample(data, svy.Design()).imputation.impute(
         "y", method="pmm", x=["x", "z"], n_donors=1, n_imputations=2, rng=1
@@ -135,7 +140,9 @@ def test_constant_predictor_is_ignored_in_distance():
             "y": [10.0, 50.0, 100.0, 200.0, None],
         }
     )
-    s = svy.Sample(data, svy.Design()).imputation.impute("y", method="knn", x=["c", "x"], rng=1)
+    s = svy.Sample(data, svy.Design()).imputation.impute(
+        "y", method="knn", x=["c", "x"], n_donors=1, rng=1
+    )
     assert s.data.filter("y_flag")["y_imp"].to_list() == [100.0]
 
 
@@ -152,9 +159,9 @@ def test_categorical_and_string_y_preserve_dtype_and_labels():
     s = svy.Sample(data, svy.Design())
     s.meta.set_value_labels({"code": {1: "Low", 2: "High"}})
     s = (
-        s.imputation.impute("label", method="knn", x=["x1", "x2"], rng=1)
-        .imputation.impute("code", method="knn", x=["x1", "x2"], rng=1)
-        .imputation.impute("flag", method="knn", x=["x1", "x2"], rng=1)
+        s.imputation.impute("label", method="knn", x=["x1", "x2"], n_donors=1, rng=1)
+        .imputation.impute("code", method="knn", x=["x1", "x2"], n_donors=1, rng=1)
+        .imputation.impute("flag", method="knn", x=["x1", "x2"], n_donors=1, rng=1)
     )
     assert s.data["label_imp"].to_list() == ["low", "low", "high", "high", "low", "high"]
     assert s.data["code_imp"].dtype == pl.Int8

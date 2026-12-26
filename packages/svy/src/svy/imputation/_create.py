@@ -69,11 +69,7 @@ def imputed(
         "1 is one completed column; 5 is common with Rubin's rules.",
     )
     if n_donors is not None:
-        _check_count(
-            "n_donors",
-            n_donors,
-            "1 by default for single-imputation knn; 5 for pmm and multiple-imputation knn.",
-        )
+        _check_count("n_donors", n_donors, "5 is the default.")
     method = normalize_imputation_method(method)
     if add_residual is None:
         add_residual = method == "regression" and n_imputations > 1
@@ -105,13 +101,7 @@ def imputed(
         x=terms,
         cells=cells,
         add_residual=add_residual,
-        n_donors=(
-            (n_donors if n_donors is not None else (1 if n_imputations == 1 else 5))
-            if method == "knn"
-            else (n_donors or 5)
-            if method == "pmm"
-            else None
-        ),
+        n_donors=(n_donors or 5) if method in ("knn", "pmm") else None,
         draw=draw,
     )
     _require(data, term_columns(terms), param="x")
