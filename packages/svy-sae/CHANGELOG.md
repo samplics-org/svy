@@ -99,6 +99,14 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   another category than the one asked for. `fh`, `stepwise`, `influence`, `eblup` and `ebp`
   now raise as `svy`'s regressions do, naming the levels observed. Predictions were not
   affected.
+- **`svy.Ord` covariates are categories, as in `svy`'s regressions.** A numeric `Ord`
+  was fitted as a single slope, without a warning, and a text or Enum one raised an
+  unrelated error. It now gives the indicators of `Cat`, with the lowest level as the
+  reference, in `fh`, `stepwise`, `influence`, `eblup` and `ebp`. Estimates from a model
+  with a numeric `Ord` of three or more levels change.
+- **`svy.Cat` on an Enum column without `ref` uses the first declared level as the
+  reference**, as in `svy`'s regressions, not the first in alphabetical order. The
+  coefficients change; the predictions do not.
 - **`ebp(n_reps=0)` reports its MSE, CV and interval as missing.** With the bootstrap
   skipped, every area and indicator had an MSE and CV of 0 and an interval equal to the
   estimate, as if it had no error. `mse`, `cv`, `lci` and `uci` are now `None` in
