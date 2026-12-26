@@ -12,13 +12,11 @@ on:
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
       - ".github/workflows/native-wheels.yml"
+  # A PR to svy, svy-rs or svy-io is checked after merge, by the push trigger above.
   pull_request:
     branches: [main]
     paths:
       - "packages/svy-sae/**"
-      - "packages/svy/**"
-      - "packages/svy-io/**"
-      - "packages/svy-rs/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/svy-sae-tests.yml"
@@ -44,19 +42,25 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UV_NO_SYNC: "1"  # a sync would rebuild svy-rs and svy-io from source
-      # Runners vary in CPU; one instruction-set ceiling lets them all share one kernel cache.
-      XLA_FLAGS: --xla_cpu_max_isa=AVX2
+      # AVX2 ceiling keeps kernels portable; -O1 halves cold-compile time on the fast tier.
+      XLA_FLAGS: >-
+        ${{ matrix.suite == 'slow'
+        && '--xla_cpu_max_isa=AVX2'
+        || '--xla_cpu_max_isa=AVX2 --xla_backend_optimization_level=1' }}
       SVY_SAE_TEST_BUDGET: "90"  # seconds; cold-compile runs reach ~50 s, so 90 leaves headroom
     strategy:
       fail-fast: false
       matrix:
-        python: ${{ fromJSON(github.event_name == 'schedule' && '["3.12"]' || '["3.12", "3.13", "3.14", "3.15"]') }}
+        python: >-
+          ${{ fromJSON(github.event_name == 'schedule' && '["3.12"]'
+          || github.event_name == 'pull_request' && '["3.14"]'
+          || '["3.12", "3.13", "3.14", "3.15"]') }}
         suite: ${{ fromJSON(github.event_name == 'schedule' && '["slow"]' || '["main"]') }}
         # lowest: each direct dependency at the oldest version its pyproject allows.
         # slow: the R reference comparisons, over an hour here, so nightly and on demand only.
         include: >-
-          ${{ fromJSON(github.event_name == 'schedule'
-          && '[{"python": "3.12", "suite": "slow"}]'
+          ${{ fromJSON(github.event_name == 'schedule' && '[]'
+          || github.event_name == 'pull_request' && '[]'
           || github.event_name == 'workflow_dispatch'
           && '[{"python": "3.12", "suite": "lowest"}, {"python": "3.12", "suite": "slow"}]'
           || '[{"python": "3.12", "suite": "lowest"}]') }}
@@ -78,29 +82,30 @@ jobs:
           uv sync --package svy-sae --no-install-package svy-rs --no-install-package svy-io \
             ${{ matrix.suite == 'lowest' && '--resolution lowest-direct' || '--locked' }}
           uv pip install --python .venv --no-deps wheels/*/*.whl
-      # JAX keys compiled kernels by the CPU as LLVM sees it, which can differ between hosts
-      # reporting the same model; a cache from another target is all misses.
+      # JAX keys compiled kernels by CPU topology and jaxlib (not Python version), so all
+      # Python versions on the same runner CPU share one cache.
       - name: Name the kernel target
         id: cpu
         run: |
-          echo "target=$(uv run python -c '
-          import jax
+          uv run python -c '
+          import jax, jaxlib
           from jax._src.lib import xla_client
           try:  # what jax._src.cache_key hashes, with its fallback
-              print(f"{xla_client.get_topology_for_devices(jax.devices()).fingerprint():016x}")
+              target = f"{xla_client.get_topology_for_devices(jax.devices()).fingerprint():016x}"
           except Exception:
-              print(jax.devices()[0].device_kind)
-          ')" | tee -a "$GITHUB_OUTPUT"
+              target = jax.devices()[0].device_kind
+          print(f"target={target}")
+          print(f"jaxlib={jaxlib.__version__}")
+          ' | tee -a "$GITHUB_OUTPUT"
       - name: Restore compiled kernels
         id: kernels
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/svy_sae/jax_cache
-          key: jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-${{ hashFiles('packages/svy-sae/src/**', 'packages/svy-sae/tests/**') }}
+          key: jax-v2-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ matrix.suite }}-${{ hashFiles('packages/svy-sae/src/**') }}
           restore-keys: |
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-${{ hashFiles('uv.lock') }}-
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-${{ matrix.suite }}-
-            jax-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-py${{ matrix.python }}-
+            jax-v2-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ matrix.suite }}-
+            jax-v2-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-
       # XLA flags kernels built for a CPU feature this runner lacks; they could die with SIGILL.
       - name: Check cached kernels fit this CPU
         shell: bash  # adds pipefail, so a crashed warmup is not hidden by tee
@@ -110,9 +115,9 @@ jobs:
       - name: Run tests
         working-directory: packages/svy-sae
         run: uv run pytest --durations=30 ${{ matrix.suite == 'slow' && '-m slow' || '' }}
-      # Saved even when tests fail or the run is cancelled, so compile work is never thrown away.
+      # Save on main or on a total miss, not on PR prefix hits, so PRs do not evict main caches.
       - name: Save compiled kernels
-        if: always() && steps.kernels.outputs.cache-hit != 'true'
+        if: always() && steps.kernels.outputs.cache-primary-key != '' && steps.kernels.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || steps.kernels.outputs.cache-matched-key == '')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/svy_sae/jax_cache
