@@ -4,6 +4,10 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ## [Unreleased]
 
+### Fixed
+
+- `ImputerState::fit_from_seed` / `impute_batch_rs` uses discrete Approximate Bayesian Bootstrap (`Multinomial(r_c, 1/r_c)` within each cell) instead of strictly positive `Exp(1)` multipliers for `ImputerMethod::Knn` multiple imputation, so ~37% of donors drop out per draw and `k`-nearest-neighbour donor pools vary across imputations.
+
 ## [0.24.0] — 2026-12-26
 
 ### Added

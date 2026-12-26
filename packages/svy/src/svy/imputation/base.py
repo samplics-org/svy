@@ -272,8 +272,9 @@ class Imputation:
             ``x`` (Euclidean distance) and draws one proportional to weight; works
             for numeric and categorical variables alike. With one imputation,
             variance estimation requires bootstrap, BRR or SDR replicate weights.
-            With several imputations, Rubin's rules can slightly understate
-            standard errors because donor pools stay close to the same neighbours.
+            With several imputations, each draw resamples the cell's respondents
+            with replacement (Approximate Bayesian Bootstrap) so the neighbour
+            pool varies across imputations.
             ``"pmm"``: predictive mean matching (Little 1988). A regression on ``x``
             predicts ``y`` for every row, and the value comes from one of the
             respondents of the cell with the closest predictions, so it never gives

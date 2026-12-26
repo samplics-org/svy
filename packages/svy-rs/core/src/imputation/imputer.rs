@@ -399,7 +399,11 @@ impl ImputerState {
         }
         let mut rng = Rng::new(seed);
         let w_use: Vec<f64> = if bayesian_bootstrap {
-            w.iter().map(|&wi| wi * rng.next_exp1()).collect()
+            if method == ImputerMethod::Knn {
+                abb_donor_weights(w, &taker, cell, &order, n_cells, &mut rng)
+            } else {
+                w.iter().map(|&wi| wi * rng.next_exp1()).collect()
+            }
         } else {
             w.to_vec()
         };
@@ -724,6 +728,43 @@ impl ImputerState {
     }
 }
 
+/// Discrete Approximate Bayesian Bootstrap (Rubin & Schenker 1986) donor weights per cell.
+/// Resamples positive-weight donors with replacement so ~37% drop out per imputation and k-NN
+/// donor pools vary across imputations, while every cell keeps at least one positive-weight donor.
+fn abb_donor_weights(
+    w: &[f64],
+    taker: &[bool],
+    cell: &[i64],
+    order: &[i64],
+    n_cells: usize,
+    rng: &mut Rng,
+) -> Vec<f64> {
+    let mut out = w.to_vec();
+    let mut by_cell: Vec<Vec<usize>> = vec![Vec::new(); n_cells];
+    for i in 0..w.len() {
+        let c = cell[i];
+        if !taker[i] && c >= 0 && (c as usize) < n_cells && w[i] > 0.0 {
+            by_cell[c as usize].push(i);
+        }
+    }
+    for mut pos in by_cell {
+        let r = pos.len();
+        if r <= 1 {
+            continue;
+        }
+        pos.sort_unstable_by_key(|&i| (order[i], i));
+        let mut counts = vec![0u64; r];
+        for _ in 0..r {
+            let pick = ((rng.next_f64() * (r as f64)) as usize).min(r - 1);
+            counts[pick] += 1;
+        }
+        for (&row, &cnt) in pos.iter().zip(&counts) {
+            out[row] = w[row] * (cnt as f64);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -977,5 +1018,85 @@ mod tests {
             .unwrap();
         assert!(lost.lost);
         assert_eq!(lost.source[4], 1);
+    }
+
+    #[test]
+    fn abb_donor_weights_preserves_cell_counts_and_drops_about_one_over_e() {
+        let r = 200usize;
+        let w: Vec<f64> = (0..r)
+            .map(|i| if i == 0 { 0.0 } else { 1.0 + (i % 5) as f64 })
+            .collect();
+        let taker = vec![false; r];
+        let cell: Vec<i64> = (0..r).map(|i| (i % 2) as i64).collect();
+        let order: Vec<i64> = (0..r as i64).collect();
+        let mut rng = Rng::new(7);
+        let out = abb_donor_weights(&w, &taker, &cell, &order, 2, &mut rng);
+
+        // Zero-weight donor stays zero; counts per cell sum to positive donors in that cell.
+        assert_eq!(out[0], 0.0);
+        let mut dropped = 0usize;
+        for c in 0..2i64 {
+            let mut sum_mult = 0.0;
+            let mut pos_n = 0usize;
+            for i in 0..r {
+                if cell[i] == c && w[i] > 0.0 {
+                    pos_n += 1;
+                    let mult = out[i] / w[i];
+                    assert!((mult - mult.round()).abs() < 1e-12);
+                    sum_mult += mult;
+                    if mult == 0.0 {
+                        dropped += 1;
+                    }
+                }
+            }
+            assert_relative_eq!(sum_mult, pos_n as f64, max_relative = 1e-12);
+        }
+        let drop_rate = dropped as f64 / (r - 1) as f64;
+        assert!(
+            (0.25..0.50).contains(&drop_rate),
+            "expected ~0.368 dropped, got {drop_rate}"
+        );
+
+        // Scaling weights by 10 scales ABB weights by 10 with the same seed.
+        let w10: Vec<f64> = w.iter().map(|&v| v * 10.0).collect();
+        let mut rng2 = Rng::new(7);
+        let out10 = abb_donor_weights(&w10, &taker, &cell, &order, 2, &mut rng2);
+        for (&a, &b) in out.iter().zip(&out10) {
+            assert_relative_eq!(b, a * 10.0, max_relative = 1e-12);
+        }
+    }
+
+    #[test]
+    fn knn_mi_batch_varies_donor_pool_via_abb() {
+        let x = array![[1.0], [2.0], [4.0], [7.0], [11.0], [16.0], [2.1]];
+        let y = vec![10.0, 20.0, 40.0, 70.0, 110.0, 160.0, 0.0];
+        let order = vec![0, 1, 2, 3, 4, 5, 6];
+        let cell = vec![0i64; 7];
+        let taker = vec![false, false, false, false, false, false, true];
+        let w = vec![1.0; 7];
+        let batch = ImputerState::impute_batch(
+            ImputerMethod::Knn,
+            false,
+            1,
+            true,
+            x.view(),
+            &y,
+            &order,
+            &cell,
+            1,
+            &taker,
+            &w,
+            40,
+            42,
+        )
+        .unwrap();
+        // With n_donors=1 and ABB, row 1 (x=2.0) drops out in ~37% of draws so other donors appear.
+        let src = batch.source.unwrap();
+        let picked: std::collections::HashSet<usize> = src.column(0).iter().copied().collect();
+        assert!(picked.contains(&1));
+        assert!(
+            picked.len() >= 2,
+            "expected ABB to vary nearest donor, got {picked:?}"
+        );
     }
 }

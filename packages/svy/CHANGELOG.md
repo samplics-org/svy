@@ -10,6 +10,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 - **The agent skill points to `svy-sae` for small area estimation.** `svy-skills` installs the skill of `svy-sae` too, from the release that ships one.
 
+### Fixed
+
+- **`impute(method="knn", n_imputations=)` uses Approximate Bayesian Bootstrap within cells.** Previously, strictly positive `Exp(1)` weights kept the same `n_donors` nearest neighbours in every imputation, leaving multiple-imputation variances around 0.85 of the true variance in SRS simulations. Resampling each cell's respondents with replacement lets the neighbour pool vary across imputations (raising SRS variance ratios from ~0.86 to ~0.99 and 95% interval coverage from ~92% to ~95%). Needs the next `svy-rs` release.
+
 ## [2026.3] — 2026-12-26
 
 Item nonresponse imputation and plausible values across `estimation`, `categorical` and `glm` (experimental), backed by Rust kernels and parallel batching, plus `svy.viz.set_options()` and BRR/SDR replicate-weight fixes. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.24.0; `svy-io` is unchanged (`0.10.0`).
