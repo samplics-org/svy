@@ -79,8 +79,8 @@ def test_component_lookup_respects_keys(fh):
 
 
 def test_components_export(fh, bhf):
-    assert fh.to_polars("components").columns == ["name", "kind", "est", "se"]
-    df = bhf.to_polars("components")
+    assert fh.to_polars("variance_components").columns == ["name", "kind", "est", "se"]
+    df = bhf.to_polars("variance_components")
     assert df["name"].to_list() == ["area", "residual"]
     assert df["se"].null_count() == 2
 
@@ -94,8 +94,40 @@ def test_unused_keys_are_left_out_of_exports(fh):
 
 
 def test_random_component_is_gone(fh):
-    with pytest.raises(ValueError, match="'components'"):
+    with pytest.raises(ValueError, match="'variance_components'"):
         fh.to_polars("random")
+
+
+@pytest.mark.parametrize(
+    "given, meant",
+    [
+        ("components", "variance_components"),
+        ("prediction", "predictions"),
+        ("neighbours", "neighbors"),
+    ],
+)
+def test_a_wrong_table_name_suggests_the_closest(fh, given, meant):
+    with pytest.raises(ValueError, match=rf"'{given}'\. Did you mean '{meant}'\?"):
+        fh.to_polars(given)
+
+
+@pytest.mark.parametrize("given", ["random", "xyz", "", None])
+def test_a_name_close_to_no_table_lists_them_all(fh, given):
+    with pytest.raises(ValueError, match="Invalid component") as err:
+        fh.to_polars(given)
+    assert "Did you mean" not in str(err.value)
+    for name in (
+        "fixed",
+        "predictions",
+        "variance_components",
+        "diagnostics",
+        "units",
+        "tests",
+        "findings",
+        "benchmark",
+        "neighbors",
+    ):
+        assert repr(name) in str(err.value)
 
 
 def test_stats_are_model_level_only(fh):

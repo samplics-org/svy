@@ -28,7 +28,7 @@ result = AreaLevel(direct).fh(
 | ----------- | ---- |
 | `"predictions"` | the estimates: one row per area, indicator and period |
 | `"fixed"` (default) | coefficients |
-| `"components"` | variance components and correlations |
+| `"variance_components"` | variance components and correlations |
 | `"diagnostics"` | one row per area; with `fh`, `direct`, `synthetic`, `gamma`, `resid_std`, `cooks_d` |
 | `"units"` | one row per sampled unit, with residuals; `eblup` and `ebp` only |
 | `"tests"` | normality, R², correlations of the residuals, variance inflation factors |

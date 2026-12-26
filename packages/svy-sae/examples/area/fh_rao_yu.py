@@ -14,7 +14,7 @@ model = dict(y="y", x=["x1", "x2"], area="area", variance="vardir")
 
 ry = AreaLevel(panel).fh(**model, time="time", random=AR1())
 print(ry)
-print(ry.to_polars("components"))
+print(ry.to_polars("variance_components"))
 
 # The cross-sectional model, one period at a time.
 by_period = pl.concat(

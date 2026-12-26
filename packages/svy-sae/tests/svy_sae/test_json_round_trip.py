@@ -72,7 +72,7 @@ def _round_trip(fit):
 def test_decoded_tables_equal_the_originals(kind, dtype):
     fit = _fit(kind, dtype)
     decoded = _round_trip(fit)
-    for name in [*AREA_TABLES[kind], "fixed", "components"]:
+    for name in [*AREA_TABLES[kind], "fixed", "variance_components"]:
         got, expected = decoded.to_polars(name), fit.to_polars(name)
         assert got.schema == expected.schema, name
         assert got.equals(expected), name
