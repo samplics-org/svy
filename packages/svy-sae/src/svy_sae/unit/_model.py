@@ -1,3 +1,4 @@
+import inspect
 import logging
 
 from typing import Callable, Literal, Sequence
@@ -27,6 +28,7 @@ from svy_sae._common.utils import (
     size_buckets,
     sort_predictions,
     warn_dominant_replicate,
+    warn_nonfinite_indicators,
     warn_unconverged_refits,
     warn_uncorrected,
 )
@@ -1209,11 +1211,11 @@ class UnitLevel:
         # than clip. Bounded ones (headcount, gap, severity, gini) cannot trip this.
         y_scale = float(np.max(np.abs(y_vec))) if len(y_vec) else 0.0
         for name, est in results_map.items():
-            wild = np.abs(est) > 10.0 * y_scale
+            wild = np.isfinite(est) & (np.abs(est) > 10.0 * y_scale)
             if y_scale > 0 and wild.any():
                 log.warning(
                     f"Indicator '{name}': {int(wild.sum())} area estimate(s) exceed 10x "
-                    f"the largest observed outcome (max {np.abs(est).max():.3g} vs "
+                    f"the largest observed outcome (max {np.abs(est[wild]).max():.3g} vs "
                     f"observed {y_scale:.3g}). The {transformation!r} back-transformation "
                     "amplifies extreme simulated draws, and unbounded indicators have no "
                     "protection against this; their bootstrap MSEs are unreliable too. "
@@ -1306,6 +1308,22 @@ class UnitLevel:
             )
 
         area_label = _label_map(labels, area_col)
+        nonfinite_hint = (
+            "Simulated outcomes can be 0 or negative (draws past the Box-Cox pole map "
+            "to 0), and padded entries have mask == 0. Guard logarithms and divisions "
+            "with jnp.where, or try transformation='log'."
+            if transformation == "boxcox"
+            else (
+                "Simulated outcomes can be 0 or negative, and padded entries have "
+                "mask == 0. Guard logarithms and divisions with jnp.where."
+            )
+        )
+        warn_nonfinite_indicators(
+            results_map,
+            mse_results,
+            [area_label[a] for a in pop_areas],
+            hint=nonfinite_hint,
+        )
         sampled = set(unique_sample_areas.tolist())
         predictions = []
         for i, area_name in enumerate(pop_areas):
@@ -1401,12 +1419,90 @@ class UnitLevel:
         return call.attach(results)
 
 
+def _validate_custom_indicator(name: str, fn: Callable) -> None:
+    """Trace a custom indicator on abstract arrays so NumPy, indexing and shape bugs fail clearly."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        sig = None
+    if sig is not None:
+        try:
+            sig.bind(None, None, None)
+        except TypeError as exc:
+            raise UsageError(
+                title="Custom indicator has wrong signature",
+                detail=f"Indicator {name!r} must accept (y, mask, N_i): {exc}.",
+                param="indicators",
+                got=name,
+                hint="Define the indicator as def fn(y, mask, N_i): ... returning one value per area.",
+            ) from exc
+
+    n_areas = 3
+    probe_y = jax.ShapeDtypeStruct((n_areas, 5), jnp.float32)
+    probe_mask = jax.ShapeDtypeStruct((n_areas, 5), jnp.float32)
+    probe_n = jax.ShapeDtypeStruct((n_areas,), jnp.float32)
+    try:
+        out = jax.eval_shape(fn, probe_y, probe_mask, probe_n)
+    except jax.errors.TracerArrayConversionError as exc:
+        raise UsageError(
+            title="Custom indicator is not compatible with JAX",
+            detail=(
+                f"Indicator {name!r} called a NumPy or Python operation that requires "
+                "concrete array values. ebp compiles indicators with the simulation, where "
+                "y, mask and N_i are traced JAX arrays."
+            ),
+            param="indicators",
+            got=name,
+            hint="Write the indicator with jax.numpy (e.g. jnp.where, jnp.nanquantile) "
+            "or plain operators and array methods.",
+        ) from exc
+    except jax.errors.NonConcreteBooleanIndexError as exc:
+        raise UsageError(
+            title="Custom indicator uses boolean indexing",
+            detail=(
+                f"Indicator {name!r} indexed a traced array with a boolean mask (such as "
+                "y[mask > 0]). Compiled simulations require fixed array shapes."
+            ),
+            param="indicators",
+            got=name,
+            hint="Use jnp.where(mask > 0, ...) instead of boolean indexing.",
+        ) from exc
+    except jax.errors.ConcretizationTypeError as exc:
+        raise UsageError(
+            title="Custom indicator requires concrete array values",
+            detail=(
+                f"Indicator {name!r} evaluated a traced array as a Python value (such as "
+                "in an if statement, loop bound, or int()/float() cast) while compiling."
+            ),
+            param="indicators",
+            got=name,
+            hint="Replace Python branches and casts with jax.numpy operations such as jnp.where.",
+        ) from exc
+
+    if not isinstance(out, jax.ShapeDtypeStruct) or out.shape != (n_areas,):
+        got_desc = (
+            f"shape {out.shape}" if isinstance(out, jax.ShapeDtypeStruct) else type(out).__name__
+        )
+        raise UsageError(
+            title="Custom indicator returned the wrong shape",
+            detail=(
+                f"Indicator {name!r} must return a 1-D array with one value per area "
+                f"(expected shape ({n_areas},) for {n_areas} test areas, got {got_desc})."
+            ),
+            param="indicators",
+            got=got_desc,
+            expected="(n_areas,)",
+            hint="Reduce along axis=1 (units within each area), e.g. jnp.sum(..., axis=1) / N_i.",
+        )
+
+
 def _resolve_indicators(
     indicators: _IndicatorLike | Sequence[_IndicatorLike],
 ) -> tuple[list[str], tuple[Callable, ...], list[Poverty | None]]:
     """Result name, function and `Poverty` (None for the others) of each indicator."""
     given = list(indicators) if isinstance(indicators, (list, tuple)) else [indicators]
     resolved: list[tuple[str, Callable, Poverty | None]] = []
+    custom: list[tuple[str, Callable]] = []
     unknown = []
     for ind in given:
         if isinstance(ind, Poverty):
@@ -1416,7 +1512,9 @@ def _resolve_indicators(
                 resolved.append((name + suffix, INDICATOR_REGISTRY[name], ind))
             continue
         if callable(ind):
-            resolved.append((getattr(ind, "__name__", f"custom_{len(resolved)}"), ind, None))
+            name = getattr(ind, "__name__", f"custom_{len(resolved)}")
+            resolved.append((name, ind, None))
+            custom.append((name, ind))
             continue
         key = str(ind).strip().lower().replace(" ", "_")
         if key in options.POVERTY_MEASURE:
@@ -1458,6 +1556,8 @@ def _resolve_indicators(
             got=list(names),
             hint="Give each Poverty with the same measures its own label=.",
         )
+    for name, fn in custom:
+        _validate_custom_indicator(name, fn)
     return list(names), fns, list(poverty)
 
 

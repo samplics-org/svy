@@ -138,8 +138,8 @@ def _generate_synthetic_population(
 
         y_trans = inverse_transform(y_star, lmbda, transformation)
         y_out = y_trans - shift
-        # A draw past the Box-Cox pole maps to 0, so one unit cannot make its area's
-        # indicator non-finite. Never fires for lambda >= 0, log or none.
+        # Draws past the Box-Cox pole (lambda * y + 1 <= 0) map to 0, keeping
+        # built-in indicators finite.
         return jnp.where(jnp.isfinite(y_out), y_out, 0.0)
 
     return jax.vmap(generate_area)(k1_areas, k2_areas, xb_padded, u_eblup, sigma_u_cond)

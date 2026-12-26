@@ -103,6 +103,15 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Fixed
 
+- **`ebp` warns when an indicator produces `NaN` or infinite estimates or bootstrap
+  MSEs**, naming the indicator and the affected areas. One simulated draw at or below
+  zero (such as a Box–Cox draw past the pole) or an unmasked padded entry could turn an
+  area's estimate or MSE into `NaN` silently.
+- **Custom indicators in `ebp` fail early with a clear `UsageError` when they cannot be
+  compiled with JAX**, or have the wrong signature or return shape. NumPy calls such as
+  `np.nanquantile()`, boolean indexing such as `y[mask > 0]`, Python branches on traced
+  values, wrong argument counts, and non-`(n_areas,)` outputs now name the indicator and
+  point to `jax.numpy` and `jnp.where` before the model is fitted.
 - **`ebp` raises when `pop_data` has one row for every area**, the area means `eblup`
   takes with `pop_size=`. Each area was simulated as a population of one unit, so its
   Gini was 0 and its other indicators wrong. A census where only some areas have one
