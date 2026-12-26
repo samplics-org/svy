@@ -305,6 +305,9 @@ class Weighting:
     ) -> Sample:
         """Create successive difference replication (SDR) weights, by stratum if the design has any.
 
+        SDR compares neighboring rows and does not use the PSUs, so it warns
+        (``PSU_IGNORED_IN_REPLICATES``) when a PSU holds more than one row.
+
         Parameters
         ----------
         n_reps : int

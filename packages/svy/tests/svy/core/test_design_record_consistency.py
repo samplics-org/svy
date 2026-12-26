@@ -164,7 +164,7 @@ def test_received_replicates_pair_with_the_design_weight(small):
         lambda s: s.weighting.create_bs_wgts(n_reps=6, rng=np.random.default_rng(1)),
         lambda s: s.weighting.create_jk_wgts(),
         lambda s: s.weighting.create_brr_wgts(),
-        lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_by="id"),
+        lambda s: s.weighting.create_sdr_wgts(n_reps=4, order_by="id", psu="id"),
     ],
     ids=["bootstrap", "jackknife", "brr", "sdr"],
 )

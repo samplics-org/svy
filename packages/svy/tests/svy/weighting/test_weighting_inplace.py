@@ -109,6 +109,7 @@ def test_non_transform_has_no_inplace(name):
         pytest.param(lambda s: s.weighting.trim(upper=15.0), id="trim"),
     ],
 )
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 def test_default_does_not_touch_the_caller(sample, call):
     before = _snapshot(sample)
     out = call(sample)

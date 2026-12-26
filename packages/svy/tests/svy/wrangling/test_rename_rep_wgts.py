@@ -184,6 +184,7 @@ def strat():
     ],
     ids=["bootstrap", "jackknife", "brr", "sdr"],
 )
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 def test_each_method(strat, create, inplace):
     s = create(Sample(strat, Design(wgt="w", stratum="s", psu="p")))
     rw = s.design.rep_wgts

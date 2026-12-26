@@ -307,6 +307,7 @@ def test_record_snapshot_columns_stay_visible():
         lambda s: s.weighting.create_sdr_wgts(n_reps=8, rep_prefix="sdr"),
     ],
 )
+@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
 def test_replicate_weights_round_trip(make, tmp_path):
     s = make(sample("single"))
     assert set(s.rep_columns) <= set(s.data.columns)

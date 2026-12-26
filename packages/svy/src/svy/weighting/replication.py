@@ -51,8 +51,9 @@ from svy.core.repwgts import (
     SdrWgts,
     normalize_bootstrap_kind,
 )
-from svy.errors import WeightingError
+from svy.errors import WeightingError, WeightingWarning
 from svy.utils.checks import assert_no_missing, drop_missing
+from svy.utils.helpers import _colspec_to_list
 from svy.utils.random_state import RNGLike, resolve_rng
 from svy.weighting._helpers import (
     _name_rep_cols,
@@ -874,6 +875,46 @@ def create_bs_wgts(
     return sample
 
 
+def _warn_psu_ignored(
+    sample: Sample,
+    data: pl.DataFrame,
+    psu: str | tuple[str, ...] | None,
+    *,
+    where: str,
+) -> None:
+    """Warn when a PSU holds several rows, which SDR treats as separate units."""
+    psu_cols = _colspec_to_list(psu)
+    if not psu_cols or not set(psu_cols) <= set(data.columns):
+        return
+    # PSU codes may repeat across strata.
+    keys = dict.fromkeys([*_colspec_to_list(sample._design.stratum), *psu_cols])
+    units = data.select(*keys).drop_nulls(psu_cols)
+    n_rows, n_psus = units.height, units.n_unique()
+    if n_rows == n_psus:
+        return
+    listed = ", ".join(f"`{c}`" for c in psu_cols)
+    sample.warn(
+        WeightingWarning(
+            code=Code.PSU_IGNORED_IN_REPLICATES,
+            title="SDR weights ignore the PSUs",
+            detail=(
+                f"{n_rows} rows fall in {n_psus} PSU(s) ({listed}), but SDR compares "
+                "neighboring rows, not PSUs, so standard errors from these weights are "
+                "usually too small."
+            ),
+            where=where,
+            param="psu",
+            got=psu,
+            hint=(
+                "For a clustered sample, use create_bs_wgts() or create_jk_wgts(), which "
+                "keep the rows of a PSU together. SDR is for systematic samples with one "
+                "row per sampled unit."
+            ),
+            extra={"n_rows": n_rows, "n_psus": n_psus},
+        )
+    )
+
+
 def create_sdr_wgts(
     sample: Sample,
     n_reps: int = 4,
@@ -932,6 +973,12 @@ def create_sdr_wgts(
         n_reps,
         stratum_int,
         order_int,
+    )
+    _warn_psu_ignored(
+        sample,
+        data,
+        psu if psu is not None else design.variance_psu,
+        where="Sample.weighting.create_sdr_wgts",
     )
     n_reps = rep_mat.shape[1]
 
