@@ -10,7 +10,7 @@ from scipy.optimize import minimize, minimize_scalar
 from scipy.stats import chi2
 
 from svy.errors import ModelWarning, UsageError
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae.kernels.bootstrap import BootstrapResult, _run_batch
 from svy_sae.kernels.unit import bootstrap
 from svy_sae.kernels.unit.ebp import calc_poverty_gap
@@ -257,7 +257,11 @@ def _eblup(icc=0.4, mse="double_bootstrap", **kwargs):
 def _ebp(icc=0.4, mse="double_bootstrap", **kwargs):
     data = _data(icc)
     options = dict(
-        indicators=FGT(line=15.0, alpha=[0, 1]), transformation="log", n_mc=10, n_reps=12, rng=1
+        indicators=Indicator.FGT(line=15.0, alpha=[0, 1]),
+        transformation="log",
+        n_mc=10,
+        n_reps=12,
+        rng=1,
     )
     options |= dict(progress_bar=False) | kwargs
     census = data.drop("y")
@@ -398,7 +402,7 @@ def test_the_second_level_reuses_the_memory_of_the_first(monkeypatch, sizes):
             x="x",
             area="area",
             pop_data=census,
-            indicators=FGT(line=15.0),
+            indicators=Indicator.FGT(line=15.0),
             transformation="log",
             n_mc=200,
             rng=1,

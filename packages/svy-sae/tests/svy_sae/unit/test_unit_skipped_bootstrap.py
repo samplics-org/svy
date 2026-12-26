@@ -3,7 +3,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import FGT, SAEResults, UnitLevel, compare
+from svy_sae import Indicator, SAEResults, UnitLevel, compare
 from svy_sae.results import enc_hook
 
 
@@ -31,7 +31,7 @@ def fit(frames):
         pop_data=pop,
         transformation="none",
         # Nobody is poor: every headcount is exactly 0.
-        indicators=["mean", FGT(line=-1e6, alpha=0)],
+        indicators=["mean", Indicator.FGT(line=-1e6, alpha=0)],
         n_mc=10,
         n_reps=0,
         rng=1,

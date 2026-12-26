@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelWarning
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae._common.utils import warn_dominant_replicate
 
 
@@ -56,7 +56,7 @@ def _ebp(transformation):
             x="x",
             area="area",
             pop_data=census,
-            indicators=["mean", FGT(line=40.0, alpha=0)],
+            indicators=["mean", Indicator.FGT(line=40.0, alpha=0)],
             transformation=transformation,
             n_mc=20,
             n_reps=50,

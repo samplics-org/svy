@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import SvyWarning, UsageError, UsageWarning
-from svy_sae import FGT, Indicator, UnitLevel
+from svy_sae import Indicator, UnitLevel
 
 
 INDICATORS = [
@@ -129,6 +129,6 @@ def test_listed_names_and_aliases_are_accepted(sample, census, spelling):
     name = {" QSR ": "Quintile Share Ratio"}.get(spelling, spelling)
     alpha = {"Poverty Headcount": 0, "Poverty Gap": 1, "Poverty Severity": 2}
     got = _ebp(
-        sample, census, indicators=FGT(9.0, alpha[name]) if name in alpha else spelling
+        sample, census, indicators=Indicator.FGT(9.0, alpha[name]) if name in alpha else spelling
     )
     assert got["indicator"].unique().to_list() == [name]

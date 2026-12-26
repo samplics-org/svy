@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from svy.errors import ModelError
-from svy_sae import FGT, SAR, AreaLevel, PairsProx, UnitLevel
+from svy_sae import SAR, AreaLevel, Indicator, PairsProx, UnitLevel
 
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -116,7 +116,7 @@ def test_ebp_names_collinear_covariates(income, x, bad, transformation):
             x=x,
             area="county_id",
             pop_data=pop,
-            indicators=FGT(line=30000.0),
+            indicators=Indicator.FGT(line=30000.0),
             transformation=transformation,
             n_mc=5,
             n_reps=0,

@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 
 from svy.errors import UsageError
-from svy_sae import FGT, Indicator, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae.kernels.unit.ebp import simulate_ebp_padded
 
 
@@ -53,7 +53,7 @@ def _fit(survey, indicators, **kw):
 
 
 def test_the_default_measures_match_hand_calculation(observed):
-    got = _observed_indicators(observed, FGT(4.0))
+    got = _observed_indicators(observed, Indicator.FGT(4.0))
     # Shortfalls from a line of 4: a has 3/4, 2/4, 1/4 and 0; b has 3/4; c has none.
     assert got == {
         "Poverty Headcount": pytest.approx({"a": 3 / 4, "b": 1 / 3, "c": 0.0}),
@@ -72,13 +72,13 @@ def test_the_default_measures_match_hand_calculation(observed):
     ],
 )
 def test_another_alpha_matches_hand_calculation(observed, alpha, name, a, b):
-    got = _observed_indicators(observed, FGT(4.0, alpha))
+    got = _observed_indicators(observed, Indicator.FGT(4.0, alpha))
     assert got == {name: pytest.approx({"a": a, "b": b, "c": 0.0})}
 
 
 def test_each_line_has_its_own_measures_in_one_fit(observed):
-    extreme = FGT(2.0, (1, 0), label=["Extreme gap", "Extreme poverty"])
-    got = _observed_indicators(observed, ["mean", FGT(8.5, 0), extreme])
+    extreme = Indicator.FGT(2.0, (1, 0), label=["Extreme gap", "Extreme poverty"])
+    got = _observed_indicators(observed, ["mean", Indicator.FGT(8.5, 0), extreme])
     assert got == {
         "Mean": pytest.approx({"a": 2.5, "b": 5.0, "c": 8.0}),
         "Poverty Headcount": pytest.approx({"a": 1.0, "b": 2 / 3, "c": 3 / 5}),
@@ -98,8 +98,8 @@ def test_a_user_function_gets_the_outcomes_mask_and_sizes_only(observed):
 
 def test_lines_in_one_fit_give_the_estimates_and_mses_of_separate_fits(survey):
     alpha = (0, 1, 1.5)
-    low = FGT(12.0, alpha, label=["low 0", "low 1", "low 1.5"])
-    high = FGT(25.0, alpha, label=["high 0", "high 1", "high 1.5"])
+    low = Indicator.FGT(12.0, alpha, label=["low 0", "low 1", "low 1.5"])
+    high = Indicator.FGT(25.0, alpha, label=["high 0", "high 1", "high 1.5"])
     _, both = _fit(survey, [low, high])
     assert (both["mse"] > 0).any()
     for poverty in (low, high):
@@ -116,30 +116,32 @@ def test_a_line_function_gets_the_sampled_outcomes(survey):
     line = 0.6 * float(np.median(sample["y"].to_numpy()))
     # A dropped unit is not a sampled outcome.
     with_null = pl.concat([sample, sample.head(1).with_columns(x=pl.lit(None, pl.Float64), y=1e9)])
-    _, relative = _fit((with_null, census), FGT(lambda y: 0.6 * np.median(y)), drop_nulls=True)
-    _, fixed = _fit(survey, FGT(line))
+    _, relative = _fit(
+        (with_null, census), Indicator.FGT(lambda y: 0.6 * np.median(y)), drop_nulls=True
+    )
+    _, fixed = _fit(survey, Indicator.FGT(line))
     np.testing.assert_allclose(relative["pred"], fixed["pred"], rtol=1e-12)
     np.testing.assert_allclose(relative["mse"], fixed["mse"], rtol=1e-12)
 
 
 def test_refit_changes_the_line(survey):
-    fit, _ = _fit(survey, FGT(12.0))
-    changed = fit.refit(indicators=FGT(25.0)).to_polars("predictions")
-    _, direct = _fit(survey, FGT(25.0))
+    fit, _ = _fit(survey, Indicator.FGT(12.0))
+    changed = fit.refit(indicators=Indicator.FGT(25.0)).to_polars("predictions")
+    _, direct = _fit(survey, Indicator.FGT(25.0))
     assert changed.sort("indicator", "area").equals(direct)
 
 
 @pytest.mark.parametrize("alpha", [(0, 1), 1.5])
 def test_a_new_line_reuses_the_compiled_simulation(survey, alpha):
-    _fit(survey, FGT(12.0, alpha), n_reps=0)
+    _fit(survey, Indicator.FGT(12.0, alpha), n_reps=0)
     compiled = simulate_ebp_padded._cache_size()
-    _fit(survey, FGT(25.0, alpha), n_reps=0)
+    _fit(survey, Indicator.FGT(25.0, alpha), n_reps=0)
     assert simulate_ebp_padded._cache_size() == compiled
 
 
 @pytest.mark.parametrize("alpha", [0, 0.0, [0], (0.0,), np.array([0]), np.float32(0)])
 def test_alpha_takes_one_number_or_several(alpha):
-    assert FGT(2, alpha, label="poor") == FGT(2.0, (0.0,), label=["poor"])
+    assert Indicator.FGT(2, alpha, label="poor") == Indicator.FGT(2.0, (0.0,), label=["poor"])
 
 
 @pytest.mark.parametrize(
@@ -149,16 +151,22 @@ def test_alpha_takes_one_number_or_several(alpha):
 def test_a_poverty_indicator_without_a_line_raises(survey, indicator, alpha):
     with pytest.raises(UsageError, match="need a line") as err:
         _fit(survey, ["mean", indicator])
-    assert f"FGT(line=..., alpha={alpha})" in err.value.hint
+    assert f"Indicator.FGT(line=..., alpha={alpha})" in err.value.hint
+
+
+def test_fgt_without_its_arguments_raises(survey):
+    with pytest.raises(UsageError, match="need a line") as err:
+        _fit(survey, [Indicator.GINI, Indicator.FGT])
+    assert "Indicator.FGT(line=...)" in err.value.hint
 
 
 @pytest.mark.parametrize(
     "indicators",
     [
-        [FGT(1.0), FGT(2.0)],
-        [FGT(1.0, 1, label="a"), FGT(2.0, 1, label="a")],
-        FGT(1.0, [0, 0]),
-        ["mean", FGT(1.0, 0, label="Mean")],
+        [Indicator.FGT(1.0), Indicator.FGT(2.0)],
+        [Indicator.FGT(1.0, 1, label="a"), Indicator.FGT(2.0, 1, label="a")],
+        Indicator.FGT(1.0, [0, 0]),
+        ["mean", Indicator.FGT(1.0, 0, label="Mean")],
         ["gini", Indicator.GINI],
         [lambda y, mask, n: n, lambda y, mask, n: 2 * n],
     ],
@@ -173,23 +181,23 @@ def test_indicators_with_the_same_name_raise(survey, indicators):
 @pytest.mark.parametrize("alpha", [0, 1])
 def test_a_line_that_is_not_a_finite_number_raises(survey, line, alpha):
     with pytest.raises(UsageError, match="Invalid poverty line"):
-        FGT(line, alpha)
+        Indicator.FGT(line, alpha)
     with pytest.raises(UsageError, match="Invalid poverty line"):
-        _fit(survey, FGT(lambda y: line, alpha))
+        _fit(survey, Indicator.FGT(lambda y: line, alpha))
 
 
 @pytest.mark.parametrize("line", [0, -3.0])
 def test_only_the_headcount_takes_a_line_that_is_not_positive(line):
-    assert FGT(line, 0).line == line
+    assert Indicator.FGT(line, 0).line == line
     for alpha in (1, 0.5, (0, 2)):
         with pytest.raises(UsageError, match="Invalid poverty line"):
-            FGT(line, alpha)
+            Indicator.FGT(line, alpha)
 
 
 @pytest.mark.parametrize("alpha", [-1, np.nan, np.inf, None, "gap", "1", [], [0, None], [0, -0.5]])
 def test_an_alpha_that_is_not_a_number_from_0_up_raises(alpha):
     with pytest.raises(UsageError, match="Invalid alpha") as err:
-        FGT(1.0, alpha)
+        Indicator.FGT(1.0, alpha)
     assert "0 for the headcount, 1 for the gap, 2 for the severity" in str(err.value)
 
 
@@ -199,7 +207,7 @@ def test_an_alpha_that_is_not_a_number_from_0_up_raises(alpha):
 )
 def test_labels_that_do_not_match_alpha_raise(alpha, label):
     with pytest.raises(UsageError, match="one label per alpha"):
-        FGT(1.0, alpha, label=label)
+        Indicator.FGT(1.0, alpha, label=label)
 
 
 def test_ebp_requires_indicators_and_has_no_threshold(survey):

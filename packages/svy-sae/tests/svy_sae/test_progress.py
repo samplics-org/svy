@@ -3,7 +3,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from svy_sae import FGT, AreaLevel, UnitLevel
+from svy_sae import AreaLevel, Indicator, UnitLevel
 from svy_sae.kernels import _progress
 
 
@@ -49,7 +49,7 @@ def _ebp(n_reps, progress_bar=True):
         x=["age", "education"],
         area="county_id",
         pop_data=pop,
-        indicators=FGT(line=30000.0),
+        indicators=Indicator.FGT(line=30000.0),
         transformation="none",
         n_mc=5,
         n_reps=n_reps,

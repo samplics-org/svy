@@ -10,7 +10,7 @@ import math
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum, unique
+from enum import EnumType, StrEnum, nonmember, unique
 from numbers import Real
 from typing import TYPE_CHECKING, ClassVar, Literal, cast
 
@@ -308,11 +308,20 @@ def _require_columns(frame: pl.DataFrame, cols: list[str], name: str) -> None:
         )
 
 
-@unique
-class Indicator(StrEnum):
-    """Names of the built-in indicators of `UnitLevel.ebp`, as its results report them.
+class _IndicatorType(EnumType):
+    # Completion in notebooks reads this; by default it lists the methods of str instead.
+    def __dir__(cls):
+        return ["FGT", "Custom", *cls._member_names_]
 
-    The poverty ones need a line, so they are requested with `FGT`.
+
+@unique
+class Indicator(StrEnum, metaclass=_IndicatorType):
+    """The indicators of `UnitLevel.ebp`.
+
+    - `MEAN`, `MEDIAN`, `GINI` and `QSR` are passed as they are.
+    - `FGT(line=...)` gives the poverty measures. The `POVERTY_*` members are their names
+      in the results.
+    - `Custom(fn, label=...)` names what a function of your own returns.
     """
 
     MEAN = "Mean"
@@ -329,80 +338,120 @@ class Indicator(StrEnum):
     def __str__(self):
         return self.value
 
+    @nonmember
+    @dataclass(frozen=True)
+    class FGT:
+        """Foster-Greer-Thorbecke poverty measures for `UnitLevel.ebp`, at one poverty line.
 
-@dataclass(frozen=True)
-class FGT:
-    """Foster-Greer-Thorbecke poverty measures for `UnitLevel.ebp`, at one poverty line.
+        Parameters
+        ----------
+        line
+            The poverty line in the units of the outcome, or a function of the sampled
+            outcomes that returns it. The MSE takes the line as known, so it leaves out
+            the sampling error of a line computed from the sample.
+        alpha
+            One or several numbers from 0 up, the power of the shortfall. 0 gives the
+            headcount, the share of units below the line; 1 the gap, the average shortfall
+            as a share of the line; and 2 the severity, the average squared shortfall.
+        label
+            Names in the results, one per alpha. By default "Poverty Headcount", "Poverty
+            Gap" and "Poverty Severity", or "FGT(1.5)" for an alpha of 1.5.
+        """
 
-    Parameters
-    ----------
-    line
-        The poverty line in the units of the outcome, or a function of the sampled
-        outcomes that returns it. The MSE takes the line as known, so it leaves out
-        the sampling error of a line computed from the sample.
-    alpha
-        One or several numbers from 0 up, the power of the shortfall. 0 gives the
-        headcount, the share of units below the line; 1 the gap, the average shortfall
-        as a share of the line; and 2 the severity, the average squared shortfall.
-    label
-        Names in the results, one per alpha. By default "Poverty Headcount", "Poverty
-        Gap" and "Poverty Severity", or "FGT(1.5)" for an alpha of 1.5.
-    """
+        line: float | Callable[[np.ndarray], float]
+        alpha: float | Sequence[float] = (0, 1, 2)
+        label: str | Sequence[str] | None = None
 
-    line: float | Callable[[np.ndarray], float]
-    alpha: float | Sequence[float] = (0, 1, 2)
-    label: str | Sequence[str] | None = None
+        def __post_init__(self):
+            from svy.errors import UsageError
 
-    def __post_init__(self):
-        from svy.errors import UsageError
-
-        given = list(self.alpha) if isinstance(self.alpha, Iterable) else [self.alpha]
-        if not given or not all(isinstance(a, Real) and 0 <= a < math.inf for a in given):
-            raise UsageError(
-                title="Invalid alpha",
-                detail=f"alpha is {self.alpha!r}.",
-                param="alpha",
-                got=self.alpha,
-                expected="numbers from 0 up: 0 for the headcount, 1 for the gap, 2 for the severity",
-            )
-        object.__setattr__(self, "alpha", tuple(float(a) for a in given))
-        if self.label is not None:
-            label = (self.label,) if isinstance(self.label, str) else tuple(self.label)
-            if len(label) != len(given) or not all(isinstance(v, str) and v for v in label):
+            given = list(self.alpha) if isinstance(self.alpha, Iterable) else [self.alpha]
+            if not given or not all(isinstance(a, Real) and 0 <= a < math.inf for a in given):
                 raise UsageError(
-                    title="FGT needs one label per alpha",
-                    detail=f"alpha has {len(given)} value(s) and label is {self.label!r}.",
+                    title="Invalid alpha",
+                    detail=f"alpha is {self.alpha!r}.",
+                    param="alpha",
+                    got=self.alpha,
+                    expected="numbers from 0 up: 0 for the headcount, 1 for the gap, 2 for the severity",
+                )
+            object.__setattr__(self, "alpha", tuple(float(a) for a in given))
+            if self.label is not None:
+                label = (self.label,) if isinstance(self.label, str) else tuple(self.label)
+                if len(label) != len(given) or not all(isinstance(v, str) and v for v in label):
+                    raise UsageError(
+                        title="FGT needs one label per alpha",
+                        detail=f"alpha has {len(given)} value(s) and label is {self.label!r}.",
+                        param="label",
+                        got=self.label,
+                        expected=f"{len(given)} name(s)",
+                    )
+                object.__setattr__(self, "label", label)
+            if not callable(self.line):
+                object.__setattr__(self, "line", self._checked(self.line))
+
+        def _measures(self) -> list[tuple[str, float]]:
+            """Name in the results and alpha of each measure."""
+            alpha = cast("tuple[float, ...]", self.alpha)
+            names = self.label or [options.FGT_NAME.get(a, f"FGT({a:g})") for a in alpha]
+            return list(zip(names, alpha, strict=True))
+
+        def _line_for(self, y: np.ndarray) -> float:
+            return self._checked(self.line(y)) if callable(self.line) else self.line
+
+        def _checked(self, value) -> float:
+            from svy.errors import UsageError
+
+            try:
+                line = float(value)
+            except (TypeError, ValueError):
+                line = math.nan
+            # Shortfalls are divided by the line; the headcount only compares with it.
+            if math.isfinite(line) and (line > 0 or set(self.alpha) == {0.0}):
+                return line
+            raise UsageError(
+                title="Invalid poverty line",
+                detail=f"The line is {value!r}.",
+                param="line",
+                got=value,
+                expected="a finite number, positive unless alpha is 0",
+            )
+
+    @nonmember
+    @dataclass(frozen=True)
+    class Custom:
+        """A function of your own for `UnitLevel.ebp`, with the names of what it returns.
+
+        Parameters
+        ----------
+        fn
+            Called as any function in `indicators`, with the simulated outcomes, their mask
+            and the number of units per area. It returns one value per area, or a tuple of
+            several such arrays.
+        label
+            Names in the results, one per array.
+        """
+
+        fn: Callable
+        label: str | Sequence[str]
+
+        def __post_init__(self):
+            from svy.errors import UsageError
+
+            if not callable(self.fn):
+                raise UsageError(
+                    title="Indicator.Custom needs a function",
+                    detail=f"fn is {self.fn!r}.",
+                    param="fn",
+                    got=self.fn,
+                    expected="a function of (y, mask, n)",
+                )
+            label = (self.label,) if isinstance(self.label, str) else tuple(self.label)
+            if not label or not all(isinstance(v, str) and v for v in label):
+                raise UsageError(
+                    title="Indicator.Custom needs a label",
+                    detail=f"label is {self.label!r}.",
                     param="label",
                     got=self.label,
-                    expected=f"{len(given)} name(s)",
+                    expected="one name per value that the function returns",
                 )
             object.__setattr__(self, "label", label)
-        if not callable(self.line):
-            object.__setattr__(self, "line", self._checked(self.line))
-
-    def _measures(self) -> list[tuple[str, float]]:
-        """Name in the results and alpha of each measure."""
-        alpha = cast("tuple[float, ...]", self.alpha)
-        names = self.label or [options.FGT_NAME.get(a, f"FGT({a:g})") for a in alpha]
-        return list(zip(names, alpha, strict=True))
-
-    def _line_for(self, y: np.ndarray) -> float:
-        return self._checked(self.line(y)) if callable(self.line) else self.line
-
-    def _checked(self, value) -> float:
-        from svy.errors import UsageError
-
-        try:
-            line = float(value)
-        except (TypeError, ValueError):
-            line = math.nan
-        # Shortfalls are divided by the line; the headcount only compares with it.
-        if math.isfinite(line) and (line > 0 or set(self.alpha) == {0.0}):
-            return line
-        raise UsageError(
-            title="Invalid poverty line",
-            detail=f"The line is {value!r}.",
-            param="line",
-            got=value,
-            expected="a finite number, positive unless alpha is 0",
-        )

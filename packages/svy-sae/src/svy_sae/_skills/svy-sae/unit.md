@@ -18,7 +18,7 @@ import numpy as np
 import polars as pl
 import svy
 
-from svy_sae import FGT, Indicator, UnitLevel
+from svy_sae import Indicator, UnitLevel
 
 model = UnitLevel(survey)  # for a svy Sample, its .data
 ```
@@ -63,7 +63,7 @@ poverty = model.ebp(
     pop_data=census,
     transformation="log",
     # line is the poverty line, in the units of y.
-    indicators=[FGT(line=400), Indicator.MEAN],
+    indicators=[Indicator.FGT(line=400), Indicator.MEAN],
     n_reps=100,
     rng=1,
     progress_bar=False,
@@ -76,11 +76,12 @@ headcount = poverty.to_polars("predictions").filter(
 - `pop_data` must have one row per census unit, because the indicators describe
   the distribution within each area. One row for every area raises an error, or a
   warning with `predictor="eb"`. With area means only, use `eblup` with `pop_size=`.
-- `FGT` gives the Foster-Greer-Thorbecke measures at one line: the headcount
+- `Indicator.FGT` gives the Foster-Greer-Thorbecke measures at one line: the headcount
   (`alpha=0`), the gap (1) and the severity (2), all three by default. Any other
   `alpha` from 0 up works too.
-- For several lines pass one `FGT` per line. Names must be unique, so give the
-  others a `label=`, one per `alpha`: `FGT(line=200, alpha=0, label="Extreme poverty")`.
+- For several lines pass one `Indicator.FGT` per line. Names must be unique, so give
+  the others a `label=`, one per `alpha`:
+  `Indicator.FGT(line=200, alpha=0, label="Extreme poverty")`.
 - `line` can be a function of the sampled outcomes, for a relative line:
   `lambda y: 0.6 * np.median(y)`. It is unweighted; compute a weighted line with
   svy and pass the number. The MSE takes the line as known either way.
@@ -112,6 +113,30 @@ model.ebp(
     pop_data=census,
     transformation="log",
     indicators=[share_above_1000],
+    n_reps=0,
+    rng=1,
+)
+```
+
+A function that returns several values gives them as a tuple of arrays, and
+`Indicator.Custom` names them, one label per array:
+
+```python
+import jax.numpy as jnp
+
+
+def tails(y, mask, n):
+    p = jnp.nanquantile(jnp.where(mask > 0, y, jnp.nan), jnp.array([0.1, 0.9]), axis=1)
+    return p[0], p[1]
+
+
+model.ebp(
+    y="income",
+    x=["urban", "hhsize", "educ"],
+    area="district",
+    pop_data=census,
+    transformation="log",
+    indicators=["gini", Indicator.Custom(tails, label=["p10", "p90"])],
     n_reps=0,
     rng=1,
 )

@@ -60,6 +60,17 @@ def fgt_measure(alpha: float) -> Callable:
     return calc_fgt
 
 
+@lru_cache  # as for fgt_measure
+def select_value(fn: Callable, i: int) -> Callable:
+    """The i-th array of a function that returns a tuple; XLA computes their shared part once."""
+
+    def selected(y, mask, N_i):
+        out = fn(y, mask, N_i)
+        return out[i] if isinstance(out, tuple) else out
+
+    return selected
+
+
 def _gini_sorted(y_sorted, N_i):
     max_N = y_sorted.shape[1]
     ranks = jnp.arange(1, max_N + 1, dtype=jnp.float32)

@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from svy_sae import FGT, UnitLevel
+from svy_sae import Indicator, UnitLevel
 from svy_sae.kernels.bootstrap import _run_batch
 from svy_sae.kernels.unit import bootstrap
 from svy_sae.kernels.unit.ebp import (
@@ -28,7 +28,7 @@ def _ebp(sizes, n_sampled=5, n_covariates=1, **kwargs):
     x = [f"x{k}" for k in range(n_covariates)]
     census = pl.DataFrame({"id": np.arange(n), "area": area}).hstack(pl.DataFrame(X, schema=x))
     sample = census.with_columns(y=pl.Series(y)).filter(position < n_sampled)
-    options = dict(indicators=FGT(line=15.0), transformation="log", rng=1)
+    options = dict(indicators=Indicator.FGT(line=15.0), transformation="log", rng=1)
     return UnitLevel(sample).ebp(y="y", x=x, area="area", pop_data=census, **(options | kwargs))
 
 

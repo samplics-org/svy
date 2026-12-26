@@ -36,7 +36,12 @@ from svy_sae.kernels._shapes import bucket, pad
 from svy_sae.kernels.unit.bootstrap import mse_bootstrap_bhf, mse_bootstrap_ebp
 from svy_sae.kernels.unit.boxcox import boxcox_transform
 from svy_sae.kernels.unit.boxcox_lambda import estimate_boxcox_lambda
-from svy_sae.kernels.unit.ebp import INDICATOR_REGISTRY, fgt_measure, simulate_ebp_padded
+from svy_sae.kernels.unit.ebp import (
+    INDICATOR_REGISTRY,
+    fgt_measure,
+    select_value,
+    simulate_ebp_padded,
+)
 from svy_sae.kernels.unit.lmm import evaluate_lmm_stats, fit_lmm_ml, fit_lmm_reml
 from svy_sae.kernels.unit.mse import (
     analytical_mse_bhf,
@@ -54,7 +59,7 @@ from svy_sae.results import (
     SAEStats,
     VarianceComponent,
 )
-from svy_sae.specs import FGT, Indicator
+from svy_sae.specs import Indicator
 from svy_sae.unit._diagnostics import unit_diagnostics
 
 
@@ -68,7 +73,7 @@ _LABEL = "_svy_sae_area_label"
 _ROW = "_svy_sae_row"
 _WEIGHT = "_svy_sae_weight"
 
-_IndicatorLike = str | Indicator | FGT | Callable
+_IndicatorLike = str | Indicator | Indicator.FGT | Indicator.Custom | Callable
 
 
 def _standardize_area_col(lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
@@ -812,12 +817,13 @@ class UnitLevel:
             the likelihoods of models with different covariates are comparable, for
             Box-Cox at the same `boxcox_param`.
         indicators
-            One or several of: `FGT`, for poverty measures at a given line; "mean",
-            "median", "gini" or "qsr", or their `Indicator` members; and functions. A
-            function receives the simulated outcomes of all areas, padded to the
-            largest one, a mask that is 1 for real units and the number of units per
-            area, and returns one value per area using ``jax.numpy``; its name is its
-            label.
+            One or several of what `Indicator` offers: `Indicator.MEAN`, `MEDIAN`, `GINI`
+            and `QSR`, or "mean", "median", "gini" and "qsr"; `Indicator.FGT`, for poverty
+            measures at a given line; and functions of your own. A function receives the
+            simulated outcomes of all areas, padded to the largest one, a mask that is 1
+            for real units and the number of units per area, and returns one value per
+            area using ``jax.numpy``; its name is its label. `Indicator.Custom` gives
+            other names, and takes functions that return several values.
             Under "boxcox", unbounded indicators such as the mean can be unstable:
             prefer "log" or "none" for them, or raise `n_mc`. When lambda is estimated
             near 0 or below, a single replicate can make their MSE many times too big;
@@ -1430,7 +1436,9 @@ class UnitLevel:
         return call.attach(results)
 
 
-def _validate_custom_indicator(name: str, fn: Callable) -> None:
+def _validate_custom_indicator(
+    name: str, fn: Callable, label: Sequence[str] | None = None
+) -> None:
     """Trace a custom indicator on abstract arrays so NumPy, indexing and shape bugs fail clearly."""
     try:
         sig = inspect.signature(fn)
@@ -1490,10 +1498,21 @@ def _validate_custom_indicator(name: str, fn: Callable) -> None:
             hint="Replace Python branches and casts with jax.numpy operations such as jnp.where.",
         ) from exc
 
-    if not isinstance(out, jax.ShapeDtypeStruct) or out.shape != (n_areas,):
+    values = out if label is not None and isinstance(out, tuple) else (out,)
+    for value in values:
+        if isinstance(value, jax.ShapeDtypeStruct) and value.shape == (n_areas,):
+            continue
         got_desc = (
-            f"shape {out.shape}" if isinstance(out, jax.ShapeDtypeStruct) else type(out).__name__
+            f"shape {value.shape}"
+            if isinstance(value, jax.ShapeDtypeStruct)
+            else type(value).__name__
         )
+        if label is not None:
+            hint = "Return one array with one value per area, or a tuple of such arrays."
+        elif isinstance(value, tuple):
+            hint = "Pass Indicator.Custom(fn, label=[...]) to return several values."
+        else:
+            hint = "Reduce along axis=1 (units within each area), e.g. jnp.sum(..., axis=1) / N_i."
         raise UsageError(
             title="Custom indicator returned the wrong shape",
             detail=(
@@ -1503,26 +1522,46 @@ def _validate_custom_indicator(name: str, fn: Callable) -> None:
             param="indicators",
             got=got_desc,
             expected="(n_areas,)",
-            hint="Reduce along axis=1 (units within each area), e.g. jnp.sum(..., axis=1) / N_i.",
+            hint=hint,
+        )
+    if label is not None and len(values) != len(label):
+        raise UsageError(
+            title="Indicator.Custom needs one label per value",
+            detail=f"{name!r} returns {len(values)} value(s) and has {len(label)} label(s).",
+            param="label",
+            got=list(label),
+            expected=f"{len(values)} name(s)",
         )
 
 
 def _resolve_indicators(
     indicators: _IndicatorLike | Sequence[_IndicatorLike],
-) -> tuple[list[str], tuple[Callable, ...], list[FGT | None]]:
-    """Result name, function and `FGT` (None for the others) of each indicator."""
+) -> tuple[list[str], tuple[Callable, ...], list[Indicator.FGT | None]]:
+    """Result name, function and `Indicator.FGT` (None for the others) of each indicator."""
     given = list(indicators) if isinstance(indicators, (list, tuple)) else [indicators]
-    resolved: list[tuple[str, Callable, FGT | None]] = []
-    custom: list[tuple[str, Callable]] = []
+    resolved: list[tuple[str, Callable, Indicator.FGT | None]] = []
+    custom: list[tuple[str, Callable, Sequence[str] | None]] = []
     unknown = []
     for ind in given:
-        if isinstance(ind, FGT):
+        if ind is Indicator.FGT:
+            raise UsageError(
+                title="Poverty indicators need a line",
+                detail="Indicator.FGT was given without its arguments.",
+                param="indicators",
+                got="Indicator.FGT",
+                hint="Pass Indicator.FGT(line=...).",
+            )
+        if isinstance(ind, Indicator.FGT):
             resolved += [(name, fgt_measure(alpha), ind) for name, alpha in ind._measures()]
+            continue
+        if isinstance(ind, Indicator.Custom):
+            resolved += [(v, select_value(ind.fn, i), None) for i, v in enumerate(ind.label)]
+            custom.append((getattr(ind.fn, "__name__", ind.label[0]), ind.fn, ind.label))
             continue
         if callable(ind):
             name = getattr(ind, "__name__", f"custom_{len(resolved)}")
             resolved.append((name, ind, None))
-            custom.append((name, ind))
+            custom.append((name, ind, None))
             continue
         key = str(ind).strip().lower().replace(" ", "_")
         if key in options.FGT_ALPHA:
@@ -1531,7 +1570,7 @@ def _resolve_indicators(
                 detail=f"{str(ind)!r} depends on the poverty line.",
                 param="indicators",
                 got=str(ind),
-                hint=f"Pass FGT(line=..., alpha={options.FGT_ALPHA[key]:g}).",
+                hint=f"Pass Indicator.FGT(line=..., alpha={options.FGT_ALPHA[key]:g}).",
             )
         name = options.INDICATOR.get(key, str(ind))
         if name in INDICATOR_REGISTRY:
@@ -1550,8 +1589,8 @@ def _resolve_indicators(
             param="indicators",
             got=unknown,
             expected=list(INDICATOR_REGISTRY),
-            hint="Use the members of svy_sae.Indicator, FGT(line=...) for the poverty ones, "
-            "or a function of your own.",
+            hint="Use the members of svy_sae.Indicator, Indicator.FGT(line=...) for the poverty "
+            "ones, or a function of your own.",
         )
 
     names, fns, poverty = zip(*resolved)
@@ -1562,10 +1601,10 @@ def _resolve_indicators(
             detail=f"Repeated: {', '.join(repeated)}.",
             param="indicators",
             got=list(names),
-            hint="Name the measures of an FGT with label=.",
+            hint="Give the values of Indicator.FGT or Indicator.Custom their own names with label=.",
         )
-    for name, fn in custom:
-        _validate_custom_indicator(name, fn)
+    for name, fn, label in custom:
+        _validate_custom_indicator(name, fn, label)
     return list(names), fns, list(poverty)
 
 
