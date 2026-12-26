@@ -95,6 +95,10 @@ sample = sample.weighting.calibrate(
   data but missing from the controls raises; fix the controls, not the data.
 - Non-convergence raises by default (`on_nonconvergence="error"`). Report it;
   do not switch to `"ignore"` without the user's agreement.
+- Recorded imputed variables cannot be used directly in `poststratify`, `rake`
+  or `calibrate` (`IMPUTATION_NOT_COMBINED`); passing a completed column
+  (`<y>_imp`) runs and emits `IMPUTED_AUXILIARY` because calibration treats it
+  as observed. See [imputation.md](imputation.md).
 
 ## Trimming
 
