@@ -18,6 +18,7 @@ from svy_sae._common.refit import Call
 from svy_sae._common.utils import (
     check_control_params,
     check_identified,
+    check_unit_level,
     covariate_matrix,
     data_key,
     population_features,
@@ -787,7 +788,8 @@ class UnitLevel:
             Column of area identifiers, in `data` and `pop_data`.
         pop_data
             The census: one row per population unit, with the covariates. Its areas
-            are the ones predicted.
+            are the ones predicted. One row for every area, as with area means, raises
+            under "ceb" and warns under "eb".
         predictor
             "ceb" or "eb". Under "eb" without `unit_id`, `pop_data` must hold only
             out-of-sample units: a full census would count sampled units twice.
@@ -901,6 +903,7 @@ class UnitLevel:
 
         resolved_fns = []
         resolved_names = []
+        unknown = []
         for ind in indicators:
             if callable(ind):
                 resolved_fns.append(ind)
@@ -914,10 +917,21 @@ class UnitLevel:
                     resolved_fns.append(INDICATOR_REGISTRY[ind_str])
                     resolved_names.append(ind_str)
                 else:
-                    log.warning(f"Indicator '{ind_str}' not found in registry. Skipping.")
+                    unknown.append(ind)
 
-        if not resolved_fns:
-            raise ValueError("No valid indicators resolved. Please check 'indicators' argument.")
+        if unknown or not resolved_fns:
+            raise UsageError.ValueError(
+                title="Unknown indicator" if unknown else "No indicator",
+                detail=(
+                    f"ebp has no indicator named {', '.join(map(repr, unknown))}."
+                    if unknown
+                    else "ebp needs at least one indicator."
+                ),
+                param="indicators",
+                got=unknown,
+                expected=list(INDICATOR_REGISTRY),
+                hint="Use the members of svy_sae.Indicator, or pass a function of your own.",
+            )
 
         indicator_fns_tuple = tuple(resolved_fns)
 
@@ -1103,7 +1117,10 @@ class UnitLevel:
                 detail="Population covariates must be finite.",
             )
 
-        if unit_id is not None:
+        # With unit_id, pop_data must hold the sampled units, which area means do not.
+        if unit_id is None:
+            check_unit_level(df_pop[area_col], exact)
+        else:
             df_pop = _drop_sampled(df_pop, df_sample, unit_id, area_col)
         pop_area_col = df_pop[area_col]
         if exact:
