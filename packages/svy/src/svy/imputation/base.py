@@ -270,7 +270,10 @@ class Imputation:
             ``"knn"``: k-nearest-neighbour donor imputation. Matches each missing
             row to the ``n_donors`` respondents of the cell closest on standardized
             ``x`` (Euclidean distance) and draws one proportional to weight; works
-            for numeric and categorical variables alike.
+            for numeric and categorical variables alike. With one imputation,
+            variance estimation requires bootstrap, BRR or SDR replicate weights.
+            With several imputations, Rubin's rules can slightly understate
+            standard errors because donor pools stay close to the same neighbours.
             ``"pmm"``: predictive mean matching (Little 1988). A regression on ``x``
             predicts ``y`` for every row, and the value comes from one of the
             respondents of the cell with the closest predictions, so it never gives
@@ -292,10 +295,10 @@ class Imputation:
             Several imputations always have it; one has it only when this is true.
         n_donors : int, optional
             For ``"knn"`` and ``"pmm"``: how many of the closest respondents to draw
-            from, with probability proportional to weight (5 by default for ``"pmm"``
-            and for ``"knn"`` with several imputations; 1 by default for ``"knn"``
-            with one imputation). Those tied with the last one count too. More give
-            steadier values, but less similar ones.
+            from, with probability proportional to weight (5 by default). Those tied
+            with the last one count too. Pass ``n_donors=1`` for deterministic
+            1-nearest-neighbour matching. More give steadier values, but less
+            similar ones.
         n_imputations : int
             How many times to impute, except with a mean or a ratio. Each time
             the respondents count with other random weights, so the imputations
