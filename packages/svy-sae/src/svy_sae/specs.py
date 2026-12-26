@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import math
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING, ClassVar, Literal
+from numbers import Real
+from typing import TYPE_CHECKING, ClassVar, Literal, cast
 
 from svy.utils import experimental
 from svy_sae._common import options
@@ -339,34 +340,51 @@ class FGT:
         The poverty line in the units of the outcome, or a function of the sampled
         outcomes that returns it. The MSE takes the line as known, so it leaves out
         the sampling error of a line computed from the sample.
-    measures
-        One or several of "headcount", the share of units below the line; "gap", the
-        average shortfall as a share of the line; and "severity", the average of the
-        squared shortfalls.
+    alpha
+        One or several numbers from 0 up, the power of the shortfall. 0 gives the
+        headcount, the share of units below the line; 1 the gap, the average shortfall
+        as a share of the line; and 2 the severity, the average squared shortfall.
     label
-        Added to the names of the indicators, as in "Poverty Headcount (label)", to
-        tell apart the same measure at several lines.
+        Names in the results, one per alpha. By default "Poverty Headcount", "Poverty
+        Gap" and "Poverty Severity", or "FGT(1.5)" for an alpha of 1.5.
     """
 
     line: float | Callable[[np.ndarray], float]
-    measures: str | Sequence[str] = ("headcount", "gap")
-    label: str | None = None
+    alpha: float | Sequence[float] = (0, 1, 2)
+    label: str | Sequence[str] | None = None
 
     def __post_init__(self):
         from svy.errors import UsageError
 
-        given = [self.measures] if isinstance(self.measures, str) else list(self.measures)
-        measures = tuple(options.normalize(m, options.POVERTY_MEASURE, "measures") for m in given)
-        if not measures:
+        given = list(self.alpha) if isinstance(self.alpha, Iterable) else [self.alpha]
+        if not given or not all(isinstance(a, Real) and 0 <= a < math.inf for a in given):
             raise UsageError(
-                title="FGT needs a measure",
-                detail="measures is empty.",
-                param="measures",
-                expected=["headcount", "gap", "severity"],
+                title="Invalid alpha",
+                detail=f"alpha is {self.alpha!r}.",
+                param="alpha",
+                got=self.alpha,
+                expected="numbers from 0 up: 0 for the headcount, 1 for the gap, 2 for the severity",
             )
-        object.__setattr__(self, "measures", measures)
+        object.__setattr__(self, "alpha", tuple(float(a) for a in given))
+        if self.label is not None:
+            label = (self.label,) if isinstance(self.label, str) else tuple(self.label)
+            if len(label) != len(given) or not all(isinstance(v, str) and v for v in label):
+                raise UsageError(
+                    title="FGT needs one label per alpha",
+                    detail=f"alpha has {len(given)} value(s) and label is {self.label!r}.",
+                    param="label",
+                    got=self.label,
+                    expected=f"{len(given)} name(s)",
+                )
+            object.__setattr__(self, "label", label)
         if not callable(self.line):
             object.__setattr__(self, "line", self._checked(self.line))
+
+    def _measures(self) -> list[tuple[str, float]]:
+        """Name in the results and alpha of each measure."""
+        alpha = cast("tuple[float, ...]", self.alpha)
+        names = self.label or [options.FGT_NAME.get(a, f"FGT({a:g})") for a in alpha]
+        return list(zip(names, alpha, strict=True))
 
     def _line_for(self, y: np.ndarray) -> float:
         return self._checked(self.line(y)) if callable(self.line) else self.line
@@ -379,12 +397,12 @@ class FGT:
         except (TypeError, ValueError):
             line = math.nan
         # Shortfalls are divided by the line; the headcount only compares with it.
-        if math.isfinite(line) and (line > 0 or set(self.measures) == {"headcount"}):
+        if math.isfinite(line) and (line > 0 or set(self.alpha) == {0.0}):
             return line
         raise UsageError(
             title="Invalid poverty line",
             detail=f"The line is {value!r}.",
             param="line",
             got=value,
-            expected="a finite number, positive for the gap and the severity",
+            expected="a finite number, positive unless alpha is 0",
         )

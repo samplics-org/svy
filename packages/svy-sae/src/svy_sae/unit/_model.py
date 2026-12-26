@@ -34,7 +34,7 @@ from svy_sae.kernels._shapes import bucket, pad
 from svy_sae.kernels.unit.bootstrap import mse_bootstrap_bhf, mse_bootstrap_ebp
 from svy_sae.kernels.unit.boxcox import boxcox_transform
 from svy_sae.kernels.unit.boxcox_lambda import estimate_boxcox_lambda
-from svy_sae.kernels.unit.ebp import INDICATOR_REGISTRY, simulate_ebp_padded
+from svy_sae.kernels.unit.ebp import INDICATOR_REGISTRY, fgt_measure, simulate_ebp_padded
 from svy_sae.kernels.unit.lmm import evaluate_lmm_stats, fit_lmm_ml, fit_lmm_reml
 from svy_sae.kernels.unit.mse import (
     analytical_mse_bhf,
@@ -1421,22 +1421,19 @@ def _resolve_indicators(
     unknown = []
     for ind in given:
         if isinstance(ind, FGT):
-            suffix = f" ({ind.label})" if ind.label else ""
-            for measure in ind.measures:
-                name = options.INDICATOR[measure]
-                resolved.append((name + suffix, INDICATOR_REGISTRY[name], ind))
+            resolved += [(name, fgt_measure(alpha), ind) for name, alpha in ind._measures()]
             continue
         if callable(ind):
             resolved.append((getattr(ind, "__name__", f"custom_{len(resolved)}"), ind, None))
             continue
         key = str(ind).strip().lower().replace(" ", "_")
-        if key in options.POVERTY_MEASURE:
+        if key in options.FGT_ALPHA:
             raise UsageError(
                 title="Poverty indicators need a line",
                 detail=f"{str(ind)!r} depends on the poverty line.",
                 param="indicators",
                 got=str(ind),
-                hint=f'Pass FGT(line=..., measures="{options.POVERTY_MEASURE[key]}").',
+                hint=f"Pass FGT(line=..., alpha={options.FGT_ALPHA[key]:g}).",
             )
         name = options.INDICATOR.get(key, str(ind))
         if name in INDICATOR_REGISTRY:
@@ -1467,7 +1464,7 @@ def _resolve_indicators(
             detail=f"Repeated: {', '.join(repeated)}.",
             param="indicators",
             got=list(names),
-            hint="Give each FGT with the same measures its own label=.",
+            hint="Name the measures of an FGT with label=.",
         )
     return list(names), fns, list(poverty)
 

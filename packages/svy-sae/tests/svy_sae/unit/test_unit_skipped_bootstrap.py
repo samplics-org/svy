@@ -31,7 +31,7 @@ def fit(frames):
         pop_data=pop,
         transformation="none",
         # Nobody is poor: every headcount is exactly 0.
-        indicators=["mean", FGT(line=-1e6, measures="headcount")],
+        indicators=["mean", FGT(line=-1e6, alpha=0)],
         n_mc=10,
         n_reps=0,
         rng=1,

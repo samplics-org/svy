@@ -26,7 +26,7 @@ results = model.ebp(
     predictor="eb",  # Xoutsamp holds only the out-of-sample units
     transformation="log",
     transform_shift=3600.0,
-    indicators=FGT(line=poverty_line, measures="gap"),
+    indicators=FGT(line=poverty_line, alpha=1),
     n_reps=500,
     n_mc=200,
     rng=123,
