@@ -6,6 +6,10 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ## [Unreleased]
 
+## [2026.3] — 2026-12-26
+
+Item nonresponse imputation and plausible values across `estimation`, `categorical` and `glm` (experimental), backed by Rust kernels and parallel batching, plus `svy.viz.set_options()` and BRR/SDR replicate-weight fixes. Requires [`svy-rs`](../svy-rs/CHANGELOG.md) 0.24.0; `svy-io` is unchanged (`0.10.0`).
+
 ### Added
 
 - **`sample.imputation.declare()`: estimates from imputed data (experimental).** For data that arrive with several imputations, such as plausible values, `sample.imputation.declare("math", y_imputed="PV{}MATH")` names the columns once: `{}` stands for the 1-based imputation number wherever it appears, and a list of names works too. Every `sample.estimation` method then takes `"math"` as any variable, in `y`, `by=` or `where=`: it runs once per imputation, with Taylor or replicate weights, and combines the results with Rubin's rules and the degrees of freedom of Barnard and Rubin (1999). `variance` reads `Taylor + MI`, and `to_polars()` adds `fmi`, the fraction of missing information. `contrast()` on such a result gives each contrast its own degrees of freedom. `method=` records how the values were imputed (`"plausible_values"`, `"regression"`, `"hotdeck"`, `"knn"`, `"pmm"`, `"chained_equations"` or `"other"`; case- and separator-insensitive aliases such as `"pv"`, `"mice"`, `"fcs"`, `"hot_deck"` and `"k_nn"` are accepted) and `y_flag=` names the column that marks the imputed rows; `sample.imputation.records` shows it all, and `to_code()`, Parquet files, `compare()` and `combine_samples()` keep it. Design effects are refused for an imputed variable. A domain nobody is in for one of the imputations raises.

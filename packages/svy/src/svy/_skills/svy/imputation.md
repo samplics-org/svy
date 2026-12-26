@@ -73,7 +73,7 @@ declared.imputation.records
 | `"ratio"` | weighted cell ratio on one non-negative `x` | numeric | no |
 | `"regression"` | weighted linear fit on `x` per cell (`add_residual=True` draws a weighted residual) | numeric | yes (adds residual) |
 | `"hotdeck"` | weighted random donor from the cell | any | yes |
-| `"knn"` | weighted draw among `n_donors` closest respondents on standardized `x` (default `1` single, `5` MI) | any | yes |
+| `"knn"` | weighted draw among `n_donors` (default `5`; pass `1` for 1-NN) closest respondents on standardized `x` | any | yes (MI SEs can slightly understate) |
 | `"pmm"` | predictive mean matching: weighted draw among `n_donors` (default `5`) closest regression predictions | numeric | required (`>= 2`) |
 
 Common aliases (`"hot_deck"`, `"k_nn"`, `"k_nearest_neighbor"`,
