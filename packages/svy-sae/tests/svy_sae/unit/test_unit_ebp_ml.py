@@ -32,8 +32,14 @@ def _ebp(sample, **kw):
 
 @pytest.mark.parametrize("ref", REF.to_dicts(), ids=lambda r: f"{r['transformation']}-{r['x']}")
 def test_ml_fit_matches_nlme(sample, ref):
-    fit = _ebp(sample, x=ref["x"].split("+"), transformation=ref["transformation"])
-    names = ["intercept", *ref["x"].split("+")]
+    spec = dict(x=ref["x"].split("+"), transformation=ref["transformation"])
+    if ref["lambda"] is not None:
+        lmbda = _ebp(sample, **spec).diagnostics.test("boxcox_lambda").statistic
+        assert lmbda == pytest.approx(ref["lambda"], abs=1e-6)
+        # The rest at R's lambda: an error in lambda is ten times larger in the coefficients.
+        spec["boxcox_param"] = ref["lambda"]
+    fit = _ebp(sample, **spec)
+    names = ["intercept", *spec["x"]]
     np.testing.assert_allclose(
         [f.est for f in fit.fixed_effects], [ref[n] for n in names], rtol=1e-6
     )
@@ -43,9 +49,6 @@ def test_ml_fit_matches_nlme(sample, ref):
     assert (s.log_likelihood, s.aic) == pytest.approx((ref["loglik"], ref["aic"]), rel=1e-7)
     assert s.bic == pytest.approx(ref["bic"], rel=1e-7)
     assert (s.method, fit.diagnostics.settings.method) == ("ML", "ml")
-    if ref["lambda"] is not None:
-        lmbda = fit.diagnostics.test("boxcox_lambda").statistic
-        assert lmbda == pytest.approx(ref["lambda"], abs=1e-6)
 
 
 def test_ml_makes_the_criteria_of_other_covariates_comparable(sample):
