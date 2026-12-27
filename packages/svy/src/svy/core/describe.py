@@ -280,6 +280,7 @@ class DescribeResult(msgspec.Struct, frozen=True):
                 force_terminal=True,
                 **color_settings(),
                 legacy_windows=False,  # a string: same borders whatever Windows' stdout is
+                force_jupyter=False,  # a string: not a notebook display
                 width=_resolve_width_for(self),
             ).print(self)
             return buf.getvalue().rstrip("\r\n")

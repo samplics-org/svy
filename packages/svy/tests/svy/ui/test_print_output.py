@@ -123,3 +123,35 @@ def test_borders_do_not_depend_on_a_windows_console(sample, make, monkeypatch):
     expected = str(result)
     monkeypatch.setattr(rich.console, "detect_legacy_windows", lambda: True)
     assert str(result) == expected
+
+
+@pytest.mark.parametrize(
+    "make", [*RESULTS.values(), lambda s: s.describe()], ids=[*RESULTS.keys(), "describe"]
+)
+def test_str_returns_the_same_text_in_a_notebook(sample, make, monkeypatch):
+    monkeypatch.setattr(sys, "stdout", io.StringIO())
+    result = make(sample)
+    expected = str(result)
+    monkeypatch.setattr(rich.console, "_is_jupyter", lambda: True)
+    assert ANSI.sub("", str(result)) == expected
+
+
+def test_print_writes_one_text_output_in_a_notebook_kernel():
+    manager = pytest.importorskip("jupyter_client.manager")
+    pytest.importorskip("ipykernel")
+    outputs = []
+    km, kc = manager.start_new_kernel(kernel_name="python3", startup_timeout=60)
+    try:
+        kc.execute_interactive(
+            "import polars as pl, svy\n"
+            "print(svy.Sample(pl.DataFrame({'y': [1.0, 2.0, 3.0]})).estimation.mean('y'))",
+            timeout=60,
+            output_hook=lambda msg: outputs.append((msg["msg_type"], msg["content"])),
+        )
+    finally:
+        kc.stop_channels()
+        km.shutdown_kernel(now=True)
+    assert {kind for kind, _ in outputs} - {"status", "execute_input"} == {"stream"}
+    text = ANSI.sub("", "".join(c["text"] for kind, c in outputs if kind == "stream"))
+    assert "Estimate: MEAN" in text
+    assert "2.0000" in text
