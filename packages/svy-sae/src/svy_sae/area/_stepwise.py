@@ -216,6 +216,7 @@ def stepwise(
         direction=cast(Literal["both", "forward", "backward"], direction),
         start=start,
         n_areas=m,
+        n_obs=m,
         models=models,
     )
 

@@ -322,7 +322,8 @@ class AreaLevel:
             max_iter=max_iter,
             max_steps=max_steps,
         )
-        return fh_call.attach(result)
+        result._calls = {"fh": fh_call}
+        return result
 
     def influence(
         self,
