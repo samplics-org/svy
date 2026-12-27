@@ -38,9 +38,7 @@ def test_refit_without_changes_reproduces_the_fit(fit):
 
 def test_refit_equals_the_explicit_call(fit, smp, pop):
     targets = pl.read_csv(DATA_DIR / "eusilcA_benchmark_targets.csv")
-    sizes = pop.select("Domain", "ratio_n")
-    bench = Benchmark(method="ratio", targets=targets["target"][0], sizes=sizes,
-                      area="Domain", size="ratio_n")  # fmt: skip
+    bench = Benchmark(targets=targets["target"][0], pop_size="ratio_n")
     change = dict(benchmark=bench, mse="bootstrap", n_reps=20, rng=7)
     _same(fit.refit(**change), AreaLevel(smp).fh(pop_data=pop, **MODEL, **change))
 

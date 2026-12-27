@@ -149,22 +149,20 @@ size-weighted mean of its areas equals the target. It needs a bootstrap MSE.
 ```python
 regions = sample.estimation.mean("income", by="region").to_polars()
 shares = survey.group_by("district").agg(w=pl.col("weight").sum())
-sizes = districts.join(shares, on="district", how="left").with_columns(pl.col("w").fill_null(0))
 
-benchmarked = model.fh(
+benchmarked = AreaLevel(direct.join(shares, on="district", how="left")).fh(
     y="est",
     x=["urban", "hhsize", "educ"],
     area="district",
     variance="var_direct",
     pop_data=districts,
     benchmark=Benchmark(
-        method="ratio",  # or "raking", which adds instead of multiplying
-        targets=regions.select("region", target="est"),
-        sizes=sizes,
-        area="district",
-        size="n_hh",
-        group="region",
-        direct_weight="w",  # the targets are estimates from this survey
+        targets=regions,  # a number, a {group: target} dict, or a frame
+        by="region",
+        value="est",  # inferred when `targets` has two columns
+        pop_size="n_hh",
+        est_size="w",  # the targets are estimates from this survey
+        method="ratio",  # or "difference", which adds instead of multiplying
     ),
     mse="bootstrap",
     rng=1,
@@ -173,11 +171,14 @@ benchmarked.to_polars("benchmark")  # group, target, before, change
 ```
 
 - Every area of a group must be predicted, so pass `pop_data` with all of them.
-- Leave out `direct_weight` when the targets are known totals.
-- A number as `targets`, without `group`, benchmarks all areas to one figure.
-- `result.diagnostics.calibration(...)` takes the same arguments, except
-  `method` and `direct_weight`, and only reports the gap between the estimates
-  and the targets.
+- `pop_size`, `by` and `est_size` are read from `pop_data` and `data` by
+  default; pass `data=` (and optionally `area=`) to read them from a separate
+  frame.
+- Leave out `est_size` when the targets are known totals.
+- A number as `targets`, without `by`, benchmarks all areas to one figure.
+- `result.diagnostics.calibration(...)` takes `targets`, `data`, `area`,
+  `pop_size`, and optionally `by` and `value`, and only reports the gap between
+  the estimates and the targets.
 
 ## Choosing covariates and checking areas
 

@@ -237,7 +237,7 @@ def _collinearity(d: Diagnostics, vif_max: float) -> list[Finding]:
     ]
 
 
-def calibration(d: Diagnostics, *, targets, sizes, area, size, group, target):
+def calibration(d: Diagnostics, *, targets, data, area, pop_size, by, value):
     import polars as pl
 
     from svy_sae._common.benchmark import resolve_benchmark
@@ -245,20 +245,19 @@ def calibration(d: Diagnostics, *, targets, sizes, area, size, group, target):
 
     # The Benchmark spec is reused for its checks and alignment; its method plays no part.
     spec = Benchmark(
-        method="ratio",
         targets=targets,
-        sizes=sizes,
+        pop_size=pop_size,
+        by=by,
+        value=value,
+        data=data,
         area=area,
-        size=size,
-        group=group,
-        target=target,
     )
     areas = d.table["area"]
     r = resolve_benchmark(spec, areas, pl.Series(areas).dtype)
     pred = np.asarray(d.table["pred"], dtype=float)
     aggregate = np.bincount(r.group_index, weights=r.weights * pred, minlength=len(r.targets))
     return pl.DataFrame(
-        {group or "group": r.labels, "target": r.targets, "aggregate": aggregate}
+        {by or "group": r.labels, "target": r.targets, "aggregate": aggregate}
     ).with_columns(difference=pl.col("aggregate") / pl.col("target") - 1)
 
 

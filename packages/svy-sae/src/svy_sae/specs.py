@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import math
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import EnumType, StrEnum, nonmember, unique
 from numbers import Real
-from typing import TYPE_CHECKING, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from svy.utils import experimental
 from svy_sae._common import options
@@ -136,45 +136,49 @@ def resolve_fh_transform(value: str | FHTransform | None) -> FHTransform | None:
     )
 
 
-_METHODS = ("ratio", "raking")
+_METHODS = ("ratio", "difference")
 
 
 @dataclass(frozen=True, kw_only=True)
 class Benchmark:
     """Adjust estimates so each group's size-weighted mean equals its target.
 
+    Reads `pop_size`, `by` and `est_size` from `pop_data` and `data` unless `data`
+    is given here.
+
     Parameters
     ----------
-    method
-        "ratio" scales a group's estimates by target / weighted mean; "raking"
-        shifts them by target - weighted mean.
     targets
-        A number benchmarks all areas together; a frame has one row per group.
-    sizes
-        One row per area: the area key, its population size and, with grouped
-        targets, its group. Sizes are normalised within each group.
+        A number benchmarks all areas together; a dict or frame gives one target
+        per group.
+    pop_size
+        Column of area population sizes (or shares; normalised within each group).
+    by
+        Column of groups; required when `targets` is a dict or frame.
+    method
+        "ratio" scales each group's estimates by target / weighted mean;
+        "difference" shifts them by target - weighted mean.
+    est_size
+        Column of each sampled area's survey-estimated size (sum of sample weights),
+        when the targets are direct estimates from this survey; the bootstrap then
+        re-estimates them in each replicate.
+    value
+        Column of target values when `targets` is a frame; inferred if it has two
+        columns.
+    data
+        External frame holding `pop_size` (and `by`, `est_size`), one row per area.
     area
-        Column of area keys in `sizes`.
-    size
-        Column of population sizes in `sizes`.
-    group
-        Column of groups in `sizes` and `targets`; needed with a frame of targets.
-    target
-        Column of target values in `targets`.
-    direct_weight
-        Column in `sizes`: each area's weight in its group's direct estimate, when
-        the targets are direct estimates from the same survey. The bootstrap then
-        re-estimates them in each replicate; without it they are known totals.
+        Column of area keys in `data`; defaults to the model's `area`.
     """
 
-    method: Literal["ratio", "raking"]
-    targets: float | pl.DataFrame
-    sizes: pl.DataFrame
-    area: str
-    size: str
-    group: str | None = None
-    target: str = "target"
-    direct_weight: str | None = None
+    targets: float | Mapping[Any, float] | pl.DataFrame
+    pop_size: str
+    by: str | None = None
+    method: Literal["ratio", "difference"] = "ratio"
+    est_size: str | None = None
+    value: str | None = None
+    data: pl.DataFrame | None = None
+    area: str | None = None
 
     def __post_init__(self):
         # Imported here so the transforms above stay free of svy's slow import.
@@ -189,23 +193,109 @@ class Benchmark:
             )
         object.__setattr__(self, "method", method)
 
-        grouped = isinstance(self.targets, pl.DataFrame)
-        if grouped != (self.group is not None):
+        is_scalar = isinstance(self.targets, Real) and not isinstance(self.targets, bool)
+        is_mapping = isinstance(self.targets, Mapping)
+        is_frame = isinstance(self.targets, pl.DataFrame)
+        if not (is_scalar or is_mapping or is_frame):
+            raise UsageError(
+                title="Invalid targets",
+                detail=(
+                    "targets must be a number, dict or DataFrame; "
+                    f"got {type(self.targets).__name__}."
+                ),
+                param="targets",
+                got=self.targets,
+            )
+
+        grouped = not is_scalar
+        if grouped != (self.by is not None):
             raise UsageError(
                 title="Targets and groups do not match",
                 detail=(
-                    "A frame of targets needs group= to name the group column; a single "
-                    "number benchmarks all areas together and takes no group."
+                    "Grouped targets (a dict or frame) need by= to name the group column; "
+                    "a single number benchmarks all areas together and takes no by=."
                 ),
-                param="group",
-                got=self.group,
-                hint="Pass group='region' with a targets frame, or a number without group=.",
+                param="by",
+                got=self.by,
+                hint="Pass by='region' with grouped targets, or a number without by=.",
             )
-        needed = [self.area, self.size] + ([self.group] if grouped else [])
-        needed += [self.direct_weight] if self.direct_weight else []
-        _require_columns(self.sizes, needed, "sizes")
-        if grouped:
-            _require_columns(self.targets, [self.group, self.target], "targets")
+        if self.value is not None and not is_frame:
+            raise UsageError(
+                title="value= is only used with a targets frame",
+                detail=f"targets is {type(self.targets).__name__}, not a DataFrame.",
+                param="value",
+                got=self.value,
+            )
+
+        if is_scalar:
+            if not math.isfinite(float(self.targets)):
+                raise UsageError(
+                    title="Invalid target",
+                    detail=f"Target must be a finite number; got {self.targets!r}.",
+                    param="targets",
+                    got=self.targets,
+                )
+        elif is_mapping:
+            if not self.targets:
+                raise UsageError(
+                    title="Empty targets",
+                    detail="targets mapping must have at least one group.",
+                    param="targets",
+                )
+            for k, v in self.targets.items():
+                valid = isinstance(v, Real) and not isinstance(v, bool) and math.isfinite(float(v))
+                if not valid:
+                    raise UsageError(
+                        title="Invalid target",
+                        detail=f"Target for group {k!r} must be a finite number; got {v!r}.",
+                        param="targets",
+                        got=v,
+                    )
+        else:
+            assert self.by is not None
+            _require_columns(self.targets, [self.by], "targets")
+            if self.value is None:
+                other = [c for c in self.targets.columns if c != self.by]
+                if len(other) != 1:
+                    raise UsageError(
+                        title="Ambiguous target column",
+                        detail=(
+                            f"targets has columns {self.targets.columns}; "
+                            "pass value= to name the target column."
+                        ),
+                        param="value",
+                        got=None,
+                        expected=other,
+                    )
+                object.__setattr__(self, "value", other[0])
+            else:
+                if self.value == self.by:
+                    raise UsageError(
+                        title="Target column matches group column",
+                        detail=f"value={self.value!r} cannot be the same column as by={self.by!r}.",
+                        param="value",
+                        got=self.value,
+                    )
+                _require_columns(self.targets, [self.by, self.value], "targets")
+
+        if self.data is None:
+            if self.area is not None:
+                raise UsageError(
+                    title="area= needs data=",
+                    detail="Without data=, area keys come from the model's area= column.",
+                    param="area",
+                    got=self.area,
+                )
+        else:
+            needed = [self.pop_size]
+            if self.area is not None:
+                needed.append(self.area)
+            if grouped:
+                assert self.by is not None
+                needed.append(self.by)
+            if self.est_size is not None:
+                needed.append(self.est_size)
+            _require_columns(self.data, needed, "data")
 
 
 @dataclass(frozen=True)

@@ -187,7 +187,7 @@ def _benchmark_points(resolved, est, est_out, area_all):
         targets=resolved.targets.tolist(),
         before=mean.tolist(),
     )
-    # Proportions in, proportions out: ratio can push one past 1, raking below 0.
+    # Proportions in, proportions out: ratio can push one past 1, difference below 0.
     if ((before >= 0) & (before <= 1)).all():
         out = (after < 0) | (after > 1)
         if out.any():
@@ -195,7 +195,7 @@ def _benchmark_points(resolved, est, est_out, area_all):
                 ModelWarning(
                     title="Benchmarked estimates outside [0, 1]",
                     detail=f"Areas {_bad_areas(area_all, out)} left [0, 1] after benchmarking.",
-                    hint="Raking can move small proportions below 0, ratio large ones above 1.",
+                    hint="Difference benchmarking can move small proportions below 0, ratio large ones above 1.",
                 ),
                 stacklevel=3,
             )

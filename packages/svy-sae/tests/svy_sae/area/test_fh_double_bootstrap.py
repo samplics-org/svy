@@ -143,7 +143,7 @@ def test_both_levels_back_transform():
 def test_both_levels_benchmark_to_their_own_direct_estimates():
     # All areas together, equal sizes; the kernel takes the target less the observed directs.
     benchmark = SimpleNamespace(
-        method="raking",
+        method="difference",
         targets=np.zeros(1),
         group_index=np.zeros(M, dtype=int),
         weights=np.full(M, 1 / M),

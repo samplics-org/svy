@@ -164,10 +164,9 @@ def test_untransformed_fit_has_no_model_scale_columns(fits):
 
 
 def test_benchmarked_fit_keeps_the_estimate_before(smp, pop):
-    sizes = pop.select("Domain", "ratio_n")
     plain = _table(AreaLevel(smp).fh(pop_data=pop, **MODEL))
     target = 1.05 * (plain["pred"] * pop.sort("Domain")["ratio_n"]).sum()
-    bm = Benchmark(method="ratio", targets=target, sizes=sizes, area="Domain", size="ratio_n")
+    bm = Benchmark(targets=target, pop_size="ratio_n")
     res = AreaLevel(smp).fh(pop_data=pop, benchmark=bm, mse="bootstrap", n_reps=20, **MODEL)
     t = _table(res)
     np.testing.assert_allclose(t["pred_unbenchmarked"], plain["pred"], rtol=1e-10)
@@ -267,8 +266,7 @@ def test_tests_and_findings_export(fits):
 
 
 def test_benchmark_export(smp, pop):
-    sizes = pop.select("Domain", "ratio_n")
-    bm = Benchmark(method="raking", targets=20000.0, sizes=sizes, area="Domain", size="ratio_n")
+    bm = Benchmark(method="difference", targets=20000.0, pop_size="ratio_n")
     res = AreaLevel(smp).fh(pop_data=pop, benchmark=bm, mse="bootstrap", n_reps=20, **MODEL)
     b = res.to_polars("benchmark")
     assert b.columns == ["group", "target", "before", "change"]

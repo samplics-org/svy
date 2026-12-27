@@ -524,6 +524,7 @@ class AreaLevel:
                 names=final_feature_names,
                 spec=spec,
                 benchmark=benchmark,
+                pop_data=pop_data,
                 method=method.upper().strip(),
                 mse_method=mse_method,
                 B=B,
@@ -615,7 +616,13 @@ class AreaLevel:
             pred_unbenchmarked = np.concatenate([est, est_out])
             area_all = area_ids + df_oos[area_id_col].to_list()
             resolved = resolve_benchmark(
-                benchmark, area_all, df_clean.schema[area_id_col], n_sampled=len(area_ids)
+                benchmark,
+                area_all,
+                df_clean.schema[area_id_col],
+                n_sampled=len(area_ids),
+                area_col=area_id_col,
+                data_lf=df_lazy,
+                pop_data=pop_data,
             )
             est, est_out, bench_report = _benchmark_points(resolved, est, est_out, area_all)
 

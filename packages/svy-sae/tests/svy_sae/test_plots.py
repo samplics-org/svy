@@ -156,8 +156,7 @@ def test_cooks_threshold_is_the_callers(res):
 
 
 def test_benchmark(smp, pop):
-    sizes = pop.select("Domain", "ratio_n")
-    bm = Benchmark(method="ratio", targets=20000.0, sizes=sizes, area="Domain", size="ratio_n")
+    bm = Benchmark(targets=20000.0, pop_size="ratio_n")
     res = AreaLevel(smp).fh(pop_data=pop, benchmark=bm, mse="bootstrap", n_reps=10, **MODEL)
     ax = res.plots.benchmark()
     heights = [p.get_height() for p in ax.patches]
