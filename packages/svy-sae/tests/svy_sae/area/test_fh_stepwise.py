@@ -2,14 +2,27 @@
 
 from pathlib import Path
 
+import msgspec
 import numpy as np
 import polars as pl
 import pytest
 
+from polars.testing import assert_frame_equal
 from scipy.optimize import minimize
 
 from svy.errors import UsageError
-from svy_sae import AR1, SAR, ArcsinTransform, AreaLevel, Independent, PairsProx
+from svy_sae import (
+    AR1,
+    SAR,
+    ArcsinTransform,
+    AreaLevel,
+    Candidate,
+    Independent,
+    PairsProx,
+    SAEResults,
+    Stepwise,
+    compare,
+)
 
 
 DATA_DIR = Path(__file__).parents[1] / "data"
@@ -65,7 +78,7 @@ def test_matches_an_exact_ml_search(smp, pop, ref):
     )
     assert sorted(got.terms) == ref["terms"].split(",")
     # The reference maximises each likelihood to 1e-14 in sigma_u^2.
-    assert got.path[0].criterion == pytest.approx(ref["start"], rel=1e-8)
+    assert getattr(got.path[0], got.criterion) == pytest.approx(ref["start"], rel=1e-8)
     assert got.value == pytest.approx(ref["final"], rel=1e-8)
 
 
@@ -115,17 +128,154 @@ def test_criterion_is_the_ml_fit_of_the_chosen_model(smp, pop, criterion):
 
 def test_path_records_each_change(smp, pop):
     got = _select(smp, pop, "Cash", criterion="bic", direction="forward")
-    path = got.to_polars()
-    assert path["change"].to_list() == ["", "+cash"]
-    assert path["criterion"].is_sorted(descending=True)
-    assert path["criterion"][-1] == got.value and got.start == []
+    assert isinstance(got, Stepwise)
+    assert [c.change for c in got.path] == ["", "+cash"]
+    assert [c.step for c in got.path] == [0, 1]
+    assert got.path[-1].bic == got.value and got.start == []
+    df = got.to_polars()
+    assert df.schema["terms"] == pl.List(pl.Utf8)
+    assert "rho" not in df.columns
+    path_df = df.filter(pl.col("step").is_not_null()).sort("step")
+    assert path_df["change"].to_list() == ["", "+cash"]
+    assert path_df["bic"].is_sorted(descending=True)
+    assert path_df["bic"][-1] == got.value
 
 
 def test_both_can_drop_a_term_it_added(smp, pop):
     got = _select(smp, pop, "MTMED", criterion="aic", direction="both", start=[])
-    changes = got.to_polars()["change"].to_list()
-    added = [c[1:] for c in changes if c.startswith("+")]
+    changes = [c.change for c in got.path]
+    added = [c[1:] for c in changes if c and c.startswith("+")]
     assert set(got.terms) == {t for t in added if f"-{t}" not in changes}
+
+
+def test_candidates_are_stored_with_ids_and_consistent_stats(smp, pop):
+    sw = _select(smp, pop, "MTMED", criterion="aic", direction="both", start=[])
+    assert sw.ids == [f"m{i}" for i in range(len(sw))]
+    assert sw["m0"].step == 0 and sw["m0"].change == "" and sw["m0"].terms == []
+    assert sw["m0"].max_vif is None
+    # Memoization: every distinct subset is evaluated at most once.
+    subsets = [frozenset(m.terms) for m in sw.models]
+    assert len(subsets) == len(set(subsets))
+    assert len(sw) > len(sw.path)
+    # Information criteria match the stored log-likelihood, n_params and n_areas.
+    m = sw.n_areas
+    for c in sw:
+        assert isinstance(c, Candidate)
+        assert c.aic == pytest.approx(-2 * c.log_likelihood + 2 * c.n_params)
+        assert c.bic == pytest.approx(-2 * c.log_likelihood + c.n_params * np.log(m))
+        assert c.kic == pytest.approx(-2 * c.log_likelihood + 3 * c.n_params)
+    # Default best() is always the stopping model on the path.
+    assert sw.best() == sw.path[-1]
+    assert sw.terms == sw.best().terms
+    assert sw.value == sw.best().aic
+    # Ranking by another criterion re-ranks stored models without refitting.
+    best_bic = sw.best("bic")
+    assert best_bic.id in sw
+    assert best_bic.bic == min(c.bic for c in sw)
+    top3 = sw.top(3, criterion="kic")
+    assert len(top3) == 3
+    assert [c.kic for c in top3] == sorted(c.kic for c in sw)[:3]
+    # ML fit matches candidate stats (log_likelihood, sigma_u2, criteria).
+    ml_fit = sw.fh(method="ml")
+    assert sw.best().sigma_u2 == pytest.approx(ml_fit.component("area").est, rel=1e-6)
+    assert sw.best().log_likelihood == pytest.approx(ml_fit.stats.log_likelihood, rel=1e-8)
+    assert sw.best().id in str(sw)
+    assert sw.best().id in str(sw.best())
+
+
+def test_lookup_and_ranking_errors(smp, pop):
+    sw = _select(smp, pop, "Cash", criterion="bic", direction="forward")
+    assert "m0" in sw and "m999" not in sw
+    with pytest.raises(UsageError, match="Model ID must be a string"):
+        _ = sw[0]  # type: ignore[index]
+    with pytest.raises(UsageError, match="Unknown model ID"):
+        _ = sw["m999"]
+    with pytest.raises(UsageError, match="Unknown criterion"):
+        sw.best("aicc")  # type: ignore[arg-type]
+    for bad_n in (0, -2, True):
+        with pytest.raises(UsageError, match="Invalid n"):
+            sw.top(bad_n)
+
+
+def test_stepwise_fh_single_overrides_and_plural(smp, pop):
+    sw = _select(smp, pop, "MTMED", criterion="bic", direction="forward")
+    # Default sw.fh() fits the winner with REML, matching a direct AreaLevel.fh() call.
+    res = sw.fh()
+    direct = AreaLevel(smp).fh(
+        **MODELS["MTMED"], x=sw.terms, area="Domain", pop_data=pop, method="reml"
+    )
+    assert isinstance(res, SAEResults)
+    assert res.stats.method == "REML"
+    assert_frame_equal(res.to_polars("fixed"), direct.to_polars("fixed"))
+    assert_frame_equal(res.to_polars("predictions"), direct.to_polars("predictions"))
+    # refit() continues to work on results returned by sw.fh().
+    assert res.refit(method="ml").stats.method == "ML"
+
+    # Explicit model ID, criterion override, transformation & variance overrides.
+    res_m0 = sw.fh(model="m0", method="ml")
+    assert [fe.term for fe in res_m0.fixed_effects] == ["Intercept"]
+    assert res_m0.stats.bic == pytest.approx(sw["m0"].bic, rel=1e-8)
+
+    res_aic = sw.fh(criterion="aic")
+    expected_aic_terms = ["Intercept", *sw.best("aic").terms]
+    assert [fe.term for fe in res_aic.fixed_effects] == expected_aic_terms
+
+    res_arcsin = sw.fh(transformation=ArcsinTransform(eff_size="n"))
+    direct_arcsin = AreaLevel(smp).fh(
+        **MODELS["MTMED_arcsin"], x=sw.terms, area="Domain", pop_data=pop
+    )
+    assert "arcsin" in res_arcsin.model_type
+    assert_frame_equal(res_arcsin.to_polars("predictions"), direct_arcsin.to_polars("predictions"))
+
+    smp_scaled = smp.with_columns(var_alt=pl.col("Var_MTMED") * 1.5)
+    sw_alt = AreaLevel(smp_scaled).stepwise(
+        y="MTMED", x=["cash", "eqsize"], area="Domain", variance="Var_MTMED", pop_data=pop
+    )
+    res_alt = sw_alt.fh(variance="var_alt")
+    direct_alt = AreaLevel(smp_scaled).fh(
+        y="MTMED", x=sw_alt.terms, area="Domain", variance="var_alt", pop_data=pop
+    )
+    assert_frame_equal(res_alt.to_polars("predictions"), direct_alt.to_polars("predictions"))
+
+    # Plural calls always return list[SAEResults] and auto-label in compare().
+    top_cands = sw.top(3, criterion="bic")
+    fits = sw.fh(top=3, criterion="bic")
+    assert isinstance(fits, list) and len(fits) == 3
+    cmp_df = compare(*fits)
+    assert cmp_df["label"].to_list() == [c.id for c in top_cands]
+    assert compare(*fits, labels=["A", "B", "C"])["label"].to_list() == ["A", "B", "C"]
+
+    one_list = sw.fh(top=1)
+    assert isinstance(one_list, list) and len(one_list) == 1
+    by_ids = sw.fh(models=["m0", sw.best().id])
+    assert isinstance(by_ids, list) and len(by_ids) == 2
+    assert compare(*by_ids)["label"].to_list() == ["m0", sw.best().id]
+
+
+def test_stepwise_fh_errors(smp, pop):
+    sw = _select(smp, pop, "Cash", criterion="bic", direction="forward")
+    for kw in (dict(y="Mean"), dict(x=["cash"]), dict(area="Domain")):
+        with pytest.raises(UsageError, match="Argument fixed by stepwise selection"):
+            sw.fh(**kw)
+    with pytest.raises(UsageError, match="Choose one way to pick"):
+        sw.fh(model="m0", top=2)  # type: ignore[call-overload]
+    with pytest.raises(UsageError, match="Choose one way to pick"):
+        sw.fh(model="m0", models=["m0"])  # type: ignore[call-overload]
+    with pytest.raises(UsageError, match="Choose one way to pick"):
+        sw.fh(models=["m0"], top=2)  # type: ignore[call-overload]
+    with pytest.raises(UsageError, match="criterion= cannot be combined"):
+        sw.fh(model="m0", criterion="aic")
+    with pytest.raises(UsageError, match="criterion= cannot be combined"):
+        sw.fh(models=["m0"], criterion="aic")  # type: ignore[call-overload]
+    with pytest.raises(UsageError, match="models= takes a sequence of IDs"):
+        sw.fh(models="m0")
+    with pytest.raises(UsageError, match="No models specified"):
+        sw.fh(models=[])
+    with pytest.raises(UsageError, match="Unknown argument"):
+        sw.fh(bogus=1)
+    decoded = msgspec.json.decode(msgspec.json.encode(sw), type=Stepwise)
+    with pytest.raises(UsageError, match="Nothing to fit"):
+        decoded.fh()
 
 
 def test_start_must_be_among_the_candidates(smp, pop):
@@ -189,7 +339,7 @@ def test_sar_search_matches_an_exact_ml_search(spatial, sar, ref):
         start=START[ref["direction"]], tol=1e-10, max_iter=1000,
     )  # fmt: skip
     assert sorted(got.terms) == ref["terms"].split(",")
-    assert got.path[0].criterion == pytest.approx(ref["start"], rel=1e-8)
+    assert getattr(got.path[0], got.criterion) == pytest.approx(ref["start"], rel=1e-8)
     assert got.value == pytest.approx(ref["final"], rel=1e-8)
 
 
@@ -244,12 +394,16 @@ def test_sar_forward_search_picks_the_planted_covariate_by_its_ml_bic():
     )  # fmt: skip
     assert got.terms == ["x1"]
     # Both optimise the same smooth likelihood to ~1e-10 in the parameters.
-    assert got.path[0].criterion == pytest.approx(
-        _dense_sar_ml_bic(np.ones((m, 1)), y, D, W), rel=1e-8
-    )
+    assert got.path[0].bic == pytest.approx(_dense_sar_ml_bic(np.ones((m, 1)), y, D, W), rel=1e-8)
     assert got.value == pytest.approx(
         _dense_sar_ml_bic(np.column_stack([np.ones(m), x1]), y, D, W), rel=1e-8
     )
+    # SAR candidates record rho and sigma_u2 and chain into sw.fh().
+    assert "rho" in got.to_polars().columns
+    assert all(c.rho is not None for c in got)
+    res = got.fh(method="ml")
+    assert got.best().rho == pytest.approx(res.component("rho_spatial").est, rel=1e-6)
+    assert got.best().sigma_u2 == pytest.approx(res.component("area").est, rel=1e-6)
 
 
 def test_temporal_effects_are_refused(spatial):

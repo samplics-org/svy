@@ -49,7 +49,7 @@ from svy_sae.results import (
     FitSettings,
     SAEResults,
     SAEStats,
-    Selection,
+    Stepwise,
     VarianceComponent,
 )
 from svy_sae.specs import (
@@ -258,11 +258,13 @@ class AreaLevel:
         tol: float = 1e-5,
         max_iter: int = 100,
         max_steps: int = 1000,
-    ) -> Selection:
+    ) -> Stepwise:
         """Choose covariates among the terms of `x` by ML fits.
 
         Each step drops or adds the one term that lowers the criterion most, and stops
-        when none does. Fits are on the transformed scale, without an MSE.
+        when none does. Fits are on the transformed scale, without an MSE. Every distinct
+        model evaluated is kept on the returned `Stepwise`; call `.fh(...)` on it to fit
+        the winner, a specific model ID, or the top candidates.
 
         Parameters
         ----------
@@ -286,7 +288,23 @@ class AreaLevel:
         """
         from svy_sae.area._stepwise import stepwise
 
-        return stepwise(
+        fh_call = Call(
+            "fh",
+            {
+                "self": self,
+                "y": y,
+                "x": [],
+                "area": area,
+                "variance": variance,
+                "pop_data": pop_data,
+                "transformation": transformation,
+                "random": random,
+                "drop_nulls": drop_nulls,
+                "tol": tol,
+                "max_iter": max_iter,
+            },
+        )
+        result = stepwise(
             self._data,
             y=y,
             x=x,
@@ -304,6 +322,7 @@ class AreaLevel:
             max_iter=max_iter,
             max_steps=max_steps,
         )
+        return fh_call.attach(result)
 
     def influence(
         self,

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Literal, cast
+
 import jax.numpy as jnp
+import msgspec
 import numpy as np
 import polars as pl
 
@@ -20,7 +23,7 @@ from svy_sae.area._scale import _to_model_scale
 from svy_sae.area._spatial import neighbour_matrix, neighbour_pairs
 from svy_sae.kernels.area.fit import fit_fay_herriot_ml
 from svy_sae.kernels.area.spatial import fit_sar, prepare_sar_W
-from svy_sae.results import Selection, SelectionStep
+from svy_sae.results import Candidate, Stepwise
 from svy_sae.specs import SAR, Independent, resolve_fh_transform
 
 
@@ -46,7 +49,7 @@ def stepwise(
     tol,
     max_iter,
     max_steps,
-) -> Selection:
+) -> Stepwise:
     direction = _choice(direction, _DIRECTIONS, "direction")
     criterion = _choice(criterion, _CRITERIA, "criterion")
     check_control_params(tol=tol, max_iter=max_iter)
@@ -139,22 +142,45 @@ def stepwise(
     def admissible(selected: list[str]) -> bool:
         if vif_max is None:
             return True
-        X = design(selected)
-        vifs = [t.statistic for t in _vif(X, [(j, "") for j in range(1, X.shape[1])])]
-        return all(v is None or v <= vif_max for v in vifs)
+        mv = _max_vif(design(selected))
+        return mv is None or mv <= vif_max
 
-    def score(selected: list[str]) -> float:
+    cache: dict[frozenset[str], Candidate] = {}
+    evaluated: list[tuple[frozenset[str], Candidate]] = []
+    m = frame.height
+
+    def evaluate(selected: list[str]) -> Candidate:
+        key = frozenset(selected)
+        if key in cache:
+            return cache[key]
         X = design(selected)
+        mv = _max_vif(X)
         if W is None:
-            loglik, k = _ml_loglik(X, y_vec, D_vec, tol, max_iter), X.shape[1] + 1
+            loglik, sigma_u2 = _ml_fit(X, y_vec, D_vec, tol, max_iter)
+            rho, k = None, X.shape[1] + 1
         else:
-            loglik, k = _sar_ml_loglik(X, y_vec, D_vec, W, prepared_W, tol, max_iter), X.shape[1] + 2
-        m = frame.height
-        penalty = {"aic": 2 * k, "bic": k * np.log(m), "kic": 3 * k}[criterion]
-        return float(-2 * loglik + penalty)
+            loglik, sigma_u2, rho = _sar_ml_fit(X, y_vec, D_vec, W, prepared_W, tol, max_iter)
+            k = X.shape[1] + 2
+        cand = Candidate(
+            id=f"m{len(evaluated)}",
+            y=y,
+            terms=[t for t, label in zip(terms, labels) if label in key],
+            n_params=k,
+            log_likelihood=loglik,
+            aic=float(-2 * loglik + 2 * k),
+            bic=float(-2 * loglik + k * np.log(m)),
+            kic=float(-2 * loglik + 3 * k),
+            sigma_u2=sigma_u2,
+            rho=rho,
+            max_vif=mv,
+        )
+        cache[key] = cand
+        evaluated.append((key, cand))
+        return cand
 
-    current, value = list(start), score(start)
-    path = [SelectionStep(step=0, change="", criterion=value)]
+    current = [label for label in labels if label in set(start)]
+    value = float(getattr(evaluate(current), criterion))
+    path_info: dict[frozenset[str], tuple[int, str]] = {frozenset(current): (0, "")}
     backward, forward = direction != "forward", direction != "backward"
     for step in range(1, max_steps + 1):
         moves = [("-", t) for t in current] if backward else []
@@ -165,7 +191,10 @@ def stepwise(
                 for t in labels
                 if t not in current and admissible(_apply(current, ("+", t), labels))
             ]
-        scored = [(score(_apply(current, move, labels)), move) for move in moves]
+        scored = [
+            (float(getattr(evaluate(_apply(current, move, labels)), criterion)), move)
+            for move in moves
+        ]
         if not scored:
             break
         best, move = min(scored, key=lambda s: s[0])
@@ -173,15 +202,30 @@ def stepwise(
         if best >= value:
             break
         current, value = _apply(current, move, labels), best
-        path.append(SelectionStep(step=step, change="".join(move), criterion=value))
-    return Selection(
-        terms=[t for t, label in zip(terms, labels) if label in current],
-        criterion=criterion,
-        value=value,
+        path_info[frozenset(current)] = (step, "".join(move))
+
+    models = [
+        msgspec.structs.replace(c, step=path_info[key][0], change=path_info[key][1])
+        if key in path_info
+        else c
+        for key, c in evaluated
+    ]
+    return Stepwise(
+        y=y,
+        criterion=cast(Literal["aic", "bic", "kic"], criterion),
+        direction=cast(Literal["both", "forward", "backward"], direction),
         start=start,
-        path=path,
-        n_areas=frame.height,
+        n_areas=m,
+        models=models,
     )
+
+
+def _max_vif(X: np.ndarray) -> float | None:
+    if X.shape[1] <= 1:
+        return None
+    vifs = [t.statistic for t in _vif(X, [(j, "") for j in range(1, X.shape[1])])]
+    present = [float(v) for v in vifs if v is not None]
+    return max(present) if present else None
 
 
 def _apply(current: list[str], move: tuple[str, str], labels: list[str]) -> list[str]:
@@ -190,8 +234,8 @@ def _apply(current: list[str], move: tuple[str, str], labels: list[str]) -> list
     return [t for t in labels if t in kept]
 
 
-def _ml_loglik(X, y, D, tol, max_iter) -> float:
-    """ML log-likelihood of the Fay-Herriot model, scaled for the optimizer as in fh."""
+def _ml_fit(X, y, D, tol, max_iter) -> tuple[float, float]:
+    """ML log-likelihood and sigma_u^2 of Fay-Herriot, scaled for the optimizer as in fh."""
     y_scale = float(np.std(y)) or 1.0
     X_scales = np.ones(X.shape[1])
     X_scales[1:] = np.where(X[:, 1:].std(axis=0) > 1e-8, X[:, 1:].std(axis=0), 1.0)
@@ -209,11 +253,11 @@ def _ml_loglik(X, y, D, tol, max_iter) -> float:
     sigma_u2 = (float(np.exp(opt.params[-1])) * y_scale) ** 2
     V = sigma_u2 + D
     r = y - X @ beta
-    return float(-0.5 * np.sum(np.log(2 * np.pi * V) + r**2 / V))
+    return float(-0.5 * np.sum(np.log(2 * np.pi * V) + r**2 / V)), float(sigma_u2)
 
 
-def _sar_ml_loglik(X, y, D, W, prepared_W, tol, max_iter) -> float:
-    """ML log-likelihood with SAR area effects, scaled for the optimizer as in fh."""
+def _sar_ml_fit(X, y, D, W, prepared_W, tol, max_iter) -> tuple[float, float, float]:
+    """ML log-likelihood, sigma_u^2 and rho with SAR area effects, scaled as in fh."""
     y_scale = float(np.std(y)) or 1.0
     X_scales = np.ones(X.shape[1])
     X_scales[1:] = np.where(X[:, 1:].std(axis=0) > 1e-8, X[:, 1:].std(axis=0), 1.0)
@@ -229,7 +273,9 @@ def _sar_ml_loglik(X, y, D, W, prepared_W, tol, max_iter) -> float:
     )
     if not fit["converged"]:
         raise optimization_failed()
-    return float(fit["ml_loglik"] - len(y) * np.log(y_scale))
+    loglik = float(fit["ml_loglik"] - len(y) * np.log(y_scale))
+    sigma_u2 = float(fit["sigma_u2"] * y_scale**2)
+    return loglik, sigma_u2, float(fit["rho"])
 
 
 def _label(term) -> str:

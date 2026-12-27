@@ -182,7 +182,7 @@ benchmarked.to_polars("benchmark")  # group, target, before, change
 ## Choosing covariates and checking areas
 
 ```python
-chosen = model.stepwise(
+sw = model.stepwise(
     y="est",
     x=["urban", "hhsize", "educ", svy.Cat("region")],
     area="district",
@@ -190,16 +190,17 @@ chosen = model.stepwise(
     pop_data=districts,
     criterion="bic",  # or "aic", "kic"
 )
-print(chosen)
-final = model.fh(
-    y="est", x=chosen.terms, area="district", variance="var_direct", pop_data=districts
-)
+print(sw)
+sw.to_polars()  # every distinct model evaluated, with its id, criteria and sigma_u2
+final = sw.fh()  # fits the winning model with REML; pass mse=, model=, top=, etc.
 
 model.influence(
-    y="est", x=chosen.terms, area="district", variance="var_direct", pop_data=districts
+    y="est", x=sw.terms, area="district", variance="var_direct", pop_data=districts
 )  # one row per influential area: how much the fit changes without it
 ```
 
-`stepwise` fits by ML and chooses among the candidates in `x`; start from
-covariates with a reason to be related to the outcome. Check the final fit as in
-[results.md](results.md).
+`stepwise` fits by ML and keeps every evaluated model (`sw["m0"]`, `sw.best()`,
+`sw.top(3)`). Call `sw.fh()` to fit the winner, `sw.fh(model="m2")` for a
+specific ID, or `sw.fh(top=3)` for a list of fits to pass to `compare(*fits)`.
+Start from covariates with a reason to be related to the outcome, and check the
+final fit as in [results.md](results.md).
