@@ -138,7 +138,11 @@ class AreaMatch(msgspec.Struct, frozen=True):
 
 
 _STEPWISE_CRITERIA = ("aic", "bic", "kic")
-_BLOCKED_FH_ARGS = frozenset({"y", "x", "area"})
+_BLOCKED_STEPWISE_ARGS = frozenset({"y", "x", "area"})
+_REQUIRED_FIT_ARGS: dict[str, tuple[str, ...]] = {
+    "eblup": ("pop_data",),
+    "ebp": ("pop_data", "indicators"),
+}
 
 
 def _term_label(term: Any) -> str:
@@ -157,6 +161,7 @@ class Candidate(msgspec.Struct, frozen=True):
     bic: float
     kic: float
     sigma_u2: float
+    sigma_e2: float | None = None  # unit-level fits only
     rho: float | None = None  # SAR fits only
     max_vif: float | None = None
     step: int | None = None  # step on the winning path; None for off-path models
@@ -170,9 +175,9 @@ class Candidate(msgspec.Struct, frozen=True):
         )
 
 
-# dict=True: the call kept for fh() is outside the fields, so it is never encoded.
+# dict=True: the calls kept for fh()/eblup()/ebp() are outside the fields, so never encoded.
 class Stepwise(msgspec.Struct, dict=True):
-    """Models evaluated by AreaLevel.stepwise; call fh() to fit the chosen one(s)."""
+    """Models evaluated by stepwise selection; call fh(), eblup() or ebp() to fit."""
 
     y: str
     criterion: Literal["aic", "bic", "kic"]
@@ -180,6 +185,7 @@ class Stepwise(msgspec.Struct, dict=True):
     start: list[str]
     n_areas: int
     models: list[Candidate]
+    n_obs: int | None = None
 
     @property
     def path(self) -> list[Candidate]:
@@ -278,7 +284,7 @@ class Stepwise(msgspec.Struct, dict=True):
             )
         return self._ranked(criterion)[:n]
 
-    def _select_for_fh(
+    def _select_candidates(
         self,
         model: str | None,
         models: Sequence[str] | None,
@@ -325,6 +331,74 @@ class Stepwise(msgspec.Struct, dict=True):
         if model is not None:
             return [self[model]], False
         return [self.best(criterion=criterion)], False
+
+    def _fit(
+        self,
+        method_name: str,
+        *,
+        model: str | None,
+        models: Sequence[str] | None,
+        top: int | None,
+        criterion: Literal["aic", "bic", "kic"] | None,
+        overrides: dict[str, Any],
+    ) -> SAEResults | list[SAEResults]:
+        from svy.errors import UsageError
+
+        calls = getattr(self, "_calls", None)
+        if calls is None:
+            raise UsageError(
+                title="Nothing to fit",
+                detail=(
+                    f"Only Stepwise results returned by stepwise() in this session keep "
+                    f"the call needed for {method_name}(); decoded or copied results do not."
+                ),
+                hint=f"Call {method_name}(..., x=sw.terms) directly.",
+            )
+        if method_name not in calls:
+            if method_name == "eblup" and "ebp" in calls:
+                raise UsageError(
+                    title="eblup() does not take a transformation",
+                    detail=(
+                        "This stepwise search transformed the outcome; eblup() fits an "
+                        "untransformed model."
+                    ),
+                    hint=(
+                        "Call sw.ebp(...) for transformed outcomes, or run "
+                        "stepwise(..., transformation='none') for eblup()."
+                    ),
+                )
+            avail = ", ".join(f".{k}()" for k in calls)
+            raise UsageError(
+                title=f"{method_name}() is not available for this stepwise result",
+                detail=f"Available fit method(s) on this Stepwise: {avail}.",
+                hint=f"Call {avail} instead.",
+            )
+        blocked = sorted(_BLOCKED_STEPWISE_ARGS & set(overrides))
+        if blocked:
+            raise UsageError(
+                title="Argument fixed by stepwise selection",
+                detail=f"Cannot override {', '.join(map(repr, blocked))} in Stepwise.{method_name}().",
+                param=blocked[0],
+                got=blocked,
+                hint=f"Call {method_name}(..., x=sw.terms) directly to change y, x, or area.",
+            )
+        call = calls[method_name]
+        merged = call.arguments | overrides
+        for req in _REQUIRED_FIT_ARGS.get(method_name, ()):
+            if merged.get(req) is None:
+                raise UsageError(
+                    title=f"{req} is required",
+                    detail=f"{method_name}() requires {req}=.",
+                    param=req,
+                    hint=f"Pass {req}=... to sw.{method_name}().",
+                )
+        chosen, plural = self._select_candidates(model, models, top, criterion)
+        results = []
+        for cand in chosen:
+            res = call.rerun({"x": cand.terms, **overrides})
+            res._label = cand.id
+            results.append(res)
+        return results if plural else results[0]
 
     @overload
     def fh(
@@ -383,37 +457,150 @@ class Stepwise(msgspec.Struct, dict=True):
         **overrides
             Any `AreaLevel.fh` argument except `y`, `x`, and `area`.
         """
-        from svy.errors import UsageError
+        return self._fit(
+            "fh",
+            model=model,
+            models=models,
+            top=top,
+            criterion=criterion,
+            overrides=overrides,
+        )
 
-        call = getattr(self, "_call", None)
-        if call is None:
-            raise UsageError(
-                title="Nothing to fit",
-                detail=(
-                    "Only Stepwise results returned by stepwise() in this session keep "
-                    "the call needed for fh(); decoded or copied results do not."
-                ),
-                hint="Call AreaLevel.fh(..., x=sw.terms) directly.",
-            )
-        blocked = sorted(_BLOCKED_FH_ARGS & set(overrides))
-        if blocked:
-            raise UsageError(
-                title="Argument fixed by stepwise selection",
-                detail=f"Cannot override {', '.join(map(repr, blocked))} in Stepwise.fh().",
-                param=blocked[0],
-                got=blocked,
-                hint="Call AreaLevel.fh(..., x=sw.terms) directly to change y, x, or area.",
-            )
-        chosen, plural = self._select_for_fh(model, models, top, criterion)
-        results = []
-        for cand in chosen:
-            res = call.rerun({"x": cand.terms, **overrides})
-            res._label = cand.id
-            results.append(res)
-        return results if plural else results[0]
+    @overload
+    def eblup(
+        self,
+        *,
+        model: str | None = None,
+        models: None = None,
+        top: None = None,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> SAEResults: ...
+
+    @overload
+    def eblup(
+        self,
+        *,
+        model: None = None,
+        models: Sequence[str],
+        top: None = None,
+        criterion: None = None,
+        **overrides: Any,
+    ) -> list[SAEResults]: ...
+
+    @overload
+    def eblup(
+        self,
+        *,
+        model: None = None,
+        models: None = None,
+        top: int,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> list[SAEResults]: ...
+
+    def eblup(
+        self,
+        *,
+        model: str | None = None,
+        models: Sequence[str] | None = None,
+        top: int | None = None,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> SAEResults | list[SAEResults]:
+        """Fit BHF EBLUP for the selected candidate(s), reusing unit stepwise settings.
+
+        Parameters
+        ----------
+        model
+            Single candidate ID (e.g. "m4") to fit; returns `SAEResults`.
+        models
+            Sequence of candidate IDs to fit; returns `list[SAEResults]`.
+        top
+            Fit the top `top` candidates by `criterion`; returns `list[SAEResults]`.
+        criterion
+            Criterion to rank by when choosing best or `top`; defaults to `self.criterion`.
+        **overrides
+            Any `UnitLevel.eblup` argument except `y`, `x`, and `area`.
+        """
+        return self._fit(
+            "eblup",
+            model=model,
+            models=models,
+            top=top,
+            criterion=criterion,
+            overrides=overrides,
+        )
+
+    @overload
+    def ebp(
+        self,
+        *,
+        model: str | None = None,
+        models: None = None,
+        top: None = None,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> SAEResults: ...
+
+    @overload
+    def ebp(
+        self,
+        *,
+        model: None = None,
+        models: Sequence[str],
+        top: None = None,
+        criterion: None = None,
+        **overrides: Any,
+    ) -> list[SAEResults]: ...
+
+    @overload
+    def ebp(
+        self,
+        *,
+        model: None = None,
+        models: None = None,
+        top: int,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> list[SAEResults]: ...
+
+    def ebp(
+        self,
+        *,
+        model: str | None = None,
+        models: Sequence[str] | None = None,
+        top: int | None = None,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> SAEResults | list[SAEResults]:
+        """Fit Molina-Rao EBP for the selected candidate(s), reusing unit stepwise settings.
+
+        Parameters
+        ----------
+        model
+            Single candidate ID (e.g. "m4") to fit; returns `SAEResults`.
+        models
+            Sequence of candidate IDs to fit; returns `list[SAEResults]`.
+        top
+            Fit the top `top` candidates by `criterion`; returns `list[SAEResults]`.
+        criterion
+            Criterion to rank by when choosing best or `top`; defaults to `self.criterion`.
+        **overrides
+            Any `UnitLevel.ebp` argument except `y`, `x`, and `area`.
+        """
+        return self._fit(
+            "ebp",
+            model=model,
+            models=models,
+            top=top,
+            criterion=criterion,
+            overrides=overrides,
+        )
 
     def to_polars(self) -> pl.DataFrame:
         """All distinct evaluated candidates as a Polars DataFrame."""
+        has_sigma_e2 = any(m.sigma_e2 is not None for m in self.models)
         has_rho = any(m.rho is not None for m in self.models)
         rows = []
         for m in self.models:
@@ -429,6 +616,8 @@ class Stepwise(msgspec.Struct, dict=True):
                 "kic": m.kic,
                 "sigma_u2": m.sigma_u2,
             }
+            if has_sigma_e2:
+                row["sigma_e2"] = m.sigma_e2
             if has_rho:
                 row["rho"] = m.rho
             row["max_vif"] = m.max_vif
@@ -445,6 +634,8 @@ class Stepwise(msgspec.Struct, dict=True):
             "kic": pl.Float64,
             "sigma_u2": pl.Float64,
         }
+        if has_sigma_e2:
+            schema["sigma_e2"] = pl.Float64
         if has_rho:
             schema["rho"] = pl.Float64
         schema["max_vif"] = pl.Float64
@@ -470,6 +661,7 @@ class Stepwise(msgspec.Struct, dict=True):
 
         best = self.best()
         path = self.path
+        has_sigma_e2 = any(m.sigma_e2 is not None for m in self.models)
         has_rho = any(m.rho is not None for m in self.models)
 
         grid = Table.grid(padding=(0, 2))
@@ -479,6 +671,8 @@ class Stepwise(msgspec.Struct, dict=True):
         grid.add_row("Outcome", self.y, "Criterion", self.criterion.upper())
         grid.add_row("Direction", self.direction, "Steps", str(len(path) - 1))
         grid.add_row("No. Areas", str(self.n_areas), "Models Evaluated", str(len(self.models)))
+        if self.n_obs is not None and self.n_obs != self.n_areas:
+            grid.add_row("No. Obs", str(self.n_obs), "", "")
 
         tbl = Table(
             show_header=True,
@@ -497,6 +691,8 @@ class Stepwise(msgspec.Struct, dict=True):
         tbl.add_column("BIC", justify="right", no_wrap=True)
         tbl.add_column("KIC", justify="right", no_wrap=True)
         tbl.add_column("sigma_u2", justify="right", no_wrap=True)
+        if has_sigma_e2:
+            tbl.add_column("sigma_e2", justify="right", no_wrap=True)
         if has_rho:
             tbl.add_column("rho", justify="right", no_wrap=True)
 
@@ -512,14 +708,18 @@ class Stepwise(msgspec.Struct, dict=True):
                 f"{m.kic:.2f}",
                 f"{m.sigma_u2:.4g}",
             ]
+            if has_sigma_e2:
+                cells.append(_cell(m.sigma_e2, ".4g"))
             if has_rho:
                 cells.append(_cell(m.rho, ".4f"))
             tbl.add_row(*cells, style=style)
 
+        calls = getattr(self, "_calls", None)
+        fit_hint = " or ".join(f".{k}()" for k in calls) if calls else ".fh()"
         best_rhs = " + ".join(_term_label(t) for t in best.terms) or "(intercept)"
         footer = Text(
             f"Best: {best.id} ({best_rhs}), {self.criterion.upper()} = {self.value:.4f}. "
-            f"Call .fh() to fit or .to_polars() for all {len(self.models)} evaluated models."
+            f"Call {fit_hint} to fit or .to_polars() for all {len(self.models)} evaluated models."
         )
         content = Group(grid, Text(""), tbl, Text(""), footer)
         title = (

@@ -178,3 +178,25 @@ kept = model.eblup(
   under `"ceb"`.
 - The first call compiles the model and takes a few seconds more. To compile
   ahead of time, call `svy_sae.warmup()`.
+
+## Choosing covariates
+
+```python
+sw = model.stepwise(
+    y="income",
+    x=["urban", "hhsize", "educ", svy.Cat("region")],
+    area="district",
+    transformation="log",
+    criterion="bic",
+)
+print(sw)
+sw.to_polars()  # every distinct model evaluated, with its id, criteria, sigma_u2 and sigma_e2
+selected_ebp = sw.ebp(pop_data=census, indicators=[Indicator.MEAN], n_reps=0, rng=1)
+```
+
+`stepwise` fits nested-error LMMs by ML (no simulation or bootstrap) and keeps
+every evaluated model (`sw["m0"]`, `sw.best()`, `sw.top(3)`). Call `sw.eblup(...)`
+(when `transformation="none"`) or `sw.ebp(...)` to fit the winner, a specific
+`model="m2"`, or `top=3` candidates to pass to `compare(*fits)`. Under
+`transformation="boxcox"`, pass a fixed `boxcox_param=` so ML likelihoods
+compare on the same scale.

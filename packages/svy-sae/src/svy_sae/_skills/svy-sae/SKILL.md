@@ -21,7 +21,7 @@ alone is not enough to use svy-sae correctly.
 | `AreaLevel(direct).stepwise()`, `.influence()`, `smooth_variance()` | Choose covariates, refit without an area, smooth the sampling variances | [area.md](area.md) |
 | `fh(random=SAR(...))`, `fh(random=AR1())`, `fh(random=Dynamic())` | Fay-Herriot with spatial or panel area effects | [spatial-panel.md](spatial-panel.md) |
 | `UnitLevel(survey).eblup()` | Area means from unit records (Battese-Harter-Fuller) | [unit.md](unit.md) |
-| `UnitLevel(survey).ebp()` | Poverty, inequality and other indicators from unit records and a census (Molina-Rao) | [unit.md](unit.md) |
+| `UnitLevel(survey).ebp()`, `.stepwise()` | Poverty, inequality and other indicators (Molina-Rao), and unit-level covariate selection | [unit.md](unit.md) |
 | `to_polars()`, `findings()`, `refit()`, `plots`, `compare()` | Read, check and compare fits | [results.md](results.md) |
 
 ## Which model

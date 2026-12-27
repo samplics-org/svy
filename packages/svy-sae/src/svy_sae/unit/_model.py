@@ -57,6 +57,7 @@ from svy_sae.results import (
     SAEPred,
     SAEResults,
     SAEStats,
+    Stepwise,
     VarianceComponent,
 )
 from svy_sae.specs import Indicator
@@ -745,6 +746,95 @@ class UnitLevel:
             _area_dtype=labels.schema[_LABEL],
         )
         return call.attach(results)
+
+    def stepwise(
+        self,
+        y: str,
+        *,
+        x: str | Feature | Sequence[str | Feature],
+        area: str | Feature | RE,
+        pop_data: pl.DataFrame | pl.LazyFrame | None = None,
+        transformation: Literal["none", "log", "boxcox"] = "none",
+        boxcox_param: float | None = None,
+        transform_shift: float = 0.0,
+        direction: Literal["both", "forward", "backward"] = "both",
+        criterion: Literal["aic", "bic", "kic"] = "aic",
+        start: str | Sequence[str] | None = None,
+        vif_max: float | None = None,
+        drop_nulls: bool = False,
+        tol: float = 1e-5,
+        max_iter: int = 100,
+        max_steps: int = 1000,
+    ) -> Stepwise:
+        """Choose covariates among the terms of `x` by ML nested-error LMM fits.
+
+        Each step drops or adds the one term that lowers the criterion most, and stops
+        when none does. Every distinct model evaluated is kept on the returned `Stepwise`;
+        call `.eblup(...)` or `.ebp(...)` on it to fit the winner, a model ID, or the top
+        candidates.
+
+        Parameters
+        ----------
+        y, area, pop_data, transformation, boxcox_param, transform_shift, drop_nulls, tol, max_iter
+            As for `eblup` / `ebp`. `pop_data` is optional here and forwarded if given.
+            Under ``transformation="boxcox"``, pass a fixed `boxcox_param` so ML
+            likelihoods compare on the same scale.
+        x
+            Candidate terms, as for `eblup` / `ebp`.
+        direction
+            "forward" only adds terms, "backward" only drops them, "both" does either.
+        criterion
+            Information criterion to minimize; BIC uses `log(n_obs)`.
+        start
+            Terms of the first model. None starts from all of `x`, or from none with
+            ``direction="forward"``.
+        vif_max
+            A term is added only if every VIF of the new model stays at or below this.
+        max_steps
+            Most steps taken before stopping.
+        """
+        from svy_sae.unit._stepwise import stepwise
+
+        result = stepwise(
+            self._data,
+            y=y,
+            x=x,
+            area=area,
+            transformation=transformation,
+            boxcox_param=boxcox_param,
+            transform_shift=transform_shift,
+            direction=direction,
+            criterion=criterion,
+            start=start,
+            vif_max=vif_max,
+            drop_nulls=drop_nulls,
+            tol=tol,
+            max_iter=max_iter,
+            max_steps=max_steps,
+        )
+        norm_transform = str(transformation).strip().lower()
+        shared: dict = {
+            "self": self,
+            "y": y,
+            "x": [],
+            "area": area,
+            "drop_nulls": drop_nulls,
+            "tol": tol,
+            "max_iter": max_iter,
+        }
+        if pop_data is not None:
+            shared["pop_data"] = pop_data
+        ebp_args = {
+            **shared,
+            "transformation": norm_transform,
+            "boxcox_param": boxcox_param,
+            "transform_shift": transform_shift,
+        }
+        calls = {"ebp": Call("ebp", ebp_args)}
+        if norm_transform == "none":
+            calls["eblup"] = Call("eblup", shared)
+        result._calls = calls
+        return result
 
     def ebp(
         self,
