@@ -82,30 +82,38 @@ jobs:
           uv sync --package svy-sae --no-install-package svy-rs --no-install-package svy-io \
             ${{ matrix.suite == 'lowest' && '--resolution lowest-direct' || '--locked' }}
           uv pip install --python .venv --no-deps wheels/*/*.whl
-      # JAX keys compiled kernels by CPU topology and jaxlib (not Python version), so all
-      # Python versions on the same runner CPU share one cache.
+      # JAX keys kernels by CPU topology and jaxlib; separate zstd (py3.14+) from zlib (py3.12/3.13)
+      # because JAX hashes "zlib" for stdlib compression.zstd, causing cross-codec decompression errors.
       - name: Name the kernel target
         id: cpu
         run: |
           uv run python -c '
           import jax, jaxlib
+          from jax._src import compilation_cache
           from jax._src.lib import xla_client
           try:  # what jax._src.cache_key hashes, with its fallback
               target = f"{xla_client.get_topology_for_devices(jax.devices()).fingerprint():016x}"
           except Exception:
               target = jax.devices()[0].device_kind
+          if getattr(compilation_cache, "zstd", None) is not None:
+              codec = "zstd"
+          elif getattr(compilation_cache, "zstandard", None) is not None:
+              codec = "zstandard"
+          else:
+              codec = "zlib"
           print(f"target={target}")
           print(f"jaxlib={jaxlib.__version__}")
+          print(f"codec={codec}")
           ' | tee -a "$GITHUB_OUTPUT"
       - name: Restore compiled kernels
         id: kernels
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/svy_sae/jax_cache
-          key: jax-v2-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ matrix.suite }}-${{ hashFiles('packages/svy-sae/src/**') }}
+          key: jax-v3-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ steps.cpu.outputs.codec }}-${{ matrix.suite }}-${{ hashFiles('packages/svy-sae/src/**') }}
           restore-keys: |
-            jax-v2-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ matrix.suite }}-
-            jax-v2-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-
+            jax-v3-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ steps.cpu.outputs.codec }}-${{ matrix.suite }}-
+            jax-v3-${{ runner.os }}-${{ steps.cpu.outputs.target }}-avx2-${{ matrix.suite == 'slow' && 'o3' || 'o1' }}-${{ steps.cpu.outputs.jaxlib }}-${{ steps.cpu.outputs.codec }}-
       # XLA flags kernels built for a CPU feature this runner lacks; they could die with SIGILL.
       - name: Check cached kernels fit this CPU
         shell: bash  # adds pipefail, so a crashed warmup is not hidden by tee
