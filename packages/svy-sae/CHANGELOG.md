@@ -110,6 +110,9 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   - functions passed as indicators take `(y, mask, n)`, without the threshold;
   - two indicators with the same name raise. One used to overwrite the other;
   - `warmup` has no `threshold=` either.
+- **BREAKING: `to_polars("components")` is now `to_polars("variance_components")`**, after
+  the attribute of the results it exports; the old name did not say which components. A
+  wrong table name raises an error that suggests the closest one.
 - **svy-sae needs svy 2026.2 or later.**
 
 ### Fixed

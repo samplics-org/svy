@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import difflib
 
 from typing import Any, Literal
 
@@ -440,7 +441,7 @@ class SAEResults(msgspec.Struct, dict=True):
         self,
         component: Literal[
             "fixed",
-            "components",
+            "variance_components",
             "predictions",
             "diagnostics",
             "units",
@@ -456,7 +457,7 @@ class SAEResults(msgspec.Struct, dict=True):
         ----------
         component
             "fixed", the coefficients; "predictions", one row per area (and
-            indicator, period); "components", the variance components;
+            indicator, period); "variance_components", the variances and correlations;
             "diagnostics", one row per area with residuals, shrinkage and
             influence; "units", at unit level, one row per sampled unit with
             residuals and influence; "tests", model-level checks; "findings", rules
@@ -494,7 +495,7 @@ class SAEResults(msgspec.Struct, dict=True):
             if self._area_dtype is not None:
                 df = df.with_columns(pl.col("area").cast(self._area_dtype))
             return _keyed(df, ("time",))
-        elif component == "components":
+        elif component == "variance_components":
             return _keyed(
                 pl.DataFrame(msgspec.to_builtins(self.variance_components, enc_hook=enc_hook))
             )
@@ -502,7 +503,7 @@ class SAEResults(msgspec.Struct, dict=True):
             valid = [
                 "fixed",
                 "predictions",
-                "components",
+                "variance_components",
                 "diagnostics",
                 "tests",
                 "findings",
@@ -510,7 +511,9 @@ class SAEResults(msgspec.Struct, dict=True):
                 "units",
                 "neighbors",
             ]
-            raise ValueError(f"Invalid component '{component}'. Expected one of {valid}.")
+            close = difflib.get_close_matches(str(component), valid, n=1)
+            hint = f" Did you mean '{close[0]}'?" if close else ""
+            raise ValueError(f"Invalid component '{component}'.{hint} Expected one of {valid}.")
 
     def _require_diagnostics(self) -> Diagnostics:
         if self.diagnostics is None:

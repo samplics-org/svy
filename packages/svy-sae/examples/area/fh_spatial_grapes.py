@@ -25,7 +25,7 @@ for name, res in (("independent", fh), ("SAR", sfh)):
     print(f"{name:<12} AIC {res.stats.aic:9.2f}   sigma_u^2 {res.component('area').est:8.3f}")
 rho = sfh.component("rho_spatial")
 print(f"rho = {rho.est:.3f} (SE {rho.se:.3f})")
-print(sfh.to_polars("components"))
+print(sfh.to_polars("variance_components"))
 
 # Analytical (Singh-Shukla-Kundu) against parametric bootstrap MSE.
 boot = AreaLevel(grapes).fh(**model, random=sar, mse="bootstrap", n_reps=500, rng=1)

@@ -82,7 +82,7 @@ def test_row_order_and_labels_do_not_matter():
 
 def test_components_and_keys():
     res = _fit(_data("panel"), "panel")
-    comps = res.to_polars("components")
+    comps = res.to_polars("variance_components")
     assert comps["name"].to_list() == ["area", "area_time", "rho_time"]
     assert comps["kind"].to_list() == ["variance", "variance", "correlation"]
     preds = res.to_polars("predictions")

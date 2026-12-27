@@ -73,7 +73,7 @@ compare(standard, spatial, labels=["standard", "spatial"])  # aic, mean_cv, ...
 ```python
 rao_yu = AreaLevel(panel).fh(**model, time="year", random=AR1())
 rao_yu.to_polars("predictions")  # one row per area and period, in column `time`
-rao_yu.to_polars("components")  # area, area_time and rho_time
+rao_yu.to_polars("variance_components")  # area, area_time and rho_time
 
 walk = AreaLevel(panel).fh(**model, time="year", random=Dynamic(rho=1))
 ```

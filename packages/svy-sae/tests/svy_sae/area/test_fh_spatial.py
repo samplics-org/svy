@@ -257,7 +257,7 @@ def test_fit_reaches_the_global_reml_maximum_past_a_local_one():
 
 def test_rho_is_a_correlation_component(grid):
     res = _fit_grid(*grid[:2])
-    comps = res.to_polars("components")
+    comps = res.to_polars("variance_components")
     assert comps["name"].to_list() == ["area", "rho_spatial"]
     assert comps["kind"].to_list() == ["variance", "correlation"]
     assert "Spatial Fay-Herriot" in res.model_type
