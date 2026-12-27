@@ -21,6 +21,12 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   direct estimates and their variances, get the estimates out and check a fit, with
   the names agents often get wrong. `svy-skills`, svy's command, installs it next to
   svy's own; run it again in projects where svy's skill is already installed.
+- **`UnitLevel.stepwise()` chooses the covariates of `eblup` and `ebp`**, as
+  `AreaLevel.stepwise()` does for `fh`. It compares maximum likelihood fits by AIC, BIC
+  or KIC, with the number of sampled units in the BIC, and needs neither the census nor
+  a simulation. Call `.eblup(...)` or `.ebp(...)` on the result to fit the selected
+  model. `transformation="log"` and `"boxcox"` are for `ebp`; Box–Cox needs a fixed
+  `boxcox_param`, so that the likelihoods can be compared.
 - **`method="ml"` in `ebp`, as in `eblup`.** The variance components, the Box–Cox λ and
   the bootstrap refits then all use maximum likelihood, so `compare` can give the AIC and
   BIC of models with different covariates; with Box–Cox, give them the same
@@ -113,6 +119,30 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 - **BREAKING: `to_polars("components")` is now `to_polars("variance_components")`**, after
   the attribute of the results it exports; the old name did not say which components. A
   wrong table name raises an error that suggests the closest one.
+- **BREAKING: `stepwise()` returns a `Stepwise`, which replaces `Selection` and keeps
+  every model evaluated.** `.fh(...)` on it fits the selected model with the arguments
+  already given to `stepwise()`, so only new ones such as `mse=` are needed.
+  `.fh(model="m2")` fits another model by its id, and `.fh(top=3)` the best three, which
+  `compare()` labels by id. `best()` and `top()` rank the models by any of the three
+  criteria without refitting them. The covariates selected are the same, and `terms`,
+  `value`, `criterion`, `start` and `n_areas` are still there. To update:
+  - `to_polars()` has one row per model evaluated, not per step, with its id, terms, AIC,
+    BIC, KIC and area variance; `step` is null for the models outside the search path;
+  - the items of `path` have `aic`, `bic` and `kic` in place of `criterion`.
+- **BREAKING: `Benchmark` has new argument names and reads its columns from the data of
+  the fit.** The population sizes and the groups come from `pop_data`, or from the data
+  given to `AreaLevel`, and no longer need a frame of their own. `targets` can also be a
+  `{group: target}` dictionary, and `method` defaults to `"ratio"`. The benchmarked
+  estimates and their MSEs are the same. To update:
+  - `size` is now `pop_size`, `group` is `by`, `target` is `value` and `direct_weight` is
+    `est_size`;
+  - `sizes` is now `data`, needed only when the columns are in another frame. `area` goes
+    with it, and only when its area column has another name than in the fit;
+  - `value` can be left out when `targets` has two columns, and has no default otherwise;
+  - `est_size` can be missing for areas without a direct estimate, where it had to be 0;
+  - `method="raking"` is now `"difference"`: it adds to the estimates, while raking in
+    `svy` multiplies the weights;
+  - `diagnostics.calibration()` takes the same names, with `data` and `area` required.
 - **svy-sae needs svy 2026.2 or later.**
 
 ### Fixed
