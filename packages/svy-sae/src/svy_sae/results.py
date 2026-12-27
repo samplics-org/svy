@@ -3,7 +3,8 @@ from __future__ import annotations
 import ast
 import difflib
 
-from typing import Any, Literal
+from collections.abc import Iterator, Sequence
+from typing import Any, Literal, overload
 
 import msgspec
 import numpy as np
@@ -136,34 +137,395 @@ class AreaMatch(msgspec.Struct, frozen=True):
         return "\n".join(lines)
 
 
-class SelectionStep(msgspec.Struct, frozen=True):
-    step: int
-    change: str  # "+term" or "-term"; "" for the starting model
-    criterion: float
+_STEPWISE_CRITERIA = ("aic", "bic", "kic")
+_BLOCKED_FH_ARGS = frozenset({"y", "x", "area"})
 
 
-class Selection(msgspec.Struct, frozen=True):
-    """Covariates chosen by AreaLevel.stepwise; pass `terms` to fh(x=...)."""
+def _term_label(term: Any) -> str:
+    return term if isinstance(term, str) else getattr(term, "name", str(term))
 
+
+class Candidate(msgspec.Struct, frozen=True):
+    """One model evaluated during stepwise selection."""
+
+    id: str
+    y: str
     terms: list[Any]  # as given in x: column names or Features
-    criterion: Literal["aic", "bic", "kic"]
-    value: float
-    start: list[str]
-    path: list[SelectionStep]
-    n_areas: int
-
-    def to_polars(self) -> pl.DataFrame:
-        return pl.DataFrame(
-            msgspec.to_builtins(self.path),
-            schema={"step": pl.Int64, "change": pl.Utf8, "criterion": pl.Float64},
-        )
+    n_params: int
+    log_likelihood: float
+    aic: float
+    bic: float
+    kic: float
+    sigma_u2: float
+    rho: float | None = None  # SAR fits only
+    max_vif: float | None = None
+    step: int | None = None  # step on the winning path; None for off-path models
+    change: str | None = None  # "+term", "-term" or "" on the winning path
 
     def __str__(self) -> str:
-        names = [t if isinstance(t, str) else getattr(t, "name", str(t)) for t in self.terms]
+        rhs = " + ".join(_term_label(t) for t in self.terms) or "(intercept)"
         return (
-            f"Selected {names} by {self.criterion.upper()} = {self.value:.4f} "
-            f"in {len(self.path) - 1} steps, {self.n_areas} areas"
+            f"Candidate({self.id!r}: {self.y} ~ {rhs} | "
+            f"AIC={self.aic:.4f}, BIC={self.bic:.4f}, KIC={self.kic:.4f}, k={self.n_params})"
         )
+
+
+# dict=True: the call kept for fh() is outside the fields, so it is never encoded.
+class Stepwise(msgspec.Struct, dict=True):
+    """Models evaluated by AreaLevel.stepwise; call fh() to fit the chosen one(s)."""
+
+    y: str
+    criterion: Literal["aic", "bic", "kic"]
+    direction: Literal["both", "forward", "backward"]
+    start: list[str]
+    n_areas: int
+    models: list[Candidate]
+
+    @property
+    def path(self) -> list[Candidate]:
+        """Winning models along the search path, in step order."""
+        return sorted(
+            (m for m in self.models if m.step is not None),
+            key=lambda m: -1 if m.step is None else m.step,
+        )
+
+    @property
+    def terms(self) -> list[Any]:
+        """Terms of the winning model under the search criterion."""
+        return list(self.best().terms)
+
+    @property
+    def value(self) -> float:
+        """Criterion value of the winning model under the search criterion."""
+        return float(getattr(self.best(), self.criterion))
+
+    @property
+    def ids(self) -> list[str]:
+        return [m.id for m in self.models]
+
+    def __len__(self) -> int:
+        return len(self.models)
+
+    def __iter__(self) -> Iterator[Candidate]:
+        return iter(self.models)
+
+    def __contains__(self, item: object) -> bool:
+        return isinstance(item, str) and any(m.id == item for m in self.models)
+
+    def __getitem__(self, model_id: str) -> Candidate:
+        from svy.errors import UsageError
+
+        if not isinstance(model_id, str):
+            example = self.models[0].id if self.models else "m0"
+            raise UsageError(
+                title="Model ID must be a string",
+                detail=f"Got {model_id!r}.",
+                got=model_id,
+                hint=f"Look up candidates by string ID, e.g. sw[{example!r}].",
+            )
+        for m in self.models:
+            if m.id == model_id:
+                return m
+        raise UsageError(
+            title="Unknown model ID",
+            detail=f"{model_id!r} is not among the evaluated models.",
+            got=model_id,
+            expected=self.ids,
+            hint="Inspect available IDs with sw.ids or sw.to_polars().",
+        )
+
+    def _resolve_criterion(self, criterion: str | None) -> Literal["aic", "bic", "kic"]:
+        if criterion is None:
+            return self.criterion
+        v = str(criterion).strip().lower()
+        if v not in _STEPWISE_CRITERIA:
+            from svy.errors import UsageError
+
+            raise UsageError(
+                title="Unknown criterion",
+                detail=f"criterion={criterion!r}.",
+                param="criterion",
+                got=criterion,
+                expected=list(_STEPWISE_CRITERIA),
+            )
+        return v  # type: ignore[return-value]
+
+    def _ranked(self, criterion: str | None) -> list[Candidate]:
+        crit = self._resolve_criterion(criterion)
+        # Ties prefer path models, then earlier evaluation order.
+        indexed = sorted(
+            enumerate(self.models),
+            key=lambda pair: (getattr(pair[1], crit), pair[1].step is None, pair[0]),
+        )
+        return [m for _, m in indexed]
+
+    def best(self, criterion: Literal["aic", "bic", "kic"] | None = None) -> Candidate:
+        """Lowest-criterion candidate among the models evaluated (no refit)."""
+        return self._ranked(criterion)[0]
+
+    def top(
+        self, n: int = 5, criterion: Literal["aic", "bic", "kic"] | None = None
+    ) -> list[Candidate]:
+        """Top `n` evaluated candidates ranked by `criterion` (no refit)."""
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            from svy.errors import UsageError
+
+            raise UsageError(
+                title="Invalid n",
+                detail=f"n={n!r}; expected an integer >= 1.",
+                param="n",
+                got=n,
+            )
+        return self._ranked(criterion)[:n]
+
+    def _select_for_fh(
+        self,
+        model: str | None,
+        models: Sequence[str] | None,
+        top: int | None,
+        criterion: Literal["aic", "bic", "kic"] | None,
+    ) -> tuple[list[Candidate], bool]:
+        from svy.errors import UsageError
+
+        specified = [
+            name
+            for name, val in (("model", model), ("models", models), ("top", top))
+            if val is not None
+        ]
+        if len(specified) > 1:
+            raise UsageError(
+                title="Choose one way to pick model(s)",
+                detail=f"Got {', '.join(specified)}; pass at most one of model=, models=, or top=.",
+                param=specified[0],
+            )
+        if criterion is not None and (model is not None or models is not None):
+            raise UsageError(
+                title="criterion= cannot be combined with explicit model IDs",
+                detail="Drop criterion= when passing model= or models=.",
+                param="criterion",
+            )
+        if models is not None:
+            if isinstance(models, str):
+                raise UsageError(
+                    title="models= takes a sequence of IDs",
+                    detail=f"Got a single string {models!r}.",
+                    param="models",
+                    got=models,
+                    hint=f"Use model={models!r} for one model, or models=[{models!r}] for a list.",
+                )
+            if not models:
+                raise UsageError(
+                    title="No models specified",
+                    detail="models= must contain at least one model ID.",
+                    param="models",
+                )
+            return [self[mid] for mid in models], True
+        if top is not None:
+            return self.top(top, criterion=criterion), True
+        if model is not None:
+            return [self[model]], False
+        return [self.best(criterion=criterion)], False
+
+    @overload
+    def fh(
+        self,
+        *,
+        model: str | None = None,
+        models: None = None,
+        top: None = None,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> SAEResults: ...
+
+    @overload
+    def fh(
+        self,
+        *,
+        model: None = None,
+        models: Sequence[str],
+        top: None = None,
+        criterion: None = None,
+        **overrides: Any,
+    ) -> list[SAEResults]: ...
+
+    @overload
+    def fh(
+        self,
+        *,
+        model: None = None,
+        models: None = None,
+        top: int,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> list[SAEResults]: ...
+
+    def fh(
+        self,
+        *,
+        model: str | None = None,
+        models: Sequence[str] | None = None,
+        top: int | None = None,
+        criterion: Literal["aic", "bic", "kic"] | None = None,
+        **overrides: Any,
+    ) -> SAEResults | list[SAEResults]:
+        """Fit Fay-Herriot for the selected candidate(s), reusing stepwise settings.
+
+        Parameters
+        ----------
+        model
+            Single candidate ID (e.g. "m4") to fit; returns `SAEResults`.
+        models
+            Sequence of candidate IDs to fit; returns `list[SAEResults]`.
+        top
+            Fit the top `top` candidates by `criterion`; returns `list[SAEResults]`.
+        criterion
+            Criterion to rank by when choosing best or `top`; defaults to `self.criterion`.
+        **overrides
+            Any `AreaLevel.fh` argument except `y`, `x`, and `area`.
+        """
+        from svy.errors import UsageError
+
+        call = getattr(self, "_call", None)
+        if call is None:
+            raise UsageError(
+                title="Nothing to fit",
+                detail=(
+                    "Only Stepwise results returned by stepwise() in this session keep "
+                    "the call needed for fh(); decoded or copied results do not."
+                ),
+                hint="Call AreaLevel.fh(..., x=sw.terms) directly.",
+            )
+        blocked = sorted(_BLOCKED_FH_ARGS & set(overrides))
+        if blocked:
+            raise UsageError(
+                title="Argument fixed by stepwise selection",
+                detail=f"Cannot override {', '.join(map(repr, blocked))} in Stepwise.fh().",
+                param=blocked[0],
+                got=blocked,
+                hint="Call AreaLevel.fh(..., x=sw.terms) directly to change y, x, or area.",
+            )
+        chosen, plural = self._select_for_fh(model, models, top, criterion)
+        results = []
+        for cand in chosen:
+            res = call.rerun({"x": cand.terms, **overrides})
+            res._label = cand.id
+            results.append(res)
+        return results if plural else results[0]
+
+    def to_polars(self) -> pl.DataFrame:
+        """All distinct evaluated candidates as a Polars DataFrame."""
+        has_rho = any(m.rho is not None for m in self.models)
+        rows = []
+        for m in self.models:
+            row: dict[str, Any] = {
+                "id": m.id,
+                "step": m.step,
+                "change": m.change,
+                "terms": [_term_label(t) for t in m.terms],
+                "n_params": m.n_params,
+                "log_likelihood": m.log_likelihood,
+                "aic": m.aic,
+                "bic": m.bic,
+                "kic": m.kic,
+                "sigma_u2": m.sigma_u2,
+            }
+            if has_rho:
+                row["rho"] = m.rho
+            row["max_vif"] = m.max_vif
+            rows.append(row)
+        schema: dict[str, Any] = {
+            "id": pl.Utf8,
+            "step": pl.Int64,
+            "change": pl.Utf8,
+            "terms": pl.List(pl.Utf8),
+            "n_params": pl.Int64,
+            "log_likelihood": pl.Float64,
+            "aic": pl.Float64,
+            "bic": pl.Float64,
+            "kic": pl.Float64,
+            "sigma_u2": pl.Float64,
+        }
+        if has_rho:
+            schema["rho"] = pl.Float64
+        schema["max_vif"] = pl.Float64
+        return pl.DataFrame(rows, schema=schema)
+
+    def __str__(self) -> str:
+        try:
+            from svy.ui.printing import render_rich_to_str, resolve_width
+
+            return render_rich_to_str(self, width=resolve_width(self))
+        except Exception:
+            best = self.best()
+            names = [_term_label(t) for t in best.terms]
+            return (
+                f"Selected {best.id} {names} by {self.criterion.upper()} = {self.value:.4f} "
+                f"in {len(self.path) - 1} steps ({len(self.models)} evaluated, {self.n_areas} areas)"
+            )
+
+    def __rich_console__(self, console: Any, options: Any) -> Any:
+        from rich.markup import escape
+
+        from svy.ui.printing import make_panel
+
+        best = self.best()
+        path = self.path
+        has_rho = any(m.rho is not None for m in self.models)
+
+        grid = Table.grid(padding=(0, 2))
+        for _ in range(2):
+            grid.add_column(style="bold")
+            grid.add_column(justify="right")
+        grid.add_row("Outcome", self.y, "Criterion", self.criterion.upper())
+        grid.add_row("Direction", self.direction, "Steps", str(len(path) - 1))
+        grid.add_row("No. Areas", str(self.n_areas), "Models Evaluated", str(len(self.models)))
+
+        tbl = Table(
+            show_header=True,
+            header_style="bold",
+            box=box.SIMPLE_HEAVY,
+            show_edge=True,
+            show_lines=False,
+            pad_edge=False,
+            expand=False,
+        )
+        tbl.add_column("Step", justify="right", no_wrap=True)
+        tbl.add_column("Change", justify="left", no_wrap=True)
+        tbl.add_column("ID", justify="left", no_wrap=True)
+        tbl.add_column("k", justify="right", no_wrap=True)
+        tbl.add_column("AIC", justify="right", no_wrap=True)
+        tbl.add_column("BIC", justify="right", no_wrap=True)
+        tbl.add_column("KIC", justify="right", no_wrap=True)
+        tbl.add_column("sigma_u2", justify="right", no_wrap=True)
+        if has_rho:
+            tbl.add_column("rho", justify="right", no_wrap=True)
+
+        for m in path:
+            style = "bold" if m.id == best.id else ""
+            cells = [
+                str(m.step),
+                m.change or "",
+                m.id,
+                str(m.n_params),
+                f"{m.aic:.2f}",
+                f"{m.bic:.2f}",
+                f"{m.kic:.2f}",
+                f"{m.sigma_u2:.4g}",
+            ]
+            if has_rho:
+                cells.append(_cell(m.rho, ".4f"))
+            tbl.add_row(*cells, style=style)
+
+        best_rhs = " + ".join(_term_label(t) for t in best.terms) or "(intercept)"
+        footer = Text(
+            f"Best: {best.id} ({best_rhs}), {self.criterion.upper()} = {self.value:.4f}. "
+            f"Call .fh() to fit or .to_polars() for all {len(self.models)} evaluated models."
+        )
+        content = Group(grid, Text(""), tbl, Text(""), footer)
+        title = (
+            f"Stepwise: [bold]{escape(self.criterion.upper())}[/bold] ({escape(self.direction)})"
+        )
+        yield make_panel([content], title=title, obj=self, kind="estimate")
 
 
 class BenchmarkReport(msgspec.Struct, frozen=True):
@@ -743,9 +1105,10 @@ def _labels(fits, labels) -> list[str]:
         seen: dict[str, int] = {}
         out = []
         for f in fits:
-            seen[f.model_type] = seen.get(f.model_type, 0) + 1
-            n = seen[f.model_type]
-            out.append(f.model_type if n == 1 else f"{f.model_type} ({n})")
+            base = getattr(f, "_label", None) or f.model_type
+            seen[base] = seen.get(base, 0) + 1
+            n = seen[base]
+            out.append(base if n == 1 else f"{base} ({n})")
         return out
     labels = list(labels)
     if len(labels) != len(fits):

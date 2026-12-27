@@ -42,11 +42,12 @@ if TYPE_CHECKING:
     from .results import (
         AreaMatch,
         BenchmarkReport,
+        Candidate,
         FixedEffect,
         SAEPred,
         SAEResults,
         SAEStats,
-        Selection,
+        Stepwise,
         VarianceComponent,
         compare,
     )
@@ -94,7 +95,8 @@ _LAZY_NAMES = {
     "BenchmarkReport": ".results",
     "FixedEffect": ".results",
     "VarianceComponent": ".results",
-    "Selection": ".results",
+    "Candidate": ".results",
+    "Stepwise": ".results",
     "compare": ".results",
 }
 
@@ -140,7 +142,8 @@ __all__ = [
     "BenchmarkReport",
     "FixedEffect",
     "VarianceComponent",
-    "Selection",
+    "Candidate",
+    "Stepwise",
     "SAEResults",
     "compare",
     "warmup",

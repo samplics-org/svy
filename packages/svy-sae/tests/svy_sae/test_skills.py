@@ -59,7 +59,8 @@ _RESULT_PARTS = {
     "BenchmarkReport",
     "FixedEffect",
     "VarianceComponent",
-    "Selection",
+    "Candidate",
+    "Stepwise",
 }
 
 
