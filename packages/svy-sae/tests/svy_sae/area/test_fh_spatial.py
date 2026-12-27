@@ -306,11 +306,7 @@ def sim():
 
 def _direct_benchmark(sim):
     targets = sim.group_by("group").agg(target=(pl.col("a") * pl.col("y")).sum())
-    sizes = sim.select("area_id", "a", "group")
-    return Benchmark(
-        method="ratio", targets=targets, sizes=sizes, area="area_id", size="a",
-        group="group", direct_weight="a",
-    )  # fmt: skip
+    return Benchmark(targets=targets, pop_size="a", by="group", est_size="a")
 
 
 def _fit_sim(sim, sar, kind, **kw):

@@ -146,6 +146,7 @@ def fit(
     names,
     spec,
     benchmark,
+    pop_data=None,
     method,
     mse_method,
     B,
@@ -194,7 +195,14 @@ def fit(
         )
     resolved = report = None
     if benchmark is not None:
-        resolved = resolve_benchmark(benchmark, area_ids, area_dtype)
+        resolved = resolve_benchmark(
+            benchmark,
+            area_ids,
+            area_dtype,
+            area_col=area,
+            data_lf=data,
+            pop_data=pop_data,
+        )
         pred, _, report = _benchmark_points(resolved, pred, none, area_ids)
 
     seed = None

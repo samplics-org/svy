@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import difflib
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, Literal, overload
 
 import msgspec
@@ -628,21 +628,35 @@ class Diagnostics(msgspec.Struct):
     def calibration(
         self,
         *,
-        targets: float | pl.DataFrame,
-        sizes: pl.DataFrame,
+        targets: float | Mapping[Any, float] | pl.DataFrame,
+        data: pl.DataFrame,
         area: str,
-        size: str,
-        group: str | None = None,
-        target: str = "target",
+        pop_size: str,
+        by: str | None = None,
+        value: str | None = None,
     ) -> pl.DataFrame:
         """Size-weighted mean of the estimates in each group against its target; adjusts nothing.
 
         Arguments as for `Benchmark`. `difference` is aggregate / target - 1.
         """
+        if self.level != "area":
+            from svy.errors import UsageError
+
+            raise UsageError(
+                title="Calibration check is only available for area-level fits",
+                detail="Unit-level diagnostics do not store area-level predictions.",
+                hint="Aggregate unit-level predictions from to_polars('predictions') directly.",
+            )
         from svy_sae.area._diagnostics import calibration
 
         return calibration(
-            self, targets=targets, sizes=sizes, area=area, size=size, group=group, target=target
+            self,
+            targets=targets,
+            data=data,
+            area=area,
+            pop_size=pop_size,
+            by=by,
+            value=value,
         )
 
     def test(self, name: str) -> DiagTest | None:

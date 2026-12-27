@@ -247,7 +247,7 @@ def test_options_not_built_for_dynamic_are_refused(walk):
     with pytest.raises(UsageError, match="transformation is not available"):
         _fit(walk, Dynamic(), transformation="log", method="ml")
     sizes = walk.select("area", size=pl.lit(1.0)).unique()
-    benchmark = Benchmark(method="ratio", targets=1.0, sizes=sizes, area="area", size="size")
+    benchmark = Benchmark(targets=1.0, pop_size="size", data=sizes, area="area")
     with pytest.raises(UsageError, match="benchmark"):
         _fit(walk, Dynamic(), benchmark=benchmark, mse="bootstrap")
     extra = walk.filter(pl.col("area") == 1).with_columns(area=pl.lit(999, dtype=pl.Int64))
