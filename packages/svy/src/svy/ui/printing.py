@@ -527,6 +527,8 @@ def _console(width: int):
         **color_settings(),
         # Renders to a string, so borders must not follow how Windows' stdout is attached.
         legacy_windows=False,
+        # In a notebook, rich would display the text instead of writing it to `file`.
+        force_jupyter=False,
         emoji=False,
         # soft_wrap=False ensures Tables calculate wrapping correctly within the width
         soft_wrap=False,
