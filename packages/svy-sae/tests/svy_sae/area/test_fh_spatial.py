@@ -1,8 +1,11 @@
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
+
+from polars.testing import assert_frame_equal
 
 from svy.errors import UsageError
 from svy_sae import (
@@ -277,11 +280,29 @@ def test_sizes_within_a_bucket_share_one_compilation():
         (pl.DataFrame({"a": [1, 1], "b": [2, 2]}), {}, "Duplicate"),
         (pl.DataFrame({"a": [1], "b": [2], "w": [0.0]}), {"value": "w"}, "proximity values"),
         (pl.DataFrame({"a": [1], "c": [2]}), {}, "Missing columns"),
+        (pl.DataFrame({"a": [1], "b": ["2"]}), {}, "'a' is Int64 but 'b' is String"),
+        (pl.DataFrame({"a": ["1"], "b": [2]}), {}, "'a' is String but 'b' is Int64"),
+        (pl.DataFrame({"a": [date(2026, 1, 1)], "b": ["x"]}), {}, "'a' is Date but 'b' is String"),
+        (
+            pl.DataFrame({"a": ["x"], "b": ["y"]}).cast(
+                {"a": pl.Categorical, "b": pl.Enum(["x", "y"])}
+            ),
+            {},
+            "'a' is Categorical but 'b' is Enum",
+        ),
     ],
 )
 def test_invalid_neighbours_are_rejected(frame, kw, message):
     with pytest.raises(UsageError, match=message):
         PairsProx(neighbors=frame, area="a", neighbor="b", **kw)
+
+
+def test_neighbour_keys_can_be_integers_of_different_sizes(grid):
+    frame, pairs, _ = grid
+    got = _fit_grid(frame, pairs.cast({"from": pl.Int16, "to": pl.UInt32}))
+    assert_frame_equal(
+        got.to_polars("predictions"), _fit_grid(frame, pairs).to_polars("predictions")
+    )
 
 
 def test_neighbours_must_match_the_fitted_areas(grapes, pairs):

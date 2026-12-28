@@ -234,7 +234,19 @@ class PairsProx(msgspec.Struct, frozen=True, kw_only=True, tag="pairs", tag_fiel
         pairs = self.neighbors.select(self.area, self.neighbor)
         if pairs.null_count().sum_horizontal().item():
             raise UsageError(title="Null keys in neighbors", detail="Area keys cannot be null.")
-        if pairs.filter(pl.col(self.area) == pl.col(self.neighbor)).height:
+        try:
+            own = pairs.filter(pl.col(self.area) == pl.col(self.neighbor)).height
+        except pl.exceptions.PolarsError:  # mixed integer sizes compare, so they pass
+            raise UsageError(
+                title="Neighbour key types differ",
+                detail=(
+                    f"{self.area!r} is {pairs.schema[self.area]} but {self.neighbor!r} is "
+                    f"{pairs.schema[self.neighbor]}, so no neighbour can match an area."
+                ),
+                param="neighbors",
+                hint="Cast one column to the type of the other.",
+            ) from None
+        if own:
             raise UsageError(
                 title="Area listed as its own neighbour",
                 detail="W has a zero diagonal; drop the pairs where area equals neighbour.",
