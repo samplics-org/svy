@@ -14,6 +14,8 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-28
+
 ### Added
 
 - **svy-sae ships an agent skill.** It guides coding agents, matching the installed
