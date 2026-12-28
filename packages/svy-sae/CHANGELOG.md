@@ -27,6 +27,13 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
   a simulation. Call `.eblup(...)` or `.ebp(...)` on the result to fit the selected
   model. `transformation="log"` and `"boxcox"` are for `ebp`; Box–Cox needs a fixed
   `boxcox_param`, so that the likelihoods can be compared.
+- **`show_matrix()` on the proximity types of `SAR`.** It returns a slice of W, the
+  matrix the fit uses, as a data frame: the first five areas, the ones given in `areas=`,
+  or all of them with `n=None`. The full rows sum to one. `PairsProx` already holds its
+  pairs; the other types find them in the data, as in
+  `NearestProx(x="lon", y="lat", k=4).show_matrix(districts, area="district")`.
+  Printing a `PairsProx` now gives the number of areas, pairs and neighbours per area
+  instead of the table of pairs.
 - **`method="ml"` in `ebp`, as in `eblup`.** The variance components, the Box–Cox λ and
   the bootstrap refits then all use maximum likelihood, so `compare` can give the AIC and
   BIC of models with different covariates; with Box–Cox, give them the same

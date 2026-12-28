@@ -12,6 +12,7 @@ import polars as pl
 from polars.exceptions import ColumnNotFoundError
 
 from svy.errors import ModelError, UsageError
+from svy_sae._common.neighbors import neighbour_matrix
 from svy_sae._common.utils import (
     check_control_params,
     optimization_failed,
@@ -20,7 +21,7 @@ from svy_sae._common.utils import (
 from svy_sae.area._data import _assemble_frames, _raw_columns
 from svy_sae.area._diagnostics import _vif
 from svy_sae.area._scale import _to_model_scale
-from svy_sae.area._spatial import neighbour_matrix, neighbour_pairs
+from svy_sae.area._spatial import neighbour_pairs
 from svy_sae.kernels.area.fit import fit_fay_herriot_ml
 from svy_sae.kernels.area.spatial import fit_sar, prepare_sar_W
 from svy_sae.results import Candidate, Stepwise

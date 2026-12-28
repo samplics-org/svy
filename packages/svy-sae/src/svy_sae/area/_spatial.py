@@ -15,6 +15,7 @@ from svy_sae._common.boundary import (
     warn_sar_near_limits,
     warn_zero_area_variance,
 )
+from svy_sae._common.neighbors import neighbour_matrix
 from svy_sae._common.options import is_bootstrap
 from svy_sae._common.utils import (
     optimization_failed,
@@ -68,53 +69,8 @@ def check_options(spec, mse_method) -> None:
 def neighbour_pairs(proximity, data, area) -> pl.DataFrame:
     """area, neighbor, proximity; computed types read their columns from the fitted rows."""
     if isinstance(proximity, PairsProx):
-        value = pl.col(proximity.value) if proximity.value else pl.lit(1.0)
-        return proximity.neighbors.select(
-            pl.col(proximity.area).alias("area"),
-            pl.col(proximity.neighbor).alias("neighbor"),
-            value.cast(pl.Float64).alias("proximity"),
-        )
+        return proximity._listed()
     return proximity.pairs(data.collect(), area=area)
-
-
-def neighbour_matrix(pairs, area_ids, area_dtype) -> np.ndarray:
-    """Row-standardised W, rows and columns in the order of `area_ids`."""
-    cols = ["area", "neighbor"]
-    pairs = pairs.with_columns(pl.col(cols).cast(area_dtype, strict=False))
-    if pairs.select(pl.col(cols).null_count().sum()).sum_horizontal().item():
-        raise UsageError(
-            title="Neighbour keys do not match the area column",
-            detail=f"Some {cols} values cannot be read as {area_dtype}.",
-            param="proximity",
-        )
-    index = {a: i for i, a in enumerate(area_ids)}
-    unknown = sorted({k for c in cols for k in pairs[c].to_list() if k not in index}, key=str)
-    if unknown:
-        raise UsageError(
-            title="Neighbours outside the fitted areas",
-            detail=(
-                f"{unknown[:10]}{' ...' if len(unknown) > 10 else ''} are not among the areas "
-                "with direct estimates. Spatial prediction of out-of-sample areas is not "
-                "built yet, so W must cover exactly the fitted areas."
-            ),
-            param="proximity",
-        )
-    W = np.zeros((len(area_ids), len(area_ids)))
-    i = np.array([index[a] for a in pairs["area"].to_list()], dtype=int)
-    j = np.array([index[a] for a in pairs["neighbor"].to_list()], dtype=int)
-    W[i, j] = pairs["proximity"].to_numpy()
-    isolated = [area_ids[k] for k in np.flatnonzero(W.sum(axis=1) == 0)]
-    if isolated:
-        raise UsageError(
-            title="Areas without neighbours",
-            detail=f"{isolated[:10]} have no neighbour in W, so rho says nothing about them.",
-            param="proximity",
-            hint=(
-                "ContiguityProx(islands='nearest') links islands to the closest polygon; "
-                "with PairsProx, add a pair for each."
-            ),
-        )
-    return W / W.sum(axis=1, keepdims=True)
 
 
 def _analytical_mse(X, D, W, sigma_u2, rho, method):
