@@ -154,6 +154,9 @@ rename `[Unreleased]` to the new version + date and open a fresh `[Unreleased]`.
 
 ### Fixed
 
+- **`PairsProx` names its two key columns and their types when they cannot match**, such
+  as numbers in one and text in the other. It raised a Polars error, "cannot compare
+  string with numeric type", that named neither column.
 - **`ebp` warns when an indicator produces `NaN` or infinite estimates or bootstrap
   MSEs**, naming the indicator and the affected areas. One simulated draw at or below
   zero (such as a Box–Cox draw past the pole) or an unmasked padded entry could turn an
