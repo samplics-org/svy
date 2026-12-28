@@ -14,6 +14,9 @@ import msgspec
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Any
+
     import polars as pl
 
 
@@ -49,8 +52,41 @@ def _distance_label(struct) -> str:
     return ", inverse distance" + ("" if struct.power == 1 else f"^{struct.power:g}")
 
 
+class _FromFrame:
+    """Shared by the types that find the pairs in the data."""
+
+    __slots__ = ()
+
+    if TYPE_CHECKING:
+
+        def pairs(self, frame: pl.DataFrame, *, area: str) -> pl.DataFrame: ...
+
+    def show_matrix(
+        self,
+        frame: pl.DataFrame,
+        *,
+        area: str,
+        areas: Sequence[Any] | None = None,
+        n: int | None = 5,
+    ) -> pl.DataFrame:
+        """A slice of W between the areas of `frame`: areas in rows, neighbours in columns.
+
+        Each full row sums to one.
+
+        Parameters
+        ----------
+        areas
+            Areas to show, in this order. None shows the first `n`, sorted.
+        n
+            Used without `areas`; None shows every area.
+        """
+        from svy_sae._common.neighbors import matrix_slice
+
+        return matrix_slice(self.pairs(frame, area=area), frame[area], area, areas, n)
+
+
 class ContiguityProx(
-    msgspec.Struct, frozen=True, kw_only=True, tag="contiguity", tag_field="method"
+    _FromFrame, msgspec.Struct, frozen=True, kw_only=True, tag="contiguity", tag_field="method"
 ):
     """Neighbours whose polygons share a border (rook) or any boundary point (queen).
 
@@ -102,7 +138,9 @@ class ContiguityProx(
         return f"{self.rule} contiguity{by}{islands}"
 
 
-class NearestProx(msgspec.Struct, frozen=True, kw_only=True, tag="nearest", tag_field="method"):
+class NearestProx(
+    _FromFrame, msgspec.Struct, frozen=True, kw_only=True, tag="nearest", tag_field="method"
+):
     """Each area's k nearest areas, from one point per area (e.g. centroids).
 
     Parameters
@@ -152,7 +190,9 @@ class NearestProx(msgspec.Struct, frozen=True, kw_only=True, tag="nearest", tag_
         return f"{self.k} nearest neighbours{_distance_label(self)}"
 
 
-class DistanceProx(msgspec.Struct, frozen=True, kw_only=True, tag="distance", tag_field="method"):
+class DistanceProx(
+    _FromFrame, msgspec.Struct, frozen=True, kw_only=True, tag="distance", tag_field="method"
+):
     """All areas within `distance` of each other, from one point per area.
 
     Parameters
@@ -254,6 +294,57 @@ class PairsProx(msgspec.Struct, frozen=True, kw_only=True, tag="pairs", tag_fiel
                     detail=f"{self.value!r} must be positive and finite.",
                     param="value",
                 )
+
+    def __str__(self) -> str:
+        pairs = self._listed()
+        n_areas = len(self._areas(pairs))
+        counts = pairs["area"].value_counts()["count"].to_list()
+        low = min(counts, default=0) if len(counts) == n_areas else 0
+        high = max(counts, default=0)
+        each = f"{high}" if low == high else f"{low} to {high}"
+        by = f", weighted by {self.value!r}" if self.value else ""
+        return (
+            f"Neighbour pairs: {n_areas:,} areas, {pairs.height:,} pairs, "
+            f"{each} neighbour{'' if each == '1' else 's'} per area{by}"
+        )
+
+    def show_matrix(
+        self, *, areas: Sequence[Any] | None = None, n: int | None = 5
+    ) -> pl.DataFrame:
+        """A slice of W between the areas of the pairs: areas in rows, neighbours in columns.
+
+        Each full row sums to one.
+
+        Parameters
+        ----------
+        areas
+            Areas to show, in this order. None shows the first `n`, sorted.
+        n
+            Used without `areas`; None shows every area.
+        """
+        from svy_sae._common.neighbors import matrix_slice
+
+        pairs = self._listed()
+        return matrix_slice(pairs, self._areas(pairs), self.area, areas, n)
+
+    def _listed(self) -> pl.DataFrame:
+        """area, neighbor, proximity."""
+        import polars as pl
+
+        value = pl.col(self.value) if self.value else pl.lit(1.0)
+        return self.neighbors.select(
+            pl.col(self.area).alias("area"),
+            pl.col(self.neighbor).alias("neighbor"),
+            value.cast(pl.Float64).alias("proximity"),
+        )
+
+    @staticmethod
+    def _areas(pairs: pl.DataFrame) -> pl.Series:
+        """Every key on either side; an area listed only as a neighbour is one too."""
+        import polars as pl
+
+        other = pairs["neighbor"].cast(pairs.schema["area"], strict=False)
+        return pl.concat([pairs["area"], other]).drop_nulls().unique(maintain_order=True)
 
     def _label(self) -> str:
         return "given neighbour pairs"

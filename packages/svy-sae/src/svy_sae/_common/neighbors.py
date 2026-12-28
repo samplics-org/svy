@@ -1,4 +1,4 @@
-"""Neighbour pairs behind the proximity types: from points, or from polygons."""
+"""Neighbour pairs behind the proximity types, from points or polygons, and their matrix W."""
 
 from __future__ import annotations
 
@@ -221,3 +221,97 @@ def _nearest_to_islands(g, pairs, st):
         # The island's only link is all of its row once W is row-standardised.
         .select("area", neighbor="area_nb", border=pl.lit(0.0), proximity=pl.lit(1.0))
     )
+
+
+def neighbour_matrix(pairs, area_ids, area_dtype) -> np.ndarray:
+    """Row-standardised W, rows and columns in the order of `area_ids`."""
+    import polars as pl
+
+    from svy.errors import UsageError
+
+    cols = ["area", "neighbor"]
+    pairs = pairs.with_columns(pl.col(cols).cast(area_dtype, strict=False))
+    if pairs.select(pl.col(cols).null_count().sum()).sum_horizontal().item():
+        raise UsageError(
+            title="Neighbour keys do not match the area column",
+            detail=f"Some {cols} values cannot be read as {area_dtype}.",
+            param="proximity",
+        )
+    index = {a: i for i, a in enumerate(area_ids)}
+    unknown = sorted({k for c in cols for k in pairs[c].to_list() if k not in index}, key=str)
+    if unknown:
+        raise UsageError(
+            title="Neighbours outside the fitted areas",
+            detail=(
+                f"{unknown[:10]}{' ...' if len(unknown) > 10 else ''} are not among the areas "
+                "with direct estimates. Spatial prediction of out-of-sample areas is not "
+                "built yet, so W must cover exactly the fitted areas."
+            ),
+            param="proximity",
+        )
+    W = np.zeros((len(area_ids), len(area_ids)))
+    i = np.array([index[a] for a in pairs["area"].to_list()], dtype=int)
+    j = np.array([index[a] for a in pairs["neighbor"].to_list()], dtype=int)
+    W[i, j] = pairs["proximity"].to_numpy()
+    isolated = [area_ids[k] for k in np.flatnonzero(W.sum(axis=1) == 0)]
+    if isolated:
+        raise UsageError(
+            title="Areas without neighbours",
+            detail=f"{isolated[:10]} have no neighbour in W, so rho says nothing about them.",
+            param="proximity",
+            hint=(
+                "ContiguityProx(islands='nearest') links islands to the closest polygon; "
+                "with PairsProx, add a pair for each."
+            ),
+        )
+    return W / W.sum(axis=1, keepdims=True)
+
+
+def matrix_slice(pairs, keys, name, areas, n):
+    """W between some of the areas in `keys`, as a frame: areas in rows, neighbours in columns."""
+    import polars as pl
+
+    from svy.errors import UsageError
+
+    if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n < 0):
+        raise UsageError(
+            title="Invalid n",
+            detail=f"n must be a non-negative integer or None, got {n!r}.",
+            param="n",
+        )
+    ids = keys.to_list()
+    W = neighbour_matrix(pairs, ids, keys.dtype)
+    index = {a: i for i, a in enumerate(ids)}
+    if areas is None:
+        shown = _in_order(ids)[:n]
+    else:
+        shown = list(dict.fromkeys([areas] if np.isscalar(areas) else areas))
+        unknown = [a for a in shown if a not in index]
+        if unknown:
+            raise UsageError(
+                title="Areas not in the matrix",
+                detail=f"{unknown[:10]}{' ...' if len(unknown) > 10 else ''} are not in {name!r}.",
+                param="areas",
+            )
+    if name in map(str, shown):
+        raise UsageError(
+            title="Area named like its column",
+            detail=f"{name!r} is both the area column and an area, so two columns would share it.",
+            param="area",
+            hint="Rename the column.",
+        )
+    at = [index[a] for a in shown]
+    return pl.DataFrame(
+        [
+            pl.Series(name, shown, dtype=keys.dtype),
+            *(pl.Series(str(a), W[at, j]) for a, j in zip(shown, at)),
+        ]
+    )
+
+
+def _in_order(ids):
+    """Numerically when every id is a number, as the predictions are sorted."""
+    try:
+        return sorted(ids, key=float)
+    except (TypeError, ValueError):
+        return sorted(ids, key=str)

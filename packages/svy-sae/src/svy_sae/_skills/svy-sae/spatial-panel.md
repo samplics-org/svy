@@ -63,6 +63,9 @@ compare(standard, spatial, labels=["standard", "spatial"])  # aic, mean_cv, ...
   coordinates.
 - Every area needs a neighbour, or `fh` raises. `prox.pairs(frame,
   area="district")` shows the pairs before fitting (not for `PairsProx`).
+- `prox.show_matrix(frame, area="district")` returns the first five areas of W,
+  whose rows sum to one; pass `areas=[...]` to choose them or `n=None` for all.
+  `PairsProx` takes no frame: `pairs.show_matrix(areas=[...])`.
 - `Proximity("nearest", x="lon", y="lat", k=4)` builds the same objects from the
   method's name.
 - Keep the spatial model when `rho` is clearly different from zero and the AIC
