@@ -297,6 +297,66 @@ def test_declared_imputations_can_be_an_auxiliary(sample):
     assert "n_imputations=2" in err.value.hint
 
 
+@pytest.fixture
+def scored():
+    """``inc`` is 10 where the score is 1 and the group "a", 20 where they are 2 and "b"."""
+    data = pl.DataFrame(
+        {
+            "w": [1.0, 3.0, 2.0, 1.0, 2.0, 4.0, 1.0, 2.0],
+            "inc": [10.0, 20.0, 10.0, 20.0, 10.0, 20.0, None, None],
+            "PV1": [1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0],
+            "PV2": [1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 2.0, 1.0],
+            "G1": ["a", "b", "a", "b", "a", "b", "a", "b"],
+            "G2": ["a", "b", "a", "b", "a", "b", "b", "a"],
+        }
+    )
+    s = svy.Sample(data, svy.Design(wgt="w"))
+    s = s.imputation.declare("score", y_imputed="PV{}")
+    return s.imputation.declare("group", y_imputed="G{}")
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        {"method": "pmm", "x": ["score"], "n_donors": 1},
+        {"method": "regression", "x": "score"},
+        {"method": "regression", "x": svy.Cat("group", ref="b")},
+        {"method": "knn", "x": "score", "n_donors": 1},
+        {"method": "hotdeck", "cells": "group"},
+        {"method": "knn", "x": "score", "cells": ["group"]},
+    ],
+    ids=["pmm", "regression", "Cat", "knn", "cells", "x and cells"],
+)
+def test_a_declared_name_need_not_be_a_column(scored, how):
+    out = scored.imputation.impute("inc", n_imputations=2, rng=1, **how)
+    assert out.data["inc_imp1"][6:].to_list() == pytest.approx([10, 20], rel=1e-12)
+    assert out.data["inc_imp2"][6:].to_list() == pytest.approx([20, 10], rel=1e-12)
+    assert not {"score", "group"} & {*out.data.columns}
+
+
+@pytest.mark.parametrize(
+    "how", [{"method": "pmm", "x": "score"}, {"method": "hotdeck", "cells": "group"}]
+)
+def test_a_declared_name_that_is_no_column_needs_as_many_imputations(scored, how):
+    with pytest.raises(DataError, match="declared with 2 imputations") as err:
+        scored.imputation.impute("inc", n_imputations=3, rng=1, **how)
+    assert err.value.code == "METHOD_NOT_APPLICABLE"
+    assert "n_imputations=2" in err.value.hint
+
+
+@pytest.mark.parametrize(
+    "param, how",
+    [
+        ("x", {"method": "pmm", "x": ["score", "nope"]}),
+        ("cells", {"method": "hotdeck", "cells": ["group", "nope"]}),
+    ],
+)
+def test_a_name_neither_declared_nor_a_column_is_refused(scored, param, how):
+    with pytest.raises(DataError, match="Missing: 'nope'") as err:
+        scored.imputation.impute("inc", n_imputations=2, rng=1, **how)
+    assert (err.value.code, err.value.param) == ("MISSING_COLUMNS", param)
+
+
 def test_an_auxiliary_needs_as_many_imputations(sample):
     once = sample.imputation.impute("sex", method="hotdeck", rng=1)
     with pytest.raises(DataError, match="'sex' was imputed with 1 imputation,") as err:
