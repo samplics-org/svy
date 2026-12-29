@@ -104,8 +104,10 @@ def imputed(
         n_donors=(n_donors or 5) if method in ("knn", "pmm") else None,
         draw=draw,
     )
-    _require(data, term_columns(terms), param="x")
-    _require(data, cells, param="cells")
+    # A declared variable need not be a column: completed() adds it under its name.
+    recorded = {r.y for r in others}
+    _require(data, [c for c in term_columns(terms) if c not in recorded], param="x")
+    _require(data, [c for c in cells if c not in recorded], param="cells")
     _check_dependencies(record, sample._imputation)
     scope = _scope(data, where, others)
     missing = missing_expr(y, data.schema[y])
