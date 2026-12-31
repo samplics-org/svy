@@ -10,7 +10,7 @@ import numpy as np
 import polars as pl
 
 from svy.core.enumerations import PopParam
-from svy.errors import Code, VizError
+from svy.errors import VizError
 from svy.estimation.estimate import (
     _IDENTITY_COLS,
     _TAIL_COLS,
@@ -166,11 +166,11 @@ def _from_estimates(
     named_levels: list[Level | None] | None = None
     if names is not None:
         if RESULT in frame.columns:
-            raise VizError.ValueError(
-                title="Variable clashes with 'result'",
-                detail="A mapping names its results in 'result', which is also a variable here.",
-                code=Code.RESULT_COLUMN_CLASH,
+            raise VizError.invalid_value(
                 where=where,
+                param="data",
+                got=RESULT,
+                detail="A mapping names its results in 'result', which is also a variable here.",
                 hint="Rename the variable before estimating, or pass a DataFrame with another column name.",
             )
         named_levels = [

@@ -703,9 +703,9 @@ def test_mapping_and_level_errors(sample, comparison_samples):
     clashing = sample.wrangling.rename_columns({"region": "result"}).estimation.mean(
         "income", by="result"
     )
-    with pytest.raises(VizError) as exc:
+    with pytest.raises(VizError, match="result") as exc:
         viz.estimates({"A": clashing, "B": clashing})
-    assert exc.value.code == "RESULT_COLUMN_CLASH"
+    assert exc.value.code == "INVALID_VALUE"
 
     with pytest.raises(VizError) as exc:
         viz.estimates({f"R{i}": design.estimation.mean("y", by="sex") for i in range(9)})

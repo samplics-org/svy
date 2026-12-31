@@ -1742,6 +1742,24 @@
      "kind": "method",
      "params": [
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -2650,6 +2668,24 @@
     "plot": {
      "kind": "method",
      "params": [
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
       {
        "name": "ax",
        "kind": "keyword_only",
@@ -4970,6 +5006,24 @@
      "kind": "method",
      "params": [
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -5403,6 +5457,24 @@
       },
       {
        "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -20419,6 +20491,12 @@
        "kind": "keyword_only",
        "default": "('rows', 'facet', 'group')",
        "annotation": "Sequence[str]"
+      },
+      {
+       "name": "mapping",
+       "kind": "keyword_only",
+       "default": "False",
+       "annotation": "bool"
       }
      ],
      "returns": "VizError"
@@ -22837,6 +22915,24 @@
        "annotation": "str | None"
       },
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -22863,6 +22959,12 @@
      "kind": "method",
      "params": [
       {
+       "name": "level",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Any"
+      },
+      {
        "name": "rows",
        "kind": "keyword_only",
        "default": "None",
@@ -22876,6 +22978,24 @@
       },
       {
        "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -22920,6 +23040,24 @@
       },
       {
        "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -23003,6 +23141,12 @@
        "annotation": "str | None"
       },
       {
+       "name": "level",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Any"
+      },
+      {
        "name": "facet",
        "kind": "keyword_only",
        "default": "None",
@@ -23010,6 +23154,24 @@
       },
       {
        "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -23647,6 +23809,12 @@
      "kind": "method",
      "params": [
       {
+       "name": "level",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "Any"
+      },
+      {
        "name": "rows",
        "kind": "keyword_only",
        "default": "None",
@@ -23660,6 +23828,24 @@
       },
       {
        "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -24437,6 +24623,24 @@
        "annotation": "bool"
       },
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -24688,6 +24892,24 @@
       },
       {
        "name": "group",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
        "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
@@ -25200,6 +25422,24 @@
        "annotation": "bool"
       },
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -25588,6 +25828,24 @@
        "kind": "keyword_only",
        "default": "None",
        "annotation": "bool | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
       },
       {
        "name": "ax",
@@ -33325,6 +33583,24 @@
        "annotation": "str | None"
       },
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -33338,6 +33614,24 @@
      "kind": "method",
      "params": [
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -33350,6 +33644,24 @@
     "selection": {
      "kind": "method",
      "params": [
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
       {
        "name": "ax",
        "kind": "keyword_only",
@@ -33366,6 +33678,24 @@
       {
        "name": "wgt",
        "kind": "positional_or_keyword",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
        "default": "None",
        "annotation": "str | None"
       },
@@ -33395,6 +33725,24 @@
        "annotation": "bool"
       },
       {
+       "name": "title",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "xlabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
+       "name": "ylabel",
+       "kind": "keyword_only",
+       "default": "None",
+       "annotation": "str | None"
+      },
+      {
        "name": "ax",
        "kind": "keyword_only",
        "default": "None",
@@ -33415,6 +33763,24 @@
      "annotation": "Mapping[str, SampleSize]"
     },
     {
+     "name": "title",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "xlabel",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ylabel",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
      "name": "ax",
      "kind": "keyword_only",
      "default": "None",
@@ -33430,7 +33796,13 @@
     {
      "name": "data",
      "kind": "positional_or_keyword",
-     "annotation": "Estimate | Sequence[Estimate] | pl.DataFrame"
+     "annotation": "Estimate | Sequence[Estimate] | Mapping[str, Estimate] | pl.DataFrame"
+    },
+    {
+     "name": "level",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Any"
     },
     {
      "name": "rows",
@@ -33446,6 +33818,24 @@
     },
     {
      "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "title",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "xlabel",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ylabel",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "str | None"
@@ -33482,6 +33872,24 @@
     },
     {
      "name": "facet",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "title",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "xlabel",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ylabel",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "str | None"
@@ -33524,6 +33932,24 @@
     },
     {
      "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "title",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "xlabel",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ylabel",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "str | None"
@@ -33572,6 +33998,12 @@
      "annotation": "str | None"
     },
     {
+     "name": "level",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "Any"
+    },
+    {
      "name": "facet",
      "kind": "keyword_only",
      "default": "None",
@@ -33579,6 +34011,24 @@
     },
     {
      "name": "group",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "title",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "xlabel",
+     "kind": "keyword_only",
+     "default": "None",
+     "annotation": "str | None"
+    },
+    {
+     "name": "ylabel",
      "kind": "keyword_only",
      "default": "None",
      "annotation": "str | None"
