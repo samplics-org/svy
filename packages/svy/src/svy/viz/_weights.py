@@ -11,7 +11,17 @@ import polars as pl
 
 from svy.core._check import check_weights
 from svy.errors import Code, DataError, VizError, WeightingError
-from svy.viz._facet import TITLE_LENGTH, fact_line, given_panels, make_panels, panel_grid
+from svy.viz._facet import (
+    TITLE_LENGTH,
+    ChartLabels,
+    check_labels,
+    fact_line,
+    given_panels,
+    make_panels,
+    panel_grid,
+    set_axis_labels,
+    set_chart_title,
+)
 from svy.viz._intervals import as_number, wrapped
 from svy.viz._options import figure_width, palette, sample_labels
 from svy.viz._style import MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
@@ -38,9 +48,18 @@ class _Panel(NamedTuple):
 
 
 def draw_weights(
-    sample: Sample, *, wgts: Sequence[str] | None, relative: bool, ax: Any, where: str
+    sample: Sample,
+    *,
+    wgts: Sequence[str] | None,
+    relative: bool,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
 ) -> np.ndarray:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     steps = _steps(sample)
     if wgts is None:
         names = _lineage(sample, steps, where=where)
@@ -72,8 +91,9 @@ def draw_weights(
             axes = grid.ravel()
         else:
             axes = given_panels(ax, len(names), where=where)
+        ylabel_text = "Units" if labels.ylabel is None else labels.ylabel
         for a, name, w, c in zip(axes, names, drawn, checks):
-            _draw_histogram(a, w, edges, created=created)
+            _draw_histogram(a, w, edges, created=created, ylabel=ylabel_text)
             step = steps.get(name)
             facts = [f"{c.n - c.n_null - c.n_nonfinite - c.n_zero:,} units"]
             if c.deff is not None and c.ess is not None:
@@ -81,12 +101,24 @@ def draw_weights(
             facts += _left_out(zero=c.n_zero, missing=c.n_null + c.n_nonfinite)
             head = name if step is None else f"{name} ({step.kind})"
             a.set_title(f"{head}\n{fact_line(facts, created=created)}")
-        axes[-1].set_xlabel("Weight / mean weight" if relative else "Weight")
+        default_x = "Weight / mean weight" if relative else "Weight"
+        axes[-1].set_xlabel(default_x if labels.xlabel is None else labels.xlabel)
+        set_chart_title(axes, labels, created=created)
     return axes
 
 
-def draw_factors(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Axes:
+def draw_factors(
+    sample: Sample,
+    *,
+    wgt: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     new = _current(sample, where=where) if wgt is None else wgt
     after = _weights(sample, new, param="wgt", where=where)
     step = _steps(sample).get(new)
@@ -108,7 +140,13 @@ def draw_factors(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Axe
         else:
             a = given_panels(ax, 1, where=where)[0]
         a.axvline(1, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
-        _draw_histogram(a, drawn, _edges(drawn), created=created)
+        _draw_histogram(
+            a,
+            drawn,
+            _edges(drawn),
+            created=created,
+            ylabel="Units" if labels.ylabel is None else labels.ylabel,
+        )
         facts = [f"{drawn.size:,} units"]
         if drawn.size:
             facts.append(f"factors {drawn.min():,.3g} to {drawn.max():,.3g}")
@@ -118,12 +156,24 @@ def draw_factors(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Axe
             zero=int((before == 0).sum()), missing=int((~known & (before != 0)).sum())
         )
         a.set_title(f"{new} ({step.kind})\n{fact_line(facts, created=created)}")
-        a.set_xlabel(f"Adjustment factor ({new} / {step.prev})")
+        default_x = f"Adjustment factor ({new} / {step.prev})"
+        a.set_xlabel(default_x if labels.xlabel is None else labels.xlabel)
+        set_chart_title([a], labels, created=created)
     return a
 
 
-def draw_trimming(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Axes | np.ndarray:
+def draw_trimming(
+    sample: Sample,
+    *,
+    wgt: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes | np.ndarray:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     records = _trim_records(sample, wgt, where=where)
     prev, new, by = (records[0][k] for k in ("prev_wgt", "new_wgt", "by"))
     before = _weights(sample, prev, param="wgt", where=where)
@@ -148,7 +198,8 @@ def draw_trimming(sample: Sample, *, wgt: str | None, ax: Any, where: str) -> Ax
             axes = given_panels(ax, len(panels), where=where)
         for a, panel in zip(axes, panels):
             _draw_trimmed(a, panel, before, after, title_length=grid.title)
-        _finish_trimming(axes, prev, new, created=created)
+        _finish_trimming(axes, prev, new, created=created, labels=labels)
+        set_chart_title(axes, labels, created=created)
     return axes if by else axes[0]
 
 
@@ -199,13 +250,15 @@ def _edges(x: np.ndarray) -> np.ndarray:
     return np.linspace(low, high, int(np.clip(np.ceil(2 * np.cbrt(x.size)), 10, 40)) + 1)
 
 
-def _draw_histogram(ax: Axes, x: np.ndarray, edges: np.ndarray, *, created: bool) -> None:
+def _draw_histogram(
+    ax: Axes, x: np.ndarray, edges: np.ndarray, *, created: bool, ylabel: str = "Units"
+) -> None:
     from matplotlib.ticker import MaxNLocator
 
     from svy.viz._ticks import TICK_STEPS, FittingLocator
 
     ax.hist(x, bins=edges.tolist(), color=palette()[0], edgecolor=SURFACE, linewidth=0.6, zorder=2)
-    ax.set_ylabel("Units")
+    ax.set_ylabel(ylabel)
     ax.xaxis.set_major_formatter(as_number)
     ax.yaxis.set_major_formatter(as_number)
     if created:
@@ -317,22 +370,19 @@ def _draw_trimmed(
         )
 
 
-def _finish_trimming(axes: np.ndarray, prev: str, new: str, *, created: bool) -> None:
+def _finish_trimming(
+    axes: np.ndarray, prev: str, new: str, *, created: bool, labels: ChartLabels
+) -> None:
     from matplotlib.ticker import MaxNLocator
 
     from svy.viz._ticks import TICK_STEPS, FittingLocator
 
     across, up = f"Weight before ({prev})", f"Weight after ({new})"
+    set_axis_labels(axes, xlabel=across, ylabel=up, labels=labels, created=created)
     together = created and len(axes) > 1
     if together:
-        fig = axes[0].figure
-        fig.supxlabel(across, color=axes[0].xaxis.label.get_color(), size="medium")
-        fig.supylabel(up, color=axes[0].yaxis.label.get_color(), size="medium")
-        fig.legend(*axes[0].get_legend_handles_labels(), loc="outside right upper")
+        axes[0].figure.legend(*axes[0].get_legend_handles_labels(), loc="outside right upper")
     for a in axes:
-        if not together:
-            a.set_xlabel(across)
-            a.set_ylabel(up)
         a.xaxis.set_major_formatter(as_number)
         a.yaxis.set_major_formatter(as_number)
         if created:

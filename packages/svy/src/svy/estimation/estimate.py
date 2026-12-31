@@ -1205,6 +1205,9 @@ class Estimate:
         rows: str | None = None,
         facet: str | None = None,
         group: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -1222,6 +1225,8 @@ class Estimate:
             The variable down the axis, across panels, and by color. By
             default the first domain is the rows, and the categories or the
             second domain are the colors.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -1233,7 +1238,16 @@ class Estimate:
         from svy.viz._estimates import draw_estimates
 
         return draw_estimates(
-            self, level=level, rows=rows, facet=facet, group=group, ax=ax, where="Estimate.plot"
+            self,
+            level=level,
+            rows=rows,
+            facet=facet,
+            group=group,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Estimate.plot",
         )
 
     @experimental
@@ -1244,6 +1258,9 @@ class Estimate:
         suppress: float | None = None,
         facet: str | None = None,
         group: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -1260,6 +1277,8 @@ class Estimate:
             svy sets none.
         facet, group : str | None
             The variable across panels, and by color.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -1276,6 +1295,9 @@ class Estimate:
             suppress=suppress,
             facet=facet,
             group=group,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
             ax=ax,
             where="Estimate.reliability",
         )
@@ -1287,6 +1309,9 @@ class Estimate:
         neutral: str | float | None = "auto",
         rows: str | None = None,
         facet: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -1303,6 +1328,8 @@ class Estimate:
             in half. None says that no category is neutral.
         rows, facet : str | None
             The domain down the axis, and across panels.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -1314,7 +1341,15 @@ class Estimate:
         from svy.viz._likert import draw_likert
 
         return draw_likert(
-            self, neutral=neutral, rows=rows, facet=facet, ax=ax, where="Estimate.likert"
+            self,
+            neutral=neutral,
+            rows=rows,
+            facet=facet,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Estimate.likert",
         )
 
     @experimental
@@ -1324,6 +1359,9 @@ class Estimate:
         *,
         facet: str | None = None,
         group: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -1340,6 +1378,8 @@ class Estimate:
             spaced, in the order of the estimates.
         facet, group : str | None
             The variable across panels, and by color.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -1351,7 +1391,15 @@ class Estimate:
         from svy.viz._estimates import draw_trend
 
         return draw_trend(
-            self, across=across, facet=facet, group=group, ax=ax, where="Estimate.trend"
+            self,
+            across=across,
+            facet=facet,
+            group=group,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Estimate.trend",
         )
 
     @staticmethod

@@ -28,6 +28,9 @@ class Viz:
         wgts: str | Sequence[str] | None = None,
         *,
         relative: bool = False,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> np.ndarray:
         """
@@ -45,6 +48,8 @@ class Viz:
         relative : bool
             Divide each weight by its mean, to compare weights on different
             scales, as after ``normalize()``.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per weight. None makes a new figure.
 
@@ -56,11 +61,26 @@ class Viz:
         from svy.viz._weights import draw_weights
 
         return draw_weights(
-            self._sample, wgts=wgts, relative=relative, ax=ax, where="Sample.viz.weights"
+            self._sample,
+            wgts=wgts,
+            relative=relative,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Sample.viz.weights",
         )
 
     @experimental
-    def factors(self, wgt: str | None = None, *, ax: Axes | None = None) -> Axes:
+    def factors(
+        self,
+        wgt: str | None = None,
+        *,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        ax: Axes | None = None,
+    ) -> Axes:
         """
         Draw the factors one adjustment multiplied the weights by.
 
@@ -71,18 +91,31 @@ class Viz:
         ----------
         wgt : str | None
             The weight the adjustment made. By default the current one.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | None
             Where to draw. None makes a new figure.
         """
         from svy.viz._weights import draw_factors
 
-        return draw_factors(self._sample, wgt=wgt, ax=ax, where="Sample.viz.factors")
+        return draw_factors(
+            self._sample,
+            wgt=wgt,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Sample.viz.factors",
+        )
 
     @experimental
     def trimming(
         self,
         wgt: str | None = None,
         *,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -95,6 +128,8 @@ class Viz:
         ----------
         wgt : str | None
             The weight ``trim()`` made. By default the last one.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -105,10 +140,25 @@ class Viz:
         """
         from svy.viz._weights import draw_trimming
 
-        return draw_trimming(self._sample, wgt=wgt, ax=ax, where="Sample.viz.trimming")
+        return draw_trimming(
+            self._sample,
+            wgt=wgt,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Sample.viz.trimming",
+        )
 
     @experimental
-    def retention(self, *, ax: Axes | None = None) -> Axes:
+    def retention(
+        self,
+        *,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        ax: Axes | None = None,
+    ) -> Axes:
         """
         Draw the share of a panel's cases that are still there at each wave.
 
@@ -118,15 +168,31 @@ class Viz:
 
         Parameters
         ----------
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | None
             Where to draw. None makes a new figure.
         """
         from svy.viz._panel import draw_retention
 
-        return draw_retention(self._sample, ax=ax, where="Sample.viz.retention")
+        return draw_retention(
+            self._sample,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Sample.viz.retention",
+        )
 
     @experimental
-    def selection(self, *, ax: Axes | None = None) -> Axes:
+    def selection(
+        self,
+        *,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        ax: Axes | None = None,
+    ) -> Axes:
         """
         Draw each unit's selection probability against its measure of size.
 
@@ -137,9 +203,18 @@ class Viz:
 
         Parameters
         ----------
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | None
             Where to draw. None makes a new figure.
         """
         from svy.viz._selection import draw_selection
 
-        return draw_selection(self._sample, ax=ax, where="Sample.viz.selection")
+        return draw_selection(
+            self._sample,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Sample.viz.selection",
+        )

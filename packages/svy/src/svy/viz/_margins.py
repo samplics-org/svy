@@ -10,7 +10,7 @@ import numpy as np
 import polars as pl
 
 from svy.errors import VizError
-from svy.viz._facet import assign
+from svy.viz._facet import assign, check_labels
 from svy.viz._intervals import ValueAxis, draw_intervals, with_level
 from svy.viz._normalize import Level, PlotData, read_levels
 from svy.viz._style import load_pyplot
@@ -26,10 +26,14 @@ def draw_margins(
     rows: str | None,
     facet: str | None,
     group: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Any,
     where: str,
 ) -> Any:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     _reject_mixed(members, where=where)
     d = _plot_data(members, where=where)
     across = None if rows else _across(members, d, placed=(facet, group))
@@ -42,7 +46,9 @@ def draw_margins(
         percent=probability,
         reference=0.0 if effect else None,
     )
-    return draw_intervals(plt, d, layout, axis, ax=ax, where=where, curve=across is not None)
+    return draw_intervals(
+        plt, d, layout, axis, ax=ax, where=where, curve=across is not None, labels=labels
+    )
 
 
 def _reject_mixed(members: Sequence[Any], *, where: str) -> None:

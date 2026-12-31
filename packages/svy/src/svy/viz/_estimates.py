@@ -11,7 +11,7 @@ import polars as pl
 from svy.core.enumerations import PopParam
 from svy.errors import VizError
 from svy.viz._across import name_places, places
-from svy.viz._facet import Layout, assign
+from svy.viz._facet import Layout, assign, check_labels
 from svy.viz._intervals import ValueAxis, draw_intervals, with_level
 from svy.viz._normalize import OUTCOME, PROB, Level, PlotData, normalize
 from svy.viz._style import load_pyplot
@@ -32,10 +32,14 @@ def draw_estimates(
     rows: str | None,
     facet: str | None,
     group: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Any,
     where: str,
 ) -> Axes | np.ndarray:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     d = normalize(data, where=where, allow_mapping=True)
     chosen: Level | None = None
     if level is not None:
@@ -50,7 +54,9 @@ def draw_estimates(
         where=where,
         mapping_hint=not isinstance(data, pl.DataFrame),
     )
-    return draw_intervals(plt, d, layout, _value_axis(d, layout, chosen), ax=ax, where=where)
+    return draw_intervals(
+        plt, d, layout, _value_axis(d, layout, chosen), ax=ax, where=where, labels=labels
+    )
 
 
 def draw_trend(
@@ -59,10 +65,14 @@ def draw_trend(
     across: str | None,
     facet: str | None,
     group: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Any,
     where: str,
 ) -> Axes | np.ndarray:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     d = normalize(data, where=where)
     if across is None:
         across = next((v for v in d.domains if v not in (facet, group)), None)
@@ -82,7 +92,9 @@ def draw_trend(
     at = dict(zip(levels, spots))
     d.columns[across] = [Level(at[lev], lev.text) for lev in d.columns[across] if lev]
 
-    drawn = draw_intervals(plt, d, layout, _value_axis(d, layout), ax=ax, where=where, curve=True)
+    drawn = draw_intervals(
+        plt, d, layout, _value_axis(d, layout), ax=ax, where=where, curve=True, labels=labels
+    )
     for a in np.atleast_1d(np.asarray(drawn, dtype=object)):
         name_places(a, spots, [lev.text for lev in levels])
     return drawn

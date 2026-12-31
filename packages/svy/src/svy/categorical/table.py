@@ -536,6 +536,9 @@ class Table:
         rows: str | None = None,
         facet: str | None = None,
         group: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -549,6 +552,8 @@ class Table:
         ----------
         rows, facet, group : str | None
             The variable down the axis, across panels, and by color.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -559,7 +564,17 @@ class Table:
         """
         from svy.viz._categorical import draw_table
 
-        return draw_table(self, rows=rows, facet=facet, group=group, ax=ax, where="Table.plot")
+        return draw_table(
+            self,
+            rows=rows,
+            facet=facet,
+            group=group,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="Table.plot",
+        )
 
     # ------------------------------------------------------------------ #
     # Show and Crosstab view

@@ -12,7 +12,17 @@ import numpy as np
 from svy.core.enumerations import PopParam
 from svy.errors import VizError
 from svy.ui.theme import PALETTE
-from svy.viz._facet import Layout, check_places, given_panels, make_panels, panel_grid
+from svy.viz._facet import (
+    ChartLabels,
+    Layout,
+    check_labels,
+    check_places,
+    given_panels,
+    make_panels,
+    panel_grid,
+    set_axis_labels,
+    set_chart_title,
+)
 from svy.viz._intervals import (
     add_legend,
     as_number,
@@ -48,10 +58,14 @@ def draw_reliability(
     suppress: float | None,
     facet: str | None,
     group: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Any,
     where: str,
 ) -> Axes | np.ndarray:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     _check_cutoffs(caution, suppress, where=where)
     d = normalize(data, where=where, numbers=("est", "cv"))
     check_places(d, {"facet": facet, "group": group}, where=where)
@@ -106,8 +120,9 @@ def draw_reliability(
                 )
             if level is not None:
                 a.set_title(panel_title(d, facet, level, grid.title))
-        _finish_axes(axes, d, layout, top=top, created=created)
+        _finish_axes(axes, d, layout, top=top, created=created, labels=labels)
         add_legend(axes, d, layout, created=created, own=False)
+        set_chart_title(axes, labels, created=created)
         axes[0].get_figure(root=True).draw_without_rendering()  # settles where the dots are
         for a, (_, at) in zip(axes, panels):
             _name_dots(a, d, layout, at, cv, top=top, cutoffs=cutoffs)
@@ -212,7 +227,13 @@ def _draw_dots(
 
 
 def _finish_axes(
-    axes: np.ndarray, d: PlotData, layout: Layout, *, top: float, created: bool
+    axes: np.ndarray,
+    d: PlotData,
+    layout: Layout,
+    *,
+    top: float,
+    created: bool,
+    labels: ChartLabels,
 ) -> None:
     from matplotlib.ticker import MaxNLocator
 
@@ -220,13 +241,8 @@ def _finish_axes(
 
     percent = d.only("param") == PopParam.PROP
     across, up = _estimate_title(d, layout), "Coefficient of variation (CV)"
-    if created and len(axes) > 1:
-        axes[0].figure.supxlabel(across, color=axes[0].xaxis.label.get_color(), size="medium")
-        axes[0].figure.supylabel(up, color=axes[0].yaxis.label.get_color(), size="medium")
+    set_axis_labels(axes, xlabel=across, ylabel=up, labels=labels, created=created)
     for a in axes:
-        if not (created and len(axes) > 1):
-            a.set_xlabel(across)
-            a.set_ylabel(up)
         a.set_ylim(0, 1.08 * top)
         a.margins(x=0.08)
         a.yaxis.set_major_formatter(as_percent)

@@ -31,6 +31,9 @@ def estimates(
     rows: str | None = None,
     facet: str | None = None,
     group: str | None = None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Axes | Sequence[Axes] | np.ndarray | None = None,
 ) -> Axes | np.ndarray:
     """
@@ -51,6 +54,8 @@ def estimates(
         and named results (``result``), the categories, or the second domain
         are the colors. Proportions of several variables have their categories
         under ``level``.
+    title, xlabel, ylabel : str | None
+        Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
     ax : Axes | sequence of Axes | None
         Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -60,7 +65,16 @@ def estimates(
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
     return draw_estimates(
-        data, level=level, rows=rows, facet=facet, group=group, ax=ax, where="viz.estimates"
+        data,
+        level=level,
+        rows=rows,
+        facet=facet,
+        group=group,
+        title=title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        ax=ax,
+        where="viz.estimates",
     )
 
 
@@ -72,6 +86,9 @@ def reliability(
     suppress: float | None = None,
     facet: str | None = None,
     group: str | None = None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Axes | Sequence[Axes] | np.ndarray | None = None,
 ) -> Axes | np.ndarray:
     """
@@ -92,6 +109,8 @@ def reliability(
     facet, group : str | None
         The variable across panels, and by color. By default several outcomes
         are panels.
+    title, xlabel, ylabel : str | None
+        Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
     ax : Axes | sequence of Axes | None
         Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -106,6 +125,9 @@ def reliability(
         suppress=suppress,
         facet=facet,
         group=group,
+        title=title,
+        xlabel=xlabel,
+        ylabel=ylabel,
         ax=ax,
         where="viz.reliability",
     )
@@ -118,6 +140,9 @@ def likert(
     neutral: str | float | None = "auto",
     rows: str | None = None,
     facet: str | None = None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Axes | Sequence[Axes] | np.ndarray | None = None,
 ) -> Axes | np.ndarray:
     """
@@ -139,6 +164,8 @@ def likert(
     rows, facet : str | None
         The variable down the axis, and across panels. By default several
         questions (``y_var``) or the first domain are the rows.
+    title, xlabel, ylabel : str | None
+        Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
     ax : Axes | sequence of Axes | None
         Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -147,7 +174,17 @@ def likert(
     Axes | np.ndarray
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
-    return draw_likert(data, neutral=neutral, rows=rows, facet=facet, ax=ax, where="viz.likert")
+    return draw_likert(
+        data,
+        neutral=neutral,
+        rows=rows,
+        facet=facet,
+        title=title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        ax=ax,
+        where="viz.likert",
+    )
 
 
 @experimental
@@ -157,6 +194,9 @@ def trend(
     *,
     facet: str | None = None,
     group: str | None = None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Axes | Sequence[Axes] | np.ndarray | None = None,
 ) -> Axes | np.ndarray:
     """
@@ -174,6 +214,8 @@ def trend(
         spaced, in the order of the estimates.
     facet, group : str | None
         The variable across panels, and by color.
+    title, xlabel, ylabel : str | None
+        Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
     ax : Axes | sequence of Axes | None
         Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -182,11 +224,28 @@ def trend(
     Axes | np.ndarray
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
-    return draw_trend(data, across=across, facet=facet, group=group, ax=ax, where="viz.trend")
+    return draw_trend(
+        data,
+        across=across,
+        facet=facet,
+        group=group,
+        title=title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        ax=ax,
+        where="viz.trend",
+    )
 
 
 @experimental
-def allocations(data: Mapping[str, SampleSize], *, ax: Axes | None = None) -> Axes:
+def allocations(
+    data: Mapping[str, SampleSize],
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Axes | None = None,
+) -> Axes:
     """
     The sample size of each stratum under several allocations, side by side.
 
@@ -194,12 +253,16 @@ def allocations(data: Mapping[str, SampleSize], *, ax: Axes | None = None) -> Ax
     ----------
     data : mapping of str to SampleSize
         ``allocate()`` results of the same strata, by the name to show.
+    title, xlabel, ylabel : str | None
+        Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
     ax : Axes | None
         Where to draw. None makes a new figure.
     """
     from svy.viz._size import draw_allocations
 
-    return draw_allocations(data, ax=ax, where="viz.allocations")
+    return draw_allocations(
+        data, title=title, xlabel=xlabel, ylabel=ylabel, ax=ax, where="viz.allocations"
+    )
 
 
 @experimental

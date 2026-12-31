@@ -329,6 +329,9 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         self,
         *,
         exponentiate: bool | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | None = None,
     ) -> Axes:
         """
@@ -341,6 +344,8 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         ----------
         exponentiate : bool | None
             Draw cumulative odds ratios. None follows ``style()``.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | None
             Where to draw. None makes a new figure.
         """
@@ -349,9 +354,12 @@ class OrdinalFit(msgspec.Struct, frozen=True):
         ratio = self._exponentiate if exponentiate is None else exponentiate
         return draw_coefs(
             self,
-            title=self._value_title(ratio),
+            value_title=self._value_title(ratio),
             exponentiate=ratio,
             intercept=False,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
             ax=ax,
             where="OrdinalFit.plot",
         )
