@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import math
 
-from typing import TYPE_CHECKING, Any, Iterable, Mapping, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Self, TypeVar
 
 import msgspec
 import polars as pl
@@ -521,15 +521,66 @@ _REMOVED = {
 }
 
 
+def _code_number(code: Category) -> float | None:
+    """The number a code stands for, also when stored as text; None for a text code."""
+    try:
+        number = float(code)
+    except (ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None  # float() reads "nan" and "inf"
+
+
+def _codes_text(labels: Mapping[Category, str]) -> str:
+    """One label per line: numeric codes by value, then text codes in the order given."""
+    numbers = {c: n for c in labels if (n := _code_number(c)) is not None}
+    codes = [*sorted(numbers, key=numbers.__getitem__), *(c for c in labels if c not in numbers)]
+    width = max(len(str(c)) for c in codes)
+    return "\n".join(f"{c!s:>{width}}  {labels[c]}" for c in codes)
+
+
+def _value_labels_text(labels: Mapping[str, Mapping[Category, str]]) -> str:
+    """How many variables have value labels, and the first few names."""
+    n = len(labels)
+    if not n:
+        return "No value labels"
+    preview = ", ".join(list(labels)[:5])
+    if n > 5:
+        preview += f", ... (+{n - 5} more)"
+    return f"Value labels for {n} variable{'s' if n > 1 else ''}: {preview}"
+
+
+def _var_labels_text(labels: Mapping[str, str]) -> str:
+    """One variable per line, for the first ten."""
+    if not labels:
+        return "No variable labels"
+    shown = list(labels)[:10]
+    width = max(map(len, shown))
+    lines = [f"{var:<{width}}  {labels[var]}" for var in shown]
+    if len(labels) > 10:
+        lines.append(f"... (+{len(labels) - 10} more)")
+    return "\n".join(lines)
+
+
 class _LabelView(dict):
     """A dict that refuses edits: it is a copy, so an edit would silently not stick."""
 
-    __slots__ = ("_where", "_use")
+    __slots__ = ("_where", "_use", "_text")
 
-    def __init__(self, data, *, where: str, use: str) -> None:
+    def __init__(self, data, *, where: str, use: str, text: Callable[[Any], str]) -> None:
         super().__init__(data)
         self._where = where
         self._use = use
+        self._text = text
+
+    def __str__(self) -> str:
+        return self._text(self)
+
+    def _repr_pretty_(self, p: Any, cycle: bool) -> None:
+        """Show the printed text as a notebook cell's output, where IPython would use repr()."""
+        for i, line in enumerate(str(self).split("\n")):
+            if i:
+                p.break_()  # unlike "\n" in the text, keeps lines aligned inside a tuple
+            p.text(line)
 
     def _refuse(self, *args: Any, **kwargs: Any) -> Any:
         from svy.errors._label import LabelsReadOnly
@@ -615,6 +666,7 @@ class MetadataStore:
             {var: meta.label for var, meta in self._vars.items() if meta.label},
             where="meta.var_labels",
             use="meta.set_var_labels({var: label})",
+            text=_var_labels_text,
         )
 
     @property
@@ -626,8 +678,10 @@ class MetadataStore:
         for var in self._vars:
             labels = self._resolve(var).labels
             if labels:
-                out[var] = _LabelView(labels, where=f"meta.value_labels[{var!r}]", use=use)
-        return _LabelView(out, where="meta.value_labels", use=use)
+                out[var] = _LabelView(
+                    labels, where=f"meta.value_labels[{var!r}]", use=use, text=_codes_text
+                )
+        return _LabelView(out, where="meta.value_labels", use=use, text=_value_labels_text)
 
     def __getattr__(self, name: str) -> Any:
         # Reached only for names that are not attributes.

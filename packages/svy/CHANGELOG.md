@@ -12,6 +12,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Changed
 
+- **`print()` and notebook cells show labels in a readable form.** `sample.meta.value_labels["happy"]` shows one label per line, with the codes aligned and in numeric order, even when the file stores them as text. `sample.meta.value_labels` shows the number of variables with value labels and the first five names. `sample.meta.var_labels` shows the first ten variables with their labels. Before, each was shown as one long dictionary. `repr()` still returns the dictionary, and the mappings are unchanged.
 - **The agent skill points to `svy-sae` for small area estimation.** `svy-skills` installs the skill of `svy-sae` too, from the release that ships one.
 
 ### Fixed
