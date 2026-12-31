@@ -48,9 +48,13 @@ class ResultList(list[T]):
     def plot(
         self,
         *,
+        level: Any = None,
         rows: str | None = None,
         facet: str | None = None,
         group: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """The list's estimates or margins in one chart, as ``plot()`` on one of them draws it."""
@@ -64,7 +68,17 @@ class ResultList(list[T]):
                 where="ResultList.plot",
                 got=kind,
             )
-        return plot_all(list(self), rows=rows, facet=facet, group=group, ax=ax)
+        return plot_all(
+            list(self),
+            level=level,
+            rows=rows,
+            facet=facet,
+            group=group,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+        )
 
     def _view(self) -> Any:
         view = self._hook("_stack_view")

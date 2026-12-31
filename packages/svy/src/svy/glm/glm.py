@@ -566,6 +566,9 @@ class GLMFit(msgspec.Struct, frozen=True):
         *,
         exponentiate: bool | None = None,
         intercept: bool = False,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | None = None,
     ) -> Axes:
         """
@@ -580,6 +583,8 @@ class GLMFit(msgspec.Struct, frozen=True):
             Draw exp(coefficient), as ``to_polars(exponentiate=True)`` gives it. None follows ``style()``.
         intercept : bool
             Draw the intercept too; its scale can hide the other coefficients.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | None
             Where to draw. None makes a new figure.
         """
@@ -588,9 +593,12 @@ class GLMFit(msgspec.Struct, frozen=True):
         ratio = self._exponentiate if exponentiate is None else exponentiate
         return draw_coefs(
             self,
-            title=self._value_title(ratio),
+            value_title=self._value_title(ratio),
             exponentiate=ratio,
             intercept=intercept,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
             ax=ax,
             where="GLMFit.plot",
         )

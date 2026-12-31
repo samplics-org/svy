@@ -11,6 +11,7 @@ import numpy as np
 
 from svy.core.enumerations import PopParam
 from svy.errors import VizError
+from svy.ui.theme import PALETTE
 from svy.viz._across import CHARACTER
 from svy.viz._normalize import OUTCOME, SETTINGS, PlotData
 from svy.viz._options import figure_width, set_width
@@ -30,6 +31,79 @@ class Layout(NamedTuple):
 class Grid(NamedTuple):
     columns: int
     title: int  # characters a panel's title can hold before it reaches the next
+
+
+class ChartLabels(NamedTuple):
+    title: str | None = None
+    xlabel: str | None = None
+    ylabel: str | None = None
+
+
+def check_labels(
+    *,
+    title: Any = None,
+    xlabel: Any = None,
+    ylabel: Any = None,
+    where: str,
+) -> ChartLabels:
+    for param, value in (("title", title), ("xlabel", xlabel), ("ylabel", ylabel)):
+        if value is not None and not isinstance(value, str):
+            raise VizError.invalid_type(
+                where=where, param=param, got=value, expected="a string or None"
+            )
+    return ChartLabels(title=title, xlabel=xlabel, ylabel=ylabel)
+
+
+def set_axis_labels(
+    axes: Sequence[Any] | np.ndarray,
+    *,
+    xlabel: str,
+    ylabel: str,
+    labels: ChartLabels,
+    created: bool,
+) -> None:
+    """Apply axis labels: None keeps svy's default, '' removes it."""
+    across = xlabel if labels.xlabel is None else labels.xlabel
+    up = ylabel if labels.ylabel is None else labels.ylabel
+    if created and len(axes) > 1:
+        fig = axes[0].figure
+        if across:
+            fig.supxlabel(across, color=axes[0].xaxis.label.get_color(), size="medium")
+        if up:
+            fig.supylabel(up, color=axes[0].yaxis.label.get_color(), size="medium")
+    else:
+        for a in axes:
+            a.set_xlabel(across)
+            a.set_ylabel(up)
+
+
+def set_chart_title(
+    axes: Sequence[Any] | np.ndarray,
+    labels: ChartLabels,
+    *,
+    created: bool,
+) -> None:
+    """Place a left-aligned chart title without clobbering panel names, facts, or shared figures."""
+    title = labels.title
+    if not title:
+        return
+    width = set_width() if created else None
+    text = (
+        textwrap.fill(title, max(10, int((width - 0.9) / CHARACTER)), break_long_words=False)
+        if width is not None
+        else title
+    )
+    color = PALETTE["neutral"]["900"]
+    if len(axes) == 1:
+        a = axes[0]
+        existing = a.get_title(loc="left") or a.get_title()
+        if not existing:
+            a.set_title(text, loc="left", color=color, fontsize="medium")
+            return
+        if not created:
+            a.set_title(f"{text}\n{existing}", loc="left", color=color, fontsize="medium")
+            return
+    axes[0].figure.suptitle(text, x=0.02, ha="left", color=color, fontsize="large")
 
 
 def panel_grid(n: int, *, created: bool, beside: float, each: float = 0) -> Grid:
@@ -61,6 +135,7 @@ def assign(
     group: str | None,
     where: str,
     rows_name: str = "rows",
+    mapping_hint: bool = False,
 ) -> Layout:
     """Fill the slots the caller left out; every dimension must end up in one."""
     given = {rows_name: rows, "facet": facet, "group": group}
@@ -73,13 +148,13 @@ def assign(
             left.remove(name)
         return name
 
-    pairs = data.only("param") == PopParam.CORR and data.dimensions == [OUTCOME]
+    pairs = data.only("param") == PopParam.CORR and not data.domains and data.category is None
     if facet is None and not pairs:
         facet = take(OUTCOME)
     if rows is None:
-        rows = take(*data.domains, data.category, OUTCOME if pairs else None)
+        rows = take(*data.domains, data.category, OUTCOME if pairs else None, data.named)
     if group is None:
-        group = take(data.category, *data.domains)
+        group = take(data.named, data.category, *data.domains)
     if facet is None:
         facet = take(*left)
     if left:
@@ -93,7 +168,9 @@ def assign(
         )
 
     layout = Layout(rows, facet, group)
-    reject_overlap(data, layout, where=where, places=(rows_name, "facet", "group"))
+    reject_overlap(
+        data, layout, where=where, places=(rows_name, "facet", "group"), mapping=mapping_hint
+    )
     return layout
 
 
@@ -122,6 +199,7 @@ def reject_overlap(
     *,
     where: str,
     places: Sequence[str] = ("rows", "facet", "group"),
+    mapping: bool = False,
 ) -> None:
     seen: dict[tuple, int] = {}
     for i in range(len(data.numbers["est"])):
@@ -130,7 +208,7 @@ def reject_overlap(
         if j != i:
             differ = [c for c in SETTINGS if c in data.columns]
             differ = [c for c in differ if data.columns[c][i] != data.columns[c][j]]
-            raise VizError.overlapping(where=where, differ=differ, places=places)
+            raise VizError.overlapping(where=where, differ=differ, places=places, mapping=mapping)
 
 
 def make_panels(

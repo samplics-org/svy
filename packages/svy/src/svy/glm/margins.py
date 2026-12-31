@@ -114,6 +114,9 @@ class GLMMargins(msgspec.Struct, frozen=True):
         rows: str | None = None,
         facet: str | None = None,
         group: str | None = None,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
         ax: Axes | Sequence[Axes] | np.ndarray | None = None,
     ) -> Axes | np.ndarray:
         """
@@ -130,6 +133,8 @@ class GLMMargins(msgspec.Struct, frozen=True):
             The ``at`` variable, ``term`` (the effects) or ``outcome`` down
             the axis, across panels, and by color. ``rows=`` with a numeric
             variable draws it as rows.
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -141,11 +146,31 @@ class GLMMargins(msgspec.Struct, frozen=True):
         from svy.viz._margins import draw_margins
 
         return draw_margins(
-            [self], rows=rows, facet=facet, group=group, ax=ax, where="GLMMargins.plot"
+            [self],
+            rows=rows,
+            facet=facet,
+            group=group,
+            title=title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax=ax,
+            where="GLMMargins.plot",
         )
 
     @staticmethod
-    def _plot_all(members: Sequence[GLMMargins], **options: Any) -> Axes | np.ndarray:
+    def _plot_all(
+        members: Sequence[GLMMargins], *, level: Any = None, **options: Any
+    ) -> Axes | np.ndarray:
+        if level is not None:
+            from svy.errors import VizError
+
+            raise VizError.invalid_value(
+                where="ResultList.plot",
+                param="level",
+                got=level,
+                detail="level= picks one category of a proportion; margins have none.",
+                hint="Leave level= out when plotting margins.",
+            )
         from svy.viz._margins import draw_margins
 
         return draw_margins(members, where="ResultList.plot", **options)

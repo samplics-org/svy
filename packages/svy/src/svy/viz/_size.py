@@ -13,7 +13,13 @@ from svy.errors import Code, SvyError, VizError
 from svy.size._frames import stratum_label
 from svy.size.power import Power
 from svy.size.types import TargetMean, TargetProp
-from svy.viz._facet import given_panels
+from svy.viz._facet import (
+    ChartLabels,
+    check_labels,
+    given_panels,
+    set_axis_labels,
+    set_chart_title,
+)
 from svy.viz._intervals import as_number, as_percent, wrapped
 from svy.viz._options import figure_width, palette
 from svy.viz._style import COLORS, MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
@@ -52,8 +58,17 @@ class _Goal(NamedTuple):
         return _reach(getattr(Power(), self.method), **{**self.args, "n": n})
 
 
-def draw_power(power: Power, *, ax: Any, where: str) -> Axes:
+def draw_power(
+    power: Power,
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     target = power.target
     if target is None:
         raise VizError.empty_estimates(where=where, param="power")
@@ -62,44 +77,64 @@ def draw_power(power: Power, *, ax: Any, where: str) -> Axes:
         for r in power.rows
     ]
     if target.solve == "power":
-        return _draw_power_curves(plt, goals, targets=[], ax=ax, where=where)
+        return _draw_power_curves(plt, goals, targets=[], ax=ax, where=where, labels=labels)
     levels = {float(g.args["power"]) for g in goals}
     at = f" at {as_percent(levels.pop())} power" if len(levels) == 1 else ""
-    title = f"Smallest detectable difference{at}"
+    value_title = f"Smallest detectable difference{at}"
     if "prop" in target.goal:
-        title += "\n(percentage points)"
+        value_title += "\n(percentage points)"
     scale, across = _across(goals)
     curves = []
     for g in goals:
         times = np.geomspace(0.25, 2, _POINTS)
         curves.append(_curve(g, times, scale, lambda p: p.rows[0].effect))
     form = _as_points if "prop" in target.goal else as_number
-    return _draw_curves(plt, curves, across, title, form, ax=ax, where=where)
+    return _draw_curves(plt, curves, across, value_title, form, ax=ax, where=where, labels=labels)
 
 
-def draw_sample_size(size: SampleSize, *, ax: Any, where: str) -> Axes:
+def draw_sample_size(
+    size: SampleSize,
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes:
     if size.allocation is not None:
-        return draw_allocations({"": size}, ax=ax, where=where)
+        return draw_allocations(
+            {"": size}, title=title, xlabel=xlabel, ylabel=ylabel, ax=ax, where=where
+        )
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     target = size.target
     if target is None:
         raise VizError.empty_estimates(where=where, param="size")
     args = msgspec.structs.asdict(target)
     if isinstance(target, (TargetProp, TargetMean)):
-        return _draw_margins(plt, size, args, ax=ax, where=where)
+        return _draw_margins(plt, size, args, ax=ax, where=where, labels=labels)
     goals, targets = [], []
     for s in size.size:
         mine = _of_stratum(args, s.stratum)
         targets.append(float(mine.pop("power")))
         method = size.to_polars("sizes")["goal"][0]
         goals.append(_Goal(_label(s.stratum), method, mine, cast(Any, s.n)))
-    return _draw_power_curves(plt, goals, targets=targets, ax=ax, where=where)
+    return _draw_power_curves(plt, goals, targets=targets, ax=ax, where=where, labels=labels)
 
 
-def draw_allocations(sizes: Mapping[str, SampleSize], *, ax: Any, where: str) -> Axes:
+def draw_allocations(
+    sizes: Mapping[str, SampleSize],
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes:
     from svy.size.base import SampleSize
 
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     if not isinstance(sizes, Mapping) or not all(
         isinstance(s, SampleSize) for s in sizes.values()
     ):
@@ -156,13 +191,20 @@ def draw_allocations(sizes: Mapping[str, SampleSize], *, ax: Any, where: str) ->
         a.set_ylim(len(strata) - 0.5, -0.5)
         a.margins(x=0.1)
         a.xaxis.set_major_formatter(as_number)
-        a.set_xlabel("Sample size")
+        set_axis_labels([a], xlabel="Sample size", ylabel="", labels=labels, created=created)
         _finish(a, created=created, legend=len(found) > 1)
+        set_chart_title([a], labels, created=created)
     return a
 
 
 def _draw_power_curves(
-    plt: Any, goals: list[_Goal], *, targets: list[float], ax: Any, where: str
+    plt: Any,
+    goals: list[_Goal],
+    *,
+    targets: list[float],
+    ax: Any,
+    where: str,
+    labels: ChartLabels,
 ) -> Axes:
     scale, across = _across(goals)
     end = 2.0 * max(scale(g.n) for g in goals)
@@ -178,7 +220,7 @@ def _draw_power_curves(
         reach = max(ends) / scale(g.n)
         times = np.append(np.linspace(reach / _POINTS, reach, _POINTS), 1.0)
         curves.append(_curve(g, np.sort(times), scale, lambda p: p.rows[0].power))
-    a = _draw_curves(plt, curves, across, "Power", as_percent, ax=ax, where=where)
+    a = _draw_curves(plt, curves, across, "Power", as_percent, ax=ax, where=where, labels=labels)
     for level in sorted(set(targets)):
         a.axhline(level, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
     a.set_ylim(0, 1.04)
@@ -186,7 +228,13 @@ def _draw_power_curves(
 
 
 def _draw_margins(
-    plt: Any, size: SampleSize, args: dict[str, Any], *, ax: Any, where: str
+    plt: Any,
+    size: SampleSize,
+    args: dict[str, Any],
+    *,
+    ax: Any,
+    where: str,
+    labels: ChartLabels,
 ) -> Axes:
     from svy.size.base import SampleSize
 
@@ -206,20 +254,23 @@ def _draw_margins(
         curves.append(
             _Curve(_label(s.stratum), x, np.array([reached[n] for n in x]), (_first(s.n), moe))
         )
-    title = "Margin of error" + (" (percentage points)" if prop else "")
+    value_title = "Margin of error" + (" (percentage points)" if prop else "")
     form = _as_points if prop else as_number
-    return _draw_curves(plt, curves, "Sample size", title, form, ax=ax, where=where)
+    return _draw_curves(
+        plt, curves, "Sample size", value_title, form, ax=ax, where=where, labels=labels
+    )
 
 
 def _draw_curves(
     plt: Any,
     curves: list[_Curve],
     across: str,
-    title: str,
+    value_title: str,
     form: Callable[..., str],
     *,
     ax: Any,
     where: str,
+    labels: ChartLabels,
 ) -> Axes:
     _check_groups(len(curves), column="stratum", where=where)
     created = ax is None
@@ -242,11 +293,11 @@ def _draw_curves(
                 zorder=3,
             )
         a.set_xlim(left=0)
-        a.set_xlabel(across)
-        a.set_ylabel(title)
+        set_axis_labels([a], xlabel=across, ylabel=value_title, labels=labels, created=created)
         a.xaxis.set_major_formatter(as_number)
         a.yaxis.set_major_formatter(form)
         _finish(a, created=created, legend=any(c.label for c in curves), title="Stratum")
+        set_chart_title([a], labels, created=created)
     return a
 
 

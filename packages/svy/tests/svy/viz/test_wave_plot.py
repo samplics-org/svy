@@ -175,6 +175,41 @@ def test_trend_on_the_callers_axes(sample):
     assert sample.estimation.mean("y", by="year").trend(ax=ax) is ax
 
 
+def test_trend_level_draws_one_category_of_a_proportion(sample):
+    est = sample.estimation.prop("job", by="year")
+    expected = est.to_polars().filter(pl.col("job") == 1).sort("year")["est"].to_list()
+    for ax in (est.trend(level=1), svy.viz.trend(est, level=1)):
+        (line,) = lines(ax).values()
+        assert line[:, 1].tolist() == expected
+        assert ax.get_legend() is None
+        assert ax.get_ylabel() == "Proportion of job: 1 (95% CI)"
+
+    by_sex = sample.estimation.prop("job", by=["year", "sex"])
+    ax_sex = by_sex.trend(level=1)
+    assert legend(ax_sex.figure, ax_sex) == ["Men", "Women"]
+    men = (
+        by_sex.to_polars()
+        .filter((pl.col("job") == 1) & (pl.col("sex") == 1))
+        .sort("year")["est"]
+        .to_list()
+    )
+    assert lines(ax_sex)["Men"][:, 1].tolist() == men
+
+
+def test_trend_level_errors(sample):
+    with pytest.raises(VizError) as exc:
+        sample.estimation.mean("y", by="year").trend(level=1)
+    assert (exc.value.code, exc.value.param) == ("INVALID_VALUE", "level")
+
+    with pytest.raises(VizError) as exc:
+        sample.estimation.prop("job", by="year").trend(level=9)
+    assert exc.value.code == "INVALID_CHOICE"
+
+    with pytest.raises(VizError) as exc:
+        sample.estimation.prop("job", by="year").trend(group="job", level=1)
+    assert (exc.value.code, exc.value.param) == ("INVALID_VALUE", "group")
+
+
 # ---- retention ------------------------------------------------------------------
 
 

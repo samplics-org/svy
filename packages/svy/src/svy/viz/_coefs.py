@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 
 from svy.errors import VizError
-from svy.viz._facet import assign
+from svy.viz._facet import assign, check_labels
 from svy.viz._intervals import ValueAxis, draw_intervals, with_level
 from svy.viz._normalize import PlotData, read_levels
 from svy.viz._style import load_pyplot
@@ -18,7 +18,7 @@ from svy.viz._style import load_pyplot
 def draw_coefs(
     fit: Any,
     *,
-    title: str,
+    value_title: str,
     exponentiate: bool,
     intercept: bool,
     ax: Any,
@@ -26,8 +26,12 @@ def draw_coefs(
     rows: str | None = None,
     facet: str | None = None,
     group: str | None = None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
 ) -> Any:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     df = fit.to_polars(exponentiate=exponentiate)
     if not intercept:
         df = df.filter(pl.col("term") != "_intercept_")
@@ -38,9 +42,11 @@ def draw_coefs(
     d = _plot_data(df, fit.y)
     layout = assign(d, rows=rows, facet=facet, group=group, where=where)
     axis = ValueAxis(
-        title=with_level(title, d), log=exponentiate, reference=1.0 if exponentiate else 0.0
+        title=with_level(value_title, d),
+        log=exponentiate,
+        reference=1.0 if exponentiate else 0.0,
     )
-    return draw_intervals(plt, d, layout, axis, ax=ax, where=where)
+    return draw_intervals(plt, d, layout, axis, ax=ax, where=where, labels=labels)
 
 
 def _plot_data(df: pl.DataFrame, y: str) -> PlotData:

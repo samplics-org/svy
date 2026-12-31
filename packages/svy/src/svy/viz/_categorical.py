@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 
 from svy.errors import VizError
-from svy.viz._facet import Layout, assign
+from svy.viz._facet import ChartLabels, Layout, assign, check_labels
 from svy.viz._intervals import ValueAxis, draw_intervals, with_level
 from svy.viz._normalize import OUTCOME, Level, PlotData, read_levels
 from svy.viz._style import REFERENCE, load_pyplot
@@ -31,10 +31,14 @@ def draw_table(
     rows: str | None,
     facet: str | None,
     group: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Any,
     where: str,
 ) -> Any:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     df = table.to_polars()
     if df.is_empty():
         raise VizError.empty_estimates(where=where, param="table")
@@ -55,7 +59,7 @@ def draw_table(
     )
     layout = assign(d, rows=rows, facet=facet, group=group, where=where)
     axis = ValueAxis(title=with_level(_cell_title(table, d), d), percent=percent)
-    return draw_intervals(plt, d, layout, axis, ax=ax, where=where)
+    return draw_intervals(plt, d, layout, axis, ax=ax, where=where, labels=labels)
 
 
 def _cell_title(table: Table, d: PlotData) -> str:
@@ -68,26 +72,35 @@ def _cell_title(table: Table, d: PlotData) -> str:
     return f"Share within {d.title(table.row if table.share_of == 'row' else table.col)}"
 
 
-def draw_ttest(test: TTest, *, ax: Any, where: str) -> Any:
+def draw_ttest(
+    test: TTest,
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Any:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     if not test.tests:
         raise VizError.empty_estimates(where=where, param="test")
     if test.groups is None:
-        return _draw_one_mean(plt, test, ax=ax, where=where)
-    return _draw_groups(plt, test, ax=ax, where=where)
+        return _draw_one_mean(plt, test, ax=ax, where=where, labels=labels)
+    return _draw_groups(plt, test, ax=ax, where=where, labels=labels)
 
 
-def _draw_one_mean(plt: Any, test: TTest, *, ax: Any, where: str) -> Any:
+def _draw_one_mean(plt: Any, test: TTest, *, ax: Any, where: str, labels: ChartLabels) -> Any:
     """The mean, or mean difference of a pair, against the value the test compares it with."""
     df = test.to_polars("estimates")
     y = test.y if test.pair is None else " - ".join(test.pair)
     d = _plot_data(test, df, {})
     layout = Layout(_DOMAIN if test.by else None, None, None)
     axis = ValueAxis(title=with_level(f"Mean of {y}", d), reference=float(test.mean_h0))
-    return draw_intervals(plt, d, layout, axis, ax=ax, where=where)
+    return draw_intervals(plt, d, layout, axis, ax=ax, where=where, labels=labels)
 
 
-def _draw_groups(plt: Any, test: TTest, *, ax: Any, where: str) -> Any:
+def _draw_groups(plt: Any, test: TTest, *, ax: Any, where: str, labels: ChartLabels) -> Any:
     """The group means in one panel and their difference in the other, each on its scale."""
     assert test.groups is not None
     means, tests = test.to_polars("estimates"), test.to_polars()
@@ -108,7 +121,9 @@ def _draw_groups(plt: Any, test: TTest, *, ax: Any, where: str) -> Any:
         layout = Layout(_GROUP, OUTCOME, None)
         d.nested = True  # each panel lists its own rows
     axis = ValueAxis(title=with_level(test.y, d), shared=False)
-    axes = cast(np.ndarray, draw_intervals(plt, d, layout, axis, ax=ax, where=where))
+    axes = cast(
+        np.ndarray, draw_intervals(plt, d, layout, axis, ax=ax, where=where, labels=labels)
+    )
     axes[1].axvline(0, color=REFERENCE, linestyle="--", linewidth=1.0, zorder=1)
     return axes
 

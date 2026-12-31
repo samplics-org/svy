@@ -472,6 +472,286 @@ def test_a_list_reports_its_own_name(sample):
     assert exc.value.where == "ResultList.plot"
 
 
+# ---- named results and level= ------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def comparison_samples():
+    rng = np.random.default_rng(20261231)
+    n = 600
+    psu = np.arange(n) // 10
+    w = rng.uniform(1, 4, n)
+    sex = rng.integers(1, 3, n)
+    obese = rng.random(n) < (0.25 + 0.15 * (sex == 2))
+    smoker = rng.random(n) < 0.2
+    df = pl.DataFrame(
+        {
+            "psu": psu,
+            "w": w,
+            "sex": sex,
+            "obese": obese,
+            "smoker": smoker,
+            "y": rng.normal(50, 8, n),
+        }
+    )
+    naive = svy.Sample(df)
+    design = svy.Sample(df, svy.Design(psu="psu", wgt="w"))
+    for s in (naive, design):
+        s.meta.set_value_labels({"sex": {1: "Men", 2: "Women"}})
+    return naive, design
+
+
+def test_mapping_no_domain_mean_puts_names_on_rows(comparison_samples):
+    naive, design = comparison_samples
+    a, b = naive.estimation.mean("y"), design.estimation.mean("y")
+    ax = viz.estimates({"Naive": a, "Design-based": b})
+    assert row_names(ax) == ["Naive", "Design-based"]
+    assert ax.get_legend() is None
+    assert ax.get_ylabel() == ""
+    assert ax.get_xlabel() == "Mean of y (95% CI)"
+    (series,) = dots(ax)
+    expected = pl.concat([a.to_polars(), b.to_polars()])
+    np.testing.assert_array_equal(series[:, 0], expected["est"])
+    np.testing.assert_array_equal(whiskers(ax), expected.select("lci", "uci").to_numpy())
+
+
+def test_mapping_no_domain_one_level_puts_names_on_rows(comparison_samples):
+    naive, design = comparison_samples
+    a, b = naive.estimation.prop("obese"), design.estimation.prop("obese")
+    ax = viz.estimates({"Naive": a, "Design-based": b}, level=True)
+    assert row_names(ax) == ["Naive", "Design-based"]
+    assert ax.get_legend() is None
+    assert ax.get_ylabel() == ""
+    assert ax.get_xlabel() == "Proportion of obese: true (95% CI)"
+    expected = pl.concat([a.to_polars(), b.to_polars()]).filter(pl.col("obese"))
+    np.testing.assert_array_equal(dots(ax)[0][:, 0], expected["est"])
+    np.testing.assert_array_equal(whiskers(ax), expected.select("lci", "uci").to_numpy())
+
+
+def test_mapping_no_domain_all_categories_puts_names_in_colors(sample):
+    a = sample.estimation.prop("works")
+    b = sample.estimation.prop("works", alpha=0.1)
+    ax = viz.estimates({"95%": a, "90%": b})
+    assert row_names(ax) == ["No", "Yes"]
+    assert ax.get_ylabel() == "Employed"
+    assert legend_names(ax.get_legend()) == ["95%", "90%"]
+    assert ax.get_legend().get_title().get_text() == ""
+    for series, est in zip(dots(ax), (a, b), strict=True):
+        np.testing.assert_array_equal(series[:, 0], est.to_polars()["est"])
+
+
+def test_mapping_by_domain_mean_and_one_level_put_names_in_colors(comparison_samples):
+    naive, design = comparison_samples
+    m_a, m_b = naive.estimation.mean("y", by="sex"), design.estimation.mean("y", by="sex")
+    ax = viz.estimates({"Naive": m_a, "Design-based": m_b})
+    assert row_names(ax) == ["Men", "Women"]
+    assert legend_names(ax.get_legend()) == ["Naive", "Design-based"]
+    assert ax.get_legend().get_title().get_text() == ""
+    for series, est in zip(dots(ax), (m_a, m_b), strict=True):
+        np.testing.assert_array_equal(series[:, 0], est.to_polars()["est"])
+
+    p_a, p_b = naive.estimation.prop("obese", by="sex"), design.estimation.prop("obese", by="sex")
+    ax2 = viz.estimates({"Naive": p_a, "Design-based": p_b}, level=True)
+    assert row_names(ax2) == ["Men", "Women"]
+    assert legend_names(ax2.get_legend()) == ["Naive", "Design-based"]
+    assert ax2.get_xlabel() == "Proportion of obese: true (95% CI)"
+    for series, est in zip(dots(ax2), (p_a, p_b), strict=True):
+        np.testing.assert_array_equal(series[:, 0], est.to_polars().filter(pl.col("obese"))["est"])
+
+
+def test_mapping_by_domain_all_categories_facets_by_category(comparison_samples):
+    naive, design = comparison_samples
+    a, b = naive.estimation.prop("obese", by="sex"), design.estimation.prop("obese", by="sex")
+    axes = viz.estimates({"Naive": a, "Design-based": b})
+    assert [ax.get_title(loc="left") for ax in axes] == ["obese: false", "obese: true"]
+    assert row_names(axes[0]) == ["Men", "Women"]
+    (legend,) = axes[0].figure.legends
+    assert legend_names(legend) == ["Naive", "Design-based"]
+    assert legend.get_title().get_text() == ""
+
+
+def test_mapping_result_column_can_be_moved(comparison_samples):
+    naive, design = comparison_samples
+    a, b = naive.estimation.mean("y", by="sex"), design.estimation.mean("y", by="sex")
+
+    ax_rows = viz.estimates({"Naive": a, "Design-based": b}, rows="result")
+    assert row_names(ax_rows) == ["Naive", "Design-based"]
+    assert ax_rows.get_ylabel() == ""
+    assert legend_names(ax_rows.get_legend()) == ["Men", "Women"]
+
+    axes_facet = viz.estimates({"Naive": a, "Design-based": b}, facet="result")
+    assert [ax.get_title(loc="left") for ax in axes_facet] == ["Naive", "Design-based"]
+    assert row_names(axes_facet[0]) == ["Men", "Women"]
+
+    ax_group = viz.estimates(
+        {"Naive": naive.estimation.mean("y"), "Design-based": design.estimation.mean("y")},
+        group="result",
+    )
+    assert row_names(ax_group) == [""]
+    assert legend_names(ax_group.get_legend()) == ["Naive", "Design-based"]
+
+
+def test_mapping_correlations_keep_pairs_on_rows(sample):
+    a = sample.estimation.corr(["income", "hours", "works"])
+    b = sample.estimation.corr(["income", "hours", "works"], alpha=0.1)
+    ax = viz.estimates({"95%": a, "90%": b})
+    assert row_names(ax) == [
+        "Monthly income × hours",
+        "Monthly income × Employed",
+        "hours × Employed",
+    ]
+    assert legend_names(ax.get_legend()) == ["95%", "90%"]
+
+
+def test_single_entry_mapping_shows_its_name(comparison_samples):
+    _, design = comparison_samples
+    est = design.estimation.mean("y")
+    ax = viz.estimates({"Design-based": est})
+    assert row_names(ax) == ["Design-based"]
+    np.testing.assert_array_equal(dots(ax)[0], [[est.estimates[0].est, 0]])
+
+
+def test_level_by_code_or_label_and_method_parity(sample, comparison_samples):
+    est = sample.estimation.prop("works", by="region")
+    ax_code = est.plot(level=1)
+    ax_label = est.plot(level="Yes")
+    ax_func = viz.estimates(est, level="Yes")
+    expected = est.to_polars().filter(pl.col("works") == 1)
+    for ax in (ax_code, ax_label, ax_func):
+        assert row_names(ax) == ["North", "South", "East"]
+        assert ax.get_legend() is None
+        assert ax.get_xlabel() == "Proportion of Employed: Yes (95% CI)"
+        np.testing.assert_array_equal(dots(ax)[0][:, 0], expected["est"])
+        np.testing.assert_array_equal(whiskers(ax), expected.select("lci", "uci").to_numpy())
+
+    no_labels = sample.estimation.prop("works", by="region").style(use_labels=False)
+    assert no_labels.plot(level=1).get_xlabel() == "Proportion of works: 1 (95% CI)"
+    with pytest.raises(VizError) as exc:
+        no_labels.plot(level="Yes")
+    assert exc.value.code == "INVALID_CHOICE"
+
+    _, design = comparison_samples
+    obese = design.estimation.prop("obese")
+    assert obese.plot(level=True).get_xlabel() == "Proportion of obese: true (95% CI)"
+    assert obese.plot(level="true").get_xlabel() == "Proportion of obese: true (95% CI)"
+    np.testing.assert_array_equal(
+        dots(obese.plot(level=False))[0][:, 0],
+        obese.to_polars().filter(~pl.col("obese"))["est"],
+    )
+
+
+def test_level_does_not_confuse_bool_and_int(sample, comparison_samples):
+    with pytest.raises(VizError) as exc_int:
+        sample.estimation.prop("works").plot(level=True)
+    assert exc_int.value.code == "INVALID_CHOICE"
+    assert exc_int.value.expected == [0, 1]
+
+    _, design = comparison_samples
+    with pytest.raises(VizError) as exc_bool:
+        design.estimation.prop("obese").plot(level=1)
+    assert exc_bool.value.code == "INVALID_CHOICE"
+    assert exc_bool.value.expected == [False, True]
+
+
+def test_level_across_multiple_outcomes(comparison_samples):
+    _, design = comparison_samples
+    ests = design.estimation.prop(["obese", "smoker"], by="sex")
+    for axes in (viz.estimates(ests, level=True), ests.plot(level=True)):
+        assert [ax.get_title(loc="left") for ax in axes] == ["obese", "smoker"]
+        assert axes[0].figure.get_supxlabel() == "Proportion: true (95% CI)"
+        for ax, est in zip(axes, ests, strict=True):
+            expected = est.to_polars().filter(pl.col(est.estimates[0].y))["est"]
+            np.testing.assert_array_equal(dots(ax)[0][:, 0], expected)
+
+    mixed = [design.estimation.prop("obese"), design.estimation.prop("sex")]
+    with pytest.raises(VizError) as exc:
+        viz.estimates(mixed, level=True)
+    assert exc.value.code == "INVALID_CHOICE"
+
+
+def test_mapping_and_level_errors(sample, comparison_samples):
+    _, design = comparison_samples
+    est = sample.estimation.mean("income")
+    empty_est = svy.estimation.Estimate(param=est.param)
+
+    with pytest.raises(VizError) as exc:
+        viz.estimates({})
+    assert exc.value.code == "EMPTY_ESTIMATES"
+
+    for bad in ({"a": 1}, {"a": est.to_polars()}, {1: est}, {None: est}):
+        with pytest.raises(VizError) as exc:
+            viz.estimates(bad)
+        assert exc.value.code == "INVALID_TYPE"
+
+    with pytest.raises(VizError) as exc:
+        viz.estimates({"": est})
+    assert exc.value.code == "INVALID_VALUE"
+
+    with pytest.raises(VizError, match="'Bad' holds no estimates") as exc:
+        viz.estimates({"Good": est, "Bad": empty_est})
+    assert exc.value.code == "INVALID_VALUE"
+
+    with pytest.raises(VizError, match="no level of 'region'") as exc:
+        viz.estimates(
+            {
+                "A": sample.estimation.mean("income", by="region"),
+                "B": sample.estimation.mean("income", by="sex"),
+            }
+        )
+    assert exc.value.code == "PLOT_LEVEL_MISSING"
+
+    clashing = sample.wrangling.rename_columns({"region": "result"}).estimation.mean(
+        "income", by="result"
+    )
+    with pytest.raises(VizError, match="result") as exc:
+        viz.estimates({"A": clashing, "B": clashing})
+    assert exc.value.code == "INVALID_VALUE"
+
+    with pytest.raises(VizError) as exc:
+        viz.estimates({f"R{i}": design.estimation.mean("y", by="sex") for i in range(9)})
+    assert exc.value.code == "PLOT_TOO_MANY_GROUPS"
+
+    with pytest.raises(VizError) as exc:
+        viz.estimates([est, est])
+    assert exc.value.code == "PLOT_ESTIMATES_OVERLAP"
+    assert "mapping" in exc.value.hint
+
+    dup_df = pl.DataFrame({"est": [1.0, 2.0], "lci": [0.5, 1.5], "uci": [1.5, 2.5]})
+    with pytest.raises(VizError) as exc:
+        viz.estimates(dup_df)
+    assert exc.value.code == "PLOT_ESTIMATES_OVERLAP"
+    assert "Add a column" in exc.value.hint
+
+    with pytest.raises(VizError, match="must be one of") as exc:
+        sample.estimation.prop("works").plot(level="maybe")
+    assert exc.value.code == "INVALID_CHOICE"
+    assert exc.value.expected == [0, 1]
+    assert "Yes" in exc.value.hint
+
+    for non_prop in (
+        sample.estimation.mean("income"),
+        sample.estimation.total("income"),
+        sample.estimation.quantile("income", p=[0.25, 0.75]),
+        sample.estimation.ratio("income", x="hours"),
+    ):
+        with pytest.raises(VizError) as exc:
+            viz.estimates(non_prop, level=1)
+        assert exc.value.code == "INVALID_VALUE"
+        assert exc.value.param == "level"
+
+    with pytest.raises(VizError) as exc:
+        sample.estimation.prop("works", by="region").plot(level=1, group="works")
+    assert exc.value.code == "INVALID_VALUE"
+    assert exc.value.param == "group"
+
+    # Mappings stay rejected in reliability(), trend() and likert().
+    prop = sample.estimation.prop("trust", by="region")
+    for fn in (viz.reliability, viz.trend, viz.likert):
+        with pytest.raises(VizError) as exc:
+            fn({"A": prop, "B": prop})
+        assert exc.value.code == "INVALID_TYPE"
+
+
 # ---- matplotlib stays optional ------------------------------------------------------------------
 
 

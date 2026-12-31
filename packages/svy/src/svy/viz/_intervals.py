@@ -12,7 +12,16 @@ import numpy as np
 
 from svy.errors import VizError
 from svy.viz._draw import curve_band, dot_whisker
-from svy.viz._facet import TITLE_LENGTH, Layout, given_panels, make_panels, panel_grid
+from svy.viz._facet import (
+    TITLE_LENGTH,
+    ChartLabels,
+    Layout,
+    given_panels,
+    make_panels,
+    panel_grid,
+    set_axis_labels,
+    set_chart_title,
+)
 from svy.viz._normalize import OUTCOME, Level, PlotData
 from svy.viz._options import palette
 from svy.viz._style import COLORS, MARKERS, REFERENCE, rc_params
@@ -41,6 +50,7 @@ def draw_intervals(
     ax: Any,
     where: str,
     curve: bool = False,
+    labels: ChartLabels = ChartLabels(),
 ) -> Axes | np.ndarray:
     """A panel per ``layout.facet``; with ``curve``, ``layout.rows`` is numeric and goes across."""
     panels = split_panels(d, layout.facet)
@@ -97,8 +107,9 @@ def draw_intervals(
                 _draw_panel(a, d, layout, at, rs, gs)
             if level is not None:
                 a.set_title(panel_title(d, layout.facet, level, grid.title))
-        _finish_axes(axes, d, layout, axis, created=created, curve=curve)
+        _finish_axes(axes, d, layout, axis, created=created, curve=curve, labels=labels)
         add_legend(axes, d, layout, created=created, own=own_legends)
+        set_chart_title(axes, labels, created=created)
     return axes[0] if layout.facet is None else axes
 
 
@@ -112,7 +123,8 @@ def split_panels(d: PlotData, facet: str | None) -> list[tuple[Level | None, lis
 
 
 def panel_title(d: PlotData, facet: str | None, level: Level, length: int) -> str:
-    text = level.text if facet == OUTCOME else f"{d.title(str(facet))}: {level.text}"
+    prefix = "" if facet is None else d.title(facet)
+    text = f"{prefix}: {level.text}" if prefix else level.text
     return wrapped(text, length)
 
 
@@ -180,6 +192,7 @@ def _finish_axes(
     *,
     created: bool,
     curve: bool,
+    labels: ChartLabels,
 ) -> None:
     from matplotlib.ticker import MaxNLocator
 
@@ -188,13 +201,7 @@ def _finish_axes(
     across, up = axis.title, "" if layout.rows is None else d.title(layout.rows)
     if curve:
         across, up = up, textwrap.fill(across, 40)
-    if created and len(axes) > 1:
-        axes[0].figure.supxlabel(across, color=axes[0].xaxis.label.get_color(), size="medium")
-        axes[0].figure.supylabel(up, color=axes[0].yaxis.label.get_color(), size="medium")
-    else:
-        for a in axes:
-            a.set_xlabel(across)
-            a.set_ylabel(up)
+    set_axis_labels(axes, xlabel=across, ylabel=up, labels=labels, created=created)
 
     for a in axes:
         values = a.yaxis if curve else a.xaxis

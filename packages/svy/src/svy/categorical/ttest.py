@@ -245,7 +245,14 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
         return ttest_frame(self, component, tidy=tidy, labels=labels)
 
     @experimental
-    def plot(self, *, ax: Axes | Sequence[Axes] | np.ndarray | None = None) -> Axes | np.ndarray:
+    def plot(
+        self,
+        *,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        ax: Axes | Sequence[Axes] | np.ndarray | None = None,
+    ) -> Axes | np.ndarray:
         """
         Draw the group means and, beside them, their difference against zero.
 
@@ -255,6 +262,8 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
 
         Parameters
         ----------
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | sequence of Axes | None
             Where to draw: two ``Axes`` for two groups, else one. None makes a
             new figure.
@@ -266,7 +275,9 @@ class TTest(msgspec.Struct, kw_only=True, frozen=True):
         """
         from svy.viz._categorical import draw_ttest
 
-        return draw_ttest(self, ax=ax, where="TTest.plot")
+        return draw_ttest(
+            self, title=title, xlabel=xlabel, ylabel=ylabel, ax=ax, where="TTest.plot"
+        )
 
     def _add_findings(self, found: Sequence[SvyWarning]) -> Self:
         return msgspec.structs.replace(self, findings=merge_findings(self.findings, found))

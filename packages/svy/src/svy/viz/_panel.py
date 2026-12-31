@@ -10,7 +10,7 @@ import polars as pl
 
 from svy.errors import VizError
 from svy.viz._across import name_places, places
-from svy.viz._facet import given_panels
+from svy.viz._facet import check_labels, given_panels, set_axis_labels, set_chart_title
 from svy.viz._intervals import as_percent
 from svy.viz._options import figure_width, palette, sample_labels
 from svy.viz._style import COLORS, MARKERS, SURFACE, load_pyplot, rc_params
@@ -22,8 +22,17 @@ if TYPE_CHECKING:
     from svy.core.sample import Sample
 
 
-def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
+def draw_retention(
+    sample: Sample,
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     design = sample._design
     if not design.is_panel:
         raise VizError.panel_missing(where=where)
@@ -35,8 +44,8 @@ def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
         raise VizError.too_many_groups(
             where=where, column=f"first {wave}", n=len(joined), limit=len(COLORS)
         )
-    title, labels = sample_labels(sample, wave)
-    texts = [str(labels.get(w, w)) for w in waves]
+    title_x, labels_map = sample_labels(sample, wave)
+    texts = [str(labels_map.get(w, w)) for w in waves]
     at = dict(zip(waves, places(waves)))
 
     created = ax is None
@@ -57,7 +66,7 @@ def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
                 markersize=6,
                 markeredgecolor=SURFACE,
                 markeredgewidth=0.8,
-                label=f"{labels.get(first, first)} ({mine['n'][0]:,} cases)",
+                label=f"{labels_map.get(first, first)} ({mine['n'][0]:,} cases)",
                 zorder=3,
             )
             if len(joined) == 1:
@@ -74,11 +83,17 @@ def draw_retention(sample: Sample, *, ax: Any, where: str) -> Axes:
         a.set_ylim(0, 1.1)
         a.set_yticks([0, 0.25, 0.5, 0.75, 1])
         a.yaxis.set_major_formatter(as_percent)
-        a.set_xlabel(title)
-        a.set_ylabel("Share of cases still there")
+        set_axis_labels(
+            [a],
+            xlabel=title_x,
+            ylabel="Share of cases still there",
+            labels=labels,
+            created=created,
+        )
         if len(joined) > 1:
             beside = {"loc": "upper left", "bbox_to_anchor": (1.0, 1.0)} if created else {}
             a.legend(title="Joined at", alignment="left", **beside)
+        set_chart_title([a], labels, created=created)
     return a
 
 

@@ -14,12 +14,16 @@ from svy.errors import VizError
 from svy.estimation.estimate import Estimate
 from svy.ui.theme import PALETTE
 from svy.viz._facet import (
+    ChartLabels,
     Layout,
+    check_labels,
     check_places,
     given_panels,
     make_panels,
     panel_grid,
     reject_overlap,
+    set_axis_labels,
+    set_chart_title,
 )
 from svy.viz._intervals import (
     add_legend,
@@ -63,10 +67,14 @@ def draw_likert(
     neutral: Any,
     rows: str | None,
     facet: str | None,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
     ax: Any,
     where: str,
 ) -> Axes | np.ndarray:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     d = normalize(data, where=where, numbers=("est",))
     category = _category(d, where=where)
     layout = _assign(d, category, rows=rows, facet=facet, where=where)
@@ -102,8 +110,9 @@ def draw_likert(
             a.set_ylim(len(bars) - 0.5, -0.5)
             if level is not None:
                 a.set_title(panel_title(d, layout.facet, level, grid.title))
-        _finish_axes(axes, d, layout, scale, created=created)
+        _finish_axes(axes, d, layout, scale, created=created, labels=labels)
         add_legend(axes, d, layout, created=created, own=False)
+        set_chart_title(axes, labels, created=created)
         axes[0].get_figure(root=True).draw_without_rendering()  # settles how wide a bar is
         for text, bar in numbers:
             if text.get_window_extent().width > 0.9 * bar.get_window_extent().width:
@@ -378,7 +387,13 @@ def _draw_bars(
 
 
 def _finish_axes(
-    axes: np.ndarray, d: PlotData, layout: Layout, scale: Scale, *, created: bool
+    axes: np.ndarray,
+    d: PlotData,
+    layout: Layout,
+    scale: Scale,
+    *,
+    created: bool,
+    labels: ChartLabels,
 ) -> None:
     from svy.viz._ticks import FittingLocator
 
@@ -389,13 +404,8 @@ def _finish_axes(
         center = f"between {low.text} and {high.text}"
     across = f"Share of answers, centered {center}"
     up = "" if layout.rows is None else d.title(layout.rows)
-    if created and len(axes) > 1:
-        axes[0].figure.supxlabel(across, color=axes[0].xaxis.label.get_color(), size="medium")
-        axes[0].figure.supylabel(up, color=axes[0].yaxis.label.get_color(), size="medium")
+    set_axis_labels(axes, xlabel=across, ylabel=up, labels=labels, created=created)
     for a in axes:
-        if not (created and len(axes) > 1):
-            a.set_xlabel(across)
-            a.set_ylabel(up)
         if created:
             a.use_sticky_edges = False
             a.autoscale_view(scaley=False)

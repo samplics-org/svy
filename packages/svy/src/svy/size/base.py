@@ -173,7 +173,14 @@ class SampleSize:
         return sample_size_frame(self._size_rows(with_settings=True), allocation, component)
 
     @experimental
-    def plot(self, *, ax: Axes | None = None) -> Axes:
+    def plot(
+        self,
+        *,
+        title: str | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        ax: Axes | None = None,
+    ) -> Axes:
         """
         Draw what other sample sizes would give, or the allocation.
 
@@ -184,12 +191,16 @@ class SampleSize:
 
         Parameters
         ----------
+        title, xlabel, ylabel : str | None
+            Chart and axis titles. None keeps svy's default; ``""`` removes an axis title.
         ax : Axes | None
             Where to draw. None makes a new figure.
         """
         from svy.viz._size import draw_sample_size
 
-        return draw_sample_size(self, ax=ax, where="SampleSize.plot")
+        return draw_sample_size(
+            self, title=title, xlabel=xlabel, ylabel=ylabel, ax=ax, where="SampleSize.plot"
+        )
 
     # ---------------- printing -------------------
 

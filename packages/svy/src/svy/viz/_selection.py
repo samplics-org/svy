@@ -11,7 +11,7 @@ import polars as pl
 
 from svy.core.constants import SVY_CERTAINTY
 from svy.errors import VizError
-from svy.viz._facet import fact_line, given_panels
+from svy.viz._facet import check_labels, fact_line, given_panels, set_axis_labels, set_chart_title
 from svy.viz._intervals import as_number, as_percent
 from svy.viz._options import figure_width, palette
 from svy.viz._style import MARKERS, REFERENCE, SURFACE, load_pyplot, rc_params
@@ -23,8 +23,17 @@ if TYPE_CHECKING:
     from svy.core.sample import Sample
 
 
-def draw_selection(sample: Sample, *, ax: Any, where: str) -> Axes:
+def draw_selection(
+    sample: Sample,
+    *,
+    title: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    ax: Any,
+    where: str,
+) -> Axes:
     plt = load_pyplot(where=where)
+    labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     data, design = cast(pl.DataFrame, sample._data), sample._design
     for role, name in (("measure of size", design.mos), ("selection probability", design.prob)):
         if name is None or name not in data.columns:
@@ -83,12 +92,18 @@ def draw_selection(sample: Sample, *, ax: Any, where: str) -> Axes:
         a.set_title(fact_line(facts, created=created))
         a.set_xlim(left=0)
         a.set_ylim(bottom=0)
-        a.set_xlabel(f"Measure of size ({mos_name})")
-        a.set_ylabel("Selection probability")
+        set_axis_labels(
+            [a],
+            xlabel=f"Measure of size ({mos_name})",
+            ylabel="Selection probability",
+            labels=labels,
+            created=created,
+        )
         a.xaxis.set_major_formatter(as_number)
         a.yaxis.set_major_formatter(as_percent)
         if created:
             a.xaxis.set_major_locator(FittingLocator(6))
+        set_chart_title([a], labels, created=created)
     return a
 
 
