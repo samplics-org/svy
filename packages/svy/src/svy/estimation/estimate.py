@@ -1357,6 +1357,7 @@ class Estimate:
         self,
         across: str | None = None,
         *,
+        level: Any = None,
         facet: str | None = None,
         group: str | None = None,
         title: str | None = None,
@@ -1376,6 +1377,9 @@ class Estimate:
             The variable the line runs across, by default the first domain.
             Numbers and dates keep their distances; other levels are evenly
             spaced, in the order of the estimates.
+        level : Any
+            One category of a proportion to draw, by code or label. None draws
+            every category.
         facet, group : str | None
             The variable across panels, and by color.
         title, xlabel, ylabel : str | None
@@ -1393,6 +1397,7 @@ class Estimate:
         return draw_trend(
             self,
             across=across,
+            level=level,
             facet=facet,
             group=group,
             title=title,

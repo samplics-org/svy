@@ -48,6 +48,7 @@ class ResultList(list[T]):
     def plot(
         self,
         *,
+        level: Any = None,
         rows: str | None = None,
         facet: str | None = None,
         group: str | None = None,
@@ -69,6 +70,7 @@ class ResultList(list[T]):
             )
         return plot_all(
             list(self),
+            level=level,
             rows=rows,
             facet=facet,
             group=group,

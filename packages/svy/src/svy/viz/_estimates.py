@@ -63,6 +63,7 @@ def draw_trend(
     data: Any,
     *,
     across: str | None,
+    level: Any = None,
     facet: str | None,
     group: str | None,
     title: str | None = None,
@@ -74,6 +75,11 @@ def draw_trend(
     plt = load_pyplot(where=where)
     labels = check_labels(title=title, xlabel=xlabel, ylabel=ylabel, where=where)
     d = normalize(data, where=where)
+    chosen: Level | None = None
+    if level is not None:
+        d, chosen = _pick_level(
+            d, level, placed={"across": across, "facet": facet, "group": group}, where=where
+        )
     if across is None:
         across = next((v for v in d.domains if v not in (facet, group)), None)
     if across is None:
@@ -93,7 +99,14 @@ def draw_trend(
     d.columns[across] = [Level(at[lev], lev.text) for lev in d.columns[across] if lev]
 
     drawn = draw_intervals(
-        plt, d, layout, _value_axis(d, layout), ax=ax, where=where, curve=True, labels=labels
+        plt,
+        d,
+        layout,
+        _value_axis(d, layout, chosen),
+        ax=ax,
+        where=where,
+        curve=True,
+        labels=labels,
     )
     for a in np.atleast_1d(np.asarray(drawn, dtype=object)):
         name_places(a, spots, [lev.text for lev in levels])

@@ -158,7 +158,19 @@ class GLMMargins(msgspec.Struct, frozen=True):
         )
 
     @staticmethod
-    def _plot_all(members: Sequence[GLMMargins], **options: Any) -> Axes | np.ndarray:
+    def _plot_all(
+        members: Sequence[GLMMargins], *, level: Any = None, **options: Any
+    ) -> Axes | np.ndarray:
+        if level is not None:
+            from svy.errors import VizError
+
+            raise VizError.invalid_value(
+                where="ResultList.plot",
+                param="level",
+                got=level,
+                detail="level= picks one category of a proportion; margins have none.",
+                hint="Leave level= out when plotting margins.",
+            )
         from svy.viz._margins import draw_margins
 
         return draw_margins(members, where="ResultList.plot", **options)

@@ -345,3 +345,13 @@ def test_a_list_without_a_chart_says_what_it_holds(sample, results, holds):
     with pytest.raises(AttributeError, match=f"this one holds {holds}") as exc:
         results(sample).plot()
     assert "does not exist" not in str(exc.value)
+
+
+def test_margins_list_rejects_level(binary):
+    with pytest.raises(VizError) as exc:
+        binary.margins().plot(level=1)
+    assert (exc.value.code, exc.value.param, exc.value.where) == (
+        "INVALID_VALUE",
+        "level",
+        "ResultList.plot",
+    )

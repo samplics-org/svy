@@ -656,12 +656,12 @@ def test_level_does_not_confuse_bool_and_int(sample, comparison_samples):
 def test_level_across_multiple_outcomes(comparison_samples):
     _, design = comparison_samples
     ests = design.estimation.prop(["obese", "smoker"], by="sex")
-    axes = viz.estimates(ests, level=True)
-    assert [ax.get_title(loc="left") for ax in axes] == ["obese", "smoker"]
-    assert axes[0].figure.get_supxlabel() == "Proportion: true (95% CI)"
-    for ax, est in zip(axes, ests, strict=True):
-        expected = est.to_polars().filter(pl.col(est.estimates[0].y))["est"]
-        np.testing.assert_array_equal(dots(ax)[0][:, 0], expected)
+    for axes in (viz.estimates(ests, level=True), ests.plot(level=True)):
+        assert [ax.get_title(loc="left") for ax in axes] == ["obese", "smoker"]
+        assert axes[0].figure.get_supxlabel() == "Proportion: true (95% CI)"
+        for ax, est in zip(axes, ests, strict=True):
+            expected = est.to_polars().filter(pl.col(est.estimates[0].y))["est"]
+            np.testing.assert_array_equal(dots(ax)[0][:, 0], expected)
 
     mixed = [design.estimation.prop("obese"), design.estimation.prop("sex")]
     with pytest.raises(VizError) as exc:
