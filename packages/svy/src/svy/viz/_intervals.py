@@ -112,7 +112,8 @@ def split_panels(d: PlotData, facet: str | None) -> list[tuple[Level | None, lis
 
 
 def panel_title(d: PlotData, facet: str | None, level: Level, length: int) -> str:
-    text = level.text if facet == OUTCOME else f"{d.title(str(facet))}: {level.text}"
+    prefix = "" if facet is None else d.title(facet)
+    text = f"{prefix}: {level.text}" if prefix else level.text
     return wrapped(text, length)
 
 

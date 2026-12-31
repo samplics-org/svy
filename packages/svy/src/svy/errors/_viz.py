@@ -52,11 +52,18 @@ class VizError(SvyError):
         where: str,
         differ: Sequence[str],
         places: Sequence[str] = ("rows", "facet", "group"),
+        mapping: bool = False,
     ) -> VizError:
         *others, last = [f"{p}=" for p in places]
         if differ:
             detail = f"Some estimates would be drawn in one place; they differ in {', '.join(map(repr, differ))}."
             hint = f"Tell them apart with {', '.join(others)} or {last}, e.g. {last}{differ[0]!r}."
+        elif mapping:
+            detail = "Some estimates would be drawn in one place, and no column tells them apart."
+            hint = (
+                "Pass a mapping that names each result, "
+                "e.g. svy.viz.estimates({'First': a, 'Second': b})."
+            )
         else:
             detail = "Some estimates would be drawn in one place, and no column tells them apart."
             hint = f"Add a column that names each source and pass it as {last}."

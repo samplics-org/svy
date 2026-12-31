@@ -1201,6 +1201,7 @@ class Estimate:
     def plot(
         self,
         *,
+        level: Any = None,
         rows: str | None = None,
         facet: str | None = None,
         group: str | None = None,
@@ -1214,6 +1215,9 @@ class Estimate:
 
         Parameters
         ----------
+        level : Any
+            One category of a proportion to draw, by code or label. None draws
+            every category.
         rows, facet, group : str | None
             The variable down the axis, across panels, and by color. By
             default the first domain is the rows, and the categories or the
@@ -1229,7 +1233,7 @@ class Estimate:
         from svy.viz._estimates import draw_estimates
 
         return draw_estimates(
-            self, rows=rows, facet=facet, group=group, ax=ax, where="Estimate.plot"
+            self, level=level, rows=rows, facet=facet, group=group, ax=ax, where="Estimate.plot"
         )
 
     @experimental

@@ -61,6 +61,7 @@ def assign(
     group: str | None,
     where: str,
     rows_name: str = "rows",
+    mapping_hint: bool = False,
 ) -> Layout:
     """Fill the slots the caller left out; every dimension must end up in one."""
     given = {rows_name: rows, "facet": facet, "group": group}
@@ -73,13 +74,13 @@ def assign(
             left.remove(name)
         return name
 
-    pairs = data.only("param") == PopParam.CORR and data.dimensions == [OUTCOME]
+    pairs = data.only("param") == PopParam.CORR and not data.domains and data.category is None
     if facet is None and not pairs:
         facet = take(OUTCOME)
     if rows is None:
-        rows = take(*data.domains, data.category, OUTCOME if pairs else None)
+        rows = take(*data.domains, data.category, OUTCOME if pairs else None, data.named)
     if group is None:
-        group = take(data.category, *data.domains)
+        group = take(data.named, data.category, *data.domains)
     if facet is None:
         facet = take(*left)
     if left:
@@ -93,7 +94,9 @@ def assign(
         )
 
     layout = Layout(rows, facet, group)
-    reject_overlap(data, layout, where=where, places=(rows_name, "facet", "group"))
+    reject_overlap(
+        data, layout, where=where, places=(rows_name, "facet", "group"), mapping=mapping_hint
+    )
     return layout
 
 
@@ -122,6 +125,7 @@ def reject_overlap(
     *,
     where: str,
     places: Sequence[str] = ("rows", "facet", "group"),
+    mapping: bool = False,
 ) -> None:
     seen: dict[tuple, int] = {}
     for i in range(len(data.numbers["est"])):
@@ -130,7 +134,7 @@ def reject_overlap(
         if j != i:
             differ = [c for c in SETTINGS if c in data.columns]
             differ = [c for c in differ if data.columns[c][i] != data.columns[c][j]]
-            raise VizError.overlapping(where=where, differ=differ, places=places)
+            raise VizError.overlapping(where=where, differ=differ, places=places, mapping=mapping)
 
 
 def make_panels(

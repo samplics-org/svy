@@ -4,18 +4,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, NamedTuple, Sequence
+from typing import Any, Iterable, Mapping, NamedTuple, Sequence
 
 import numpy as np
 import polars as pl
 
 from svy.core.enumerations import PopParam
-from svy.errors import VizError
-from svy.estimation.estimate import _IDENTITY_COLS, _TAIL_COLS, Estimate, _display_level
+from svy.errors import Code, VizError
+from svy.estimation.estimate import (
+    _IDENTITY_COLS,
+    _TAIL_COLS,
+    Estimate,
+    _display_level,
+    stack_estimate_frames,
+)
 
 
 OUTCOME, PAIR = _IDENTITY_COLS
 PROB = "p"
+RESULT = "result"
 SETTINGS = ("param", "variance", "alpha")
 _INTERVAL = ("est", "lci", "uci")
 
@@ -37,6 +44,7 @@ class PlotData:
     several_outcomes: bool
     #: Categories of several outcomes, so each outcome has its own.
     nested: bool
+    named: str | None = None  # column holding mapping keys, e.g. "result"
     titles: dict[str, str] = field(default_factory=dict)
     #: Row position -> text shown where an estimate cannot be drawn.
     notes: dict[int, str] = field(default_factory=dict)
@@ -45,7 +53,8 @@ class PlotData:
     def dimensions(self) -> list[str]:
         """The variables a chart must show, or two estimates would look the same."""
         outcome = [OUTCOME] if self.several_outcomes else []
-        return [*outcome, *self.domains, *([self.category] if self.category else [])]
+        named = [self.named] if self.named else []
+        return [*outcome, *self.domains, *([self.category] if self.category else []), *named]
 
     def only(self, name: str) -> Any:
         """The value every row shares in ``name``, else None."""
@@ -53,8 +62,8 @@ class PlotData:
         return values.pop() if len(values) == 1 else None
 
     def title(self, name: str) -> str:
-        """What to call a variable; outcomes and pooled categories name themselves."""
-        if name == OUTCOME or (self.nested and name == self.category):
+        """What to call a variable; outcomes, pooled categories and result names name themselves."""
+        if name in (OUTCOME, self.named) or (self.nested and name == self.category):
             return ""
         return self.titles.get(name, name)
 
@@ -82,7 +91,13 @@ def _merged_order(runs: Sequence[Sequence[Level]]) -> list[Level]:
     return order
 
 
-def normalize(data: Any, *, where: str, numbers: tuple[str, ...] = _INTERVAL) -> PlotData:
+def normalize(
+    data: Any,
+    *,
+    where: str,
+    numbers: tuple[str, ...] = _INTERVAL,
+    allow_mapping: bool = False,
+) -> PlotData:
     """``data`` with the columns ``numbers`` read as the values to draw."""
     if isinstance(data, Estimate):
         return _from_estimates([data], where=where, numbers=numbers)
@@ -90,18 +105,51 @@ def normalize(data: Any, *, where: str, numbers: tuple[str, ...] = _INTERVAL) ->
         return _from_frame(data, domains=None, titles={}, where=where, numbers=numbers)
     if isinstance(data, (list, tuple)) and all(isinstance(e, Estimate) for e in data):
         return _from_estimates(data, where=where, numbers=numbers)
-    raise VizError.invalid_type(
-        where=where,
-        param="data",
-        got=data,
-        expected="an Estimate, a sequence of them, or a polars DataFrame",
+    if allow_mapping and isinstance(data, Mapping):
+        if not all(isinstance(k, str) and isinstance(e, Estimate) for k, e in data.items()):
+            raise VizError.invalid_type(
+                where=where,
+                param="data",
+                got=data,
+                expected="an Estimate, a sequence or mapping of names to Estimates, or a polars DataFrame",
+            )
+        if not data:
+            raise VizError.empty_estimates(where=where, param="data")
+        for name, e in data.items():
+            if not name:
+                raise VizError.invalid_value(
+                    where=where,
+                    param="data",
+                    got=name,
+                    detail="Each result in the mapping needs a non-empty name.",
+                )
+            if not e.estimates:
+                raise VizError.invalid_value(
+                    where=where,
+                    param="data",
+                    got=name,
+                    detail=f"{name!r} holds no estimates.",
+                )
+        return _from_estimates(
+            list(data.values()), where=where, numbers=numbers, names=list(data.keys())
+        )
+    expected = (
+        "an Estimate, a sequence or mapping of names to Estimates, or a polars DataFrame"
+        if allow_mapping
+        else "an Estimate, a sequence of them, or a polars DataFrame"
     )
+    raise VizError.invalid_type(where=where, param="data", got=data, expected=expected)
 
 
 def _from_estimates(
-    members: Sequence[Estimate], *, where: str, numbers: tuple[str, ...]
+    members: Sequence[Estimate],
+    *,
+    where: str,
+    numbers: tuple[str, ...],
+    names: Sequence[str] | None = None,
 ) -> PlotData:
-    members = [e for e in members if e.estimates]
+    if names is None:
+        members = [e for e in members if e.estimates]
     if not members:
         raise VizError.empty_estimates(where=where, param="data")
     domains = [list(e.estimates[0].by or ()) for e in members]
@@ -113,8 +161,24 @@ def _from_estimates(
         first = e.estimates[0]
         for var in (*(first.by or ()), *(v for p in e.estimates for v in (p.y, p.x) if v)):
             titles.setdefault(var, e._get_var_label(var))
-    frame = members[0].to_polars() if len(members) == 1 else Estimate._stack_frame(members)
-    return _from_frame(frame, domains=domains[0], titles=titles, where=where, numbers=numbers)
+    frames = [m.to_polars() for m in members]
+    frame = frames[0] if len(frames) == 1 else stack_estimate_frames(frames)
+    named_levels: list[Level | None] | None = None
+    if names is not None:
+        if RESULT in frame.columns:
+            raise VizError.ValueError(
+                title="Variable clashes with 'result'",
+                detail="A mapping names its results in 'result', which is also a variable here.",
+                code=Code.RESULT_COLUMN_CLASH,
+                where=where,
+                hint="Rename the variable before estimating, or pass a DataFrame with another column name.",
+            )
+        named_levels = [
+            Level(name, name) for name, f in zip(names, frames) for _ in range(f.height)
+        ]
+    return _from_frame(
+        frame, domains=domains[0], titles=titles, where=where, numbers=numbers, named=named_levels
+    )
 
 
 def _from_frame(
@@ -124,6 +188,7 @@ def _from_frame(
     titles: dict[str, str],
     where: str,
     numbers: tuple[str, ...],
+    named: list[Level | None] | None = None,
 ) -> PlotData:
     missing = [c for c in numbers if c not in df.columns]
     if missing:
@@ -170,6 +235,9 @@ def _from_frame(
         category = PROB
         titles = {PROB: "Quantile", **titles}
 
+    if named is not None:
+        columns[RESULT] = named
+
     data = PlotData(
         numbers=values,
         columns=columns,
@@ -177,6 +245,7 @@ def _from_frame(
         category=category,
         several_outcomes=len(outcomes) > 1,
         nested=len(categorical) > 1,
+        named=RESULT if named is not None else None,
         titles=titles,
     )
     for name in data.dimensions:

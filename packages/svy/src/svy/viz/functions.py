@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 import numpy as np
 import polars as pl
@@ -25,8 +25,9 @@ if TYPE_CHECKING:
 
 @experimental
 def estimates(
-    data: Estimate | Sequence[Estimate] | pl.DataFrame,
+    data: Estimate | Sequence[Estimate] | Mapping[str, Estimate] | pl.DataFrame,
     *,
+    level: Any = None,
     rows: str | None = None,
     facet: str | None = None,
     group: str | None = None,
@@ -37,15 +38,19 @@ def estimates(
 
     Parameters
     ----------
-    data : Estimate | sequence of Estimate | pl.DataFrame
-        One result, several by the same variables, or a frame with the columns
-        of ``Estimate.to_polars()``: ``est``, ``lci``, ``uci``, and a column
-        per variable.
+    data : Estimate | sequence or mapping of Estimate | pl.DataFrame
+        One result, several by the same variables, a mapping of names to
+        results, or a frame with the columns of ``Estimate.to_polars()``:
+        ``est``, ``lci``, ``uci``, and a column per variable.
+    level : Any
+        One category of a proportion to draw, by code or label. None draws
+        every category.
     rows, facet, group : str | None
         The variable down the axis, across panels, and by color. By default
         several outcomes (``y_var``) are panels, the first domain is the rows,
-        and the categories or the second domain are the colors. Proportions of
-        several variables have their categories under ``level``.
+        and named results (``result``), the categories, or the second domain
+        are the colors. Proportions of several variables have their categories
+        under ``level``.
     ax : Axes | sequence of Axes | None
         Where to draw: one ``Axes`` per panel. None makes a new figure.
 
@@ -54,7 +59,9 @@ def estimates(
     Axes | np.ndarray
         The ``Axes``, or an array of them, one per panel, with ``facet``.
     """
-    return draw_estimates(data, rows=rows, facet=facet, group=group, ax=ax, where="viz.estimates")
+    return draw_estimates(
+        data, level=level, rows=rows, facet=facet, group=group, ax=ax, where="viz.estimates"
+    )
 
 
 @experimental
