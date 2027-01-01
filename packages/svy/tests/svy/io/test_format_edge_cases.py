@@ -314,16 +314,16 @@ def test_xpt_ibm_denormal_zero_reads_as_zero():
 
 @pytest.mark.skipif(not FIXTURES.is_dir(), reason="svy-io test data not available")
 @pytest.mark.parametrize(
-    "source, read",
+    "source, read, dtype",
     [
-        ("stata/tagged-na-double.dta", svy.io.read_stata),
-        ("stata/tagged-na-int.dta", svy.io.read_stata),
-        ("sas/tagged-na.sas7bdat", svy.io.read_sas),
+        ("stata/tagged-na-double.dta", svy.io.read_stata, pl.Float64),
+        ("stata/tagged-na-int.dta", svy.io.read_stata, pl.Int64),
+        ("sas/tagged-na.sas7bdat", svy.io.read_sas, pl.Float64),
     ],
 )
-def test_tagged_missings_read_as_nulls(source, read):
+def test_tagged_missings_read_as_nulls(source, read, dtype):
     x = read(FIXTURES / source).data["x"]
-    assert x.dtype == pl.Float64
+    assert x.dtype == dtype
     assert x.null_count() > 0
 
 
@@ -392,7 +392,6 @@ def test_tagged_dates_can_be_written_back(tmp_path, write, read):
     assert read(tmp_path / "back").data.to_dict(as_series=False) == TAGGED_DATES
 
 
-@pytest.mark.xfail(reason="only the column's format says it holds dates", strict=True)
 def test_dates_with_every_cell_tagged_stay_dates(tmp_path):
     df = pl.DataFrame({"d": [None, None]}, schema={"d": pl.Date})
     data = svy.io.read_stata(_tagged_dta(tmp_path, df, [0, 1])).data

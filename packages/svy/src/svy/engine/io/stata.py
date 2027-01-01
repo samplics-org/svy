@@ -61,37 +61,17 @@ def _read_stata(
         return *_read_with_tag_codes(str(path), columns, **kwargs), {}
 
     # 2. Call Engine
-    # 'columns' is applied here, after the read, and NOT passed to sio.
-    kwargs.setdefault("coerce_temporals", True)
-    res = sio.read_stata(str(path), **kwargs)
+    # 'columns' is applied here, after the read, and NOT passed to svy-io.
+    # sio.read_stata() returns a column with .a-.z as Python objects, without its stored type.
+    table, raw_meta = read_stata_arrow(str(path), **kwargs)
+    df = coerce_stata_temporals(to_polars(pl.from_arrow(table)), raw_meta)
 
-    # 3. Normalize Result
-    if isinstance(res, tuple):
-        if len(res) == 2:
-            raw_data, raw_meta = res
-            file_info = {}
-        elif len(res) >= 3:
-            raw_data = res[0]
-            raw_meta = res[1]
-            file_info = res[2]
-        else:
-            raise ValueError(f"Unexpected tuple length from engine: {len(res)}")
-    elif isinstance(res, dict):
-        raw_data = res["data"]
-        raw_meta = res.get("metadata", {})
-        file_info = res.get("file_info", {})
-    else:
-        raise TypeError(f"Unexpected return type from engine: {type(res)}")
-
-    # 4. Convert to Polars
-    df = to_polars(raw_data)
-
-    # 5. Apply Column Selection
+    # 3. Apply Column Selection
     if columns is not None:
         df = df.select(list(columns))
 
-    # 6. Return raw metadata (caller will import into MetadataStore)
-    return df, raw_meta, file_info
+    # 4. Return raw metadata (caller will import into MetadataStore)
+    return df, raw_meta, {}
 
 
 def _tag_code(tag: str) -> int:

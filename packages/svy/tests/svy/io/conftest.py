@@ -64,6 +64,10 @@ class DummySvyIO:
     def read_stata(self, path: str, **kwargs):
         return self._read_template("read_stata", **kwargs)
 
+    def read_stata_arrow(self, path: str, **kwargs):
+        res = self.read_stata(path, **kwargs)
+        return res["data"].to_arrow(), res["metadata"]
+
     def read_sas(self, path: str, **kwargs):
         return self._read_template("read_sas", **kwargs)
 
@@ -118,5 +122,6 @@ def dummy_svyio(monkeypatch) -> DummySvyIO:
     monkeypatch.setattr(io_core, "sio", dummy, raising=True)
     monkeypatch.setattr(io_spss, "sio", dummy, raising=True)
     monkeypatch.setattr(io_stata, "sio", dummy, raising=True)
+    monkeypatch.setattr(io_stata, "read_stata_arrow", dummy.read_stata_arrow, raising=True)
     monkeypatch.setattr(io_sas, "sio", dummy, raising=True)
     return dummy

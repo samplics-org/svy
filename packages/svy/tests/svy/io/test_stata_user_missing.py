@@ -213,6 +213,97 @@ def test_dates_cannot_hold_a_code_and_one_warning_says_so(tmp_path, day):
     assert warned == []
 
 
+# ---- column types, the same with and without user_missing=True ----
+
+
+@pytest.mark.parametrize("user_missing", [False, True])
+@pytest.mark.parametrize(
+    "cells",
+    [[], [None], [_tag("a")], [_tag("z"), None]],
+    ids=["none", "dot", "tag", "tag and dot"],
+)
+@pytest.mark.parametrize(
+    "value, stored, read_as",
+    [
+        (1, pl.Int8, pl.Int64),
+        (30000, pl.Int16, pl.Int64),
+        (2147483620, pl.Int32, pl.Int64),
+        (1.5, pl.Float64, pl.Float64),
+        (2.0, pl.Float64, pl.Float64),
+    ],
+    ids=["byte", "int", "long", "double", "whole double"],
+)
+def test_the_stored_type_sets_the_column_type(
+    tmp_path, value, stored, read_as, cells, user_missing
+):
+    path = _write(tmp_path / "t.dta", {"x": [value, *cells]}, schema={"x": stored})
+    x = _read(path, user_missing=user_missing)[0].data["x"]
+    assert x.dtype == read_as
+    if not user_missing:
+        assert x.to_list() == [value, *[None] * len(cells)]
+
+
+@pytest.mark.parametrize("user_missing", [False, True])
+@pytest.mark.parametrize("stored, read_as", [(pl.Int8, pl.Int64), (pl.Float64, pl.Float64)])
+@pytest.mark.parametrize(
+    "cells",
+    [[None, None], [_tag("a"), _tag("z")], [_tag("a"), None]],
+    ids=["dots", "tags", "tag and dot"],
+)
+def test_a_column_with_no_answers_keeps_its_type(tmp_path, cells, stored, read_as, user_missing):
+    path = _write(tmp_path / "t.dta", {"x": cells}, schema={"x": stored})
+    x = _read(path, user_missing=user_missing)[0].data["x"]
+    assert x.dtype == read_as
+    if not user_missing:
+        assert x.to_list() == [None, None]
+
+
+@pytest.mark.parametrize("user_missing", [False, True])
+@pytest.mark.parametrize(
+    "opts, rows",
+    [
+        ({"cols": ["d", "i"]}, slice(None)),
+        ({"n_rows": 0}, slice(0)),
+        ({"n_rows": 1}, slice(1)),
+        ({"n_rows": 4}, slice(4)),
+        ({"skip_rows": 1}, slice(1, None)),
+        ({"skip_rows": 1, "n_rows": 1}, slice(1, 2)),
+        ({"skip_rows": 4, "cols": ["i", "d"]}, slice(4, None)),
+    ],
+    ids=[
+        "cols",
+        "no rows",
+        "before the tags",
+        "n_rows",
+        "skip_rows",
+        "both",
+        "skip_rows and cols",
+    ],
+)
+def test_row_and_column_options_keep_the_types(mixed, opts, rows, user_missing):
+    data = _read(mixed, user_missing=user_missing, **opts)[0].data
+    assert (data.schema["i"], data.schema["d"]) == (pl.Int64, pl.Float64)
+    if not user_missing:
+        assert data["i"].to_list() == [1, None, None, None, 5, None][rows]
+        assert data["d"].to_list() == [1.5, None, None, 2.5, None, 3.5][rows]
+
+
+def test_integers_with_tags_are_discrete(mixed):
+    meta = _read(mixed)[0].meta
+    assert meta.get("i").mtype == MeasurementType.DISCRETE
+    assert meta.get("d").mtype == MeasurementType.CONTINUOUS
+
+
+def test_integers_with_tags_are_written_back_as_integers(mixed, tmp_path):
+    data, meta, _ = _written(_read(mixed)[0], tmp_path / "back.dta")
+    assert data["i"].to_list() == [1, None, None, None, 5, None]
+    assert {v["name"]: v["kind"] for v in meta["vars"]} == {
+        "i": "int8",
+        "d": "double",
+        "t": "string",
+    }
+
+
 # ---- labels and measurement type ----
 
 
