@@ -34,11 +34,12 @@ from .metadata import (
 
 
 def _apply_user_missing_to_column(
-    values: List[Any],
+    column: pl.Series,
     var_meta: Dict[str, Any],
     value_labels: Optional[Dict[str, str]],
 ) -> LabelledSPSS:
     """Convert a column to LabelledSPSS if it has user-defined missing values."""
+    values = column.to_list()
     user_miss = var_meta.get("user_missing")
     if not user_miss:
         return labelled_spss(values, labels=value_labels, label=var_meta.get("label"))
@@ -48,12 +49,7 @@ def _apply_user_missing_to_column(
     na_range = tuple(na_range_list) if na_range_list and len(na_range_list) == 2 else None
 
     # Convert value_labels keys to match data type
-    if (
-        value_labels
-        and values
-        and isinstance(values[0], (int, float))
-        and not isinstance(values[0], bool)
-    ):
+    if value_labels and column.dtype != pl.String:
         converted_labels: Dict[Any, str] = {}
         for k, v in value_labels.items():
             try:
@@ -99,8 +95,7 @@ def _hydrate_user_missing(
             label_set = var.get("label_set")
             value_labels = value_label_sets.get(label_set) if label_set else None
 
-            values = df[col_name].to_list()
-            labelled_col = _apply_user_missing_to_column(values, var, value_labels)
+            labelled_col = _apply_user_missing_to_column(df[col_name], var, value_labels)
             labelled_columns[col_name] = labelled_col
 
         meta["labelled_columns"] = labelled_columns

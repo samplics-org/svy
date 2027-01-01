@@ -36,6 +36,16 @@ def _is_string_seq(seq: Sequence[Any]) -> bool:
     return all((_is_char_scalar(v) or v is None) for v in seq)
 
 
+def _check_same_type(values: Sequence[Any], codes: Sequence[Any], message: str) -> None:
+    # Values that are all None pass both tests, so they take codes of either type.
+    if _is_numeric_seq(values) and _is_numeric_seq(codes):
+        return
+    if _is_string_seq(values) and _is_string_seq(codes):
+        return
+    kind = "numeric" if _is_numeric_seq(values) else "character"
+    raise TypeError(f"{message} ({kind})")
+
+
 def _ensure_seq(x: Any) -> List[Value]:
     if x is None:
         return []
@@ -80,14 +90,9 @@ def _validate_labels_match_data_type(values: List[Value], labels: Dict[Any, str]
     if not all(isinstance(v, str) for v in labels.values()):
         raise TypeError("labels must have names (string values)")
 
-    if _is_numeric_seq(values):
-        if not all((_is_numeric_scalar(k) or k is None) for k in labels.keys()):
-            raise TypeError("labels must be the same type as data (numeric)")
-    elif _is_string_seq(values):
-        if not all((_is_char_scalar(k) or k is None) for k in labels.keys()):
-            raise TypeError("labels must be the same type as data (character)")
-    else:
+    if not (_is_numeric_seq(values) or _is_string_seq(values)):
         raise TypeError("x must be a numeric or a character vector.")
+    _check_same_type(values, list(labels), "labels must be the same type as data")
 
     # keys (coded values) must be unique, ignoring None  (dict guarantees this;
     # we keep the explicit check for symmetry with haven)
@@ -331,17 +336,16 @@ class LabelledSPSS(Labelled):
     def __post_init__(self):
         super().__post_init__()
 
+        # Data without values have no type of their own: the codes must agree with each other.
+        typed = [*self.data, *self.labels]
+
         # Validate na_values
         if self.na_values is not None:
             if any(v is None for v in self.na_values):
                 raise ValueError("na_values cannot contain missing values (None)")
 
-            if _is_numeric_seq(self.data):
-                if not all(_is_numeric_scalar(v) for v in self.na_values):
-                    raise TypeError("na_values must match data type (numeric)")
-            else:
-                if not all(_is_char_scalar(v) for v in self.na_values):
-                    raise TypeError("na_values must match data type (character)")
+            _check_same_type(typed, self.na_values, "na_values must match data type")
+            typed.extend(self.na_values)
 
         # Validate na_range
         if self.na_range is not None:
@@ -352,12 +356,7 @@ class LabelledSPSS(Labelled):
             if lo is None or hi is None:
                 raise ValueError("na_range cannot contain missing values (None)")
 
-            if _is_numeric_seq(self.data):
-                if not (_is_numeric_scalar(lo) and _is_numeric_scalar(hi)):
-                    raise TypeError("na_range must match data type (numeric)")
-            else:
-                if not (_is_char_scalar(lo) and _is_char_scalar(hi)):
-                    raise TypeError("na_range must match data type (character)")
+            _check_same_type(typed, self.na_range, "na_range must match data type")
 
             if not (lo < hi):
                 raise ValueError("na_range must be in ascending order")
