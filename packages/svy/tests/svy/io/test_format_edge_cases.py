@@ -353,3 +353,47 @@ def test_skipping_rows_keeps_valid_answers(tmp_path, skip_rows, n_rows, expected
     x = svy.io.read_stata(path, skip_rows=skip_rows, n_rows=n_rows).data["x"]
     assert x.dtype == pl.Float64
     assert x.to_list() == expected
+
+
+TAGGED_DATES = {
+    "d": [date(2020, 2, 29), None, None, date(1959, 12, 31)],
+    "t": [datetime(2020, 2, 29, 13, 5, 7, 250000), None, None, datetime(1959, 12, 31, 23, 59)],
+}
+
+
+@pytest.mark.parametrize("rows", [[1], [1, 2]])
+def test_tagged_dates_read_as_nulls(tmp_path, rows):
+    path = _tagged_dta(tmp_path, pl.DataFrame(TAGGED_DATES), rows)
+    data = svy.io.read_stata(path).data
+    assert dict(data.schema) == {"d": pl.Date, "t": pl.Datetime("us")}
+    assert data.to_dict(as_series=False) == TAGGED_DATES
+
+
+def test_tagged_dates_read_from_one_remaining_value(tmp_path):
+    path = _tagged_dta(tmp_path, pl.DataFrame(TAGGED_DATES), [1, 2])
+    data = svy.io.read_stata(path, n_rows=2).data
+    assert dict(data.schema) == {"d": pl.Date, "t": pl.Datetime("us")}
+    assert data.rows() == [
+        (date(2020, 2, 29), datetime(2020, 2, 29, 13, 5, 7, 250000)),
+        (None,) * 2,
+    ]
+
+
+@pytest.mark.parametrize(
+    "write, read",
+    [
+        (svy.io.write_stata, svy.io.read_stata),
+        (svy.io.write_parquet, svy.io.read_parquet),
+    ],
+)
+def test_tagged_dates_can_be_written_back(tmp_path, write, read):
+    sample = svy.io.read_stata(_tagged_dta(tmp_path, pl.DataFrame(TAGGED_DATES), [1]))
+    write(sample, tmp_path / "back")
+    assert read(tmp_path / "back").data.to_dict(as_series=False) == TAGGED_DATES
+
+
+@pytest.mark.xfail(reason="only the column's format says it holds dates", strict=True)
+def test_dates_with_every_cell_tagged_stay_dates(tmp_path):
+    df = pl.DataFrame({"d": [None, None]}, schema={"d": pl.Date})
+    data = svy.io.read_stata(_tagged_dta(tmp_path, df, [0, 1])).data
+    assert data.schema["d"] == pl.Date

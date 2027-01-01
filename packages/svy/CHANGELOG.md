@@ -26,6 +26,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 - **`impute()` takes a variable named with `declare()` in `x=` and `cells=` when no column has that name.** It raised `MISSING_COLUMNS`, so plausible values could not be used to impute another variable.
 - **`impute(method="knn", n_imputations=)` uses Approximate Bayesian Bootstrap within cells.** Previously, strictly positive `Exp(1)` weights kept the same `n_donors` nearest neighbours in every imputation, leaving multiple-imputation variances around 0.85 of the true variance in SRS simulations. Resampling each cell's respondents with replacement lets the neighbour pool vary across imputations (raising SRS variance ratios from ~0.86 to ~0.99 and 95% interval coverage from ~92% to ~95%). Needs the next `svy-rs` release.
 - **`read_stata(skip_rows=)` keeps valid answers in columns with the missing values `.a` to `.z`.** The nulls for `.a` to `.z` were placed `skip_rows` rows too low, so a valid answer could be read as null. Needs the next `svy-io` release.
+- **`read_stata()` reads date columns with the missing values `.a` to `.z` as dates.** A `%td` or `%tc` column with one of them was read as Python objects, and `write_stata()` and `write_parquet()` failed on it. It is now a Date or Datetime column with nulls. A date column where every value is one of `.a` to `.z` is still read as Float64.
 
 ## [2026.3] — 2026-12-26
 
