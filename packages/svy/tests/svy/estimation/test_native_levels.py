@@ -263,7 +263,7 @@ class TestContrastKeys:
 
     def test_ambiguous_string_key_raises(self):
         keys = [("1", 2), (1, "2")]
-        with pytest.raises(EstimationError, match="Unknown contrast key"):
+        with pytest.raises(EstimationError, match="Ambiguous contrast key"):
             linear_contrast(
                 keys,
                 np.array([1.0, 2.0]),
