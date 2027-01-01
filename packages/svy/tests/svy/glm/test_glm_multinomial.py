@@ -434,6 +434,16 @@ def test_contrast_keys(fit):
     assert err.value.code == Code.CONTRAST_UNKNOWN_KEY
 
 
+def test_contrast_adds_coefficients_of_one_outcome_named_twice():
+    s = _sample()
+    s.meta.set_value_labels({"y": {1: "bus", 2: "car", 3: "bike"}})
+    f = s.glm.multinomial("y", x=["x"])
+    (row,) = f.contrast({(2, "x"): 1, ("car", "x"): 1}).estimates
+    want = f.coefs[2][1]
+    assert want.term == "x"
+    assert (row.est, row.se) == pytest.approx((2 * want.est, 2 * want.se), rel=1e-12)
+
+
 def test_to_polars_components(fit):
     coefs = fit.to_polars()
     assert coefs.columns == [
