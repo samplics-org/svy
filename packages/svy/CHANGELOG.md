@@ -18,6 +18,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **`tabulate()` shows text codes as the column holds them.** In a text, Categorical or Enum column, a code such as `"01"` was shown as `1`, its label was not found, and `crosstab()` could leave its estimate empty. In a column with both `"01"` and `"1"`, two rows were named `1`. If that column was an imputed variable, the numbers were wrong too. With several imputations, the two codes were combined as one, which changed the estimates and the Rao-Scott test. With a single imputation by `impute()`, one code was given the standard error of the other. A text column that holds `"1.0"` now shows `1.0`; numeric columns still show `1`.
 - **`print()` shows value labels that include one for `None`.** `print(sample.meta.value_labels["v"])` raised a `TypeError` after `set_value_labels({"v": {True: "Yes", None: "Missing"}})`. The label for `None` is now listed after the numeric codes.
 - **`str()` of a result returns its text in Jupyter notebooks.** It returned an empty string and displayed the result instead, so `print(result)` left a blank line under the table and `text = str(result)` kept nothing. The results of `svy-sae` had the same problem.
 - **`create_sdr_wgts()` raises when `psu=` names a column that is not in the data.** It recorded the name on the replicate weights instead. The error is `MISSING_COLUMNS`, as for the other replicate methods.

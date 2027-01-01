@@ -53,7 +53,7 @@ def reimputed(
     # A replicate can bring into the domain a row left out for a missing value.
     given = {**given, "method": "taylor", "drop_nulls": True}
     if fn.__name__ == "tabulate":
-        changes = _cells(full, cat._kept[0], fn, given, replicates)
+        changes = _cells(full, cat._kept[0], fn, given, view, replicates)
     elif fn.__name__ == "ttest":
         changes = _means(full, given, replicates, where=where)
     else:
@@ -75,6 +75,7 @@ def _cells(
     frames: tuple[Any, ...],
     fn: Callable[..., Table],
     given: dict[str, Any],
+    view: Sample,
     replicates: Replicates,
 ) -> dict[str, Any]:
     from scipy import stats
@@ -112,7 +113,9 @@ def _cells(
     se = np.sqrt(np.diag(replicates.covariance(theta, np.array(est))))
     t_crit = float(stats.t.ppf(1 - full.alpha / 2, cells["df"][0]))
     lci, uci = _cell_limits(theta, se, t_crit, totals=totals)
-    index = {(_norm_label(r), _norm_label(c)): i for (r, c), i in at.items()}
+    row, col, schema = given["row"], given.get("col"), view._data.schema
+    row_type, col_type = schema[row], schema[col] if col else None
+    index = {(_norm_label(r, row_type), _norm_label(c, col_type)): i for (r, c), i in at.items()}
     estimates = []
     for cell in full.estimates or ():
         i = index[cell.row, cell.col]
