@@ -31,8 +31,10 @@ import polars as pl
 from svy.core.data_prep import extract_where_cols
 from svy.core.imputed import refuse_imputed
 from svy.core.terms import Cat, Cross, Ord
+from svy.core.variance_method import require_complete_replicates
 from svy.errors import Code, WeightingError, WeightingWarning
 from svy.errors._findings import Severity
+from svy.utils.checks import assert_no_missing
 from svy.utils.where import _compile_where
 from svy.weighting._keys import LevelIndex, match_keys, target_vector
 
@@ -82,6 +84,27 @@ class CellSpec:
     def has_cells(self) -> bool:
         """True when the caller named cells (as opposed to one implicit cell)."""
         return self.cols is not None
+
+
+def refuse_missing_weights(sample: Any, *, where: str, replicates: bool) -> None:
+    """Raise when a weight is null, NaN or infinite, even in a row that ``where=`` leaves out."""
+    wgt = sample._design.wgt
+    # The method itself reports a design without a weight, or a column the data lacks.
+    if wgt not in sample._data.columns:
+        return
+    assert_no_missing(
+        df=sample._data,
+        subset=[wgt],
+        where=where,
+        hint="Fill those weights or remove the rows (wrangling.filter_records) first; "
+        "where= does not remove them.",
+    )
+    if replicates:
+        require_complete_replicates(
+            sample,
+            where=where,
+            otherwise="ignore_reps=True adjusts the main weight alone.",
+        )
 
 
 def _refuse_ord(c: Any, *, where: str, param: str) -> None:
