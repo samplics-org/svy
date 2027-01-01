@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, Sequence
 
 import numpy as np
 
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.repwgts import BootstrapKind
 from svy.core.terms import Feature
 from svy.core.types import Category, ControlsType, DomainScalarMap, Number, WhereArg
@@ -100,6 +101,12 @@ class Weighting:
         the diagnostics recorded before the failure are still kept, since that
         is how a caller asks for them on their own Sample.
         """
+        # Only a method that adjusts the replicates has ``ignore_reps``; the others replace them.
+        refuse_missing_codes(
+            self._sample,
+            where=f"Sample.weighting.{fn.__name__}",
+            replicates=not kwargs.get("ignore_reps", True),
+        )
         work = self._sample._fork()
         try:
             out = fn(work, *args, **kwargs)

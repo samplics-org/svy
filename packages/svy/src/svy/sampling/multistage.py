@@ -21,6 +21,7 @@ from svy.core.constants import (
     SVY_ROW_INDEX,
     SVY_WEIGHT,
 )
+from svy.core.missing_codes import refuse_missing_codes
 from svy.errors import SelectionError, SelectionWarning
 from svy.sampling._helpers import _psu_list
 from svy.sampling.combine_stages import CombineResult, _combine_stages
@@ -142,6 +143,12 @@ def add_stage(
             got=next_stage,
             expected="pl.DataFrame | pl.LazyFrame | Sample",
             hint="Pass a DataFrame, LazyFrame, or Sample as next_stage.",
+        )
+
+    refuse_missing_codes(s1, where="Sample.sampling.add_stage", source=" of the current stage")
+    if isinstance(next_stage, _Sample):
+        refuse_missing_codes(
+            next_stage, where="Sample.sampling.add_stage", source=" of next_stage"
         )
 
     s1_df = s1._data

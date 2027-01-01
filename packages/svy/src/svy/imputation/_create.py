@@ -23,6 +23,7 @@ from svy.core.imputed import (
     normalize_imputation_method,
     term_columns,
 )
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.terms import Cat, Cross, Feature, Ord, Term
 from svy.core.types import RNGLike, WhereArg
 from svy.errors import Code, DataError, DataWarning
@@ -113,6 +114,8 @@ def imputed(
     missing = missing_expr(y, data.schema[y])
     observed = data.select(pl.when(~missing).then(y)).to_series()
     data = data.with_columns((scope & missing).alias(flag))
+    if sample._design.wgt is not None:
+        refuse_missing_codes(sample, where=IMPUTE, cols=[sample._design.wgt])
     weight = weights(data, sample._design.wgt)
 
     sources = [r for r in others if r.y in record._inputs]

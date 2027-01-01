@@ -43,6 +43,7 @@ except ImportError:  # pragma: no cover
     rust_create_poisson_bs_wgts = None
     rust_create_sdr_wgts = None
 
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.repwgts import (
     BootstrapKind,
     BootstrapWgts,
@@ -500,6 +501,7 @@ def _unit_columns(sample: Sample, stratum: str | None, psu: str | None) -> list[
 def _settle_missing(sample: Sample, unit_cols: list[str], *, drop_nulls: bool) -> None:
     """Drop or refuse rows missing a weight or unit before pairing and the
     singleton check read them, so both see the rows the kernel builds from."""
+    refuse_missing_codes(sample, where="Sample.weighting", cols=unit_cols)
     if not drop_nulls:
         assert_no_missing(df=sample._data, subset=unit_cols)
         return

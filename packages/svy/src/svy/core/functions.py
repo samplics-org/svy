@@ -18,6 +18,7 @@ import polars as pl
 from svy.core.design import Design, PopSize, _norm_spec
 from svy.core.enumerations import MeasurementType, MetadataSource
 from svy.core.imputed import Imputed, check_records
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.panel import (
     CaseId,
     case_id_cols,
@@ -781,6 +782,8 @@ def combine_samples(
             hint="Declare each input's weight, or pass average_wgts=False.",
         )
 
+    for j, s in enumerate(samples, start=1):
+        refuse_missing_codes(s, where=_CTX, replicates=True, source=f" of sample {j}")
     frames: list[pl.DataFrame] = [s.data for s in samples]
 
     # A column name must play ONE design role across the waves: mixing roles
