@@ -346,7 +346,8 @@ def read_spss(
 ) -> Sample:
     """Read an SPSS file (``.sav``, ``.zsav``, ``.por``) into a ``Sample`` with its labels.
 
-    ``user_missing=True`` keeps user-defined missing codes as values instead of nulls.
+    ``user_missing=True`` keeps user-defined missing codes as values instead of nulls;
+    ``sample.meta.user_missing`` lists them either way.
     """
     return _read_labelled(
         "spss", _read_spss, path, design, cols, encoding=encoding, n_max=n_rows,

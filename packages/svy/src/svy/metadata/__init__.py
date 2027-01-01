@@ -1,13 +1,20 @@
 """Variable labels, value labels and label schemes: ``sample.meta`` and its records."""
 
 from svy.metadata.labels import CategoryScheme, LabellingCatalog, SchemeEntry
-from svy.metadata.variable_meta import MetadataStore, SchemeRef, ValueLabel, VariableMeta
+from svy.metadata.variable_meta import (
+    MetadataStore,
+    SchemeRef,
+    UserMissing,
+    ValueLabel,
+    VariableMeta,
+)
 
 
 __all__ = [
     "MetadataStore",
     "VariableMeta",
     "ValueLabel",
+    "UserMissing",
     "SchemeRef",
     "LabellingCatalog",
     "CategoryScheme",

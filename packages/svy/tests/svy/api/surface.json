@@ -127,6 +127,7 @@
    "MetadataStore": "svy.metadata.MetadataStore",
    "SchemeEntry": "svy.metadata.SchemeEntry",
    "SchemeRef": "svy.metadata.SchemeRef",
+   "UserMissing": "svy.metadata.UserMissing",
    "ValueLabel": "svy.metadata.ValueLabel",
    "VariableMeta": "svy.metadata.VariableMeta"
   },
@@ -27128,6 +27129,10 @@
      ],
      "returns": "Self"
     },
+    "user_missing": {
+     "kind": "property",
+     "returns": "Mapping[str, Mapping[str, Any]]"
+    },
     "value_labels": {
      "kind": "property",
      "returns": "Mapping[str, Mapping[Category, str]]"
@@ -27212,6 +27217,38 @@
       }
      ],
      "returns": "CategoryScheme"
+    }
+   }
+  },
+  "svy.metadata.UserMissing": {
+   "kind": "class",
+   "bases": [
+    "msgspec.Struct"
+   ],
+   "init": {
+    "params": [
+     {
+      "name": "na_values",
+      "kind": "positional_or_keyword",
+      "default": "()",
+      "annotation": "tuple[str | int | float | bool, ...]"
+     },
+     {
+      "name": "na_range",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "tuple[float, float] | None"
+     }
+    ]
+   },
+   "attributes": {
+    "na_range": {
+     "kind": "field",
+     "annotation": "tuple[float, float] | None"
+    },
+    "na_values": {
+     "kind": "field",
+     "annotation": "tuple[Category, ...]"
     }
    }
   },
@@ -27304,6 +27341,12 @@
       "kind": "positional_or_keyword",
       "default": "<MetadataSource.INFERRED: 'inferred'>",
       "annotation": "svy.enums.MetadataSource"
+     },
+     {
+      "name": "user_missing",
+      "kind": "positional_or_keyword",
+      "default": "None",
+      "annotation": "svy.metadata.UserMissing | None"
      }
     ]
    },
@@ -27359,6 +27402,10 @@
     "unit": {
      "kind": "field",
      "annotation": "str | None"
+    },
+    "user_missing": {
+     "kind": "field",
+     "annotation": "UserMissing | None"
     },
     "value_labels": {
      "kind": "field",

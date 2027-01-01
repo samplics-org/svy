@@ -1,6 +1,8 @@
 # svy/engine/io/core.py
 from __future__ import annotations
 
+import math
+
 from datetime import date, datetime
 from typing import Any, Dict
 
@@ -8,7 +10,7 @@ import polars as pl
 
 from svy.core.enumerations import MeasurementType, MetadataSource
 from svy.core.types import Category
-from svy.metadata import MetadataStore, VariableMeta
+from svy.metadata import MetadataStore, UserMissing, VariableMeta
 
 
 # ---- hard-require your ReadStat port (no fallbacks) ----
@@ -235,13 +237,22 @@ def _svyio_entries(meta: Dict[str, Any]) -> list[tuple[str, str | None, dict, st
     ]
 
 
+def _declared(spec: Dict[str, Any]) -> UserMissing:
+    limits = spec["na_range"]
+    if limits:
+        # svy-io gives the open end of a range, as in SPSS's LO THRU 0, as None.
+        low, high = limits
+        limits = (-math.inf if low is None else low, math.inf if high is None else high)
+    return UserMissing(na_values=tuple(spec["na_values"]), na_range=limits or None)
+
+
 def import_labels_from_svyio_meta(
     store: MetadataStore,
     meta: Dict[str, Any],
     df: pl.DataFrame,
 ) -> None:
     """
-    Import variable and value labels from svy-io metadata into a MetadataStore.
+    Import labels and declared missing codes from svy-io metadata into a MetadataStore.
 
     Accepts either:
       A) {"variables": {
@@ -265,6 +276,7 @@ def import_labels_from_svyio_meta(
     present = set(df.columns)
     labelled = {var: None for var, _, values, _ in entries if values and var in present}
     distinct = _distinct_values(df, list(labelled))
+    declared = {spec["col"]: _declared(spec) for spec in meta.get("user_missing") or []}
     for var, var_label, values, measure in entries:
         mtype = _mtype_for(var, measure, values, present, distinct, store)
         existing = store.get(var)
@@ -277,6 +289,7 @@ def import_labels_from_svyio_meta(
                     scheme_ref=None if values else existing.scheme_ref,
                     mtype=mtype if mtype is not None else existing.mtype,
                     source=MetadataSource.IMPORTED,
+                    user_missing=declared.get(var, existing.user_missing),
                 ),
             )
         else:
@@ -288,6 +301,7 @@ def import_labels_from_svyio_meta(
                     value_labels=dict(values) if values else None,
                     **({"mtype": mtype} if mtype is not None else {}),
                     source=MetadataSource.IMPORTED,
+                    user_missing=declared.get(var),
                 ),
             )
 

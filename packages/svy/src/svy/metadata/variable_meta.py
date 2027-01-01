@@ -95,6 +95,13 @@ def _coerce_labels(value) -> tuple[ValueLabel, ...] | None:
     return tuple(v if isinstance(v, ValueLabel) else ValueLabel(*v) for v in value)
 
 
+class UserMissing(msgspec.Struct, frozen=True):
+    """The codes a file declares as missing: single values, a range, or both."""
+
+    na_values: tuple[Category, ...] = ()
+    na_range: tuple[float, float] | None = None
+
+
 _StructT = TypeVar("_StructT", bound=msgspec.Struct)
 
 
@@ -206,6 +213,8 @@ class VariableMeta(msgspec.Struct, frozen=True):
         Free-text notes about the variable.
     source : MetadataSource
         Where this metadata came from.
+    user_missing : UserMissing | None
+        The codes the file declares as missing. A record: estimates ignore it.
 
     Examples
     --------
@@ -239,6 +248,7 @@ class VariableMeta(msgspec.Struct, frozen=True):
     unit: str | None = None
     notes: str | None = None
     source: MetadataSource = MetadataSource.INFERRED
+    user_missing: UserMissing | None = None
 
     def __post_init__(self) -> None:
         """Coerce labels to pairs; a variable cannot have both sources."""
@@ -562,6 +572,21 @@ def _var_labels_text(labels: Mapping[str, str]) -> str:
     return "\n".join(lines)
 
 
+def _declared_text(declared: Mapping[str, Any]) -> str:
+    """One variable's declaration, as in ``9, 80 to 90``."""
+    values, limits = (
+        [str(int(c)) if isinstance(c, float) and c.is_integer() else str(c) for c in codes]
+        for codes in (declared["na_values"], declared["na_range"] or ())
+    )
+    return ", ".join([*values, " to ".join(limits)] if limits else values)
+
+
+def _user_missing_text(declared: Mapping[str, Mapping[str, Any]]) -> str:
+    if not declared:
+        return "No declared missing codes"
+    return _var_labels_text({var: str(codes) for var, codes in declared.items()})
+
+
 class _LabelView(dict):
     """A dict that refuses edits: it is a copy, so an edit would silently not stick."""
 
@@ -683,6 +708,29 @@ class MetadataStore:
                     labels, where=f"meta.value_labels[{var!r}]", use=use, text=_codes_text
                 )
         return _LabelView(out, where="meta.value_labels", use=use, text=_value_labels_text)
+
+    @property
+    def user_missing(self) -> Mapping[str, Mapping[str, Any]]:
+        """Codes the file declares as missing, of every variable that has some. Read-only.
+
+        Estimates ignore it: a code still in the data counts as a value.
+        """
+        use = "sample.wrangling.mutate() to set the codes to null in the data"
+        return _LabelView(
+            {
+                var: _LabelView(
+                    {"na_values": list(m.na_values), "na_range": m.na_range},
+                    where=f"meta.user_missing[{var!r}]",
+                    use=use,
+                    text=_declared_text,
+                )
+                for var, meta in self._vars.items()
+                if (m := meta.user_missing) is not None
+            },
+            where="meta.user_missing",
+            use=use,
+            text=_user_missing_text,
+        )
 
     def __getattr__(self, name: str) -> Any:
         # Reached only for names that are not attributes.
@@ -898,7 +946,7 @@ class MetadataStore:
         self.set(var, self._vars[var]._with_categories(categories, ordered=ordered))
 
     def import_labels(self, meta: Mapping[str, Any]) -> None:
-        """Apply the labels and types in ``svy_io.read_*``'s metadata, as ``svy.io.read_*`` does."""
+        """Apply ``svy_io.read_*``'s metadata (labels, types, missing codes), as ``svy.io.read_*`` does."""
         from svy.engine.io.core import import_labels_from_svyio_meta
 
         if not isinstance(meta, Mapping) or not ("vars" in meta or "variables" in meta):
@@ -968,6 +1016,7 @@ class MetadataStore:
                     unit=meta.unit,
                     notes=meta.notes,
                     source=meta.source,
+                    user_missing=meta.user_missing,
                 )
                 self._vars[new_name] = updated
                 # Clear cache for old name
