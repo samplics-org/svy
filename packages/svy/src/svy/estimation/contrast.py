@@ -661,8 +661,9 @@ def linear_contrast(
         else:
             index = resolve_all(name, list(spec))
             for key, coef in spec.items():
-                G[row, index[key]] = float(coef)
-            touched_bad[row] = bool((G[row, bad] != 0).any()) if bad.any() else False
+                G[row, index[key]] += float(coef)
+            # Per key, not from G: coefficients of one NA estimate may cancel.
+            touched_bad[row] = any(coef != 0 and bad[index[key]] for key, coef in spec.items())
             c_est[row] = G[row] @ theta
 
     c_cov = G @ vcov @ G.T
