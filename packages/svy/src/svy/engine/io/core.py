@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import math
 
-from datetime import date, datetime
 from typing import Any, Dict
 
 import polars as pl
@@ -39,33 +38,11 @@ def _py_scalar(x: Any) -> Any:
     return x
 
 
-def _object_dtype(values: list[Any]) -> pl.DataType | type[pl.DataType] | None:
-    """Dtype for an Object column whose TaggedNA are now None; None leaves the column as it is."""
-    kinds = {type(v) for v in values if v is not None}
-    if kinds <= {int, float}:
-        return pl.Float64
-    if kinds == {date}:
-        return pl.Date
-    if kinds == {datetime}:
-        return pl.Datetime("us")
-    return None
-
-
 def _missing_as_null(df: pl.DataFrame) -> pl.DataFrame:
-    """
-    svy has no model of missing values, so every kind of missing becomes a null:
-    Stata's .a-.z arrive as TaggedNA objects, SAS's .A-.Z as NaN. None of the
-    three formats stores a NaN that means anything else.
-    """
-    fixed = []
-    for name, dtype in df.schema.items():
-        if dtype.is_float():
-            fixed.append(pl.col(name).fill_nan(None))
-        elif dtype == pl.Object:
-            values = [None if isinstance(v, sio.TaggedNA) else v for v in df[name].to_list()]
-            if (target := _object_dtype(values)) is not None:
-                fixed.append(pl.Series(name, values, dtype=target, strict=False))
-    return df.with_columns(fixed) if fixed else df
+    """NaN to null: SAS's .A-.Z arrive as NaN, and no format stores one that means anything else."""
+    return df.with_columns(
+        pl.col(name).fill_nan(None) for name, dtype in df.schema.items() if dtype.is_float()
+    )
 
 
 def to_polars(df_like: Any) -> pl.DataFrame:
