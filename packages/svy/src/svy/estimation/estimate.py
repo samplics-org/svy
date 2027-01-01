@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+from collections import Counter
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -885,49 +886,55 @@ class Estimate:
         """Contrast keys, one per estimate row, in row (and covariance) order.
 
         With ``labels=True``, each key component is replaced by its metadata
-        value label where one exists — the same rendering the printed table
-        uses. Both forms are accepted by :meth:`contrast`.
+        value label where one exists, with the code when levels share a label:
+        ``Yes (1)``, ``Yes (2)``. Both forms are accepted by :meth:`contrast`.
         """
         raw = [self._row_key(p) for p in self.estimates]
-        if not labels:
+        if not labels or self._metadata is None:
             return raw
-        levels = self._levels()
-        return [self._labeled_key(p, k, levels) for p, k in zip(self.estimates, raw)]
+        names = self._level_names(codes=True)
+        return [self._labeled_key(p, k, names) for p, k in zip(self.estimates, raw)]
+
+    def _level_names(self, *, codes: bool) -> dict[str, dict[Category, str]]:
+        """Each variable's levels by value label; ``codes`` adds the code to a shared label."""
+        out: dict[str, dict[Category, str]] = {}
+        for var, levels in self._levels().items():
+            text = {
+                raw: self._get_value_label(var, raw, use_labels=True, levels=levels)
+                for raw in levels
+            }
+            uses = Counter(text.values())
+            out[var] = {
+                raw: f"{t} ({_display_level(raw)})" if codes and uses[t] > 1 else t
+                for raw, t in text.items()
+            }
+        return out
 
     def _labeled_key(
-        self, p: ParamEst, key: Any, levels: Mapping[str, Collection[Category]]
+        self, p: ParamEst, key: Any, names: Mapping[str, Mapping[Category, str]]
     ) -> Any:
-        """The key with every component swapped for its value label."""
-        if self._metadata is None:
-            return key
+        """The key with every component swapped for its name."""
         labeled: list = []
         if p.by_level:
-            for var, val in zip(p.by or (), p.by_level):
-                labeled.append(
-                    self._get_value_label(var, val, use_labels=True, levels=levels.get(var, ()))
-                )
+            labeled.extend(names[var][val] for var, val in zip(p.by or (), p.by_level))
         if (self.param == PopParam.PROP or self.as_factor) and p.y_level is not None:
-            labeled.append(
-                self._get_value_label(p.y, p.y_level, use_labels=True, levels=levels.get(p.y, ()))
-            )
+            labeled.append(names[p.y][p.y_level])
         if self.param in _ASSOC_PARAMS:
             labeled.extend((p.y, p.x))
         if not labeled:
             return key
         return labeled[0] if len(labeled) == 1 else tuple(labeled)
 
-    def _label_aliases(self) -> dict:
-        """Label-form aliases for contrast keys (label → row index)."""
+    def _label_aliases(self) -> list[tuple[Any, int]]:
+        """(label key, row) pairs, so that a label shared by several rows is ambiguous."""
         if self._metadata is None:
-            return {}
-        aliases: dict = {}
-        raw = [self._row_key(p) for p in self.estimates]
-        levels = self._levels()
-        for i, (p, key) in enumerate(zip(self.estimates, raw)):
-            lk = self._labeled_key(p, key, levels)
-            if lk != key:
-                aliases[lk] = i
-        return aliases
+            return []
+        names = [self._level_names(codes=codes) for codes in (False, True)]
+        return [
+            (self._labeled_key(p, self._row_key(p), n), i)
+            for i, p in enumerate(self.estimates)
+            for n in names
+        ]
 
     def _string_level_aliases(self) -> list[tuple[Any, int]]:
         """Keys as they were spelled when levels came back as strings.
@@ -935,7 +942,7 @@ class Estimate:
         Levels used to be the kernel's text (``"false"``, and ``"1.0"`` for an
         ``as_factor`` total), so contrasts written against those keys still
         resolve. Pairs rather than a dict, so a spelling shared by two rows
-        is dropped as ambiguous instead of silently picking one.
+        is ambiguous instead of silently picking one.
         """
         float_y = self.as_factor and self.param != PopParam.PROP
         pairs: list[tuple[Any, int]] = []
@@ -972,7 +979,7 @@ class Estimate:
         dict, or several named contrasts ``{"name": expression-or-dict}``.
         Keys are the row identities listed by :meth:`keys` — metadata value
         labels are accepted wherever they are unambiguous. Unmentioned
-        estimands get coefficient 0; unknown keys raise.
+        estimands get coefficient 0; unknown and ambiguous keys raise.
 
         Inference is t-based on the full design degrees of freedom
         (:attr:`design_df`, R's ``degf`` convention), not the per-row
@@ -1056,7 +1063,7 @@ class Estimate:
             pooled=self._pooled,
             aliases=[
                 *self._string_level_aliases(),
-                *self._label_aliases().items(),
+                *self._label_aliases(),
                 *self._reversed_pair_aliases(),
             ],
         )

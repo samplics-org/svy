@@ -518,12 +518,12 @@ def _normalize_contrasts(
 
 
 class KeyResolver:
-    """Lookup from a user-typed key to a row index.
+    """Lookup from a user-typed key to the rows it names.
 
     Resolution order: exact key, string-normalized key (``1`` finds ``"1"``
     and ``"1"`` finds ``1``), then any aliases the caller supplies (metadata
     value labels, older string spellings of a level). A candidate that
-    matches two different rows is dropped rather than guessed at.
+    matches several rows returns them all rather than a guess.
     """
 
     __slots__ = ("keys", "_exact", "_fallback")
@@ -538,17 +538,11 @@ class KeyResolver:
         for i, k in enumerate(self.keys):
             self._exact.setdefault(k, i)
 
-        fallback: dict[Any, int] = {}
-        dropped: set = set()
+        self._fallback: dict[Any, set[int]] = {}
 
         def offer(candidate: Any, idx: int) -> None:
-            if candidate in self._exact or candidate in dropped:
-                return
-            if candidate in fallback and fallback[candidate] != idx:
-                dropped.add(candidate)
-                fallback.pop(candidate)
-                return
-            fallback[candidate] = idx
+            if candidate not in self._exact:
+                self._fallback.setdefault(candidate, set()).add(idx)
 
         for i, k in enumerate(self.keys):
             offer(self._norm(k), i)
@@ -556,7 +550,6 @@ class KeyResolver:
         for alias, i in pairs:
             offer(alias, i)
             offer(self._norm(alias), i)
-        self._fallback = fallback
 
     @staticmethod
     def _norm(k: Any) -> Any:
@@ -564,17 +557,16 @@ class KeyResolver:
             return tuple(str(x) for x in k)
         return str(k)
 
-    def resolve(self, k: Any) -> int | None:
-        if k in self._exact:
-            return self._exact[k]
-        if k in self._fallback:
-            return self._fallback[k]
+    def rows(self, k: Any) -> list[int]:
+        """The rows ``k`` names: none when unknown, several when ambiguous."""
         # A key typed in the other form (1 for a "1" level, or "1" for a 1
         # level) only meets its row through the normalized form.
-        nk = self._norm(k)
-        if nk in self._exact:
-            return self._exact[nk]
-        return self._fallback.get(nk)
+        for form in (k, self._norm(k)):
+            if form in self._exact:
+                return [self._exact[form]]
+            if form in self._fallback:
+                return sorted(self._fallback[form])
+        return []
 
 
 def linear_contrast(
@@ -615,14 +607,8 @@ def linear_contrast(
     resolver = KeyResolver(keys, aliases)
 
     def resolve_all(name: str, spec_keys: Sequence[Any]) -> dict[Any, int]:
-        index: dict[Any, int] = {}
-        unknown = []
-        for key in spec_keys:
-            idx = resolver.resolve(key)
-            if idx is None:
-                unknown.append(key)
-            else:
-                index[key] = idx
+        rows = {key: resolver.rows(key) for key in spec_keys}
+        unknown = [key for key, found in rows.items() if not found]
         if unknown:
             raise EstimationError.KeyError(
                 title="Unknown contrast key",
@@ -636,7 +622,22 @@ def linear_contrast(
                 got=unknown,
                 expected=resolver.keys,
             )
-        return index
+        shared = {
+            key: [resolver.keys[i] for i in found] for key, found in rows.items() if len(found) > 1
+        }
+        if shared:
+            matches = "; ".join(f"{key!r} names {levels!r}" for key, levels in shared.items())
+            raise EstimationError.ValueError(
+                title="Ambiguous contrast key",
+                detail=f"Contrast {name!r} uses a key that several estimates share: {matches}.",
+                code=Code.CONTRAST_KEY_AMBIGUOUS,
+                where="contrast",
+                param="contrasts",
+                got=list(shared),
+                expected=resolver.keys,
+                hint="Use the codes instead, as keys() lists them.",
+            )
+        return {key: found[0] for key, found in rows.items()}
 
     # NA propagation: any touched NA estimate (or NA variance) poisons only
     # the contrasts touching it, mirroring R's contrast() NA handling. NAs
