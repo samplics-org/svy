@@ -97,6 +97,36 @@ def test_cols_leaves_out_the_other_variables(sav):
     assert svy.io.read_spss(sav, cols=["x", "w"]).meta.user_missing == {"x": _spec([9])}
 
 
+@pytest.mark.parametrize("declared", [_spec([9]), _spec(rng=(8, 9))], ids=["code", "range"])
+@pytest.mark.parametrize(
+    "x, s, options, kept",
+    [
+        ([None, 1.0, 9.0], ["", "a", "zz"], {}, slice(None)),
+        ([None, None], ["", ""], {}, slice(None)),
+        ([], [], {}, slice(None)),
+        ([1.0, None, 9.0], ["a", "", "zz"], {"skip_rows": 1}, slice(1, None)),
+        ([1.0, None, 9.0], ["a", "", "zz"], {"n_rows": 0}, slice(0)),
+    ],
+    ids=["first null", "all null", "no rows", "skip_rows", "n_rows=0"],
+)
+def test_labeled_columns_that_start_with_a_null_or_have_no_rows(
+    tmp_path, x, s, options, kept, declared
+):
+    path = tmp_path / "a.sav"
+    sio.write_sav(
+        pl.DataFrame({"x": x, "s": s}, schema={"x": pl.Float64, "s": pl.String}),
+        path,
+        value_labels={"x": {1: "One", 9: "Refused"}, "s": {"a": "Ay", "zz": "Refused"}},
+        user_missing=[{"col": "x", **declared}, {"col": "s", "na_values": ["zz"]}],
+    )
+    sample = svy.io.read_spss(path, user_missing=True, **options)
+    assert sample.data["x"].to_list() == x[kept]
+    assert sample.data["s"].to_list() == s[kept]
+    assert sample.meta.user_missing == {"x": declared, "s": _spec(["zz"])}
+    assert sample.meta.value_labels["x"] == {"1": "One", "9": "Refused"}
+    assert sample.meta.value_labels["s"] == {"a": "Ay", "zz": "Refused"}
+
+
 def test_a_frame_read_with_svy_io_gets_it_from_import_labels(sav):
     data, meta = sio.read_spss(sav, user_na=True)
     sample = svy.Sample(data)
