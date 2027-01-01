@@ -8,6 +8,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Added
 
+- **`sample.meta.write()` and `sample.meta.read()` keep the labels in a CSV file.** The file has three columns, `variable`, `code` and `label`; a row with an empty `code` holds the variable label, and the others hold the value labels. It opens in Excel with its accents, and a codebook typed there can be read back, with `,` or `;` between the columns. Codes take the type of their column in the data, so `1.0` is read as `1` and `TRUE` as `True`, while `01` stays `01` in a text column. As with `import_labels()`, variables the data lacks are skipped and labels the file lacks are kept. Value labels in the file replace all those of the variable, and the scheme it used. An empty label, or the same code twice for a variable, raises an error that names both, and no label is changed. `write_parquet()` still keeps data, labels and design in one file.
 - **`create_sdr_wgts()` warns when a PSU holds more than one row.** SDR compares neighboring rows and does not use the PSUs, so on a clustered sample its standard errors are usually too small. The warning is `PSU_IGNORED_IN_REPLICATES`; the weights are unchanged.
 
 ### Changed
