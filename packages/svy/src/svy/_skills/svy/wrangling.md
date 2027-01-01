@@ -109,3 +109,13 @@ Labels live in `sample.meta`, which changes in place; wrangling changes the
 data and carries labels along (a renamed column keeps its labels). Value labels
 show in printed results; `to_polars()` keeps the codes.
 `svy.io.read_stata` and `svy.io.read_spss` bring the file's labels in.
+
+```python
+sample.meta.write("labels.csv")
+sample.meta.read("labels.csv")
+```
+
+The file has the columns `variable`, `code` and `label`; a row with an empty
+`code` holds the variable label. A codebook typed in Excel with these columns
+can be read too; a warning lists the variables the data lacks.
+`svy.io.write_parquet` keeps data, labels and design together.

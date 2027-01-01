@@ -80,6 +80,9 @@ class TestPrinted:
                 "  3  Three\nnan  Not a number\ninf  No limit",
                 id="text that float() reads",
             ),
+            pytest.param(
+                {None: "Missing", True: "Yes"}, "True  Yes\nNone  Missing", id="a None code"
+            ),
             pytest.param({1: "Yes"}, "1  Yes", id="one label"),
         ],
     )

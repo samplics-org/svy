@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import math
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Self, TypeVar
 
 import msgspec
@@ -525,7 +526,7 @@ def _code_number(code: Category) -> float | None:
     """The number a code stands for, also when stored as text; None for a text code."""
     try:
         number = float(code)
-    except (ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if math.isfinite(number) else None  # float() reads "nan" and "inf"
 
@@ -912,6 +913,18 @@ class MetadataStore:
         if self._frame is not None:
             for var in set(self._vars) - set(self._frame.columns):
                 self._remove(var)
+
+    def write(self, path: str | Path) -> None:
+        """Write the variable and value labels to a CSV file, which ``read`` restores."""
+        from svy.engine.io.labels import write_labels
+
+        write_labels(self, path)
+
+    def read(self, path: str | Path) -> None:
+        """Set the labels in a CSV file with columns variable, code and label; others are kept."""
+        from svy.engine.io.labels import read_labels
+
+        read_labels(self, path)
 
     def _rename_variables(self, renames: Mapping[str, str]) -> Self:
         """

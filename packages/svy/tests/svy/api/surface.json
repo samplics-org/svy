@@ -26994,6 +26994,17 @@
      ],
      "returns": "None"
     },
+    "read": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "path",
+       "kind": "positional_or_keyword",
+       "annotation": "str | Path"
+      }
+     ],
+     "returns": "None"
+    },
     "set": {
      "kind": "method",
      "params": [
@@ -27121,6 +27132,17 @@
     "variables": {
      "kind": "property",
      "returns": "list[str]"
+    },
+    "write": {
+     "kind": "method",
+     "params": [
+      {
+       "name": "path",
+       "kind": "positional_or_keyword",
+       "annotation": "str | Path"
+      }
+     ],
+     "returns": "None"
     }
    }
   },
