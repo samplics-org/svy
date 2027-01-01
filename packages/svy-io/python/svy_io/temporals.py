@@ -312,3 +312,17 @@ def coerce_spss_temporals(
 
     # Single batch update
     return df.with_columns(conversions) if conversions else df
+
+
+def holds_spss_seconds(
+    col: pl.Expr, dtype: pl.DataType, na_values: list, na_range: tuple | None
+) -> pl.Expr:
+    """Whether a date, datetime or duration is one of the codes, which are in SPSS seconds."""
+    if dtype == pl.Duration:
+        start = col.dt.total_seconds()
+    else:
+        start = (col.cast(pl.Datetime("us")) - pl.lit(_SPSS_EPOCH_DT)).dt.total_seconds()
+    # The reader drops the time of day from a date, so a code can fall anywhere within it.
+    end = start + (86_400 if dtype == pl.Date else 1)
+    limits = [(v, v) for v in na_values] + ([na_range] if na_range else [])
+    return pl.any_horizontal([(start <= high) & (end > low) for low, high in limits])

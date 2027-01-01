@@ -722,6 +722,7 @@ class MetadataStore:
         """Codes the file declares as missing, of every variable that has some. Read-only.
 
         A code still in an analysis variable counts as a value; one in a design column raises.
+        For dates read from SPSS, the codes are in seconds from 1582-10-14.
         """
         use = "sample.wrangling.mutate() to set the codes to null in the data"
         return _LabelView(

@@ -328,17 +328,18 @@ def read_sav(
     if normalize_names:
         df, meta = _normalize_names(df, meta)
 
-    if coerce_temporals:
-        from svy_io.temporals import coerce_spss_temporals
-
-        df = coerce_spss_temporals(df, meta, infer_formats=infer_temporal_formats)
-
     if zap_empty_str:
         from svy_io.zap import zap_empty
 
         df = zap_empty(df)
 
+    # Before the dates: the declared codes are in SPSS seconds.
     df, meta = _hydrate_user_missing(df, meta, user_na)
+
+    if coerce_temporals:
+        from svy_io.temporals import coerce_spss_temporals
+
+        df = coerce_spss_temporals(df, meta, infer_formats=infer_temporal_formats)
 
     return df, meta
 
@@ -380,17 +381,18 @@ def read_por(
     if normalize_names:
         df, meta = _normalize_names(df, meta)
 
-    if coerce_temporals:
-        from svy_io.temporals import coerce_spss_temporals
-
-        df = coerce_spss_temporals(df, meta, infer_formats=infer_temporal_formats)
-
     if zap_empty_str:
         from svy_io.zap import zap_empty
 
         df = zap_empty(df)
 
+    # Before the dates: the declared codes are in SPSS seconds.
     df, meta = _hydrate_user_missing(df, meta, user_na)
+
+    if coerce_temporals:
+        from svy_io.temporals import coerce_spss_temporals
+
+        df = coerce_spss_temporals(df, meta, infer_formats=infer_temporal_formats)
 
     return df, meta
 
