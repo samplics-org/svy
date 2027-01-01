@@ -264,6 +264,7 @@ def import_labels_from_svyio_meta(
                 existing._clone(
                     label=var_label if var_label else existing.label,
                     value_labels=dict(values) if values else existing.value_labels,
+                    scheme_ref=None if values else existing.scheme_ref,
                     mtype=mtype if mtype is not None else existing.mtype,
                     source=MetadataSource.IMPORTED,
                 ),

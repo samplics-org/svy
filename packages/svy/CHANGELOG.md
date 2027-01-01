@@ -18,6 +18,7 @@ Companion packages track their own changes: [`svy-io`](../svy-io/CHANGELOG.md) (
 
 ### Fixed
 
+- **`sample.meta.import_labels()` takes value labels for a variable that uses a catalog scheme.** It raised `LABEL_SOURCE_CONFLICT`, after the variables before it had already changed. The imported value labels now replace the scheme, as with `set_value_labels()`; a variable with no value labels in the import keeps its scheme.
 - **`print()` shows value labels that include one for `None`.** `print(sample.meta.value_labels["v"])` raised a `TypeError` after `set_value_labels({"v": {True: "Yes", None: "Missing"}})`. The label for `None` is now listed after the numeric codes.
 - **`str()` of a result returns its text in Jupyter notebooks.** It returned an empty string and displayed the result instead, so `print(result)` left a blank line under the table and `text = str(result)` kept nothing. The results of `svy-sae` had the same problem.
 - **`create_sdr_wgts()` raises when `psu=` names a column that is not in the data.** It recorded the name on the replicate weights instead. The error is `MISSING_COLUMNS`, as for the other replicate methods.

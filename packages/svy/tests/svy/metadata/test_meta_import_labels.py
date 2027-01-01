@@ -9,7 +9,7 @@ import svy
 
 from svy.enums import MeasurementType
 from svy.errors import LabelError
-from svy.metadata import MetadataStore
+from svy.metadata import LabellingCatalog, MetadataStore
 
 
 FRAME = pl.DataFrame(
@@ -210,3 +210,35 @@ def test_object_column_takes_labels_and_keeps_its_type():
     assert sample.meta.var_labels["o"] == "o label"
     assert sample.meta.get("o").mtype == o_type
     assert sample.meta.get("x").mtype == MeasurementType.NOMINAL
+
+
+@pytest.fixture
+def scheme_sample():
+    catalog = LabellingCatalog().add_scheme(concept="yes_no", mapping={1: "Yes", 2: "No"})
+    sample = svy.Sample(pl.DataFrame({"x": [1, 2], "q1": [1, 2]}), catalog=catalog)
+    sample.meta.set_scheme({"q1": "yes_no"})
+    return sample
+
+
+def test_imported_value_labels_replace_the_scheme(scheme_sample):
+    meta = {
+        "variables": {
+            "x": {"label": "X"},
+            "q1": {"label": "Question 1", "values": {1: "Agree", 2: "Disagree"}},
+        }
+    }
+
+    scheme_sample.meta.import_labels(meta)
+
+    assert dict(scheme_sample.meta.var_labels) == {"x": "X", "q1": "Question 1"}
+    assert scheme_sample.meta.value_labels["q1"] == {1: "Agree", 2: "Disagree"}
+    assert scheme_sample.meta.get("q1").scheme_ref is None
+
+
+@pytest.mark.parametrize("spec", [{}, {"values": {}}], ids=["no-values", "empty-values"])
+def test_scheme_is_kept_when_the_file_has_no_value_labels(scheme_sample, spec):
+    scheme_sample.meta.import_labels({"variables": {"q1": {"label": "Question 1", **spec}}})
+
+    assert scheme_sample.meta.var_labels["q1"] == "Question 1"
+    assert scheme_sample.meta.value_labels["q1"] == {1: "Yes", 2: "No"}
+    assert scheme_sample.meta.get("q1").scheme_ref.concept == "yes_no"
