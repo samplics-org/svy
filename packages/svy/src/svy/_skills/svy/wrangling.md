@@ -117,4 +117,5 @@ sample.meta.read("labels.csv")
 
 The file has the columns `variable`, `code` and `label`; a row with an empty
 `code` holds the variable label. A codebook typed in Excel with these columns
-can be read too. `svy.io.write_parquet` keeps data, labels and design together.
+can be read too; a warning lists the variables the data lacks.
+`svy.io.write_parquet` keeps data, labels and design together.

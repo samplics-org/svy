@@ -1,5 +1,7 @@
 """sample.meta.write and sample.meta.read keep the labels in a CSV file."""
 
+import warnings
+
 import polars as pl
 import pytest
 
@@ -247,11 +249,37 @@ class TestHandEdited:
 
 
 class TestExistingLabels:
-    def test_variables_the_data_lacks_are_skipped(self, s, path):
-        meta = _read(s, path, "nope,,Nothing", "nope,1,One", "kids,,Children")
-        assert "nope" not in meta
+    @pytest.mark.parametrize(
+        "names, says",
+        [
+            (["hapy"], "Skipped 1 variable the data lacks: hapy."),
+            (["b", "hapy", "a"], "Skipped 3 variables the data lacks: b, hapy, a."),
+            (list("fedcb"), "Skipped 5 variables the data lacks: f, e, d, c, b."),
+            (
+                list("gfedcba"),
+                "Skipped 7 variables the data lacks: g, f, e, d, c, ... (+2 more).",
+            ),
+        ],
+        ids=["one", "several", "five", "many"],
+    )
+    def test_variables_the_data_lacks_are_skipped_with_one_warning(self, s, path, names, says):
+        rows = [row for name in names for row in (f"{name},,Nothing", f"{name},1,One")]
+
+        with pytest.warns(IoWarning) as rec:
+            meta = _read(s, path, *rows, "kids,,Children", "kids,1,One")
+
+        (w,) = [r.message for r in rec]
+        assert w.code == Code.IO_METADATA_NOT_READ and w.where == "meta.read"
+        assert w.detail == says
+        assert meta.variables == ["happy", "very_happy", "region", "kids"]
         assert meta.var_labels == {"kids": "Children"}
-        assert meta.value_labels == {}
+        assert meta.value_labels == {"kids": {1: "One"}}
+
+    def test_no_warning_when_the_data_has_every_variable(self, s, path):
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            _read(s, path, "kids,,Children", "happy,1,very")
+        assert rec == []
 
     def test_labels_the_file_lacks_are_kept(self, s, path):
         s.meta.set_var_labels({"happy": "Happiness", "kids": "Children"})

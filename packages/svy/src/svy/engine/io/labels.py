@@ -177,6 +177,18 @@ def _typed_code(text: str, dtype: pl.DataType | None) -> Category:
     return int(number) if number.is_integer() else number
 
 
+def _skipped_warning(names: list[str], *, where: str) -> IoWarning:
+    n = len(names)
+    shown = ", ".join(names[:5]) + (f", ... (+{n - 5} more)" if n > 5 else "")
+    return IoWarning(
+        code=Code.IO_METADATA_NOT_READ,
+        title="Labels of some variables not read",
+        detail=f"Skipped {n} variable{'s' if n > 1 else ''} the data lacks: {shown}.",
+        where=where,
+        hint="Check the spelling of the names; the labels of the other variables are set.",
+    )
+
+
 def read_labels(store: MetadataStore, path: str | Path) -> None:
     where = "meta.read"
     rows = _label_rows(_csv_path(path, where=where), where=where)
@@ -205,11 +217,14 @@ def read_labels(store: MetadataStore, path: str | Path) -> None:
                 hint="Keep one of the two rows.",
             )
         labels[key] = label
-    if store._frame is not None:
-        found = {var: labels for var, labels in found.items() if var in schema}
+    skipped = [] if store._frame is None else [var for var in found if var not in schema]
+    for var in skipped:
+        del found[var]
     store.set_var_labels({var: labels[None] for var, labels in found.items() if None in labels})
     codes = {
         var: {code: label for code, label in labels.items() if code is not None}
         for var, labels in found.items()
     }
     store.set_value_labels({var: labels for var, labels in codes.items() if labels})
+    if skipped:
+        emit_finding(_skipped_warning(skipped, where=where))
