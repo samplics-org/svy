@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Mapping, Sequence, cast
 
 import polars as pl
+import polars.selectors as cs
 
 from svy.core.constants import SVY_OWN_PREFIX, key_col
 from svy.core.imputed import refuse_imputed
@@ -237,7 +238,7 @@ def level_lookup(data: pl.DataFrame | pl.LazyFrame, cols: Sequence[str]) -> dict
     forms = [col.cast(pl.Utf8).fill_null(NULL_LEVEL)]
     if dtype.is_numeric() or dtype == pl.Boolean:
         forms.append(col.cast(pl.Float64).cast(pl.Utf8))
-    if dtype.is_float():
+    if dtype.is_float() or dtype.is_decimal():
         forms.append(
             pl.when(col == col.floor()).then(col.cast(pl.Int64, strict=False)).cast(pl.Utf8)
         )
@@ -402,6 +403,12 @@ def _require_numeric(df: pl.DataFrame, col: str, *, param: str) -> None:
     )
 
 
+def decimals_to_float(df: pl.DataFrame) -> pl.DataFrame:
+    """``df`` with its Decimal columns as Float64."""
+    # The extension cannot import a frame that holds a Decimal, even in a column it does not read.
+    return df.with_columns(cs.decimal().cast(pl.Float64))
+
+
 def prepare_data(
     sample: Sample,
     *,
@@ -419,6 +426,7 @@ def prepare_data(
     domain_mask_for_replication: bool = False,
     factor_y: bool = False,
     apply_where: bool = True,
+    keep_decimals: bool = False,
     caller: str = "core.data_prep",
 ) -> PreparedData:
     """
@@ -456,6 +464,9 @@ def prepare_data(
         False when the caller builds its own domain from ``where`` (GLM):
         ``where`` then only scopes the null check, and its predicate comes
         back as ``where_col``, evaluated on the uncast columns.
+    keep_decimals : bool
+        True when the caller reads levels from the frame and builds its own
+        for the kernel (GLM).
     caller : str
         The method an error on an imputed variable names.
 
@@ -1013,6 +1024,8 @@ def prepare_data(
         casts.append(pl.col(by_col).cast(pl.String))
     if casts:
         df = df.with_columns(casts)
+    if not keep_decimals:
+        df = decimals_to_float(df)
 
     # ── Singleton method ─────────────────────────────────────────────────
     singleton_method = taylor_singleton_method(sample)

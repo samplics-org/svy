@@ -20,6 +20,7 @@ from svy.categorical.ttest import TTest
 from svy.core.constants import key_col
 from svy.core.data_prep import (
     calib_kwargs,
+    decimals_to_float,
     extract_where_cols,
     prepare_data,
     record_columns,
@@ -279,6 +280,7 @@ def _tabulate_design(view: Sample, given: dict[str, Any]):
     cast_cols = [c for c in (strata_col, psu_col, ssu_col) if c and c in df.columns]
     if cast_cols:
         df = df.with_columns([pl.col(c).cast(pl.String) for c in cast_cols])
+    df = decimals_to_float(df)
     fpc_col = fpc_ssu_col = None
     if design.pop_size is not None:
         from svy.estimation._fpc import compute_fpc_columns

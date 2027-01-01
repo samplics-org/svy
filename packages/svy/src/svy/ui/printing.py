@@ -7,6 +7,7 @@ import os
 import re
 import sys
 
+from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
 from svy.core.constants import SVY_DEFAULT_PRINT_WIDTH, SVY_TEXT_PRINT_WIDTH
@@ -122,7 +123,7 @@ def natural_sort_key(value: Any) -> tuple:
     Used by sort_display_rows() and anywhere else a result class needs to sort
     levels for display.
     """
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float, Decimal)):
         return (value,)
     s = str(value) if value is not None else ""
     parts: list = []
