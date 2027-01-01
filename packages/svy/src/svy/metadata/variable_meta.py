@@ -525,7 +525,7 @@ def _code_number(code: Category) -> float | None:
     """The number a code stands for, also when stored as text; None for a text code."""
     try:
         number = float(code)
-    except (ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if math.isfinite(number) else None  # float() reads "nan" and "inf"
 
