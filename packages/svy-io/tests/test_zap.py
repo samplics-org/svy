@@ -9,6 +9,7 @@ import polars as pl
 import polars.testing as plt
 import pytest
 
+from svy_io import read_sav, write_sav
 from svy_io.tagged_na import tagged_na
 
 # Assuming you exposed zap helpers from svy_io.zap (or svy_io)
@@ -169,6 +170,64 @@ def test_zap_missing_converts_special_missings():
     assert df2["x"].to_list() == [1, 2, None]
     # Also expect the value label for 99 removed
     # (exact behavior may vary; adjust once implemented)
+
+
+def _meta_with_codes(codes, mapping):
+    return {
+        "vars": [{"name": "x", "label": None, "label_set": "labels0", "fmt": None}],
+        "value_labels": [{"set_name": "labels0", "mapping": mapping}],
+        "user_missing": [{"col": "x", "na_values": codes, "na_range": None}],
+    }
+
+
+@pytest.mark.parametrize("code", [9, -9, 0, 10_000_000_000, 9.5, 0.1, 0.00001])
+def test_zap_missing_with_meta_drops_the_label_of_a_code_read_from_sav(tmp_path, code):
+    path = tmp_path / "codes.sav"
+    write_sav(
+        pl.DataFrame({"x": [1.0, float(code)]}),
+        path,
+        value_labels={"x": {1: "a", code: "Refused"}},
+        user_missing=[{"col": "x", "na_values": [code]}],
+    )
+    df, meta = read_sav(path, user_na=True)
+    labels_read = copy.deepcopy(meta["value_labels"])
+    assert sorted(labels_read[0]["mapping"].values()) == ["Refused", "a"]
+
+    out, meta_out = zap_missing_with_meta(df, meta)
+
+    assert out["x"].to_list() == [1.0, None]
+    assert meta_out["value_labels"][0]["mapping"] == {"1": "a"}
+    assert meta["value_labels"] == labels_read
+
+
+@pytest.mark.parametrize("dtype", [pl.Int64, pl.Float64])
+def test_zap_missing_with_meta_drops_only_the_codes_on_number_columns(dtype):
+    df = pl.DataFrame({"x": pl.Series([1, 8, 9, 90], dtype=dtype)})
+    mapping = {"": "Blank", "-9": "b", "1": "a", "8": "Refused", "9": "DK", "9.5": "c", "90": "d"}
+
+    out, meta_out = zap_missing_with_meta(df, _meta_with_codes([None, 8.0, 9.0], mapping))
+
+    assert out["x"].to_list() == [1, None, None, 90]
+    kept = {"": "Blank", "-9": "b", "1": "a", "9.5": "c", "90": "d"}
+    assert meta_out["value_labels"][0]["mapping"] == kept
+
+
+@pytest.mark.parametrize("dtype", [pl.String, pl.Enum(["1", "01", "1.0"])])
+@pytest.mark.parametrize(
+    ("code", "values", "kept"),
+    [
+        ("1", [None, "01", "1.0"], {"01": "b", "1.0": "c"}),
+        ("01", ["1", None, "1.0"], {"1": "a", "1.0": "c"}),
+    ],
+)
+def test_zap_missing_with_meta_matches_text_codes_exactly(dtype, code, values, kept):
+    df = pl.DataFrame({"x": pl.Series(["1", "01", "1.0"], dtype=dtype)})
+    meta = _meta_with_codes([code], {"1": "a", "01": "b", "1.0": "c"})
+
+    out, meta_out = zap_missing_with_meta(df, meta)
+
+    assert out["x"].to_list() == values
+    assert meta_out["value_labels"][0]["mapping"] == kept
 
 
 # ---------- zap_widths ----------

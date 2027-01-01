@@ -367,13 +367,22 @@ def zap_missing_with_meta(df: pl.DataFrame, meta: dict) -> tuple[pl.DataFrame, d
         if not set_name or set_name not in vl_by_name:
             return
         mapping = vl_by_name[set_name]["mapping"]
-        # keys are strings in meta; compare as strings for Utf8, numeric stringification otherwise
+
+        # parse numeric keys safely
+        def _num(x):
+            try:
+                return float(x)
+            except Exception:
+                return None
+
         if na_values:
-            if dtype == pl.Utf8:
-                for v in list(na_values):
-                    mapping.pop(str(v), None)
+            if dtype.is_numeric() or dtype.is_temporal():
+                # The readers give 9.0 for a code whose label key is "9".
+                codes = {_num(v) for v in na_values} - {None}
+                for k in [k for k in mapping if _num(k) in codes]:
+                    mapping.pop(k)
             else:
-                for v in list(na_values):
+                for v in na_values:
                     mapping.pop(str(v), None)
         if na_range:
             lo, hi = na_range
@@ -384,13 +393,6 @@ def zap_missing_with_meta(df: pl.DataFrame, meta: dict) -> tuple[pl.DataFrame, d
                     if lo <= k <= hi:
                         to_remove.append(k)
             else:
-                # parse numeric keys safely
-                def _num(x):
-                    try:
-                        return float(x)
-                    except Exception:
-                        return None
-
                 lo_n = _num(lo)
                 hi_n = _num(hi)
                 if lo_n is not None and hi_n is not None:
