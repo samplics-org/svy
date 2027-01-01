@@ -209,6 +209,7 @@ def _prepared_rows(
         null_zero_cols=x_cols,
         where=where,
         apply_where=False,
+        keep_decimals=True,
         drop_nulls=drop_nulls,
         cast_y_float=y_numeric,
         factor_y=not y_numeric,

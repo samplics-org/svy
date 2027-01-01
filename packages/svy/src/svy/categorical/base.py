@@ -32,6 +32,7 @@ from svy.core.data_prep import (
     PreparedData,
     calib_kwargs,
     check_columns,
+    decimals_to_float,
     extract_where_cols,
     level_lookup,
     prepare_data,
@@ -594,6 +595,7 @@ class Categorical:
             if _c and _c in concat_data.columns:
                 _cast_cols.append(_c)
         concat_data = concat_data.with_columns([pl.col(c).cast(pl.String) for c in _cast_cols])
+        concat_data = decimals_to_float(concat_data)
 
         # Determine whether to compute totals (weights not normalized)
         in_sum = float(wgt_arr.sum() if in_dom is None else wgt_arr[in_dom].sum())
@@ -906,6 +908,7 @@ class Categorical:
             if _c and _c in concat_data.columns and _c not in _cast_cols:
                 _cast_cols.append(_c)
         concat_data = concat_data.with_columns([pl.col(c).cast(pl.String) for c in _cast_cols])
+        concat_data = decimals_to_float(concat_data)
 
         in_sum = float(wgt_arr.sum() if in_dom is None else wgt_arr[in_dom].sum())
         compute_totals = abs(in_sum - 1.0) > 1e-6
