@@ -21,7 +21,7 @@ import logging
 import math
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Collection, Iterable, Mapping, Self, TypeVar
 
 import msgspec
 import polars as pl
@@ -412,7 +412,9 @@ class ResolvedLabels(msgspec.Struct, frozen=True):
         """Check if value labels are present."""
         return bool(self.value_labels)
 
-    def display(self, value: Category | None, null_text: str = "") -> str:
+    def display(
+        self, value: Category | None, null_text: str = "", *, levels: Collection[Category] = ()
+    ) -> str:
         """
         Get display text for a single value.
 
@@ -422,6 +424,9 @@ class ResolvedLabels(msgspec.Struct, frozen=True):
             The value to display.
         null_text : str
             Text to show for None/null values.
+        levels : Collection[Category]
+            The levels shown together. With both "01" and "1" among them, the
+            label of "1" is not shown for "01".
 
         Returns
         -------
@@ -451,7 +456,10 @@ class ResolvedLabels(msgspec.Struct, frozen=True):
         text = str(value)
         if text in labels:
             return labels[text]
-        for key in _numeric_variants(value):
+        variants = _numeric_variants(value)
+        if isinstance(value, str) and any(key in levels for key in variants):
+            return text
+        for key in variants:
             if key in labels:
                 return labels[key]
         return text

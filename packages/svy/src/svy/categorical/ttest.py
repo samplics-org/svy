@@ -149,8 +149,8 @@ class GroupLevels(msgspec.Struct, frozen=True):
         """A copy carrying `labels`' text for each level; unchanged when None."""
         if labels is None:
             return self
-        a, b = self.levels
-        return msgspec.structs.replace(self, labels=(labels.display(a), labels.display(b)))
+        a, b = (labels.display(level, levels=self.levels) for level in self.levels)
+        return msgspec.structs.replace(self, labels=(a, b))
 
     def label_of(self, level: Category | None) -> str | None:
         if self.labels is None:

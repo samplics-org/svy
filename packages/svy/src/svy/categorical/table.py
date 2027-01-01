@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import logging
 
+from collections import Counter
+from decimal import Decimal
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -12,6 +14,7 @@ from typing import (
     Mapping,
     Self,
     Sequence,
+    cast,
 )
 
 import msgspec
@@ -86,6 +89,35 @@ def _level_text(value: object) -> str:
     return str(value)
 
 
+def _as_number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _levels_by_text(
+    levels: Iterable[Category] | None, texts: Iterable[str]
+) -> dict[str, Category]:
+    """`levels` in order, each under the text its cells carry."""
+    texts = set(texts)
+    spelled = {_level_text(v): v for v in levels or ()}
+    if not any(isinstance(v, (float, Decimal)) and t not in texts for t, v in spelled.items()):
+        return spelled
+    # Polars writes some numbers otherwise than Python: 1e-05 as 0.00001, and the
+    # Float32 held as 0.10000000149011612 as 0.1.
+    exact = {x: t for t in texts if (x := _as_number(t)) is not None}
+    single = pl.Series(list(exact), dtype=pl.Float64).cast(pl.Float32).to_list()
+    numbers = dict(zip(single, exact.values())) | exact
+    out: dict[str, Category] = {}
+    for text, level in spelled.items():
+        if isinstance(level, (float, Decimal)) and text not in texts:
+            cell = numbers.get(float(level), text)
+            text = text if cell in spelled or cell in out else cell
+        out[text] = level
+    return out
+
+
 class CellEst(msgspec.Struct):
     __getattr__ = guided_getattr("CellEst", "CellEst")
 
@@ -107,16 +139,6 @@ class CellEst(msgspec.Struct):
 
 
 # =============================================================================
-# Helpers
-# =============================================================================
-
-
-def _norm_label(x: object) -> str:
-    # normalize labels to stripped strings for consistent matching/printing
-    return str(x).strip()
-
-
-# =============================================================================
 # Table (immutable)
 # =============================================================================
 
@@ -135,6 +157,8 @@ _TBL_SLOTS: tuple[str, ...] = (
     "share_of",
     "units",
     "variance",
+    "_row_by_text",
+    "_col_by_text",
     "_frozen",
     # presentation-only fields (mutable through properties)
     "_decimals",
@@ -159,6 +183,8 @@ class Table:
     share_of: Literal["total", "row", "col"]  # what each cell is a share of
     units: Literal["proportion", "percent", "count"]
     variance: str  # "Taylor", or the replicate method; "+ MI" or "+ imputation" if imputed
+    _row_by_text: dict[str, Category]  # row_levels, each under the text of its cells
+    _col_by_text: dict[str, Category]
     _frozen: bool
     _decimals: int | dict[str, int] | None
     _print_width: int | None
@@ -203,6 +229,13 @@ class Table:
         object.__setattr__(
             self, "col_levels", list(col_levels) if col_levels is not None else None
         )
+        cells = self.estimates or ()
+        object.__setattr__(
+            self, "_row_by_text", _levels_by_text(self.row_levels, [c.row for c in cells])
+        )
+        object.__setattr__(
+            self, "_col_by_text", _levels_by_text(self.col_levels, [c.col for c in cells])
+        )
         # What the call found that bears on the table (e.g. DOMAIN_SINGLETON_PSU).
         object.__setattr__(self, "findings", tuple(findings))
         object.__setattr__(self, "share_of", share_of)
@@ -233,35 +266,26 @@ class Table:
         resolved = self._metadata._resolve(var)
         return resolved.var_label if resolved.has_var_label else var
 
-    def _source_value(self, var: str, text: str) -> Category:
-        """The level a cell's text stands for, as the column holds it."""
-        levels = self.row_levels if var == self.row else self.col_levels
-        return {_level_text(v): v for v in levels or ()}.get(text, text)
+    def _by_text(self, var: str) -> dict[str, Category]:
+        return self._row_by_text if var == self.row else self._col_by_text
 
     def _get_value_label(self, var: str, value: Category) -> str:
         """Get value label or fall back to string representation."""
-        if isinstance(value, str):
-            value = self._source_value(var, value)
-        if not self._resolve_use_labels():
-            return _level_text(value)
-        label = self._value_label(var, value)
-        return _level_text(value) if label is None else label
+        text = value if isinstance(value, str) else _level_text(value)
+        label = self._text_label(var, text) if self._resolve_use_labels() else None
+        return text if label is None else label
+
+    def _text_label(self, var: str, text: str) -> str | None:
+        """The label of the level whose cells carry `text`, or None."""
+        label = self._value_label(var, self._by_text(var).get(text, text))
+        # A Float32 level 0.1 is held as 0.10000000149011612, its label under 0.1.
+        return self._value_label(var, text) if label is None else label
 
     def _value_label(self, var: str, value: Category) -> str | None:
         """`value`'s label in the metadata, or None."""
         if self._metadata is None:
             return None
-        resolved = self._metadata._resolve(var)
-        # Try the value as-is first
-        label = resolved.display(value)
-        # If we got back the string representation, try converting to int
-        # (handles case where CellEst stores "1" but labels are keyed by 1)
-        if label == str(value) and isinstance(value, str):
-            try:
-                int_value = int(value)
-                label = resolved.display(int_value)
-            except (ValueError, TypeError):
-                pass
+        label = self._metadata._resolve(var).display(value, levels=self._by_text(var))
         return None if label == str(value) else label
 
     def _labels(self) -> dict[str, VarLabels]:
@@ -272,12 +296,12 @@ class Table:
         if self._metadata is None:
             return {}
         out: dict[str, VarLabels] = {}
-        for var, levels in ((self.row, self.row_levels), (self.col, self.col_levels)):
+        for var, levels in ((self.row, self._row_by_text), (self.col, self._col_by_text)):
             if var is None:
                 continue
             resolved = self._metadata._resolve(var)
             values = {
-                v: lab for v in levels or () if (lab := self._value_label(var, v)) is not None
+                v: lab for t, v in levels.items() if (lab := self._text_label(var, t)) is not None
             }
             if resolved.has_var_label or values:
                 out[var] = VarLabels(resolved.var_label if resolved.has_var_label else "", values)
@@ -580,6 +604,26 @@ class Table:
     # Show and Crosstab view
     # ------------------------------------------------------------------ #
 
+    def _level_names(self, var: str, texts: Iterable[str], *, labels: bool) -> dict[str, str]:
+        """Each level's label, with its code when another level shares it; else its code."""
+        label = {t: self._text_label(var, t) if labels else None for t in texts}
+        name = {t: t if lab is None else lab for t, lab in label.items()}
+        uses = Counter(name.values())
+        return {t: f"{n} ({t})" if uses[n] > 1 and n != t else n for t, n in name.items()}
+
+    def _positions(
+        self, df: pl.DataFrame, axis: Literal["row", "col"], *, labels: bool, sort: bool
+    ) -> tuple[pl.DataFrame, list[str]]:
+        """`df` with the position of each level in place of its text, and the levels' names."""
+        var = self.row if axis == "row" else cast(str, self.col)
+        texts = list(self._by_text(var) or df[axis].unique(maintain_order=True))
+        names = self._level_names(var, texts, labels=labels)
+        if sort:
+            texts.sort(key=lambda t: level_sort_key(names[t]))
+        at = {t: i for i, t in enumerate(texts)}
+        position = pl.col(axis).replace_strict(at, default=None, return_dtype=pl.Int64)
+        return df.with_columns(position).drop_nulls(axis), [names[t] for t in texts]
+
     def crosstab(
         self,
         stats: str | tuple[str, ...] = "est",
@@ -602,38 +646,9 @@ class Table:
 
         resolve_labels = use_labels if use_labels is not None else self._resolve_use_labels()
 
-        if resolve_labels and self._metadata is not None:
-            row_resolved = self._metadata._resolve(self.row)
-            if row_resolved.has_value_labels:
-                _row_label_map = {t: self._get_row_display(t) for t in df["row"].unique()}
-                df = df.with_columns(
-                    pl.col("row").replace_strict(_row_label_map, default=pl.col("row"))
-                )
-
-            if self.col is not None:
-                col_resolved = self._metadata._resolve(self.col)
-                if col_resolved.has_value_labels:
-                    _col_label_map = {t: self._get_col_display(t) for t in df["col"].unique()}
-                    df = df.with_columns(
-                        pl.col("col").replace_strict(_col_label_map, default=pl.col("col"))
-                    )
-
-        row_levels = list(
-            dict.fromkeys(
-                self.row_levels or df.get_column("row").unique(maintain_order=True).to_list()
-            )
+        df, rows = self._positions(
+            df, "row", labels=resolve_labels, sort=sort_rows and self.row_levels is None
         )
-        if resolve_labels and self._metadata is not None:
-            row_resolved = self._metadata._resolve(self.row)
-            if row_resolved.has_value_labels:
-                row_levels = [self._get_row_display(_level_text(v)) for v in row_levels]
-            else:
-                row_levels = [_level_text(v) for v in row_levels]
-        else:
-            row_levels = [_level_text(v) for v in row_levels]
-
-        if sort_rows and (self.row_levels is None):
-            row_levels = sorted([_norm_label(x) for x in row_levels], key=level_sort_key)
 
         # ONE-WAY
         if self.col is None:
@@ -643,8 +658,7 @@ class Table:
                 base = (
                     df.select(["row", stat]).group_by("row").agg(pl.col(stat).last().alias(stat))
                 )
-                out = base.rename({"row": self.row})
-                out = _reindex_rows_only(out, row_levels=row_levels, row_name=self.row)
+                out = _reindex_rows_only(base, rows=rows, row_name=self.row)
                 if fill_missing is not None:
                     out = out.fill_null(fill_missing)
                 return out
@@ -670,40 +684,23 @@ class Table:
                 _compose_cell(dfm, stats=stats, mode=cellfmt or "auto").alias("value")
             )
 
-            out = dfm.select(["row", "value"]).rename({"row": self.row})
-            out = _reindex_rows_only(out, row_levels=row_levels, row_name=self.row)
+            out = dfm.select(["row", "value"])
+            out = _reindex_rows_only(out, rows=rows, row_name=self.row)
             if fill_missing is not None:
                 out = out.with_columns(pl.col("value").fill_null(fill_missing))
             return out
 
         # TWO-WAY
-        col_levels_raw = list(
-            dict.fromkeys(
-                self.col_levels or df.get_column("col").unique(maintain_order=True).to_list()
-            )
+        df, cols = self._positions(
+            df, "col", labels=resolve_labels, sort=sort_cols and self.col_levels is None
         )
-        if resolve_labels and self._metadata is not None:
-            col_resolved = self._metadata._resolve(self.col)
-            if col_resolved.has_value_labels:
-                col_levels = [self._get_col_display(_level_text(v)) for v in col_levels_raw]
-            else:
-                col_levels = [_level_text(v) for v in col_levels_raw]
-        else:
-            col_levels = [_level_text(v) for v in col_levels_raw]
-
-        if sort_cols and (self.col_levels is None):
-            col_levels = sorted([_norm_label(x) for x in col_levels], key=level_sort_key)
 
         if len(stats) == 1:
             stat = stats[0]
             df = _ensure_numeric(df, stat)
             base = df.select(["row", "col", stat]).rename({stat: "value"})
-            wide = base.pivot(
-                values="value", index="row", on="col", aggregate_function=None
-            ).rename({"row": self.row})
-            wide = _reindex_polars(
-                wide, row_levels=row_levels, col_levels=col_levels, row_name=self.row
-            )
+            wide = base.pivot(values="value", index="row", on="col", aggregate_function=None)
+            wide = _reindex_polars(wide, rows=rows, cols=cols, row_name=self.row)
             if fill_missing is not None:
                 non_row_cols = [c for c in wide.columns if c != self.row]
                 if non_row_cols:
@@ -736,14 +733,10 @@ class Table:
             _compose_cell(dfm, stats=stats, mode=cellfmt or "auto").alias("__cell__")
         )
 
-        wide = (
-            dfm.select(["row", "col", "__cell__"])
-            .pivot(values="__cell__", index="row", on="col", aggregate_function=None)
-            .rename({"row": self.row})
+        wide = dfm.select(["row", "col", "__cell__"]).pivot(
+            values="__cell__", index="row", on="col", aggregate_function=None
         )
-        wide = _reindex_polars(
-            wide, row_levels=row_levels, col_levels=col_levels, row_name=self.row
-        )
+        wide = _reindex_polars(wide, rows=rows, cols=cols, row_name=self.row)
         if fill_missing is not None:
             wide = wide.fill_null(fill_missing)
         return wide
@@ -781,10 +774,10 @@ def _rows_for_display(
 
     # Resolve explicit level orderings (display strings, for post-label sort)
     row_levels = (
-        [tbl._get_row_display(v) for v in tbl.row_levels] if tbl.row_levels is not None else None
+        [tbl._get_row_display(t) for t in tbl._row_by_text] if tbl.row_levels is not None else None
     )
     col_levels = (
-        [tbl._get_col_display(v) for v in tbl.col_levels] if tbl.col_levels is not None else None
+        [tbl._get_col_display(t) for t in tbl._col_by_text] if tbl.col_levels is not None else None
     )
 
     d = dec_map or {k: default_dec for k in _DECIMAL_KEYS}
@@ -833,33 +826,21 @@ def _rows_for_display(
 # =============================================================================
 
 
-def _reindex_rows_only(df, *, row_levels, row_name: str):
-    skel = pl.DataFrame({row_name: row_levels})
-    return skel.join(df, on=row_name, how="left", maintain_order="left")
+def _reindex_rows_only(df, *, rows: list[str], row_name: str):
+    """`df` with a line for each of `rows`, whose positions are in its "row" column."""
+    skel = pl.DataFrame({"row": range(len(rows))}, schema={"row": pl.Int64})
+    out = skel.join(df, on="row", how="left", maintain_order="left")
+    return out.with_columns(pl.Series("row", rows, pl.String)).rename({"row": row_name})
 
 
-def _reindex_polars(wide, *, row_levels, col_levels, row_name: str):
-    wide = pl.DataFrame({row_name: row_levels}).join(
-        wide, on=row_name, how="left", maintain_order="left"
-    )
-
-    current_cols = [c for c in wide.columns if c != row_name]
-    desired_cols = [c for c in col_levels if c in current_cols]
-    missing_cols = [c for c in col_levels if c not in current_cols]
-
-    dtype_ref = None
-    for c in desired_cols or current_cols:
-        dt = wide.schema.get(c)
-        if dt is not None and dt != pl.Null and dt != pl.Utf8:
-            dtype_ref = dt
-            break
-    if dtype_ref is None:
-        dtype_ref = pl.Float64
-
-    for c in missing_cols:
-        wide = wide.with_columns(pl.lit(None).cast(dtype_ref).alias(c))
-
-    return wide.select([row_name] + desired_cols + missing_cols)
+def _reindex_polars(wide, *, rows: list[str], cols: list[str], row_name: str):
+    """As `_reindex_rows_only`, with a column for each of `cols`, named by position in `wide`."""
+    present = [str(i) for i in range(len(cols)) if str(i) in wide.columns]
+    missing = [str(i) for i in range(len(cols)) if str(i) not in wide.columns]
+    dtype = next((wide.schema[c] for c in present if wide.schema[c].is_numeric()), pl.Float64)
+    wide = wide.with_columns(pl.lit(None, dtype).alias(c) for c in missing)
+    wide = _reindex_rows_only(wide.select("row", *present, *missing), rows=rows, row_name="row")
+    return wide.rename({"row": row_name} | {str(i): name for i, name in enumerate(cols)})
 
 
 def _compose_cell(dfm, *, stats: tuple[str, ...], mode: str):
@@ -923,8 +904,9 @@ def table_frame(
         for col, values in (("row", r.row_levels), ("col", r.col_levels)):
             if values and col in df.columns:
                 # Cells spell their levels as text; the table's levels hold the values.
-                source = {_level_text(v): v for v in values}
-                df = df.with_columns(pl.Series(col, [source.get(t, t) for t in df[col].to_list()]))
+                texts = df[col].to_list()
+                source = _levels_by_text(values, texts)
+                df = df.with_columns(pl.Series(col, [source.get(t, t) for t in texts]))
         numbers = [c for c in df.columns if c not in ("row", "col")]
         variables = [v for v in (r.row, r.col) if v]
         reject_column_clash(variables, numbers, where="Table.to_polars")

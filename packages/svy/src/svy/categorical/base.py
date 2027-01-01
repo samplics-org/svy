@@ -2152,7 +2152,7 @@ def _rank_row(
 
 
 def _level_labels(labels: ResolvedLabels | None, levels: Sequence[Any]) -> tuple[str, ...] | None:
-    return None if labels is None else tuple(labels.display(v) for v in levels)
+    return None if labels is None else tuple(labels.display(v, levels=levels) for v in levels)
 
 
 _SCORE_VALUES = {

@@ -3,7 +3,17 @@ from __future__ import annotations
 
 import logging
 
-from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, NamedTuple, Self, Sequence
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Collection,
+    Iterable,
+    Literal,
+    Mapping,
+    NamedTuple,
+    Self,
+    Sequence,
+)
 
 import msgspec
 import numpy as np
@@ -609,21 +619,32 @@ class Estimate:
         resolved = self._metadata._resolve(var)
         return resolved.var_label if resolved.has_var_label else var
 
-    def _get_value_label(self, var: str, value: Category, use_labels: bool | None = None) -> str:
+    def _levels(self) -> dict[str, dict[Category, None]]:
+        """The levels of each variable among the rows."""
+        if not self.estimates:
+            return {}
+        names = label_vars(self.estimates, param=self.param, as_factor=self.as_factor)
+        n_by = len(self.estimates[0].by or ())
+        out: dict[str, dict[Category, None]] = {var: {} for var in names}
+        for p in self.estimates:
+            for var, raw in _row_levels(p, names, n_by):
+                if raw is not None:
+                    out[var][raw] = None
+        return out
+
+    def _get_value_label(
+        self,
+        var: str,
+        value: Category,
+        use_labels: bool | None = None,
+        *,
+        levels: Collection[Category] = (),
+    ) -> str:
         """Get value label or fall back to string representation."""
         resolve = use_labels if use_labels is not None else self._resolve_use_labels()
         if not resolve or self._metadata is None:
             return _display_level(value)
-        resolved = self._metadata._resolve(var)
-        # Try the value as-is first
-        label = resolved.display(value)
-        # If we got back the string representation, try converting to int
-        if label == str(value) and isinstance(value, str):
-            try:
-                int_value = int(value)
-                label = resolved.display(int_value)
-            except (ValueError, TypeError):
-                pass
+        label = self._metadata._resolve(var).display(value, levels=levels)
         return _display_level(value) if label == str(value) else label
 
     # =========================================================================
@@ -779,17 +800,15 @@ class Estimate:
         """
         if self._metadata is None or not self.estimates:
             return {}
-        names = label_vars(self.estimates, param=self.param, as_factor=self.as_factor)
-        n_by = len(self.estimates[0].by or ())
         out: dict[str, VarLabels] = {}
-        for col in names:
+        for col, levels in self._levels().items():
             resolved = self._metadata._resolve(col)
             values: dict[Any, str] = {}
             if resolved.has_value_labels:
-                for p in self.estimates:
-                    raw = dict(_row_levels(p, names, n_by))[col]
-                    if raw is not None and raw not in values:
-                        values[raw] = self._get_value_label(col, raw, use_labels=True)
+                values = {
+                    raw: self._get_value_label(col, raw, use_labels=True, levels=levels)
+                    for raw in levels
+                }
             out[col] = VarLabels(resolved.var_label if resolved.has_var_label else "", values)
         if self.param in _ASSOC_PARAMS:
             for var in dict.fromkeys(v for p in self.estimates for v in (p.y, p.x)):
@@ -872,18 +891,25 @@ class Estimate:
         raw = [self._row_key(p) for p in self.estimates]
         if not labels:
             return raw
-        return [self._labeled_key(p, k) for p, k in zip(self.estimates, raw)]
+        levels = self._levels()
+        return [self._labeled_key(p, k, levels) for p, k in zip(self.estimates, raw)]
 
-    def _labeled_key(self, p: ParamEst, key: Any) -> Any:
+    def _labeled_key(
+        self, p: ParamEst, key: Any, levels: Mapping[str, Collection[Category]]
+    ) -> Any:
         """The key with every component swapped for its value label."""
         if self._metadata is None:
             return key
         labeled: list = []
         if p.by_level:
             for var, val in zip(p.by or (), p.by_level):
-                labeled.append(self._get_value_label(var, val, use_labels=True))
+                labeled.append(
+                    self._get_value_label(var, val, use_labels=True, levels=levels.get(var, ()))
+                )
         if (self.param == PopParam.PROP or self.as_factor) and p.y_level is not None:
-            labeled.append(self._get_value_label(p.y, p.y_level, use_labels=True))
+            labeled.append(
+                self._get_value_label(p.y, p.y_level, use_labels=True, levels=levels.get(p.y, ()))
+            )
         if self.param in _ASSOC_PARAMS:
             labeled.extend((p.y, p.x))
         if not labeled:
@@ -896,8 +922,9 @@ class Estimate:
             return {}
         aliases: dict = {}
         raw = [self._row_key(p) for p in self.estimates]
+        levels = self._levels()
         for i, (p, key) in enumerate(zip(self.estimates, raw)):
-            lk = self._labeled_key(p, key)
+            lk = self._labeled_key(p, key, levels)
             if lk != key:
                 aliases[lk] = i
         return aliases
