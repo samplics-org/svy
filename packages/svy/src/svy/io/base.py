@@ -362,11 +362,17 @@ def read_stata(
     encoding: str | None = None,
     n_rows: int | None = None,
     skip_rows: int = 0,
+    user_missing: bool = False,
 ) -> Sample:
-    """Read a Stata ``.dta`` file into a ``Sample`` with its labels."""
+    """Read a Stata ``.dta`` file into a ``Sample`` with its labels.
+
+    ``user_missing=True`` keeps the missing values ``.a`` to ``.z`` as labeled codes, 2147483622 to
+    2147483647, instead of nulls. A mean or a model counts those codes as numbers, so set them to
+    null first.
+    """
     return _read_labelled(
         "stata", _read_stata, path, design, cols, encoding=encoding, n_max=n_rows,
-        rows_skip=skip_rows,
+        rows_skip=skip_rows, user_missing=user_missing,
     )  # fmt: skip
 
 
