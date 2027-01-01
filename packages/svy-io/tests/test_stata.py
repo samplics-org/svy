@@ -625,6 +625,36 @@ def test_tagged_missings_are_written(tmp_path):
     assert meta["tagged_missings"] == [{"col": "x", "rows": [1, 3], "tags": ["a", "z"]}]
 
 
+@pytest.mark.parametrize(
+    ("rows_skip", "n_max", "expected", "file_rows"),
+    [
+        (0, None, [1.0, "a", None, "z", 5.0, "b", 7.0], [1, 3, 5]),
+        (1, None, ["a", None, "z", 5.0, "b", 7.0], [1, 3, 5]),
+        (1, 4, ["a", None, "z", 5.0], [1, 3]),
+        (3, 2, ["z", 5.0], [3]),
+        (4, 1, [5.0], []),
+        (6, None, [7.0], []),
+        (7, None, [], []),
+    ],
+)
+def test_tagged_missings_stay_on_their_rows_when_rows_are_skipped(
+    tmp_path, rows_skip, n_max, expected, file_rows
+):
+    from svy_io import TaggedNA
+    from svy_io.stata import read_dta, write_dta
+
+    def tagged(values):
+        return [TaggedNA(v) if isinstance(v, str) else v for v in values]
+
+    out = tmp_path / "tagged.dta"
+    values = tagged([1.0, "a", None, "z", 5.0, "b", 7.0])
+    write_dta(pl.DataFrame({"x": pl.Series(values, dtype=pl.Object)}), out)
+
+    got, meta = read_dta(str(out), rows_skip=rows_skip, n_max=n_max)
+    assert got["x"].to_list() == tagged(expected)
+    assert [r for spec in meta["tagged_missings"] for r in spec["rows"]] == file_rows
+
+
 @pytest.mark.parametrize("tag", ["A", "ab", ""])
 def test_tagged_missing_outside_a_to_z_raises(tmp_path, tag):
     from svy_io import TaggedNA

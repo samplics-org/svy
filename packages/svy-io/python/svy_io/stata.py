@@ -36,7 +36,7 @@ _DTA_CODE_MIN = -2147483647
 _DTA_CODE_MAX = 2147483620
 
 
-def _hydrate_tagged_na(df: pl.DataFrame, meta: Dict[str, Any]) -> pl.DataFrame:
+def _hydrate_tagged_na(df: pl.DataFrame, meta: Dict[str, Any], rows_skip: int) -> pl.DataFrame:
     """
     Replace markers described in meta["tagged_missings"] with TaggedNA objects.
     Only builds replacement series if something actually changes.
@@ -65,8 +65,9 @@ def _hydrate_tagged_na(df: pl.DataFrame, meta: Dict[str, Any]) -> pl.DataFrame:
             rows, tags = spec.get("rows"), spec.get("tags")
             if rows and tags and len(rows) == len(tags):
                 for r, t in zip(rows, tags):
-                    if 0 <= r < len(vals):
-                        vals[r] = TaggedNA(t)
+                    i = r - rows_skip  # the specs count rows of the file
+                    if 0 <= i < len(vals):
+                        vals[i] = TaggedNA(t)
                         changed = True
                 continue
 
@@ -204,7 +205,7 @@ def read_dta(
 
     # Only hydrate if there are tagged missings
     if meta.get("tagged_missings"):
-        df = _hydrate_tagged_na(df, meta)
+        df = _hydrate_tagged_na(df, meta, rows_skip)
 
     return df, meta
 

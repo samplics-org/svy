@@ -7,6 +7,8 @@ Known gaps are strict xfails, so fixing one turns its test red until the mark go
 
 from __future__ import annotations
 
+import io
+import json
 import math
 import warnings
 
@@ -15,6 +17,8 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+
+from svy_io import svyreadstat_rs as native
 
 import svy
 
@@ -321,3 +325,31 @@ def test_tagged_missings_read_as_nulls(source, read):
     x = read(FIXTURES / source).data["x"]
     assert x.dtype == pl.Float64
     assert x.null_count() > 0
+
+
+def _tagged_dta(tmp_path, df, rows):
+    """`df` as a .dta file whose null cells at `rows` of every column are .d."""
+    buf = io.BytesIO()
+    df.write_ipc(buf)
+    path = tmp_path / "tagged.dta"
+    tags = [{"col": c, "rows": rows, "tags": ["d"] * len(rows)} for c in df.columns]
+    native.df_write_dta_file(
+        buf.getvalue(), str(path), 118, None, None, None, 2045, json.dumps(tags)
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    "skip_rows, n_rows, expected",
+    [
+        (1, None, [None, None, None, 5.0, None, 7.0]),
+        (1, 4, [None, None, None, 5.0]),
+        (6, None, [7.0]),
+    ],
+)
+def test_skipping_rows_keeps_valid_answers(tmp_path, skip_rows, n_rows, expected):
+    df = pl.DataFrame({"x": [1.0, None, None, None, 5.0, None, 7.0]})
+    path = _tagged_dta(tmp_path, df, rows=[1, 3, 5])
+    x = svy.io.read_stata(path, skip_rows=skip_rows, n_rows=n_rows).data["x"]
+    assert x.dtype == pl.Float64
+    assert x.to_list() == expected
