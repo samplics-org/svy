@@ -563,7 +563,7 @@ def write_sav(
     labels_by_col = normalize_value_labels(value_labels, dict(to_write.schema))
     for col_name, labels in normalize_value_labels(categorical_labels).items():
         labels_by_col.setdefault(col_name, {}).update(labels)
-    missing_specs = normalize_user_missing_spec(user_missing)
+    missing_specs = normalize_user_missing_spec(user_missing, dict(to_write.schema))
 
     unknown = sorted(
         {c for c in labels_by_col if c not in df.columns}

@@ -126,10 +126,14 @@ def normalize_value_labels(
     return out
 
 
-def normalize_user_missing_spec(user_missing: Any) -> List[Dict[str, Any]]:
+def normalize_user_missing_spec(
+    user_missing: Any, schema: Dict[str, Any] | None = None
+) -> List[Dict[str, Any]]:
     """
     Accept the reader's canonical ``{col, na_values, na_range}`` or the older
     ``{col, values, range}``, as a list or as ``{col: {...}}``; return the canonical list.
+
+    Text codes of string columns (per ``schema``) are kept as given.
     """
     if not user_missing:
         return []
@@ -152,10 +156,15 @@ def normalize_user_missing_spec(user_missing: Any) -> List[Dict[str, Any]]:
             raise ValueError(f"user_missing entry for {entry['col']!r} has no values or range")
         if rng is not None and len(rng) != 2:
             raise ValueError(f"user_missing range for {entry['col']!r} must be (low, high)")
+        is_text = schema is not None and str(schema.get(entry["col"], "")).startswith(
+            _STRING_DTYPES
+        )
         out.append(
             {
                 "col": entry["col"],
-                "na_values": [canonical_code(v) for v in values],
+                "na_values": [
+                    v if is_text and isinstance(v, str) else canonical_code(v) for v in values
+                ],
                 "na_range": tuple(canonical_code(v) for v in rng) if rng is not None else None,
             }
         )
