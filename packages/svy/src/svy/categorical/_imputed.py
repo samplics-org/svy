@@ -10,7 +10,7 @@ import functools
 import inspect
 import math
 
-from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import msgspec
@@ -18,7 +18,7 @@ import numpy as np
 import polars as pl
 
 from svy.categorical.ranktest import RankTest, RankTestRow
-from svy.categorical.table import CellEst, Table, TableStats, _level_text
+from svy.categorical.table import CellEst, Table, TableStats, _levels_by_text
 from svy.categorical.ttest import TTest
 from svy.core.containers import ChiSquare, FDist
 from svy.core.data_prep import extract_where_cols
@@ -372,11 +372,10 @@ def _table_with(table: Table, **changes: Any) -> Table:
 
 
 def _sorted_cells(
-    cells: Iterable[CellEst], rows: Sequence[Category] | None, cols: Sequence[Category] | None
+    cells: Sequence[CellEst], rows: Sequence[Category] | None, cols: Sequence[Category] | None
 ) -> list[CellEst]:
-    row_pos, col_pos = (
-        {_level_text(v): i for i, v in enumerate(levels or ())} for levels in (rows, cols)
-    )
+    row_pos = {t: i for i, t in enumerate(_levels_by_text(rows, [c.row for c in cells]))}
+    col_pos = {t: i for i, t in enumerate(_levels_by_text(cols, [c.col for c in cells]))}
     return sorted(
         cells, key=lambda c: (row_pos.get(c.row, len(row_pos)), col_pos.get(c.col, len(col_pos)))
     )
