@@ -125,6 +125,10 @@ def _read_with_tag_codes(
         codes = pl.Series([_tag_code(tag) for tag in spec["tags"]], dtype=schema[name])
         coded.append(df[name].scatter(rows, codes))
         _label_bare_tags(meta, name, set(spec["tags"]))
+        # A range, because SPSS takes at most three single codes.
+        meta["user_missing"].append(
+            {"col": name, "na_values": [], "na_range": (_DTA_TAG_MIN, _DTA_TAG_MAX)}
+        )
     if dates:
         emit_finding(
             IoWarning(

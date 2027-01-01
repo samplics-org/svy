@@ -6,7 +6,9 @@ from typing import Any, Dict, Iterable, Tuple
 
 import polars as pl
 
-from svy.metadata import MetadataStore
+from svy.errors import Code, IoWarning
+from svy.errors._findings import emit_finding
+from svy.metadata import MetadataStore, UserMissing
 
 from .core import (
     build_metadata_for_export,
@@ -72,6 +74,49 @@ def _read_spss(
     return df, raw_meta, file_info
 
 
+def _spss_can_declare(series: pl.Series, declared: UserMissing) -> bool:
+    """Whether SPSS takes this declaration for the column as it is now."""
+    values, limits = declared.na_values, declared.na_range or ()
+    if len(values) + len(limits) > 3:
+        return False
+    if series.dtype.is_numeric():
+        return not any(isinstance(code, str) for code in values)
+    if series.dtype != pl.String and not isinstance(series.dtype, pl.Enum):
+        return False
+    narrow = (series.cast(pl.String).str.len_bytes() <= 8).all()
+    return narrow and not limits and all(isinstance(code, str) for code in values)
+
+
+def _declared_missing(df: pl.DataFrame, store: MetadataStore) -> list[dict[str, Any]]:
+    specs, unfit = [], []
+    for var in df.columns:
+        meta = store.get(var)
+        if meta is None or meta.user_missing is None:
+            continue
+        declared = meta.user_missing
+        if _spss_can_declare(df[var], declared):
+            specs.append(
+                {
+                    "col": var,
+                    "na_values": list(declared.na_values),
+                    "na_range": declared.na_range,
+                }
+            )
+        else:
+            unfit.append(var)
+    if unfit:
+        emit_finding(
+            IoWarning(
+                code=Code.IO_MISSING_CODES_NOT_KEPT,
+                title="Missing-value codes not declared",
+                detail=f"The codes declared as missing for {', '.join(sorted(unfit))} do not fit the "
+                "columns, so SPSS will read them as ordinary values.",
+                where="io.write_spss",
+            )
+        )
+    return specs
+
+
 def _write_spss(
     df: pl.DataFrame,
     store: MetadataStore,
@@ -101,13 +146,12 @@ def _write_spss(
     table = to_writer_table(df)
     # `write_sav`, not `write_spss`: the latter has never existed in svy-io, and
     # the `# type: ignore[attr-defined]` that used to sit here was the type
-    # checker saying so. `user_missing` is deliberately not passed — svy holds
-    # no model of it (design 001 §2.2), and an exporter that wants one supplies
-    # it here, at the boundary that has the concept.
+    # checker saying so.
     sio.write_sav(
         table,
         str(path),
         var_labels=meta["var_labels"] or None,
         value_labels=meta["value_labels"] or None,
+        user_missing=_declared_missing(df, store) or None,
         compress=compress,
     )
