@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 
 from contextlib import ExitStack
@@ -74,6 +75,19 @@ def _apply_user_missing_to_column(
     )
 
 
+def _close_open_ranges(meta: Dict[str, Any]) -> None:
+    """Put infinity at the open end of LO THRU and THRU HI ranges, in place."""
+    for var in meta.get("vars", []):
+        limits = (var.get("user_missing") or {}).get("range")
+        if limits:
+            # The native layer sends JSON, where infinity becomes null.
+            low, high = limits
+            var["user_missing"]["range"] = [
+                -math.inf if low is None else low,
+                math.inf if high is None else high,
+            ]
+
+
 def _hydrate_user_missing(
     df: pl.DataFrame,
     meta: Dict[str, Any],
@@ -85,6 +99,8 @@ def _hydrate_user_missing(
     If user_na=False: Convert to None/null (vectorized).
     If user_na=True: Create LabelledSPSS objects recorded in meta["labelled_columns"].
     """
+    _close_open_ranges(meta)
+
     # Build value label lookup once
     value_label_sets = {vl["set_name"]: vl["mapping"] for vl in meta.get("value_labels", [])}
 
@@ -139,12 +155,7 @@ def _hydrate_user_missing(
 
             if na_range and len(na_range) == 2:
                 low, high = na_range
-                if low is not None and high is not None:
-                    conditions.append((col >= low) & (col <= high))
-                elif low is not None:
-                    conditions.append(col >= low)
-                elif high is not None:
-                    conditions.append(col <= high)
+                conditions.append((col >= low) & (col <= high))
 
             if conditions:
                 mask = conditions[0]

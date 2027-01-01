@@ -131,6 +131,15 @@ def test_an_open_range_is_listed_and_written_back(tmp_path, limits, text, nulled
     assert svy.io.read_spss(tmp_path / "b.sav").meta.user_missing == {"x": _spec(rng=limits)}
 
 
+@pytest.mark.parametrize("limits", [(-math.inf, 0), (5, math.inf)], ids=["LO THRU 0", "5 THRU HI"])
+def test_user_missing_keeps_the_values_of_an_open_range(tmp_path, limits):
+    data = pl.DataFrame({"x": [1.0, -5.0, 7.0]})
+    sio.write_sav(data, tmp_path / "a.sav", user_missing=[{"col": "x", "na_range": limits}])
+    sample = svy.io.read_spss(tmp_path / "a.sav", user_missing=True)
+    assert sample.data["x"].to_list() == [1, -5, 7]
+    assert sample.meta.user_missing == {"x": _spec(rng=limits)}
+
+
 def test_stata_codes_are_listed_only_where_they_are_kept(tmp_path):
     path = tmp_path / "t.dta"
     x = pl.Series([1, TaggedNA("a"), TaggedNA("z")], dtype=pl.Object)

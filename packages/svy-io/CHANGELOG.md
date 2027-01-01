@@ -7,6 +7,7 @@ All notable changes to **svy-io**, high-speed reading and writing of survey file
 ### Fixed
 
 - **`read_dta(rows_skip=)` puts Stata's tagged missing values (`.a` to `.z`) on the right rows.** They were placed `rows_skip` rows too low and replaced the values there. The rows in `meta["tagged_missings"]` still count from the first row of the file.
+- **SPSS missing ranges with an open end, such as `LO THRU 0` or `900 THRU HI`, are read with infinity at that end.** `meta["user_missing"]` and `meta["vars"]` gave `None` there and now give `(-inf, 0.0)` or `(900.0, inf)`, as `write_sav()` takes them. With `None`, `user_na=True` raised "na_range cannot contain missing values (None)", `zap_missing()` changed nothing, `zap_missing_with_meta()` kept the labels of the codes, and `write_sav()` raised a `TypeError` on the metadata. The default read left every value in place for `LO THRU HI`; it now reads them as null.
 
 ## [0.10.0] — 2026-12-11
 
