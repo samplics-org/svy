@@ -677,10 +677,12 @@ class Categorical:
             uci_arr = uci_arr * _display_scale
 
         n_list = row_counts(cells_df)
+        row_type = _level_data.schema[row]
+        col_type = _level_data.schema[col] if col else None
         cell_rows = [
             CellEst(
-                row=_norm_label(row_arr[i]),
-                col=_norm_label(col_arr[i]),
+                row=_norm_label(row_arr[i], row_type),
+                col=_norm_label(col_arr[i], col_type),
                 est=float(est_arr[i]),
                 se=float(se_arr[i]),
                 cv=float(cv_arr[i]),
@@ -721,7 +723,6 @@ class Categorical:
                 method=method,
                 alpha=alpha,
                 drop_nulls=drop_nulls,
-                norm=_norm_label,
             )
             seen = {f.code for f in findings}
             findings = [*findings, *(f for f in share_findings if f.code not in seen)]
@@ -738,8 +739,8 @@ class Categorical:
         col_levels, col_text = _levels(col) if col else (None, [])
 
         # Cells come back in the kernel's order; list them by row, then column level.
-        row_pos = {_norm_label(str(v)): i for i, v in enumerate(row_text)}
-        col_pos = {_norm_label(str(v)): i for i, v in enumerate(col_text)}
+        row_pos = {_norm_label(v, row_type): i for i, v in enumerate(row_text)}
+        col_pos = {_norm_label(v, col_type): i for i, v in enumerate(col_text)}
         cell_rows.sort(
             key=lambda c: (
                 row_pos.get(c.row, len(row_pos)),
@@ -978,10 +979,12 @@ class Categorical:
                 lci_arr = lci_arr * _display_scale
                 uci_arr = uci_arr * _display_scale
             n_list = row_counts(cells_df)
+            row_type = _level_data.schema[row_cols[i]]
+            col_type = _level_data.schema[col_cols[i]] if col_cols else None
             cell_rows = [
                 CellEst(
-                    row=_norm_label(row_arr[j]),
-                    col=_norm_label(col_arr[j]),
+                    row=_norm_label(row_arr[j], row_type),
+                    col=_norm_label(col_arr[j], col_type),
                     est=float(est_arr[j]),
                     se=float(se_arr[j]),
                     cv=float(cv_arr[j]),
@@ -1009,8 +1012,8 @@ class Categorical:
                 col_levels, col_text = s_col.to_list(), s_col.cast(pl.String).to_list()
             else:
                 col_levels, col_text = None, []
-            row_pos = {_norm_label(str(v)): k for k, v in enumerate(row_text)}
-            col_pos = {_norm_label(str(v)): k for k, v in enumerate(col_text)}
+            row_pos = {_norm_label(v, row_type): k for k, v in enumerate(row_text)}
+            col_pos = {_norm_label(v, col_type): k for k, v in enumerate(col_text)}
             cell_rows.sort(
                 key=lambda c: (row_pos.get(c.row, len(row_pos)), col_pos.get(c.col, len(col_pos)))
             )
@@ -1398,7 +1401,6 @@ class Categorical:
         *,
         share_of: str,
         scale: float,
-        norm: Callable[[str], str],
         **prop_kw: Any,
     ) -> tuple[list[CellEst], tuple]:
         """Row (or column) shares as ``prop(col, by=row)`` (or the reverse) estimates."""
@@ -1407,7 +1409,8 @@ class Categorical:
         params = list(cast("Estimate", est).estimates)
 
         def text(values: list) -> list[str]:
-            return [norm(v) for v in pl.Series(values).cast(pl.String).to_list()]
+            s = pl.Series(values)
+            return [_norm_label(v, s.dtype) for v in s.cast(pl.String).to_list()]
 
         y_text = text([p.y_level for p in params])
         by_text = text([p.by_level[0] if p.by_level else None for p in params])
@@ -2009,8 +2012,10 @@ class Categorical:
 _NUMERIC_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
 
 
-def _norm_label(v: str) -> str:
-    """Normalize '1.0' → '1', '2.0' → '2', etc."""
+def _norm_label(v: str, dtype: pl.DataType | None) -> str:
+    """A level's text in the cells: a numeric column's '1.0' → '1', any other as it is."""
+    if dtype is None or not dtype.is_numeric():
+        return v
     s = v.strip()
     if _NUMERIC_RE.fullmatch(s):
         try:

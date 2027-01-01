@@ -462,7 +462,10 @@ def _tabulate_linearized(
     se = np.sqrt(np.maximum(np.diag(cov_use), 0.0))
     t_crit = float(stats.t.ppf(1 - full.alpha / 2, cells["df"][0]))
     lci, uci = _cell_limits(theta, se, t_crit, totals=totals)
-    index = {(_norm_label(r), _norm_label(c)): i for (r, c), i in at_pair.items()}
+    row_type, col_type = data.schema[row_col], data.schema[col_col] if col_col else None
+    index = {
+        (_norm_label(r, row_type), _norm_label(c, col_type)): i for (r, c), i in at_pair.items()
+    }
     estimates = []
     for cell in full.estimates or ():
         i = index[cell.row, cell.col]

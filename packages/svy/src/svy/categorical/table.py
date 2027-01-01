@@ -605,7 +605,7 @@ class Table:
         if resolve_labels and self._metadata is not None:
             row_resolved = self._metadata._resolve(self.row)
             if row_resolved.has_value_labels:
-                _row_label_map = {_level_text(k): str(v) for k, v in row_resolved.labels.items()}
+                _row_label_map = {t: self._get_row_display(t) for t in df["row"].unique()}
                 df = df.with_columns(
                     pl.col("row").replace_strict(_row_label_map, default=pl.col("row"))
                 )
@@ -613,9 +613,7 @@ class Table:
             if self.col is not None:
                 col_resolved = self._metadata._resolve(self.col)
                 if col_resolved.has_value_labels:
-                    _col_label_map = {
-                        _level_text(k): str(v) for k, v in col_resolved.labels.items()
-                    }
+                    _col_label_map = {t: self._get_col_display(t) for t in df["col"].unique()}
                     df = df.with_columns(
                         pl.col("col").replace_strict(_col_label_map, default=pl.col("col"))
                     )

@@ -336,7 +336,7 @@ def _tabulate(
     *,
     where: str,
 ) -> Table:
-    from svy.categorical.base import _check_share_of, _norm_label
+    from svy.categorical.base import _check_share_of
 
     share_of = given.pop("share_of", "total")
     row, col = given["row"], given.get("col")
@@ -355,7 +355,6 @@ def _tabulate(
         cast(str, col),
         share_of=share_of,
         scale=100.0 if table.units == "percent" else 1.0,
-        norm=_norm_label,
         **options,
     )
     seen = {f.code for f in table.findings}
@@ -399,8 +398,12 @@ def _table(
     totals, scale = frames[0][2:]
 
     # A cell an imputation leaves empty counts as 0 in it.
+    row_type, col_type = _dtype(sample, row), None if col is None else _dtype(sample, col)
     per_run = [
-        [(_norm_label(r), _norm_label(c)) for r, c in cells.select("rowvar", "colvar").rows()]
+        [
+            (_norm_label(r, row_type), _norm_label(c, col_type))
+            for r, c in cells.select("rowvar", "colvar").rows()
+        ]
         for cells, *_ in frames
     ]
     keys = list(dict.fromkeys(k for run in per_run for k in run))
@@ -485,13 +488,18 @@ def _table_stats(
     return stats, trace
 
 
+def _dtype(sample: Sample, var: str) -> pl.DataType:
+    """The type of a column, or of an imputed variable's first imputation."""
+    column = next((r.y_imputed[0] for r in sample._imputation if r.y == var), var)
+    return sample._data.schema[column]
+
+
 def _all_levels(sample: Sample, var: str, per_run: Sequence[Sequence[Category]]) -> list[Category]:
     """The levels any imputation has, in the order of the column's own values."""
     levels = list(dict.fromkeys(v for run in per_run for v in run))
     if len(levels) == len(per_run[0]):
         return levels
-    column = next((r.y_imputed[0] for r in sample._imputation if r.y == var), var)
-    dtype = sample._data.schema[column]
+    dtype = _dtype(sample, var)
     if isinstance(dtype, pl.Enum):
         rank = {c: i for i, c in enumerate(dtype.categories)}
         return sorted(levels, key=lambda v: rank[v])
