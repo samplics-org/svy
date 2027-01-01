@@ -502,11 +502,11 @@ def _settle_missing(sample: Sample, unit_cols: list[str], *, drop_nulls: bool) -
     """Drop or refuse rows missing a weight or unit before pairing and the
     singleton check read them, so both see the rows the kernel builds from."""
     refuse_missing_codes(sample, where="Sample.weighting", cols=unit_cols)
-    if not drop_nulls:
-        assert_no_missing(df=sample._data, subset=unit_cols)
-        return
     wgt = sample._design.wgt
     cols = unit_cols + [wgt] if isinstance(wgt, str) else unit_cols
+    if not drop_nulls:
+        assert_no_missing(df=sample._data, subset=cols)
+        return
     sample._data = drop_missing(df=sample._data, cols=cols, treat_infinite_as_missing=True)
 
 
@@ -953,6 +953,7 @@ def create_sdr_wgts(
         needed.extend(order_cols)
         data = drop_missing(df=df, cols=needed, treat_infinite_as_missing=True)
     else:
+        _settle_missing(sample, [], drop_nulls=False)
         data = df
 
     main_weights = _to_float_array(data, design.wgt, len(data))

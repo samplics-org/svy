@@ -23,6 +23,7 @@ from svy.core.terms import Feature
 from svy.core.types import Category, ControlsType, DomainScalarMap, Number, WhereArg
 from svy.errors._api import guided_getattr
 from svy.utils.random_state import RNGLike
+from svy.weighting._engine import refuse_missing_weights
 from svy.weighting.adjustment import adjust as _adjust
 from svy.weighting.calibration import build_aux_matrix as _build_aux_matrix
 from svy.weighting.calibration import calibrate as _calibrate
@@ -81,6 +82,10 @@ class Weighting:
     once as a ``SvyWarning``; "ignore" records it at INFO level without
     raising.
 
+    A null, NaN or infinite weight raises ``MISSING_VALUES``, even in a row
+    that ``where=`` leaves out. Replicate weights are checked too, unless
+    ``ignore_reps=True``.
+
     Failures raise ``WeightingError`` (a ``WeightingError``) with a stable
     ``code`` and ``expected``/``got`` in the data's own values, so
     ``err.to_dict()`` is enough to act on.
@@ -107,6 +112,13 @@ class Weighting:
             where=f"Sample.weighting.{fn.__name__}",
             replicates=not kwargs.get("ignore_reps", True),
         )
+        # The methods with drop_nulls= drop or refuse those rows themselves.
+        if "drop_nulls" not in kwargs:
+            refuse_missing_weights(
+                self._sample,
+                where=f"Sample.weighting.{fn.__name__}",
+                replicates=not kwargs.get("ignore_reps", False),
+            )
         work = self._sample._fork()
         try:
             out = fn(work, *args, **kwargs)
