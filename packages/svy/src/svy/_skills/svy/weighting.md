@@ -8,6 +8,10 @@ by default, makes that column the design weight. Steps therefore chain: each
 one adjusts the weight the previous step produced. Replicate weights, when the
 design has them, are adjusted the same way unless `ignore_reps=True`.
 
+A missing or infinite weight raises `MISSING_VALUES`, even in a row that
+`where=` leaves out. Fill it or remove the row first; the `create_*_wgts`
+methods can also remove it with `drop_nulls=True`.
+
 The examples assume the user's survey is a polars DataFrame `data` with
 columns `region`, `stratum`, `cluster`, `weight`, `sex`, `age` and `resp`
 (`"respondent"`, `"nonrespondent"`, `"ineligible"`). Replace them with the

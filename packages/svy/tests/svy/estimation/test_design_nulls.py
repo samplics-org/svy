@@ -241,12 +241,9 @@ def test_missing_replicate_weight_raises_for_an_imputed_variable(data):
 
 
 @pytest.mark.parametrize("create", ["create_jk_wgts", "create_bs_wgts", "create_sdr_wgts"])
-@pytest.mark.filterwarnings(r"ignore:\[PSU_IGNORED_IN_REPLICATES\]:svy.SvyWarning")
-def test_svy_replicates_miss_only_where_the_main_weight_does(data, create):
+def test_replicates_are_not_created_from_a_missing_main_weight(data, create):
     s = Sample(_set(data, "wgt", None), Design(stratum="stratum", psu="psu", wgt="wgt"))
-    s = getattr(s.weighting, create)()
-    reps = s.data.select(s.rep_columns)
-    missing = reps.select(
-        (pl.all().is_null() | ~pl.all().is_finite()).fill_null(True)
-    ).max_horizontal()
-    assert [i for i, m in enumerate(missing) if m] == [4, 6]
+    with pytest.raises(DataError.ValueError) as exc:
+        getattr(s.weighting, create)()
+    assert exc.value.code == Code.MISSING_VALUES
+    assert exc.value.got == ["wgt (NULL)"]

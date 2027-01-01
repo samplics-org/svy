@@ -151,6 +151,7 @@ def assert_no_missing(
     subset: Sequence[str],
     scope: str | None = None,
     hint: str = "Set drop_nulls=True to leave those rows out.",
+    where: str | None = None,
 ) -> None:
     """
     Raise with a helpful message if any column in subset has NULL/NaN/±∞.
@@ -202,6 +203,7 @@ def assert_no_missing(
             + (f" {scope}" if scope else "")
             + f"; affected: {', '.join(missing_errors)}.",
             code=Code.MISSING_VALUES,
+            where=where,
             got=missing_errors,
             hint=hint,
         )

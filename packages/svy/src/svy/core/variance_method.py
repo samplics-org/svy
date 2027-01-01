@@ -52,8 +52,11 @@ def normalize_variance_method(method: str) -> Literal["taylor", "replication"]:
     )
 
 
-def _require_complete_replicates(sample: Sample, *, where: str) -> None:
-    """Refuse missing or infinite replicate weights."""
+def require_complete_replicates(sample: Sample, *, where: str, otherwise: str) -> None:
+    """Refuse missing or infinite replicate weights.
+
+    ``otherwise`` ends the hint: how to do without replicate weights.
+    """
     # Once per version of the data: the scan costs about as much as a mean.
     version = sample._data_version
     if getattr(sample, "_replicates_checked_at", None) == version:
@@ -74,8 +77,7 @@ def _require_complete_replicates(sample: Sample, *, where: str) -> None:
             param="rep_wgts",
             got=bad,
             hint="Fill them in the data before creating the Sample, with 0 where a blank "
-            "means that the row is not in that replicate. method='taylor' does not use "
-            "replicate weights.",
+            f"means that the row is not in that replicate. {otherwise}",
         )
     sample._replicates_checked_at = version
 
@@ -103,7 +105,9 @@ def resolve_variance_method(sample: Sample, method: str, *, where: str) -> RepWg
                 hint="Create replicate weights with sample.weighting.create_*_wgts, "
                 "or use method='taylor'.",
             )
-        _require_complete_replicates(sample, where=where)
+        require_complete_replicates(
+            sample, where=where, otherwise="method='taylor' does not use replicate weights."
+        )
         return design.rep_wgts
 
     # Linearization needs design structure. Without stratum or psu every
