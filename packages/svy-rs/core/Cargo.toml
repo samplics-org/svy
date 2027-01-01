@@ -18,7 +18,7 @@ rustc-hash = "2.1"
 thiserror = "2.0"
 
 [dev-dependencies]
-approx = "0.5.1"
+approx = "0.7.2"
 criterion = { version = "0.8", features = ["html_reports"] }
 
 # Criterion micro-benchmarks of the estimation kernels, free of Python/PyO3 marshalling:
