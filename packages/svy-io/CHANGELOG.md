@@ -4,6 +4,10 @@ All notable changes to **svy-io**, high-speed reading and writing of survey file
 
 ## [Unreleased]
 
+### Fixed
+
+- **`read_dta(rows_skip=)` puts Stata's tagged missing values (`.a` to `.z`) on the right rows.** They were placed `rows_skip` rows too low and replaced the values there. The rows in `meta["tagged_missings"]` still count from the first row of the file.
+
 ## [0.10.0] — 2026-12-11
 
 ### Changed

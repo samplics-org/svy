@@ -7,6 +7,8 @@ Known gaps are strict xfails, so fixing one turns its test red until the mark go
 
 from __future__ import annotations
 
+import io
+import json
 import math
 import warnings
 
@@ -15,6 +17,8 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+
+from svy_io import svyreadstat_rs as native
 
 import svy
 
@@ -321,3 +325,75 @@ def test_tagged_missings_read_as_nulls(source, read):
     x = read(FIXTURES / source).data["x"]
     assert x.dtype == pl.Float64
     assert x.null_count() > 0
+
+
+def _tagged_dta(tmp_path, df, rows):
+    """`df` as a .dta file whose null cells at `rows` of every column are .d."""
+    buf = io.BytesIO()
+    df.write_ipc(buf)
+    path = tmp_path / "tagged.dta"
+    tags = [{"col": c, "rows": rows, "tags": ["d"] * len(rows)} for c in df.columns]
+    native.df_write_dta_file(
+        buf.getvalue(), str(path), 118, None, None, None, 2045, json.dumps(tags)
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    "skip_rows, n_rows, expected",
+    [
+        (1, None, [None, None, None, 5.0, None, 7.0]),
+        (1, 4, [None, None, None, 5.0]),
+        (6, None, [7.0]),
+    ],
+)
+def test_skipping_rows_keeps_valid_answers(tmp_path, skip_rows, n_rows, expected):
+    df = pl.DataFrame({"x": [1.0, None, None, None, 5.0, None, 7.0]})
+    path = _tagged_dta(tmp_path, df, rows=[1, 3, 5])
+    x = svy.io.read_stata(path, skip_rows=skip_rows, n_rows=n_rows).data["x"]
+    assert x.dtype == pl.Float64
+    assert x.to_list() == expected
+
+
+TAGGED_DATES = {
+    "d": [date(2020, 2, 29), None, None, date(1959, 12, 31)],
+    "t": [datetime(2020, 2, 29, 13, 5, 7, 250000), None, None, datetime(1959, 12, 31, 23, 59)],
+}
+
+
+@pytest.mark.parametrize("rows", [[1], [1, 2]])
+def test_tagged_dates_read_as_nulls(tmp_path, rows):
+    path = _tagged_dta(tmp_path, pl.DataFrame(TAGGED_DATES), rows)
+    data = svy.io.read_stata(path).data
+    assert dict(data.schema) == {"d": pl.Date, "t": pl.Datetime("us")}
+    assert data.to_dict(as_series=False) == TAGGED_DATES
+
+
+def test_tagged_dates_read_from_one_remaining_value(tmp_path):
+    path = _tagged_dta(tmp_path, pl.DataFrame(TAGGED_DATES), [1, 2])
+    data = svy.io.read_stata(path, n_rows=2).data
+    assert dict(data.schema) == {"d": pl.Date, "t": pl.Datetime("us")}
+    assert data.rows() == [
+        (date(2020, 2, 29), datetime(2020, 2, 29, 13, 5, 7, 250000)),
+        (None,) * 2,
+    ]
+
+
+@pytest.mark.parametrize(
+    "write, read",
+    [
+        (svy.io.write_stata, svy.io.read_stata),
+        (svy.io.write_parquet, svy.io.read_parquet),
+    ],
+)
+def test_tagged_dates_can_be_written_back(tmp_path, write, read):
+    sample = svy.io.read_stata(_tagged_dta(tmp_path, pl.DataFrame(TAGGED_DATES), [1]))
+    write(sample, tmp_path / "back")
+    assert read(tmp_path / "back").data.to_dict(as_series=False) == TAGGED_DATES
+
+
+@pytest.mark.xfail(reason="only the column's format says it holds dates", strict=True)
+def test_dates_with_every_cell_tagged_stay_dates(tmp_path):
+    df = pl.DataFrame({"d": [None, None]}, schema={"d": pl.Date})
+    data = svy.io.read_stata(_tagged_dta(tmp_path, df, [0, 1])).data
+    assert data.schema["d"] == pl.Date

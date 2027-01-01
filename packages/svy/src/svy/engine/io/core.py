@@ -1,6 +1,7 @@
 # svy/engine/io/core.py
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any, Dict
 
 import polars as pl
@@ -36,6 +37,18 @@ def _py_scalar(x: Any) -> Any:
     return x
 
 
+def _object_dtype(values: list[Any]) -> pl.DataType | type[pl.DataType] | None:
+    """Dtype for an Object column whose TaggedNA are now None; None leaves the column as it is."""
+    kinds = {type(v) for v in values if v is not None}
+    if kinds <= {int, float}:
+        return pl.Float64
+    if kinds == {date}:
+        return pl.Date
+    if kinds == {datetime}:
+        return pl.Datetime("us")
+    return None
+
+
 def _missing_as_null(df: pl.DataFrame) -> pl.DataFrame:
     """
     svy has no model of missing values, so every kind of missing becomes a null:
@@ -48,11 +61,8 @@ def _missing_as_null(df: pl.DataFrame) -> pl.DataFrame:
             fixed.append(pl.col(name).fill_nan(None))
         elif dtype == pl.Object:
             values = [None if isinstance(v, sio.TaggedNA) else v for v in df[name].to_list()]
-            if all(
-                v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
-                for v in values
-            ):
-                fixed.append(pl.Series(name, values, dtype=pl.Float64, strict=False))
+            if (target := _object_dtype(values)) is not None:
+                fixed.append(pl.Series(name, values, dtype=target, strict=False))
     return df.with_columns(fixed) if fixed else df
 
 
