@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import warnings
 
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -296,3 +297,79 @@ def test_a_declaration_spss_cannot_hold_is_left_out_with_a_warning(tmp_path, col
     data, meta = sio.read_spss(tmp_path / "t.sav")
     assert meta["user_missing"] == []
     assert data["x"].to_list() == column
+
+
+# ---- dates ----
+
+REFUSED = 115_861 * 86_400.0  # 1900-01-01, in SPSS seconds from 1582-10-14
+DATES = {
+    "d": [date(2020, 1, 1), date(1900, 1, 1), date(1900, 1, 5)],
+    "t": [datetime(2020, 1, 1, 10, 30), datetime(1900, 1, 1), datetime(1900, 1, 5, 12)],
+}
+
+declared_dates = pytest.mark.parametrize(
+    "spec, kept_rows",
+    [
+        (_spec([REFUSED]), {"d": [0, 2], "t": [0, 2]}),
+        (_spec(rng=(REFUSED, REFUSED + 4 * 86_400)), {"d": [0], "t": [0, 2]}),
+        (_spec(rng=(-math.inf, REFUSED)), {"d": [0, 2], "t": [0, 2]}),
+        (_spec(rng=(REFUSED + 86_400, math.inf)), {"d": [1], "t": [1]}),
+    ],
+    ids=["code", "range", "LO THRU", "THRU HI"],
+)
+
+
+def _write_dates(path, spec):
+    sio.write_sav(
+        pl.DataFrame(DATES), path, user_missing=[{"col": "d", **spec}, {"col": "t", **spec}]
+    )
+    return path
+
+
+def _only(rows):
+    return {c: [v if i in rows[c] else None for i, v in enumerate(DATES[c])] for c in DATES}
+
+
+@declared_dates
+def test_read_spss_reads_dates_with_missing_codes(tmp_path, spec, kept_rows):
+    path = _write_dates(tmp_path / "a.sav", spec)
+    sample = svy.io.read_spss(path)
+    assert sample.data.select("d", "t").to_dict(as_series=False) == _only(kept_rows)
+    kept = svy.io.read_spss(path, user_missing=True)
+    assert kept.data.select("d", "t").to_dict(as_series=False) == DATES
+    assert sample.meta.user_missing == kept.meta.user_missing == {"d": spec, "t": spec}
+
+
+@declared_dates
+@pytest.mark.parametrize("user_missing", [False, True])
+def test_write_spss_declares_the_codes_of_dates_again(tmp_path, spec, kept_rows, user_missing):
+    path = _write_dates(tmp_path / "a.sav", spec)
+    sample = svy.io.read_spss(path, user_missing=user_missing)
+    assert _write_spss(sample, tmp_path / "b.sav") == []
+    back = svy.io.read_spss(tmp_path / "b.sav")
+    assert back.data.select("d", "t").to_dict(as_series=False) == _only(kept_rows)
+    assert back.meta.user_missing == {"d": spec, "t": spec}
+
+
+def test_write_spss_declares_the_codes_of_a_duration_again(tmp_path):
+    hours = [timedelta(hours=1), timedelta(seconds=99)]
+    declared = [{"col": "h", "na_values": [99]}]
+    sio.write_sav(pl.DataFrame({"h": hours}), tmp_path / "a.sav", user_missing=declared)
+    sample = svy.io.read_spss(tmp_path / "a.sav", user_missing=True)
+    assert sample.data["h"].to_list() == hours
+    assert _write_spss(sample, tmp_path / "b.sav") == []
+    assert svy.io.read_spss(tmp_path / "b.sav").data["h"].to_list() == [hours[0], None]
+
+
+@pytest.mark.parametrize(
+    "values, codes",
+    [(DATES["d"], (9.0,)), (DATES["t"], (9.5,)), (DATES["d"], ("zz",))],
+    ids=["within-a-day", "within-a-second", "text"],
+)
+def test_a_code_the_dates_cannot_hold_is_left_out_with_a_warning(tmp_path, values, codes):
+    sample = svy.Sample(pl.DataFrame({"x": values}))
+    declared = UserMissing(na_values=codes)
+    sample.meta.set("x", VariableMeta(name="x", user_missing=declared))
+    warned = _write_spss(sample, tmp_path / "t.sav")
+    assert [w.code for w in warned] == [Code.IO_MISSING_CODES_NOT_KEPT]
+    assert svy.io.read_spss(tmp_path / "t.sav").data["x"].to_list() == values

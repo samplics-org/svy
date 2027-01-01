@@ -24,6 +24,7 @@ to keep the codes that say why an answer is missing, with their labels. Estimate
 those codes as numbers: set them to null before a mean or a model. In a weight, stratum, PSU
 or other design column they raise `MISSING_VALUES`: remove those rows before estimating.
 `sample.meta.user_missing` lists, by variable, the single codes and the range to set to null.
+For dates read from SPSS, the codes are in seconds from 1582-10-14.
 A frame and metadata from `svy_io.read_*` (`data, meta`): `sample = svy.Sample(data)`,
 then `sample.meta.import_labels(meta)`.
 

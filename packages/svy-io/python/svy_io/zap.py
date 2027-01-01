@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Tuple, cast, overload
 import polars as pl
 
 from svy_io.tagged_na import TaggedNA
+from svy_io.temporals import holds_spss_seconds
 
 
 INT_DTYPES = (
@@ -263,6 +264,15 @@ def _user_missing_map(meta: dict) -> dict:
     return umap
 
 
+def _in_spss_seconds(dtype: pl.DataType, spec: dict) -> bool:
+    codes = [*(spec.get("na_values") or []), *(spec.get("na_range") or ())]
+    return (
+        dtype in (pl.Date, pl.Datetime, pl.Duration)
+        and bool(codes)
+        and all(isinstance(c, (int, float)) for c in codes)
+    )
+
+
 def zap_missing(df: pl.DataFrame, meta: dict) -> pl.DataFrame:
     """
     Convert special/user missings to null (NA).
@@ -274,6 +284,7 @@ def zap_missing(df: pl.DataFrame, meta: dict) -> pl.DataFrame:
           - 'na_values': exact values become null
           - 'na_range' : inclusive range [lo, hi] becomes null
         Works for numeric and string columns; string ranges are lexicographic.
+        On date, datetime and duration columns, numbers are SPSS seconds.
 
     Returns a new DataFrame (metadata unchanged).
     """
@@ -299,7 +310,11 @@ def zap_missing(df: pl.DataFrame, meta: dict) -> pl.DataFrame:
 
         # 3) user-defined missings
         spec = umap.get(name)
-        if spec:
+        if spec and _in_spss_seconds(dtype, spec):
+            cond = holds_spss_seconds(
+                col_clean, dtype, spec.get("na_values") or [], spec.get("na_range")
+            )
+        elif spec:
             # --- exact values ---
             nv = spec.get("na_values") or []
             if nv:

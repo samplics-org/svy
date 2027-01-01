@@ -1,6 +1,7 @@
 # svy/engine/io/spss.py
 from __future__ import annotations
 
+from math import isinf
 from pathlib import Path
 from typing import Any, Dict, Iterable, Tuple
 
@@ -77,10 +78,15 @@ def _read_spss(
 def _spss_can_declare(series: pl.Series, declared: UserMissing) -> bool:
     """Whether SPSS takes this declaration for the column as it is now."""
     values, limits = declared.na_values, declared.na_range or ()
-    if len(values) + len(limits) > 3:
+    codes = [*values, *limits]
+    if len(codes) > 3:
         return False
     if series.dtype.is_numeric():
         return not any(isinstance(code, str) for code in values)
+    if series.dtype in (pl.Date, pl.Datetime, pl.Duration):
+        # Codes are in SPSS seconds; a date is written as midnight, so a code later in the day would not match.
+        unit = 86_400 if series.dtype == pl.Date else 1
+        return all(not isinstance(c, str) and (isinf(c) or c % unit == 0) for c in codes)
     if series.dtype != pl.String and not isinstance(series.dtype, pl.Enum):
         return False
     narrow = (series.cast(pl.String).str.len_bytes() <= 8).all()
