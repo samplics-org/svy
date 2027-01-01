@@ -497,6 +497,23 @@ def _normalize_contrasts(
         )
     is_named = [isinstance(v, (Mapping, ContrastExpr)) for v in contrasts.values()]
     if all(is_named):
+        by_text: dict[str, list[Any]] = {}
+        for name in contrasts:
+            by_text.setdefault(str(name), []).append(name)
+        shared = [names for names in by_text.values() if len(names) > 1]
+        if shared:
+            clashes = "; ".join(" and ".join(map(repr, names)) for names in shared)
+            raise EstimationError.ValueError(
+                title="Contrast names are the same as text",
+                detail=(
+                    "Each contrast needs its own name in the result, but these "
+                    f"are the same as text: {clashes}."
+                ),
+                code=Code.CONTRAST_INVALID_SPEC,
+                where="contrast",
+                param="contrasts",
+                got=[name for names in shared for name in names],
+            )
         return {
             str(name): spec if isinstance(spec, ContrastExpr) else dict(spec)
             for name, spec in contrasts.items()
