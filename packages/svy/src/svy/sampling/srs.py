@@ -34,6 +34,7 @@ from svy.core.constants import (
     SVY_WEIGHT,
 )
 from svy.core.data_prep import extract_where_cols
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.types import DF, Category, Number, WhereArg
 from svy.errors import SelectionError
 from svy.sampling._group_keys import (
@@ -423,6 +424,7 @@ def _srs_prepare(
         cols += _colspec_to_list(order_by)
     cols = sample._dedup_preserve_order(cols)
 
+    refuse_missing_codes(sample, where="Sample.sampling.srs", data=eligible_df)
     df_reduced: DF = eligible_df.select(cols)
     assert isinstance(df_reduced, pl.DataFrame)
 

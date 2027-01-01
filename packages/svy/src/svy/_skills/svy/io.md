@@ -21,7 +21,8 @@ one. A supporting file you want as a plain frame: `.data` of the reader, or pola
 for CSV and Parquet.
 Missing answers are read as nulls. `read_stata` and `read_spss` take `user_missing=True`
 to keep the codes that say why an answer is missing, with their labels. Estimates count
-those codes as numbers: set them to null before a mean or a model.
+those codes as numbers: set them to null before a mean or a model. In a weight, stratum, PSU
+or other design column they raise `MISSING_VALUES`: remove those rows before estimating.
 `sample.meta.user_missing` lists, by variable, the single codes and the range to set to null.
 A frame and metadata from `svy_io.read_*` (`data, meta`): `sample = svy.Sample(data)`,
 then `sample.meta.import_labels(meta)`.

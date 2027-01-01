@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+from svy.core.missing_codes import refuse_missing_codes
 from svy.errors import Code, DataError, DesignError, DesignWarning, UsageError
 from svy.utils.checks import any_missing
 
@@ -89,6 +90,7 @@ def resolve_variance_method(sample: Sample, method: str, *, where: str) -> RepWg
     """
     normalized = normalize_variance_method(method)
     design = sample._design
+    refuse_missing_codes(sample, where=where, replicates=normalized == "replication")
 
     if normalized == "replication":
         if design.rep_wgts is None:

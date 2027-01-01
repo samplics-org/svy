@@ -21,6 +21,7 @@ from svy.core.describe_runtime import run_describe
 from svy.core.design import Design, PopSize, RepWeights
 from svy.core.expr import to_polars_expr
 from svy.core.imputed import Imputed, check_records
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.panel import (
     case_id_cols,
     design_varies_within_case,
@@ -2438,6 +2439,8 @@ class Sample:
         """
         w = getattr(self._design, "wgt", None) if weighted else None
         weight_col = w if isinstance(w, str) else None
+        if weight_col is not None:
+            refuse_missing_codes(self, where="Sample.describe", cols=[weight_col])
 
         # Build the hidden/internal columns set using the UI helper
         hidden = self._hidden_columns_for_ui()

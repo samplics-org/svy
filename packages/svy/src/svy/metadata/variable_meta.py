@@ -721,7 +721,7 @@ class MetadataStore:
     def user_missing(self) -> Mapping[str, Mapping[str, Any]]:
         """Codes the file declares as missing, of every variable that has some. Read-only.
 
-        Estimates ignore it: a code still in the data counts as a value.
+        A code still in an analysis variable counts as a value; one in a design column raises.
         """
         use = "sample.wrangling.mutate() to set the codes to null in the data"
         return _LabelView(

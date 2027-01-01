@@ -30,6 +30,7 @@ from svy.core.constants import (
 )
 from svy.core.data_prep import extract_where_cols
 from svy.core.enumerations import PPSMethod
+from svy.core.missing_codes import refuse_missing_codes
 from svy.core.types import Category, Number, WhereArg
 from svy.errors import SelectionError
 from svy.sampling._group_keys import (
@@ -523,6 +524,7 @@ def _pps_prepare(
     cols = [c for c in cols if c is not None]
     cols = sample._dedup_preserve_order(cols)
 
+    refuse_missing_codes(sample, where="Sample.sampling.pps", data=eligible_df)
     df = eligible_df.select(cols)
     assert isinstance(df, pl.DataFrame)
 
