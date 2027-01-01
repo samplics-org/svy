@@ -285,7 +285,7 @@ class Table:
         """`value`'s label in the metadata, or None."""
         if self._metadata is None:
             return None
-        label = self._metadata._resolve(var).display(value)
+        label = self._metadata._resolve(var).display(value, levels=self._by_text(var))
         return None if label == str(value) else label
 
     def _labels(self) -> dict[str, VarLabels]:

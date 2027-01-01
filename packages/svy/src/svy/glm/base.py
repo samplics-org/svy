@@ -238,7 +238,7 @@ def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels, *, ca
     """`Cat.ref` as a level: a code as given, else the level whose value label it is."""
     if feat.ref is None or feat.ref in levels or not value_labels.has_value_labels:
         return feat.ref
-    matches = [lv for lv in levels if value_labels.display(lv) == feat.ref]
+    matches = [lv for lv in levels if value_labels.display(lv, levels=levels) == feat.ref]
     if len(matches) > 1:
         raise ModelError.ValueError(
             title="Reference label is ambiguous",
@@ -255,7 +255,7 @@ def _ref_from_label(feat: Cat, levels: list, value_labels: ResolvedLabels, *, ca
 
 def _level_labels(levels: list, value_labels: ResolvedLabels) -> dict[Any, str]:
     """Each level's value label; a label shared by several levels gets its code appended."""
-    text = {lv: value_labels.display(lv) for lv in levels}
+    text = {lv: value_labels.display(lv, levels=levels) for lv in levels}
     shared = {t for t in text.values() if list(text.values()).count(t) > 1}
     return {lv: f"{t} ({lv})" if t in shared else t for lv, t in text.items()}
 
