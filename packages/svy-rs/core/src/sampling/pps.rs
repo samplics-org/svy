@@ -175,15 +175,6 @@ fn pps_indexed(
              'rs' for other sample sizes."
         )));
     }
-    // WR may legitimately draw n >= N, so the take-all shortcut is for WOR methods only.
-    if n >= cap && !matches!(method, PpsMethod::Wr) {
-        let sel: Vec<i64> = positions.iter().map(|&p| frame[p]).collect();
-        let hits = vec![1i64; cap];
-        let probs = vec![1.0f64; cap];
-        let cert = vec![true; cap];
-        return Ok((sel, hits, probs, cert));
-    }
-
     if positions
         .iter()
         .any(|&p| !mos[p].is_finite() || mos[p] < 0.0)
@@ -195,6 +186,20 @@ fn pps_indexed(
     let total_mos: f64 = positions.iter().map(|&p| mos[p]).sum();
     if total_mos <= 0.0 {
         return Err(SamplingError::InvalidInput("sum(MOS) must be > 0".into()));
+    }
+
+    // WR may legitimately draw n >= N, so the take-all shortcut is for WOR methods only.
+    if n >= cap && !matches!(method, PpsMethod::Wr) {
+        if positions.iter().any(|&p| mos[p] <= 0.0) {
+            return Err(SamplingError::InvalidInput(
+                "sample size exceeds number of units with positive measure of size".into(),
+            ));
+        }
+        let sel: Vec<i64> = positions.iter().map(|&p| frame[p]).collect();
+        let hits = vec![1i64; cap];
+        let probs = vec![1.0f64; cap];
+        let cert = vec![true; cap];
+        return Ok((sel, hits, probs, cert));
     }
 
     let p0: Vec<f64> = positions.iter().map(|&p| mos[p] / total_mos).collect();
@@ -756,6 +761,58 @@ mod tests {
                 matches!(&res, Err(SamplingError::InvalidInput(m)) if m.contains("positive measure of size")),
                 "{method:?}: got {res:?}"
             );
+        }
+    }
+
+    #[test]
+    fn test_taking_every_unit_rejects_bad_mos() {
+        let cases = [
+            (vec![10.0, 20.0, 0.0], "positive measure of size"),
+            (vec![10.0, 20.0, -5.0], "finite and non-negative"),
+            (vec![10.0, 20.0, f64::NAN], "finite and non-negative"),
+            (vec![10.0, 20.0, f64::INFINITY], "finite and non-negative"),
+            (vec![0.0, 0.0, 0.0], "sum(MOS) must be > 0"),
+        ];
+        for method in [PpsMethod::Sys, PpsMethod::Brewer, PpsMethod::Rs] {
+            for n in [3, 5] {
+                for (mos, says) in &cases {
+                    let res = select_pps(&[1, 2, 3], PpsN::Scalar(n), mos, None, method, 1.0, 1);
+                    assert!(
+                        matches!(&res, Err(SamplingError::InvalidInput(m)) if m.contains(says)),
+                        "{method:?}, n={n}, {mos:?}: got {res:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_murphy_taking_both_units_rejects_zero_mos() {
+        let res = select_pps(
+            &[1, 2],
+            PpsN::Scalar(2),
+            &[10.0, 0.0],
+            None,
+            PpsMethod::Murphy,
+            1.0,
+            1,
+        );
+        assert!(
+            matches!(&res, Err(SamplingError::InvalidInput(m)) if m.contains("positive measure of size")),
+            "got {res:?}"
+        );
+    }
+
+    #[test]
+    fn test_n_at_or_above_population_takes_every_positive_unit() {
+        for method in [PpsMethod::Sys, PpsMethod::Brewer, PpsMethod::Rs] {
+            for n in [3, 5] {
+                let mos = [10.0, 20.0, 0.5];
+                let draw =
+                    select_pps(&[1, 2, 3], PpsN::Scalar(n), &mos, None, method, 1.0, 1).unwrap();
+                let want = (vec![1, 2, 3], vec![1; 3], vec![1.0; 3], vec![true; 3]);
+                assert_eq!(draw, want, "{method:?}, n={n}");
+            }
         }
     }
 
