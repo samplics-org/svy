@@ -6,6 +6,7 @@ All notable changes to **svy_rs**, the internal Rust extension powering `svy`'s 
 
 ### Fixed
 
+- `select_pps_rs` and `select_pps_batch_rs` check the sizes before they take a whole stratum. With `n` at or above the stratum size, every method without replacement returned all the units with probability 1, including units with a zero, negative or non-finite size. They now raise the same errors as for a smaller `n`.
 - `ImputerState::fit_from_seed` / `impute_batch_rs` uses discrete Approximate Bayesian Bootstrap (`Multinomial(r_c, 1/r_c)` within each cell) instead of strictly positive `Exp(1)` multipliers for `ImputerMethod::Knn` multiple imputation, so ~37% of donors drop out per draw and `k`-nearest-neighbour donor pools vary across imputations.
 
 ## [0.24.0] — 2026-12-26
